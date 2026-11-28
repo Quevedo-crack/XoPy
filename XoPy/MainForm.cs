@@ -157,6 +157,12 @@ public sealed partial class MainForm : Form
     private Button _collapseButton = null!;
     private bool _jobsCollapsed;
     private OperationType? _followUpOperation;
+    /// <summary>
+    /// ¿Al terminar una copia se archiva la lista y se empieza una nueva? Es lo normal.
+    /// Solo las autopruebas que necesitan volver a pulsar Copiar sobre la MISMA lista lo
+    /// apagan un rato.
+    /// </summary>
+    private bool _archiveWhenFinished = true;
     private ShellPasteHook? _pasteHook;
     private bool _shellHookInstalled;
     private CopyEngineKind? _engineOverride;
@@ -2103,6 +2109,9 @@ public sealed partial class MainForm : Form
             { report.Add("error=no se rescató la carpeta de una línea de comandos mal entrecomillada"); ok = false; }
 
             EnsureDefaultList();
+            // Esta prueba vuelve a usar la misma lista después de copiar: aquí no se
+            // archiva al terminar (eso se comprueba en la prueba de arreglos).
+            _archiveWhenFinished = false;
             _settings.Destination = Path.Combine(folder, "destino");
             Directory.CreateDirectory(_settings.Destination);
             _destination.Text = _settings.Destination;
@@ -2333,7 +2342,7 @@ public sealed partial class MainForm : Form
 
         var watchdog = new Thread(() =>
         {
-            Thread.Sleep(300000);
+            Thread.Sleep(420000);
             if (finished) return;
             try
             {
@@ -2388,6 +2397,10 @@ public sealed partial class MainForm : Form
             _settings.ConfirmDelete = false;
             _settings.SpeedLimitMiB = 0;
             _settings.VerifyAfterCopy = false;
+            // Estas pruebas vuelven a usar la MISMA lista después de copiar, así que el
+            // archivado automático se apaga aquí y se enciende solo en la prueba que lo
+            // comprueba (la de más abajo).
+            _archiveWhenFinished = false;
             report.Add("freno_velocidad=" + _settings.SpeedLimitMiB);
 
             // ══════════ nº 5: el orden manual aguanta plegar y desplegar MUCHAS VECES ══
@@ -2792,6 +2805,125 @@ public sealed partial class MainForm : Form
             var enC = Directory.GetFiles(destinoC, "*.bin").Length;
             report.Add($"destinoC={enC}");
             Check(enC == 600, $"la lista lanzada con otra en pausa no copió sus archivos (dejó {enC})");
+
+            // ══════════ al terminar: la lista se va al Historial y empieza otra limpia ══
+            _archiveWhenFinished = true;
+            var origenFin = Path.Combine(folder, "finOrigen");
+            var destinoFin = Path.Combine(folder, "finDestino");
+            Directory.CreateDirectory(origenFin);
+            Directory.CreateDirectory(destinoFin);
+            for (var i = 1; i <= 6; i++) File.WriteAllBytes(Path.Combine(origenFin, $"f{i}.bin"), new byte[8192]);
+
+            var listaFin = new TransferList { Name = "Para archivar", Destination = destinoFin };
+            _lists.Add(listaFin);
+            SwitchToList(listaFin);
+            _destination.Text = destinoFin;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenFin, "*.bin"), askDestination: false));
+            var historialAntes = _history.Count;
+            StartTransfer(OperationType.Copy);
+            WaitForEngineIdle(120000);
+            Pump(500);
+
+            var sigueEnPanel = _lists.Contains(listaFin);
+            report.Add($"lista_archivada={!sigueEnPanel},historial={historialAntes}->{_history.Count}");
+            Check(!sigueEnPanel, "la lista terminada se quedó en el panel en vez de irse al Historial");
+            Check(_history.Count > historialAntes, "la copia terminada no quedó apuntada en el Historial");
+            var listaNueva = _activeList;
+            report.Add($"lista_nueva_para_la_siguiente={(listaNueva?.Items.Count ?? -1)}");
+            Check(listaNueva is not null && listaNueva.Items.Count == 0,
+                "al terminar no quedó una lista nueva y vacía para la siguiente copia");
+
+            // ══════════ y la SEGUNDA copia pegada copia de verdad ═════════════════════
+            var origenDos = Path.Combine(folder, "finOrigen2");
+            var destinoDos = Path.Combine(folder, "finDestino2");
+            Directory.CreateDirectory(origenDos);
+            Directory.CreateDirectory(destinoDos);
+            for (var i = 1; i <= 5; i++) File.WriteAllBytes(Path.Combine(origenDos, $"g{i}.bin"), new byte[8192]);
+            WaitForQueueTask(HandleExternalFiles(Directory.GetFiles(origenDos, "*.bin"), destinoDos, false), 60000);
+            WaitForEngineIdle(120000);
+            Pump(400);
+            var pegados = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos, "*.bin").Length : 0;
+            report.Add("segunda_copia_pegada=" + pegados);
+            Check(pegados == 5, $"la segunda copia pegada no copió nada ({pegados} de 5)");
+            _archiveWhenFinished = false;
+
+            // ══════════ copiar algo a la carpeta donde YA ESTÁ: se pregunta ═══════════
+            // Es el desastre del informe: mover el Escritorio al Escritorio dejó miles de
+            // «nombre (1)» y 3396 errores sin preguntar nada.
+            var mismaCarpeta = Path.Combine(folder, "mismaCarpeta");
+            Directory.CreateDirectory(mismaCarpeta);
+            var unico = Path.Combine(mismaCarpeta, "unico.bin");
+            File.WriteAllBytes(unico, new byte[4096]);
+            ClearList();
+            _destination.Text = mismaCarpeta;
+            if (_activeList is not null) _activeList.Destination = mismaCarpeta;
+            WaitForQueueTask(AddPathsAsync(new[] { unico }, askDestination: false));
+            var avisosAntes = _sameFolderBlocked;
+            _sameFolderAnswer = 9;                 // responde «Cancelar» sin abrir cuadros
+            StartTransfer(OperationType.Copy);
+            Pump(900);
+            _sameFolderAnswer = -1;
+            var cuantosHay = Directory.GetFiles(mismaCarpeta).Length;
+            report.Add($"mismo_sitio_avisos={_sameFolderBlocked - avisosAntes},archivos={cuantosHay}");
+            Check(_sameFolderBlocked > avisosAntes,
+                "copiar a la carpeta donde ya está el archivo no avisó de nada");
+            Check(cuantosHay == 1, $"copiar a la misma carpeta creó duplicados ({cuantosHay} archivos)");
+
+            // ══════════ la lista YA NO PARPADEA mientras se copia ═════════════════════
+            // Parpadear = borrar todas las filas y volver a crearlas. Se cuentan esos
+            // repintados completos durante la copia y se vigila que las columnas no se
+            // muevan solas.
+            var origenParp = Path.Combine(folder, "parpadeo");
+            var destinoParp = Path.Combine(folder, "parpadeo-destino");
+            Directory.CreateDirectory(origenParp);
+            Directory.CreateDirectory(destinoParp);
+            for (var i = 1; i <= 1500; i++)
+                File.WriteAllBytes(Path.Combine(origenParp, $"q{i:0000}.bin"), relleno);
+
+            ClearList();
+            _destination.Text = destinoParp;
+            if (_activeList is not null) _activeList.Destination = destinoParp;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenParp, "*.bin"), askDestination: false));
+            _showFinished = true;                  // la vista que peor parpadeaba
+            UpdateQueueViewButtons();
+            RebuildRows();
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 20000);
+
+            // Se vigilan Subcarpeta, Tamaño y Estado: la primera columna se queda con el
+            // hueco que sobra y la de Progreso es la última, así que esas dos sí cambian
+            // de ancho cuando aparece o desaparece la barra de desplazamiento.
+            int[] AnchosAhora()
+            {
+                var anchos = new int[4];
+                for (var index = 1; index <= 3; index++) anchos[index] = _list.Columns[index].Width;
+                return anchos;
+            }
+
+            var anchosAntes = AnchosAhora();
+            var repintadosAntes = _rebuildCount;
+            var arranqueParp = Environment.TickCount64;
+            var columnasBailando = 0;
+            while (Environment.TickCount64 - arranqueParp < 4000 && ViewEngine.IsRunning)
+            {
+                SyncRows();
+                var ahora = AnchosAhora();
+                for (var index = 1; index <= 3; index++)
+                    if (ahora[index] != anchosAntes[index]) columnasBailando++;
+                anchosAntes = ahora;
+                Pump(100);
+            }
+            var segundosParp = Math.Max(1d, (Environment.TickCount64 - arranqueParp) / 1000d);
+            var repintados = _rebuildCount - repintadosAntes;
+            report.Add($"repintados_completos={repintados},segundos={segundosParp:0.0},columnas_bailando={columnasBailando}");
+            Check(repintados <= Math.Ceiling(segundosParp) + 2,
+                $"la lista se repintó entera {repintados} veces en {segundosParp:0.0} s (eso es el parpadeo)");
+            Check(columnasBailando == 0,
+                $"las columnas se movieron solas {columnasBailando} veces mientras se copiaba");
+            _showFinished = false;
+            UpdateQueueViewButtons();
+            StopTransfer();
+            WaitForEngineIdle(180000);
         }
         catch (Exception ex)
         {
@@ -2825,6 +2957,7 @@ public sealed partial class MainForm : Form
                 File.WriteAllBytes(Path.Combine(source, $"r{i}.bin"), new byte[i * 4096]);
 
             EnsureDefaultList();
+            _archiveWhenFinished = false;   // aquí se repite Copiar sobre la MISMA lista
             var dest1 = Path.Combine(folder, "destinoA");
             _settings.Destination = dest1;
             _destination.Text = dest1;
@@ -4150,7 +4283,11 @@ public sealed partial class MainForm : Form
         // meter lo pegado en una lista en pausa era lo que hacía que no pasara nada de
         // nada (los archivos entraban y se quedaban esperando a una copia que nadie iba a
         // reanudar). Con un motor por lista, la copia nueva arranca a la vez que la otra.
-        if (IsListRunning(active))
+        // Y SI LA LISTA DE AHORA YA TERMINÓ, TAMBIÉN LISTA NUEVA. Era el otro fallo gordo:
+        // lo pegado se mezclaba con lo ya copiado, XoPy repasaba la lista entera y acababa
+        // dejando «archivo (1)» por todas partes (o diciendo que ya estaba todo copiado y
+        // sin hacer nada). Lo nuevo empieza siempre en limpio.
+        if (IsListRunning(active) || ListFinished(active))
         {
             var destino = detectedDestination?.Trim() ?? string.Empty;
             var libre = NewSideList(destino.Length > 0 ? destino : active.Destination);
@@ -4441,9 +4578,10 @@ public sealed partial class MainForm : Form
             changeDestination = true;
         }
 
-        // Última red: venga de donde venga la decisión (cuadro incluido), NUNCA se añade
-        // a una lista que está copiando o en pausa. Se abre otra y se copia a la vez.
-        if (target is not null && IsListRunning(target))
+        // Última red: venga de donde venga la decisión (cuadro incluido), NUNCA se añade a
+        // una lista que está copiando, en pausa o YA TERMINADA. Se abre otra y se copia a
+        // la vez. Así pegar hace algo SIEMPRE.
+        if (target is not null && (IsListRunning(target) || ListFinished(target)))
         {
             var heredado = !string.IsNullOrWhiteSpace(resolvedDestination) ? resolvedDestination : target.Destination;
             target = NewSideList(heredado);
@@ -4545,6 +4683,16 @@ public sealed partial class MainForm : Form
         if (files.Length == 0) { SetStatus("El portapapeles no contiene archivos."); return; }
 
         var move = ShellPasteHook.ClipboardIsCut();
+
+        // LA LISTA DE ANTES YA TERMINÓ → LISTA NUEVA, haya destino detectado o no. Pegar
+        // tiene que hacer algo siempre, y nunca encima de una copia ya hecha.
+        if (ListFinished(_activeList))
+        {
+            var limpia = NewSideList(!string.IsNullOrWhiteSpace(destination) && Directory.Exists(destination)
+                ? destination
+                : string.Empty);
+            SwitchToList(limpia);
+        }
 
         // Igual que al arrastrar: si la lista activa ya tiene algo hay que decidir dónde van
         // los archivos nuevos. De fábrica lo decide XoPy solo (sin cuadro) y la copia
