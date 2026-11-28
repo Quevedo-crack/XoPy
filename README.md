@@ -151,6 +151,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.0
+
+- **El tiempo que queda ya no se infla.** Decía «15 minutos» en una copia de dos. Ahora se calcula con la velocidad de los últimos doce segundos **y** con la media desde que se movió el primer byte (sin contar el rato de preparar la lista ni las pausas), se queda con la mejor de las dos y baja casi al momento cuando la copia va rápida; subir sigue siendo lento, para que no dé bandazos. La prueba automática compara, muestra a muestra, lo que decía que faltaba con lo que faltó de verdad.
+- **Al marcar un archivo se iluminan el archivo y sus carpetas, y nada más.** Las filas que quedan en medio ya no se encienden: de ellas solo se pinta en azul la **línea discontinua** que une la carpeta con su archivo.
+- **Pegar (o arrastrar) con una copia en pausa vuelve a funcionar.** Antes no pasaba absolutamente nada: los archivos entraban en la lista pausada y se quedaban esperando una copia que nadie iba a reanudar. Ahora se abre **otra lista** y **empieza a copiar al momento**, a la vez que la que está parada. Vale para Ctrl+V, para «Pegar» del Explorador, para «Enviar a» y para arrastrar a la ventana.
+- **La lista es un árbol de verdad.** Cada archivo y cada carpeta ocupan **su** sitio: plegar y desplegar ya no recoloca nada, porque las filas no se construyen a partir de los archivos. Subir y bajar mueve el elemento entre sus hermanos (una carpeta, con todo lo que lleva dentro).
+- **Las columnas enseñan el dato entero.** Se miden con el contenido más largo y con el título de la cabecera: se acabó el «Pro…» y el «C:\…\informe.pdf». Si entre todas no caben, se desplaza la lista, pero no se esconde el texto. Con F8 se vuelve al reparto automático.
+
 ## Novedades de la versión 2.6.9
 
 - **Se ilumina la ruta entera, no solo el archivo y sus carpetas.** Al marcar un archivo, XoPy enciende **todas las filas por las que pasa el camino** desde la carpeta de arriba hasta él —incluidas las de los archivos que quedan en medio—, con una franja azul a la izquierda que va de arriba abajo sin cortes: la fila marcada con la banda gruesa, sus carpetas con la banda media y el resto del recorrido con la banda fina, más el trazo azul continuo que las une. Así se sigue el camino con la vista de un tirón aunque la lista esté reordenada a mano.

@@ -65,6 +65,31 @@ public sealed partial class MainForm
             return;
         }
 
+        // CON UNA COPIA EN MARCHA (O EN PAUSA) NO SE PREGUNTA NADA Y SE COPIA YA. Antes se
+        // enseñaba el cuadro de siempre, los archivos caían en la lista ocupada y allí se
+        // quedaban esperando a una copia en pausa: no pasaba absolutamente nada. Ahora
+        // van a una lista nueva que arranca al momento, a la vez que la otra.
+        if (current is not null && IsListRunning(current))
+        {
+            var heredado = currentDestination;
+            var nueva = NewSideList(heredado);
+            SwitchToList(nueva);
+            await AddPathsAsync(paths, nueva, askDestination: false);
+            if (string.IsNullOrWhiteSpace(nueva.Destination))
+                PromptDestinationForList(nueva, sayNothingIfCancelled: true);
+            UpdateJobs();
+            UpdateFooter();
+            UpdateButtons();
+            if (string.IsNullOrWhiteSpace(nueva.Destination))
+            {
+                SetStatus($"{Format.Files(paths.Count)} en «{nueva.DisplayName}». Elige el destino y pulsa Copiar.");
+                return;
+            }
+            StartTransfer(OperationType.Copy);
+            SetStatus($"«{nueva.DisplayName}» copiando a la vez que «{current.DisplayName}» → {nueva.Destination}");
+            return;
+        }
+
         var destinoActual = currentDestination.Length > 0 ? currentDestination : "sin destino todavía";
         // Textos cortos: el cuadro se hace tan ancho como pidan sus botones y con frases
         // largas no caben los cinco. La explicación completa va en el detalle de abajo.
@@ -93,12 +118,7 @@ public sealed partial class MainForm
         TransferList destinoLista;
         if (nuevaLista)
         {
-            destinoLista = new TransferList
-            {
-                Name = $"Lista de copia {_lists.Count + 1}",
-                Destination = elegido == 3 ? currentDestination : string.Empty
-            };
-            _lists.Add(destinoLista);
+            destinoLista = NewSideList(elegido == 3 ? currentDestination : string.Empty);
             SwitchToList(destinoLista);
         }
         else
@@ -612,62 +632,61 @@ public sealed partial class MainForm
             _childCount[parentId] = (_childCount.TryGetValue(parentId, out var count) ? count : 0) + 1;
         }
 
-        var chains = new Dictionary<Guid, List<TransferItem>>(flat.Count);
+        // Profundidad real de cada elemento (la que decide la sangría y la ruta de destino).
+        foreach (var item in flat) item.Depth = ChainOf(item, byId).Count;
+
+        // UN ÁRBOL DE VERDAD. Antes las filas se construían a partir de los ARCHIVOS y las
+        // carpetas salían como cabecera del primero de ellos: así, una carpeta podía salir
+        // varias veces, y su sitio dependía de dónde estuviera su primer archivo. Resultado:
+        // plegar y desplegar parecía mover cosas de sitio. Ahora se recorre el árbol como
+        // es: cada elemento aparece UNA vez, en el orden del usuario, y plegar una carpeta
+        // solo deja de enseñar lo que hay dentro. El orden no cambia nunca.
+        var children = new Dictionary<Guid, List<TransferItem>>(flat.Count);
+        var roots = new List<TransferItem>();
         foreach (var item in flat)
         {
-            var chain = ChainOf(item, byId);
-            chains[item.Id] = chain;
-            item.Depth = chain.Count;
-        }
-
-        // UNA CARPETA PLEGADA SE ENSEÑA UNA SOLA VEZ, en el sitio de su PRIMER archivo, y
-        // el resto de sus archivos no se dibujan. Antes, para conseguirlo, se recolocaba
-        // una copia del orden (GatherBlockInto); ese apaño funcionaba a la primera pero no
-        // a la décima: bastaba plegar y desplegar unas cuantas veces, después de haber
-        // movido archivos a mano, para que la lista acabara en otro orden. Ahora NO SE
-        // TOCA NINGUNA LISTA: se recorre el orden del usuario tal cual y, cuando toca un
-        // archivo que está dentro de una carpeta plegada, se escribe la fila de esa
-        // carpeta (si no se había escrito ya) y se sigue. Plegar y desplegar es, por fin,
-        // solo una manera de mirar: el orden manual queda intacto siempre.
-        var result = new List<TransferItem>(flat.Count);
-        var previous = new List<TransferItem>();
-        var collapsedShown = new HashSet<Guid>();
-        foreach (var leaf in flat)
-        {
-            // Las carpetas con contenido no ocupan sitio por sí mismas: salen como cabecera
-            // de sus archivos. Las vacías sí son una fila (hay que crearlas en el destino).
-            if (ChildCount(leaf) > 0) continue;
-            if (IsFinished(leaf) != _showFinished) continue;
-
-            var chain = chains[leaf.Id];
-
-            // ¿Alguna carpeta de la cadena está plegada? Entonces la última fila que se ve
-            // es esa carpeta, y ni el archivo ni sus hermanos se dibujan.
-            var collapsedLevel = -1;
-            for (var level = 0; level < chain.Count; level++)
-                if (!chain[level].IsExpanded) { collapsedLevel = level; break; }
-
-            if (collapsedLevel >= 0)
+            if (item.ParentId is { } parent && byId.ContainsKey(parent))
             {
-                var folder = chain[collapsedLevel];
-                // Su fila ya está escrita más arriba: este archivo está dentro de ella.
-                if (!collapsedShown.Add(folder.Id)) continue;
-                var depth = collapsedLevel + 1;
-                var commonCollapsed = 0;
-                while (commonCollapsed < depth && commonCollapsed < previous.Count
-                       && previous[commonCollapsed].Id == chain[commonCollapsed].Id) commonCollapsed++;
-                for (var level = commonCollapsed; level < depth; level++) result.Add(chain[level]);
-                previous = chain.GetRange(0, depth);
-                continue;
+                if (!children.TryGetValue(parent, out var kids)) children[parent] = kids = new List<TransferItem>();
+                kids.Add(item);
             }
-
-            var common = 0;
-            while (common < chain.Count && common < previous.Count && previous[common].Id == chain[common].Id) common++;
-            for (var level = common; level < chain.Count; level++) result.Add(chain[level]);
-
-            previous = chain;
-            result.Add(leaf);
+            else
+            {
+                roots.Add(item);
+            }
         }
+
+        // ¿Hay algo dentro que se vea en esta pestaña («En cola» / «Finalizados»)? Una
+        // carpeta cuyos archivos estén todos terminados no pinta nada en «En cola».
+        var visibleInside = new Dictionary<Guid, bool>(flat.Count);
+        bool HasVisible(TransferItem item, int depth)
+        {
+            if (depth > 64) return false;
+            if (visibleInside.TryGetValue(item.Id, out var cached)) return cached;
+            var kids = children.TryGetValue(item.Id, out var list) ? list : null;
+            bool value;
+            if (kids is null || kids.Count == 0) value = IsFinished(item) == _showFinished;
+            else
+            {
+                value = false;
+                foreach (var kid in kids) if (HasVisible(kid, depth + 1)) { value = true; break; }
+            }
+            visibleInside[item.Id] = value;
+            return value;
+        }
+
+        var result = new List<TransferItem>(flat.Count);
+        void Walk(TransferItem item, int depth)
+        {
+            if (depth > 64) return;
+            if (!HasVisible(item, 0)) return;
+            result.Add(item);
+            var kids = children.TryGetValue(item.Id, out var list) ? list : null;
+            if (kids is null || kids.Count == 0 || !item.IsExpanded) return;
+            foreach (var kid in kids) Walk(kid, depth + 1);
+        }
+
+        foreach (var root in roots) Walk(root, 0);
         return result;
     }
 
@@ -1206,21 +1225,21 @@ public sealed partial class MainForm
         if (selected.Count == 0) { SetStatus("Selecciona un elemento para cambiar su orden."); return; }
 
         OrderedTree();
-        var leaves = LeafOrder();
+        var order = InVisualOrder(selected);
         var block = new HashSet<Guid>();
         foreach (var item in selected) block.UnionWith(BlockIds(item));
 
-        // Al principio: el primer archivo que NO se mueve marca el sitio. Al final no hay
-        // nada detrás, así que no hay ancla.
-        Guid? anchor = top ? leaves.FirstOrDefault(leaf => !block.Contains(leaf.Id))?.Id : null;
-
-        // En el orden en que se ven: cada uno se mete delante del ancla (o al final), así
-        // que el grupo llega entero y conservando su orden.
-        var order = InVisualOrder(selected);
-
         var moved = 0;
-        foreach (var item in order)
-            if (MoveBlockBefore(item, anchor)) moved++;
+        foreach (var item in top ? order : Enumerable.Reverse(order).ToList())
+        {
+            // Al principio o al final DE SUS HERMANOS: un archivo no se sale de su carpeta.
+            var siblings = SiblingsOf(item).Where(other => !block.Contains(other.Id)).ToList();
+            if (siblings.Count == 0) continue;
+            var ok = top
+                ? MoveBlockBefore(item, siblings[0].Id)
+                : MoveBlockBefore(item, AfterBlock(siblings[^1]));
+            if (ok) moved++;
+        }
 
         if (moved == 0) { SetStatus(top ? "Ya está al principio de la lista." : "Ya está al final de la lista."); return; }
         RebuildRows(order[0].Id);
@@ -1242,74 +1261,64 @@ public sealed partial class MainForm
     {
         if (delta == 0) return false;
 
-        // OrderedTree() deja al día el recuento de hijos y junta las carpetas plegadas.
+        // SUBIR Y BAJAR ES CAMBIAR EL SITIO ENTRE HERMANOS. La lista es un árbol: un
+        // archivo se mueve dentro de su carpeta y una carpeta se mueve entera (con todo lo
+        // que lleva dentro) entre las de su mismo nivel. Antes se movía «una fila de las
+        // que se ven», sin mirar de quién colgaba cada una, y de ahí venía la sensación de
+        // que la lista se descolocaba sola al plegar y desplegar.
         OrderedTree();
-        var leaves = LeafOrder();
-        var block = BlockIds(item);
-        var others = leaves.Where(leaf => !block.Contains(leaf.Id)).ToList();
-        if (others.Count == 0) return false;
+        var siblings = SiblingsOf(item);
+        var here = siblings.FindIndex(other => other.Id == item.Id);
+        if (here < 0) return false;
 
-        var rank = new Dictionary<Guid, int>(leaves.Count);
-        for (var index = 0; index < leaves.Count; index++) rank[leaves[index].Id] = index;
+        // Los hermanos que esta vista no enseña (ya copiados, por ejemplo) se saltan.
+        var step = delta < 0 ? -1 : 1;
+        var target = here + step;
+        while (target >= 0 && target < siblings.Count && !ShowsRow(siblings[target])) target += step;
+        if (target < 0 || target >= siblings.Count) return false;
 
-        var first = leaves.FindIndex(leaf => block.Contains(leaf.Id));
-        if (first < 0) return false;
+        if (delta < 0) return MoveBlockBefore(item, siblings[target].Id);
 
-        // Posición actual expresada como «delante de la hoja nº anchor de las demás».
-        var anchor = 0;
-        while (anchor < others.Count && rank[others[anchor].Id] < first) anchor++;
+        // Hacia abajo: el bloque tiene que quedar DETRÁS del hermano de al lado, así que
+        // el ancla es lo primero que haya después de ese hermano y de todo su contenido.
+        return MoveBlockBefore(item, AfterBlock(siblings[target]));
+    }
 
+    /// <summary>Hermanos de un elemento (mismo padre), en el orden que ha dejado el usuario.</summary>
+    private List<TransferItem> SiblingsOf(TransferItem item)
+    {
         var byId = new Dictionary<Guid, TransferItem>(_items.Count);
         foreach (var entry in _items) byId[entry.Id] = entry;
-        var target = delta < 0 ? StepBack(others, anchor, byId) : StepForward(others, anchor, byId);
-        if (target < 0 || target == anchor) return false;
-        return MoveBlockBefore(item, target < others.Count ? others[target].Id : null);
+        Guid? parent = item.ParentId is { } pid && byId.ContainsKey(pid) ? pid : null;
+        return VisualItems()
+            .Where(other =>
+            {
+                var otherParent = other.ParentId is { } opid && byId.ContainsKey(opid) ? opid : (Guid?)null;
+                return otherParent == parent;
+            })
+            .ToList();
+    }
+
+    /// <summary>¿Esta fila se ve en la pestaña de ahora («En cola» o «Finalizados»)?</summary>
+    private bool ShowsRow(TransferItem item)
+    {
+        if (ChildCount(item) > 0) return true;
+        return IsFinished(item) == _showFinished;
     }
 
     /// <summary>
-    /// Primera fila VISIBLE antes de <paramref name="anchor"/>. Lo que la vista no enseña
-    /// (archivos ya copiados en «En cola», por ejemplo) se salta sin gastar el paso, y una
-    /// carpeta plegada cuenta como UNA sola fila: se salta entera.
+    /// Identificador de lo primero que hay DESPUÉS de un elemento y de todo su contenido
+    /// (null si no hay nada detrás). Es el ancla para dejar algo justo detrás de él.
     /// </summary>
-    private int StepBack(List<TransferItem> others, int anchor, Dictionary<Guid, TransferItem> byId)
+    private Guid? AfterBlock(TransferItem item)
     {
-        var index = anchor - 1;
-        while (index >= 0 && IsFinished(others[index]) != _showFinished) index--;
-        if (index < 0) return -1;
-
-        var folder = CollapsedOwner(others[index], byId);
-        if (folder is null) return index;
-        while (index > 0 && CollapsedOwner(others[index - 1], byId)?.Id == folder.Id) index--;
-        return index;
+        var block = BlockIds(item);
+        var last = -1;
+        for (var index = 0; index < _visualOrder.Count; index++)
+            if (block.Contains(_visualOrder[index])) last = index;
+        if (last < 0 || last + 1 >= _visualOrder.Count) return null;
+        return _visualOrder[last + 1];
     }
-
-    /// <summary>Primera posición DESPUÉS de la siguiente fila visible.</summary>
-    private int StepForward(List<TransferItem> others, int anchor, Dictionary<Guid, TransferItem> byId)
-    {
-        var index = anchor;
-        while (index < others.Count && IsFinished(others[index]) != _showFinished) index++;
-        if (index >= others.Count) return -1;
-
-        var folder = CollapsedOwner(others[index], byId);
-        if (folder is null) return index + 1;
-        while (index < others.Count && CollapsedOwner(others[index], byId)?.Id == folder.Id) index++;
-        return index;
-    }
-
-    /// <summary>
-    /// Carpeta plegada más externa que contiene a este archivo (o null si se ve suelto).
-    /// Es la fila que el usuario ve en su lugar, y por tanto la unidad que se mueve.
-    /// </summary>
-    private static TransferItem? CollapsedOwner(TransferItem leaf, Dictionary<Guid, TransferItem> byId)
-    {
-        foreach (var folder in ChainOf(leaf, byId))
-            if (!folder.IsExpanded) return folder;
-        return null;
-    }
-
-    /// <summary>Archivos (y carpetas vacías) en el orden visual, sin filtrar por vista.</summary>
-    private List<TransferItem> LeafOrder()
-        => VisualItems().Where(item => ChildCount(item) == 0).ToList();
 
     /// <summary>
     /// Pone una colección en el orden de la lista. Es lo que hace que el motor copie en el
@@ -2596,21 +2605,14 @@ public sealed partial class MainForm
             dropIndex = last is not null && point.Y > last.Bounds.Bottom ? rows.Count : 0;
         }
 
+        // La fila sobre la que se suelta marca el sitio. Ahora la lista es un árbol de
+        // verdad: cada fila ocupa su propio sitio (también las carpetas), así que vale
+        // cualquiera que no forme parte de lo que se está arrastrando.
         Guid? anchor = null;
         for (var index = dropIndex; index < rows.Count; index++)
         {
             var candidate = rows[index];
             if (block.Contains(candidate.Id)) continue;
-            if (ChildCount(candidate) > 0)
-            {
-                // Carpeta abierta: es solo una cabecera, se mira la fila siguiente. Plegada:
-                // es una fila de verdad, y su primer archivo marca el sitio.
-                if (candidate.IsExpanded) continue;
-                var inside = LeafOrder().FirstOrDefault(leaf => BlockIds(candidate).Contains(leaf.Id));
-                if (inside is null) continue;
-                anchor = inside.Id;
-                break;
-            }
             anchor = candidate.Id;
             break;
         }

@@ -202,6 +202,8 @@ public sealed class CopyEngine
     /// la media de esta ventana, que es la que de verdad describe cómo va la copia.
     /// </summary>
     private readonly Queue<(long Ticks, long Bytes)> _speedWindow = new();
+    /// <summary>Instante (tiempo de copia, sin pausas) en que se movió el primer byte.</summary>
+    private long _firstByteTicks;
     private double _etaSeconds;
     private long _etaTicks;
     private long _startedAtUtcTicks;
@@ -298,7 +300,9 @@ public sealed class CopyEngine
             var done = DoneBytes;
             lock (_parallelismLock)
             {
-                var now = _clock.Elapsed.Ticks;
+                // Reloj SIN las pausas: si se cuenta el rato parado, al reanudar la copia
+                // parecía lentísima y el tiempo restante se disparaba a horas.
+                var now = Elapsed.Ticks;
                 var seconds = (now - _speedSampleTicks) / (double)TimeSpan.TicksPerSecond;
                 if (seconds >= 0.5)
                 {
@@ -307,11 +311,7 @@ public sealed class CopyEngine
                     _recentSpeed = _recentSpeed <= 0 ? instant : (_recentSpeed * 0.55) + (instant * 0.45);
                     _speedSampleTicks = now;
                     _speedSampleBytes = done;
-                    // Ventana de treinta segundos para el tiempo restante.
-                    _speedWindow.Enqueue((now, done));
-                    while (_speedWindow.Count > 2
-                           && (now - _speedWindow.Peek().Ticks) > 30 * TimeSpan.TicksPerSecond)
-                        _speedWindow.Dequeue();
+                    SampleProgressLocked(now, done);
                 }
                 if (_recentSpeed > 0) return _recentSpeed;
             }
@@ -321,24 +321,62 @@ public sealed class CopyEngine
     }
 
     /// <summary>
-    /// Velocidad MEDIA de los últimos treinta segundos. Es la que sirve para calcular
-    /// cuánto queda: la velocidad instantánea cambia cada décima (un archivo grande corre,
-    /// mil pequeños se arrastran) y con ella el tiempo restante era un disparate.
+    /// Guarda una muestra (instante, bytes) para la ventana de velocidad. Lo llaman las dos
+    /// medidas, así que la ventana se alimenta aunque la ventana de XoPy no esté pidiendo
+    /// la velocidad: antes, si nadie leía «Velocidad», no había muestras y el tiempo
+    /// restante se calculaba con la media desde el principio, que incluye el arranque.
+    /// </summary>
+    private void SampleProgressLocked(long now, long done)
+    {
+        if (done > 0 && _firstByteTicks <= 0) _firstByteTicks = now;
+        if (_speedWindow.Count > 0 && now - _speedWindow.Last().Ticks > 3 * TimeSpan.TicksPerSecond)
+            // Hueco largo (ventana minimizada, equipo dormido, disco atascado): la media
+            // anterior ya no describe nada y arrastrarla disparaba el tiempo restante.
+            _speedWindow.Clear();
+        if (_speedWindow.Count > 0 && now <= _speedWindow.Last().Ticks) return;
+        _speedWindow.Enqueue((now, done));
+        while (_speedWindow.Count > 2
+               && (now - _speedWindow.Peek().Ticks) > 12 * TimeSpan.TicksPerSecond)
+            _speedWindow.Dequeue();
+    }
+
+    /// <summary>
+    /// Velocidad con la que se calcula CUÁNTO QUEDA. Son dos medidas y se queda con la
+    /// mayor: la de los últimos doce segundos (cómo va AHORA) y la media desde que se
+    /// movió el primer byte (cómo ha ido en total, sin contar el rato de preparar la lista
+    /// ni las pausas). Antes se usaba una ventana de treinta segundos que, en una copia de
+    /// dos minutos, seguía arrastrando el arranque a cero: por eso decía «15 minutos».
     /// </summary>
     public double AverageSpeedBytesPerSecond
     {
         get
         {
+            if (_paused) return 0;
+            var done = DoneBytes;
             lock (_parallelismLock)
             {
+                var now = Elapsed.Ticks;
+                SampleProgressLocked(now, done);
+
+                var window = 0d;
                 if (_speedWindow.Count >= 2)
                 {
                     var first = _speedWindow.Peek();
                     var last = _speedWindow.Last();
                     var seconds = (last.Ticks - first.Ticks) / (double)TimeSpan.TicksPerSecond;
                     var bytes = last.Bytes - first.Bytes;
-                    if (seconds >= 1.0 && bytes > 0) return bytes / seconds;
+                    if (seconds >= 0.8 && bytes > 0) window = bytes / seconds;
                 }
+
+                var overall = 0d;
+                if (_firstByteTicks > 0 && done > 0)
+                {
+                    var seconds = (now - _firstByteTicks) / (double)TimeSpan.TicksPerSecond;
+                    if (seconds >= 0.8) overall = done / seconds;
+                }
+
+                var best = Math.Max(window, overall);
+                if (best > 0) return best;
             }
             var elapsed = Elapsed.TotalSeconds;
             return elapsed > 0.5 ? Math.Max(0, DoneBytes) / elapsed : 0;
@@ -360,13 +398,18 @@ public sealed class CopyEngine
         {
             var left = TotalBytes - DoneBytes;
             if (left <= 0 || !IsRunning) return TimeSpan.Zero;
+            // En pausa el número se queda quieto: ni cuenta atrás ni estimación nueva.
+            if (_paused)
+            {
+                lock (_parallelismLock) return TimeSpan.FromSeconds(Math.Clamp(_etaSeconds, 0, 48 * 3600));
+            }
             var speed = AverageSpeedBytesPerSecond;
             var elapsed = Elapsed.TotalSeconds;
-            if (speed <= 1 || elapsed < 2) return TimeSpan.Zero;
+            if (speed <= 1 || elapsed < 1.5) return TimeSpan.Zero;
             var raw = left / speed;
             lock (_parallelismLock)
             {
-                var now = _clock.Elapsed.Ticks;
+                var now = Elapsed.Ticks;
                 var step = _etaTicks > 0 ? (now - _etaTicks) / (double)TimeSpan.TicksPerSecond : 0;
                 _etaTicks = now;
                 if (_etaSeconds <= 0 || step <= 0 || step > 10)
@@ -377,12 +420,19 @@ public sealed class CopyEngine
                 {
                     // Cuenta atrás: lo primero es descontar el tiempo que ha pasado.
                     _etaSeconds = Math.Max(0, _etaSeconds - step);
-                    // Y después un acercamiento suave a la estimación nueva (un 12 % por
-                    // segundo): si la copia se acelera o se atasca, el número cambia, pero
-                    // andando, no a saltos.
-                    var weight = Math.Clamp(step * 0.12, 0, 0.5);
+                    // Y después, acercamiento a la estimación nueva. NO ES SIMÉTRICO a
+                    // propósito: bajar es casi inmediato (60 % por segundo) y subir es
+                    // lento (12 %). Decir «15 minutos» en una copia de dos es el error que
+                    // molesta; quedarse corto un momento, no.
+                    var weight = raw < _etaSeconds
+                        ? Math.Clamp(step * 0.60, 0, 0.9)
+                        : Math.Clamp(step * 0.12, 0, 0.5);
                     _etaSeconds += (raw - _etaSeconds) * weight;
                 }
+                // Y pase lo que pase, el número que se enseña no se aleja del calculado:
+                // como mucho un 40 % por encima. Así no se puede quedar colgado en una
+                // cifra enorme mientras la copia vuela.
+                _etaSeconds = Math.Clamp(_etaSeconds, raw * 0.5, raw * 1.4);
                 if (_etaSeconds < 0.5) _etaSeconds = raw;
                 return TimeSpan.FromSeconds(Math.Clamp(_etaSeconds, 0, 48 * 3600));
             }
@@ -462,6 +512,7 @@ public sealed class CopyEngine
             _speedSampleBytes = 0;
             _recentSpeed = 0;
             _speedWindow.Clear();
+            _firstByteTicks = 0;
             _etaSeconds = 0;
             _etaTicks = 0;
         }
