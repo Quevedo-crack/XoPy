@@ -40,7 +40,88 @@ public sealed partial class MainForm
             SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
             return;
         }
-        _ = HandleExternalFiles(paths, null, false);
+        _ = DropIntoCopier(paths);
+    }
+
+    /// <summary>
+    /// ARRASTRAR ARCHIVOS AL COPIADOR. Se pregunta siempre lo mismo y con las CUATRO
+    /// posibilidades que pidió el usuario:
+    ///   1. a esta misma lista, al mismo destino que ya tiene;
+    ///   2. a esta misma lista, cambiándole el destino (se elige carpeta);
+    ///   3. a una lista NUEVA, eligiendo su destino;
+    ///   4. a una lista NUEVA, con el mismo destino que la de ahora.
+    /// Si todavía no hay nada en la lista ni destino, no hay nada que preguntar: los
+    /// archivos entran y XoPy pide la carpeta una sola vez.
+    /// </summary>
+    private async Task DropIntoCopier(IReadOnlyList<string> paths)
+    {
+        EnsureDefaultList();
+        var current = _activeList;
+        var currentDestination = current?.Destination?.Trim() ?? string.Empty;
+        var hasCurrent = current is not null && (current.Items.Count > 0 || currentDestination.Length > 0);
+        if (!hasCurrent)
+        {
+            await HandleExternalFiles(paths, null, false);
+            return;
+        }
+
+        var destinoActual = currentDestination.Length > 0 ? currentDestination : "sin destino todavía";
+        // Textos cortos: el cuadro se hace tan ancho como pidan sus botones y con frases
+        // largas no caben los cinco. La explicación completa va en el detalle de abajo.
+        var opciones = new[]
+        {
+            "Esta lista, mismo destino",
+            "Esta lista, otro destino…",
+            "Lista nueva, otro destino…",
+            "Lista nueva, mismo destino",
+            "Cancelar"
+        };
+        var elegido = PromptDialog.Ask(this, _palette,
+            "Archivos soltados en XoPy",
+            $"{Format.Files(paths.Count)} {Format.Plural(paths.Count, "listo", "listos")} para copiar. ¿Dónde van?",
+            $"Lista de ahora: «{current!.DisplayName}»  ·  destino: {destinoActual}\n\n" +
+            "· Esta lista, mismo destino: se ponen al final de la lista que estás viendo y van a su misma carpeta.\n" +
+            "· Esta lista, otro destino: se añaden a la misma lista, pero TODA la lista pasa a copiarse a la carpeta que elijas.\n" +
+            "· Lista nueva, otro destino: se crea otra lista de copia y se elige a dónde va (puede copiarse A LA VEZ que la de ahora).\n" +
+            "· Lista nueva, mismo destino: se crea otra lista que copia a la misma carpeta que la de ahora.",
+            opciones);
+        if (elegido < 0 || elegido >= opciones.Length - 1) { SetStatus("No se ha añadido nada."); return; }
+
+        var nuevaLista = elegido >= 2;
+        var preguntarCarpeta = elegido is 1 or 2;
+
+        TransferList destinoLista;
+        if (nuevaLista)
+        {
+            destinoLista = new TransferList
+            {
+                Name = $"Lista de copia {_lists.Count + 1}",
+                Destination = elegido == 3 ? currentDestination : string.Empty
+            };
+            _lists.Add(destinoLista);
+            SwitchToList(destinoLista);
+        }
+        else
+        {
+            destinoLista = current;
+        }
+
+        if (preguntarCarpeta && !PromptDestinationForList(destinoLista, sayNothingIfCancelled: true))
+        {
+            // Sin carpeta no se copia a ninguna parte, pero los archivos SÍ se añaden: así
+            // no se pierde el arrastre y basta con pulsar «Destino» cuando se decida.
+            SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
+        }
+
+        await AddPathsAsync(paths, destinoLista, askDestination: false);
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+
+        var destinoFinal = destinoLista.Destination?.Trim() ?? string.Empty;
+        SetStatus(destinoFinal.Length > 0
+            ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» → {destinoFinal}. Pulsa Copiar cuando quieras."
+            : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}». Elige el destino y pulsa Copiar.");
     }
 
     /// <param name="askDestination">
@@ -143,7 +224,7 @@ public sealed partial class MainForm
             // Al añadir archivos se pregunta SIEMPRE la carpeta de destino, aunque la lista
             // conserve la última usada: el destino nunca viene prefijado (pedido explícito).
             if (askDestination && (targetList ?? _activeList) is { } list &&
-                _items.Count > 0 && !_engine.IsRunning)
+                _items.Count > 0 && !AnyEngineRunning)
                 PromptDestinationForList(list, sayNothingIfCancelled: true);
 
             UpdateJobs();
@@ -478,32 +559,38 @@ public sealed partial class MainForm
         => _childCount.TryGetValue(item.Id, out var count) ? count : 0;
 
     /// <summary>
-    /// Junta en el orden visual un elemento con todo lo que cuelga de él, respetando el
-    /// orden que ya tenían entre ellos. Se usa con las carpetas PLEGADAS (que se ven como
-    /// una sola fila: si sus archivos estuvieran repartidos por la lista, los trozos que
-    /// quedan fuera no se verían) y al mover una carpeta entera.
+    /// Junta un elemento con todo lo que cuelga de él, respetando el orden que ya tenían
+    /// entre ellos. Se usa para DIBUJAR las carpetas plegadas: como se ven en una sola
+    /// fila, si sus archivos estuvieran repartidos por la lista los trozos de fuera no se
+    /// verían por ninguna parte.
+    ///
+    /// OJO: trabaja sobre una COPIA del orden, nunca sobre <see cref="_visualOrder"/>.
+    /// Antes tocaba el orden de verdad y pasaba esto: se subía un archivo por encima de
+    /// otro, se replegaba la carpeta y el archivo volvía solo a su sitio de antes — el
+    /// orden que el usuario acababa de poner a mano se perdía. Ahora replegar y desplegar
+    /// es solo una forma de mirar la lista: el orden manual no se toca jamás.
     /// </summary>
-    private bool GatherBlock(TransferItem item)
+    private bool GatherBlockInto(List<Guid> order, TransferItem item)
     {
         var block = BlockIds(item);
         if (block.Count < 2) return false;
 
         var positions = new List<int>();
-        for (var index = 0; index < _visualOrder.Count; index++)
-            if (block.Contains(_visualOrder[index])) positions.Add(index);
+        for (var index = 0; index < order.Count; index++)
+            if (block.Contains(order[index])) positions.Add(index);
         if (positions.Count < 2) return false;
 
         // Ya está junto: nada que hacer (el caso normal, y hay que salir barato porque
         // esto se comprueba en cada repintado).
         if (positions[^1] - positions[0] == positions.Count - 1) return false;
 
-        var ordered = positions.Select(index => _visualOrder[index]).ToList();
+        var ordered = positions.Select(index => order[index]).ToList();
         ordered.Remove(item.Id);
         ordered.Insert(0, item.Id);
 
         var at = positions[0];
-        _visualOrder.RemoveAll(block.Contains);
-        _visualOrder.InsertRange(Math.Min(at, _visualOrder.Count), ordered);
+        order.RemoveAll(block.Contains);
+        order.InsertRange(Math.Min(at, order.Count), ordered);
         return true;
     }
 
@@ -590,8 +677,10 @@ public sealed partial class MainForm
         }
         if (scattered.Count > 0)
         {
-            foreach (var folder in scattered.DistinctBy(item => item.Id)) GatherBlock(folder);
-            flat = VisualItems();
+            // Copia de trabajo: el orden manual (_visualOrder) se queda como está.
+            var shown = _visualOrder.ToList();
+            foreach (var folder in scattered.DistinctBy(item => item.Id)) GatherBlockInto(shown, folder);
+            flat = shown.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
         }
 
         var result = new List<TransferItem>(flat.Count);
@@ -740,6 +829,9 @@ public sealed partial class MainForm
         RestoreScroll(topIndex, keepVisible);
         UpdateQueueViewButtons();
         UpdateScrollCover();
+        // El resaltado de la ruta depende de en qué fila ha quedado cada cosa: al rehacer
+        // las filas hay que volver a calcularlo o se queda señalando las de antes.
+        RefreshHighlightAfterRebuild();
     }
 
     /// <summary>
@@ -916,7 +1008,7 @@ public sealed partial class MainForm
         {
             try { _list.Invalidate(row.Bounds); } catch { }
         }
-        if (!changed && _engine.IsRunning)
+        if (!changed && ViewEngine.IsRunning)
         {
             // Aunque no cambie ningún texto, la barra de la fila en curso avanza: se
             // refresca solo esa fila.
@@ -1621,12 +1713,13 @@ public sealed partial class MainForm
         // de pegar o de arrastrar es meter esto en alguna lista sin terminar. La primera
         // opción es, por eso, añadirlo a la lista que ya está con su mismo destino; la
         // segunda, dejarlo en una lista propia que arranca sola al llegarle el turno.
-        var paused = _engine.IsPaused;
+        var paused = EngineOf(_runningList).IsPaused;
         var target = UnfinishedListName();
         var detail = $"· Añadir a «{target}»: los archivos se meten en esa lista y van al MISMO destino que ella" +
                      (paused ? " (sigue en pausa: arrancan en cuanto la reanudes)." : ".") + "\n" +
                      $"· Dejarlos en «{mine}»: esta lista conserva su propio destino y arranca sola cuando termine la de delante.\n" +
-                     "· Copiar a la vez: se abre otra ventana de XoPy y las dos copias van en paralelo (más lento si es el mismo disco).";
+                     "· Copiar a la vez: las dos copias avanzan en paralelo EN ESTA MISMA VENTANA, cada una con su lista " +
+                     "(se cambia de una a otra en el panel TRABAJOS). Es más lento si las dos van al mismo disco.";
 
         var choice = PromptDialog.Ask(this, _palette, "¿Dónde pongo estos archivos?",
             paused
@@ -1647,7 +1740,7 @@ public sealed partial class MainForm
                 QueueListForLater(operation);
                 break;
             case 2:
-                LaunchSeparateWindow(operation);
+                StartSideBySide(operation);
                 break;
         }
     }
@@ -1678,7 +1771,7 @@ public sealed partial class MainForm
         UpdateJobs();
         // Si la de delante está parada, se avisa: si no, el usuario se queda mirando una
         // lista «esperando turno» que no arranca nunca y parece que XoPy no hace nada.
-        SetStatus(_engine.IsPaused
+        SetStatus(EngineOf(_runningList).IsPaused
             ? $"«{_activeList.DisplayName}» esperará turno. Ojo: la copia de delante está EN PAUSA y no arrancará nada hasta que la reanudes."
             : $"«{_activeList.DisplayName}» esperará turno: arrancará al terminar la copia actual.");
     }
@@ -1702,6 +1795,38 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// COPIAR A LA VEZ, SIN ABRIR OTRA VENTANA. La lista que se está viendo arranca con el
+    /// segundo motor y las dos copias avanzan en paralelo dentro de esta ventana; en el
+    /// panel TRABAJOS se ve cuál es cuál y se pasa de una a otra con un clic. Antes esto
+    /// abría otro XoPy y, además, la ventana nueva recibía la petición por el camino de
+    /// las instancias repetidas: acababa copiando lo que ya estaba copiando la primera.
+    /// </summary>
+    private void StartSideBySide(OperationType operation)
+    {
+        if (_engine2.IsRunning)
+        {
+            // Dos copias a la vez es el límite de esta ventana; la tercera sí se va a una
+            // ventana aparte (con su propia lista, no con la de aquí).
+            SetStatus("Ya hay dos copias a la vez en esta ventana: la tercera se abre en una ventana nueva.");
+            LaunchSeparateWindow(operation);
+            return;
+        }
+        if (_activeList is null || ReferenceEquals(_activeList, _runningList))
+        {
+            SetStatus("Crea otra lista de copia (botón + del panel TRABAJOS) para copiar a la vez.");
+            return;
+        }
+        if (!_activeList.Items.Any(item => item.Kind != ItemKind.Folder))
+        {
+            SetStatus("Esta lista no tiene archivos que copiar.");
+            return;
+        }
+        _sideRequested = true;
+        _activeList.Queued = false;
+        StartTransfer(operation);
+    }
+
+    /// <summary>
     /// Entrecomilla una ruta para la línea de órdenes de Windows. LA BARRA FINAL IMPORTA:
     /// en «E:\» la barra anula la comilla de cierre y todo lo que viene detrás acaba
     /// metido dentro del destino (era el fallo de la extensión del Explorador). La regla
@@ -1717,7 +1842,10 @@ public sealed partial class MainForm
 
     private void LaunchSeparateWindow(OperationType operation)
     {
-        var sources = BasisItems().Select(item => item.SourcePath)
+        // SIEMPRE LA LISTA ENTERA, nunca lo seleccionado. Con BasisItems(), si había una
+        // fila marcada la ventana nueva copiaba SOLO ese archivo y el resto de la lista se
+        // borraba aquí al vaciarla: justo el fallo de «la segunda copia copia un archivo».
+        var sources = RootItems().Select(item => item.SourcePath)
             .Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
         if (sources.Count == 0)
         {
@@ -1884,9 +2012,20 @@ public sealed partial class MainForm
 
     private async Task StartTransferAsync(OperationType operation)
     {
-        if (_engine.IsRunning)
+        // DOS COPIAS A LA VEZ EN LA MISMA VENTANA. Si la petición viene de «Copiar a la
+        // vez» se usa el segundo motor y no se pregunta nada: la lista que se está viendo
+        // arranca en paralelo con la que ya iba.
+        var side = _sideRequested;
+        _sideRequested = false;
+        if (side && (_engine2.IsRunning || !_engine.IsRunning)) side = false;
+        if (_engine.IsRunning && !side)
         {
             HandleBusy(operation);
+            return;
+        }
+        if (side && ReferenceEquals(_activeList, _runningList))
+        {
+            SetStatus("Esa lista ya se está copiando.");
             return;
         }
 
@@ -2289,14 +2428,16 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
 
-        // Se anota qué lista está copiando el motor: así se puede mirar otra lista mientras
-        // la copia sigue, y el panel de trabajos sabe cuál marcar como «Copiando ahora».
-        _runningList = _activeList;
+        // Se anota qué lista está copiando cada motor: así se puede mirar otra lista
+        // mientras la copia sigue, y el panel de trabajos sabe cuál marcar como «Copiando
+        // ahora». Con dos copias a la vez hay dos listas marcadas, una por motor.
+        var engine = side ? _engine2 : _engine;
+        if (side) _runningList2 = _activeList; else _runningList = _activeList;
         if (_activeList is not null) _activeList.Queued = false;
 
-        if (!_engine.Start(targets, options))
+        if (!engine.Start(targets, options))
         {
-            _runningList = null;
+            if (side) _runningList2 = null; else _runningList = null;
             var missing = targets.Count(item => item.State == ItemState.Failed && item.Error?.Contains("ya no existe") == true);
             SetStatus(missing > 0
                 ? $"No se pudo transferir: {Format.Files(missing)} de origen ya no existen (se movieron antes). Añádelos de nuevo."
@@ -2410,7 +2551,7 @@ public sealed partial class MainForm
         _store.Save(_settings);
         UpdateMultiThreadButton();
         var threads = _settings.MultiThreadCopy ? Math.Clamp(_settings.Parallelism, 1, 16) : 1;
-        try { _engine.SetParallelism(threads); }
+        try { ViewEngine.SetParallelism(threads); }
         catch { }
         SetStatus(_settings.MultiThreadCopy
             ? $"Multihilo activado: {threads} archivos a la vez."
@@ -2421,7 +2562,7 @@ public sealed partial class MainForm
 
     private void ToggleSelectedFilePause()
     {
-        if (!_engine.IsRunning) { SetStatus("No hay una transferencia en curso."); return; }
+        if (!ViewEngine.IsRunning) { SetStatus("No hay una transferencia en curso."); return; }
         var files = SelectedItems()
             .SelectMany(item => item.Kind == ItemKind.Folder ? Descendants(item) : new[] { item })
             .Where(item => item.Kind == ItemKind.File)
@@ -2429,11 +2570,11 @@ public sealed partial class MainForm
             .ToList();
         if (files.Count == 0) { SetStatus("Selecciona uno o varios archivos en la lista."); return; }
 
-        var pause = files.Any(item => !_engine.IsItemPaused(item) && item.State is not (ItemState.Completed or ItemState.Failed or ItemState.Skipped or ItemState.Cancelled));
+        var pause = files.Any(item => !ViewEngine.IsItemPaused(item) && item.State is not (ItemState.Completed or ItemState.Failed or ItemState.Skipped or ItemState.Cancelled));
         foreach (var item in files)
         {
-            if (pause) _engine.PauseItem(item);
-            else _engine.ResumeItem(item);
+            if (pause) ViewEngine.PauseItem(item);
+            else ViewEngine.ResumeItem(item);
         }
         SetStatus(pause ? $"Pausando {Format.Files(files.Count)}…" : $"Reanudando {Format.Files(files.Count)}…");
         SyncRows();
@@ -2447,9 +2588,9 @@ public sealed partial class MainForm
         if (pauseItem is null) return;
         var files = SelectedItems().SelectMany(item => item.Kind == ItemKind.Folder ? Descendants(item) : new[] { item })
             .Where(item => item.Kind == ItemKind.File).DistinctBy(item => item.Id).ToList();
-        var canPause = _engine.IsRunning && files.Any(item => item.State is not (ItemState.Completed or ItemState.Failed or ItemState.Skipped or ItemState.Cancelled));
+        var canPause = ViewEngine.IsRunning && files.Any(item => item.State is not (ItemState.Completed or ItemState.Failed or ItemState.Skipped or ItemState.Cancelled));
         pauseItem.Enabled = canPause;
-        pauseItem.Text = files.Count > 0 && files.All(_engine.IsItemPaused)
+        pauseItem.Text = files.Count > 0 && files.All(ViewEngine.IsItemPaused)
             ? "Reanudar lo seleccionado"
             : "Pausar lo seleccionado";
     }
@@ -2594,9 +2735,10 @@ public sealed partial class MainForm
 
     private void TogglePause()
     {
-        if (!_engine.IsRunning) return;
-        var paused = !_engine.IsPaused;
-        _engine.SetPaused(paused);
+        var engine = ViewEngine;
+        if (!engine.IsRunning) return;
+        var paused = !engine.IsPaused;
+        engine.SetPaused(paused);
         _pauseButton.Text = paused ? "Reanudar" : "Pausar";
         _pauseButton.Image = Icons.Glyph(paused ? Icons.Play : Icons.Pause, _palette.Text, 18);
         if (_trayPauseItem is not null) _trayPauseItem.Text = paused ? "Reanudar" : "Pausar";
@@ -2606,17 +2748,30 @@ public sealed partial class MainForm
         UpdateFooter();
     }
 
+    /// <summary>Se ha pedido «Copiar a la vez»: la próxima copia va al segundo motor.</summary>
+    private bool _sideRequested;
+
     private void SkipCurrent()
     {
-        if (!_engine.IsRunning) { SetStatus("No hay ninguna transferencia en curso."); return; }
-        _engine.SkipCurrent();
-        SetStatus("Saltando el archivo actual…");
+        var engine = ViewEngine;
+        if (!engine.IsRunning) { SetStatus("No hay ninguna transferencia en curso."); return; }
+        // Saltar funciona TAMBIÉN EN PAUSA: el archivo se abandona donde esté y la copia
+        // sigue por el siguiente (si estaba en pausa, al reanudar ya no vuelve a él).
+        if (!engine.SkipCurrent())
+        {
+            SetStatus("Ahora mismo no hay ningún archivo abierto que saltar.");
+            return;
+        }
+        SetStatus(engine.IsPaused
+            ? "Archivo saltado. La copia sigue en pausa: pulsa Reanudar para continuar con el siguiente."
+            : "Saltando el archivo actual…");
     }
 
     private void StopTransfer()
     {
-        if (!_engine.IsRunning) return;
-        _engine.Cancel();
+        var engine = ViewEngine;
+        if (!engine.IsRunning) return;
+        engine.Cancel();
         SetStatus("Cancelando… se eliminarán los archivos temporales.");
         UpdateButtons();
     }
@@ -2804,23 +2959,30 @@ public sealed partial class MainForm
         };
     }
 
-    private void OnEngineFinished()
+    private void OnEngineFinished(CopyEngine engine)
     {
-        _wasRunning = false;
+        var second = ReferenceEquals(engine, _engine2);
+        // Con dos copias a la vez, que termine una NO significa que haya terminado todo:
+        // la otra sigue y la ventana no puede comportarse como si estuviera parada.
+        var other = second ? _engine.IsRunning : _engine2.IsRunning;
+        if (!other) _wasRunning = false;
         // La lista que acaba de terminar puede NO ser la que se está viendo (se puede
-        // preparar otra mientras se copia): los recuentos y el historial se hacen sobre la
-        // que ha copiado de verdad, no sobre la que hay delante.
-        var finishedList = _runningList;
+        // preparar otra mientras se copia, o puede ser la segunda copia en paralelo): los
+        // recuentos y el historial se hacen sobre la que ha copiado de verdad.
+        var finishedList = second ? _runningList2 : _runningList;
         var finishedItems = finishedList?.Items ?? _items;
-        _runningList = null;
-        _pauseButton.Text = "Pausar";
-        _pauseButton.Image = Icons.Glyph(Icons.Pause, _palette.Text, 18);
-        _pauseButton.BackColor = _palette.Raised;
-        _pauseButton.ForeColor = _palette.Text;
-        if (_trayPauseItem is not null) _trayPauseItem.Text = "Pausar";
+        if (second) _runningList2 = null; else _runningList = null;
+        if (!ViewEngine.IsPaused)
+        {
+            _pauseButton.Text = "Pausar";
+            _pauseButton.Image = Icons.Glyph(Icons.Pause, _palette.Text, 18);
+            _pauseButton.BackColor = _palette.Raised;
+            _pauseButton.ForeColor = _palette.Text;
+            if (_trayPauseItem is not null) _trayPauseItem.Text = "Pausar";
+        }
 
-        _sessionBytes = _engine.DoneBytes;
-        _sessionElapsed = _engine.Elapsed;
+        _sessionBytes = engine.DoneBytes;
+        _sessionElapsed = engine.Elapsed;
 
         var failed = finishedItems.Count(item => item.State == ItemState.Failed);
         var cancelled = finishedItems.Count(item => item.State == ItemState.Cancelled);
@@ -2859,13 +3021,14 @@ public sealed partial class MainForm
         _trayPercent = -1;
         _trayJobs = 0;
         _completedAt = DateTime.Now;
-        Text = failed > 0 ? "XoPy — completado con errores" : "XoPy — completado";
+        if (!other) Text = failed > 0 ? "XoPy — completado con errores" : "XoPy — completado";
 
         // Si ya no queda nada pendiente EN LA LISTA QUE SE VE, la vista «En cola» se quedaría
         // vacía: se pasa sola a «Finalizados» para enseñar el resultado en vez de una lista
         // en blanco. Si se está mirando otra lista con cosas pendientes, no se toca nada.
+        var viendoLaQueTermino = finishedList is null || ReferenceEquals(finishedList, _activeList);
         var quedaPendiente = _items.Any(item => item.Kind != ItemKind.Folder && !IsFinished(item));
-        if (!quedaPendiente && _items.Count > 0 && !_showFinished) _showFinished = true;
+        if (viendoLaQueTermino && !quedaPendiente && _items.Count > 0 && !_showFinished) _showFinished = true;
         UpdateQueueViewButtons();
 
         _finishedCount = -1;
@@ -2874,7 +3037,7 @@ public sealed partial class MainForm
         UpdateButtons();
         UpdateJobs();
         RefreshLog();
-        if (IsHandleCreated) Taskbar.Clear(Handle);
+        if (IsHandleCreated && !other) Taskbar.Clear(Handle);
 
         if (_settings.PlaySoundWhenDone)
         {
@@ -2915,7 +3078,7 @@ public sealed partial class MainForm
         if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && _lastOperation is OperationType.Copy or OperationType.Move)
             OpenFolder(string.IsNullOrWhiteSpace(_lastDestination) ? _destination.Text.Trim() : _lastDestination);
 
-        if (failed == 0 && cancelled == 0 && _settings.ShutdownWhenDone)
+        if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
             try { Process.Start(new ProcessStartInfo("shutdown", "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
         }
@@ -2935,7 +3098,7 @@ public sealed partial class MainForm
         {
             _ = Task.Run(async () =>
             {
-                for (var waited = 0; waited < 120000 && _engine.IsRunning; waited += 200)
+                for (var waited = 0; waited < 120000 && AnyEngineRunning; waited += 200)
                     await Task.Delay(200);
                 await Task.Delay(800);
                 try
@@ -2955,7 +3118,7 @@ public sealed partial class MainForm
         // «Cerrar al terminar» solo cierra la VENTANA de la copia; el proceso, el icono de la
         // bandeja y el interceptor de Ctrl+V siguen activos para las próximas copias. Antes se
         // hacía Application.Exit(), que mataba la aplicación entera y dejaba de funcionar.
-        if (failed == 0 && cancelled == 0 && _settings.CloseWhenDone && _lastOperation is OperationType.Copy or OperationType.Move)
+        if (failed == 0 && cancelled == 0 && !other && _settings.CloseWhenDone && _lastOperation is OperationType.Copy or OperationType.Move)
         {
             BeginInvoke(new Action(() => HideAfterTransfer()));
         }
@@ -2970,11 +3133,15 @@ public sealed partial class MainForm
         if (next is null) return false;
         next.Queued = false;
         var operation = next.QueuedOperation;
+        // Si el motor principal sigue ocupado (la otra copia en paralelo), la lista en
+        // espera arranca con el motor libre en vez de preguntar «¿qué hago?» otra vez.
+        var side = _engine.IsRunning && !_engine2.IsRunning;
         BeginInvoke(new Action(() =>
         {
             try
             {
                 SwitchToList(next);
+                _sideRequested = side;
                 SetStatus($"Empieza «{next.DisplayName}», que estaba esperando turno.");
                 StartTransfer(operation);
             }
@@ -3131,17 +3298,23 @@ public sealed partial class MainForm
     /// </summary>
     private double EnginePercent()
     {
-        var total = _engine.TotalBytes;
-        return total > 0 ? Math.Clamp(_engine.DoneBytes * 100d / total, 0, 100) : 0;
+        var engine = ViewEngine;
+        var total = engine.TotalBytes;
+        return total > 0 ? Math.Clamp(engine.DoneBytes * 100d / total, 0, 100) : 0;
     }
 
     /// <summary>Elementos de la lista que el motor está copiando (para el icono y el título).</summary>
     private List<TransferItem> RunningItems()
-        => _runningList is not null ? _runningList.Items : _items;
+    {
+        if (_activeList is not null && IsListRunning(_activeList)) return _activeList.Items;
+        if (_runningList is not null && _engine.IsRunning) return _runningList.Items;
+        if (_runningList2 is not null && _engine2.IsRunning) return _runningList2.Items;
+        return _items;
+    }
 
     private void TimerTick()
     {
-        if (_engine.IsRunning)
+        if (AnyEngineRunning)
         {
             // Con la lista escondida (vista reducida) no hay ninguna fila que mirar: dar
             // tres repasos por segundo a tres mil filas invisibles era trabajo tirado que
@@ -3151,21 +3324,24 @@ public sealed partial class MainForm
             UpdateTitle();
             // Si se está mirando otra lista, la columna de trabajos es lo único que enseña
             // el avance de la copia: se refresca para que no se quede congelada.
-            if (_runningList is not null && _runningList != _activeList) UpdateJobs();
+            if ((_runningList is not null && _runningList != _activeList)
+                || (_runningList2 is not null && _runningList2 != _activeList)) UpdateJobs();
         }
 
         UpdateFooter();
         UpdateButtons();
+        // Un icono y no dos: el de la bandeja solo mientras la ventana está escondida.
+        UpdateTrayPresence();
 
         // Barra de progreso y porcentaje de la barra de tareas de Windows.
         try
         {
             if (IsHandleCreated && !IsDisposed)
             {
-                if (_engine.IsRunning)
+                if (ViewEngine.IsRunning)
                 {
                     var percent = (int)Math.Clamp(Math.Round(EnginePercent()), 0, 100);
-                    var paused = _engine.IsPaused;
+                    var paused = ViewEngine.IsPaused;
                     var error = RunningItems().Any(item => item.State == ItemState.Failed);
                     Taskbar.SetProgress(Handle, percent, paused, error, true);
                     Taskbar.SetOverlay(Handle, percent, paused, error, _settings.DarkTheme);
@@ -3178,7 +3354,7 @@ public sealed partial class MainForm
         }
         catch { }
 
-        if (!_engine.IsRunning && _completedAt != DateTime.MinValue && (DateTime.Now - _completedAt).TotalSeconds > 6)
+        if (!AnyEngineRunning && _completedAt != DateTime.MinValue && (DateTime.Now - _completedAt).TotalSeconds > 6)
         {
             _completedAt = DateTime.MinValue;
             RestoreBaseTrayIcon();
@@ -3187,16 +3363,22 @@ public sealed partial class MainForm
 
     private void UpdateTitle()
     {
-        if (!_engine.IsRunning)
+        var engine = ViewEngine;
+        if (!engine.IsRunning)
         {
-            Text = "XoPy — reemplazo del copiador de Windows";
+            // Puede estar copiando la OTRA lista mientras se mira esta: el título lo dice
+            // en vez de fingir que no pasa nada.
+            Text = AnyEngineRunning
+                ? "XoPy — copiando otra lista"
+                : "XoPy — reemplazo del copiador de Windows";
             return;
         }
         var percent = EnginePercent();
-        var speed = Format.Speed(_engine.SpeedBytesPerSecond);
-        Text = _engine.IsPaused
-            ? $"XoPy — en pausa · {percent:0.0} %"
-            : $"XoPy — {percent:0.0} % ({speed})";
+        var speed = Format.Speed(engine.SpeedBytesPerSecond);
+        var both = _engine.IsRunning && _engine2.IsRunning ? " · 2 copias" : string.Empty;
+        Text = engine.IsPaused
+            ? $"XoPy — en pausa · {percent:0.0} %{both}"
+            : $"XoPy — {percent:0.0} % ({speed}){both}";
     }
 
     /// <summary>
@@ -3208,8 +3390,11 @@ public sealed partial class MainForm
     /// </summary>
     private void UpdateTrayState()
     {
+        // Sin icono en la bandeja (ventana a la vista) no hay nada que repintar: el avance
+        // se ve en el botón de la barra de tareas y en la propia ventana.
+        if (!_tray.Visible) return;
         var percent = (int)Math.Clamp(Math.Round(EnginePercent()), 0, 100);
-        var paused = _engine.IsPaused;
+        var paused = ViewEngine.IsPaused;
         var error = RunningItems().Any(item => item.State == ItemState.Failed);
         var others = PendingJobPercents();
         var jobs = 1 + others.Count;
@@ -3287,9 +3472,10 @@ public sealed partial class MainForm
     private void UpdateButtons()
     {
         if (_copyButton is null) return;
-        var running = _engine.IsRunning;
-        // ¿Se está viendo la lista que el motor está copiando, o se está preparando otra?
-        var viewingRunning = running && (_runningList is null || _runningList == _activeList);
+        // Los botones son los de la lista que se VE: con dos copias a la vez, Pausar y
+        // Detener actúan sobre la copia que se está mirando, no sobre «la primera».
+        var running = AnyEngineRunning;
+        var viewingRunning = IsListRunning(_activeList) || (ViewEngine.IsRunning && _activeList is null);
         var hasItems = _items.Count > 0;
 
         // Añadir archivos está SIEMPRE permitido: se puede ir preparando la siguiente lista
@@ -3333,10 +3519,10 @@ public sealed partial class MainForm
 
         // Se puede estar MIRANDO una lista distinta de la que el motor está copiando. En ese
         // caso los totales son los de la lista que se ve, no los del motor.
-        if (_engine.IsRunning && (_runningList is null || _runningList == _activeList))
+        if (ViewEngine.IsRunning && (IsListRunning(_activeList) || _activeList is null))
         {
-            total = _engine.TotalBytes;
-            done = _engine.DoneBytes;
+            total = ViewEngine.TotalBytes;
+            done = ViewEngine.DoneBytes;
             percent = total > 0 ? Math.Clamp(done * 100d / total, 0, 100) : 0;
         }
         else
@@ -3350,7 +3536,7 @@ public sealed partial class MainForm
         _lastPercent = percent;
         UpdateCountLabel(leaves.Count, total);
         _progress.Value = percent;
-        _progress.FillColor = _items.Any(item => item.State == ItemState.Failed) && !_engine.IsRunning
+        _progress.FillColor = _items.Any(item => item.State == ItemState.Failed) && !ViewEngine.IsRunning
             ? _palette.Warning
             : _palette.Accent;
         // Sin esto, en reposo la barra se quedaba en blanco aunque hubiera porcentaje.
@@ -3362,14 +3548,14 @@ public sealed partial class MainForm
             ? "Sin archivos en la lista"
             : $"{Format.Bytes(done)} de {Format.Bytes(total)} · {percent:0.0} %";
 
-        if (_engine.IsRunning && _engine.IsPaused)
+        if (ViewEngine.IsRunning && ViewEngine.IsPaused)
         {
             _speedLabel.Text = "En pausa · 0 B/s";
         }
-        else if (_engine.IsRunning)
+        else if (ViewEngine.IsRunning)
         {
-            var speed = _engine.SpeedBytesPerSecond;
-            var remaining = _engine.Remaining;
+            var speed = ViewEngine.SpeedBytesPerSecond;
+            var remaining = ViewEngine.Remaining;
             _speedLabel.Text = $"{Format.Speed(speed)}  ·  quedan {Format.Duration(remaining)}";
         }
         else
@@ -3381,14 +3567,14 @@ public sealed partial class MainForm
         }
 
         var runningLeaf = leaves.FirstOrDefault(item => item.State is ItemState.Running or ItemState.Verifying);
-        if (_engine.IsRunning)
+        if (ViewEngine.IsRunning)
         {
             // El archivo en curso YA está en la primera línea de la cabecera. Aquí se dice
             // lo que queda, que es el dato que faltaba y no se repite en ninguna otra parte.
             var pending = leaves.Count(item => !IsFinished(item) && item.State != ItemState.Failed);
             var pendingBytes = leaves.Where(item => !IsFinished(item) && item.State != ItemState.Failed)
                 .Sum(item => Math.Max(0, item.SizeBytes - Math.Max(0, item.TransferredBytes)));
-            _currentLabel.Text = _engine.IsPaused
+            _currentLabel.Text = ViewEngine.IsPaused
                 ? $"En pausa · quedan {Format.Files(pending)} · {Format.Bytes(pendingBytes)}"
                 : $"Quedan {Format.Files(pending)} · {Format.Bytes(pendingBytes)}";
         }
@@ -3405,11 +3591,11 @@ public sealed partial class MainForm
             _currentLabel.Text = "Arrastra archivos o carpetas a la ventana, o usa Añadir archivos.";
         }
 
-        if (_statusLabel is not null && _engine.IsRunning && !string.IsNullOrWhiteSpace(_currentStatus))
+        if (_statusLabel is not null && ViewEngine.IsRunning && !string.IsNullOrWhiteSpace(_currentStatus))
             _statusLabel.Text = _currentStatus;
 
         UpdateTransferHeader(leaves, runningLeaf, done, total, percent);
-        if (_engine.IsRunning) _footerGraph?.Add(_engine.SpeedBytesPerSecond);
+        if (ViewEngine.IsRunning) _footerGraph?.Add(ViewEngine.SpeedBytesPerSecond);
         UpdateStatusTab(percent, done, total, runningLeaf?.RelativePath ?? string.Empty);
     }
 
@@ -3870,7 +4056,7 @@ public sealed partial class MainForm
     {
         FileLog.Write("Error mostrado al usuario: " + message);
         SetStatus(message);
-        if (_engine.IsRunning)
+        if (AnyEngineRunning)
         {
             FileLog.Write("Aviso mostrado solo en la barra de estado: hay una copia en marcha.");
             return;
@@ -3916,7 +4102,7 @@ public sealed partial class MainForm
 
     private void LoadQueueFile()
     {
-        if (_engine.IsRunning) { SetStatus("Detén la transferencia antes de abrir otra cola."); return; }
+        if (AnyEngineRunning) { SetStatus("Detén la transferencia antes de abrir otra cola."); return; }
         if (_loadQueue.ShowDialog(this) != DialogResult.OK) return;
         var loaded = LoadQueueSnapshot(_loadQueue.FileName);
         if (loaded) SetStatus("Cola cargada.");
@@ -3970,7 +4156,7 @@ public sealed partial class MainForm
 
     private void ResumeLastQueue()
     {
-        if (_engine.IsRunning) { SetStatus("Detén la transferencia antes de reanudar la cola."); return; }
+        if (AnyEngineRunning) { SetStatus("Detén la transferencia antes de reanudar la cola."); return; }
         if (!File.Exists(_store.LastQueueFile))
         {
             SetStatus("Todavía no hay ninguna cola guardada.");
@@ -4386,6 +4572,9 @@ public sealed partial class MainForm
             EnsureTrayIcon();
             // El usuario ha pedido ver la ventana: el «arranque oculto» ya no aplica.
             _startHidden = false;
+            // Con la ventana delante sobra el icono junto al reloj: se retira en cuanto
+            // la ventana termina de aparecer (un icono por programa, no dos).
+            try { BeginInvoke(new Action(UpdateTrayPresence)); } catch { }
             // Solo se toca si de verdad hace falta: asignarla recrea la ventana y da un
             // parpadeo (y con la ventana maximizada, saltos raros).
             if (!ShowInTaskbar) ShowInTaskbar = true;
@@ -4423,6 +4612,34 @@ public sealed partial class MainForm
             RescueOffScreen();
             UpdateFooter();
             UpdateButtons();
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// UN SOLO ICONO DE XoPy A LA VISTA. Con la ventana abierta, XoPy ya tiene su botón en
+    /// la barra de tareas (con su barra de progreso y su chapa de porcentaje): el icono de
+    /// al lado del reloj sobra, y eran los DOS iconos que el usuario no quería para un
+    /// solo programa. Ahora el de la bandeja aparece solo cuando la ventana está
+    /// escondida —que es cuando hace falta para recuperarla— y desaparece al volver.
+    /// Quien prefiera tenerlo siempre lo marca en Preferencias.
+    /// </summary>
+    private void UpdateTrayPresence()
+    {
+        try
+        {
+            if (!_trayBuilt && !Visible) { EnsureTrayIcon(); return; }
+            if (_settings.AlwaysShowTrayIcon || !Visible || _startHidden)
+            {
+                EnsureTrayIcon();
+                return;
+            }
+            if (_tray.Visible)
+            {
+                _tray.Visible = false;
+                _trayPercent = -1;
+                _trayJobs = 0;
+            }
         }
         catch { }
     }
@@ -4569,9 +4786,9 @@ public sealed partial class MainForm
         // Archivo → Salir), que es lo que pone _exitRequested a true.
         // Mientras hay una transferencia en marcha SIEMPRE se va a la bandeja, aunque el
         // ajuste esté desactivado: cerrar la ventana no puede abortar una copia a medias.
-        var keepAlive = _settings.MinimizeToTray || _engine.IsRunning;
+        var keepAlive = _settings.MinimizeToTray || AnyEngineRunning;
         FileLog.Write($"Cierre de la ventana: motivo={e.CloseReason}, salir_pedido={_exitRequested}, " +
-                      $"bandeja={_settings.MinimizeToTray}, copiando={_engine.IsRunning}");
+                      $"bandeja={_settings.MinimizeToTray}, copiando={AnyEngineRunning}");
         if (!_exitRequested && keepAlive && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
@@ -4591,12 +4808,13 @@ public sealed partial class MainForm
             return;
         }
 
-        if (_engine.IsRunning)
+        if (AnyEngineRunning)
         {
             var answer = MessageBox.Show(this, "Hay una transferencia en curso. ¿Detenerla y salir?", "XoPy",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) { e.Cancel = true; return; }
             _engine.Cancel();
+            _engine2.Cancel();
         }
 
         // Cierre limpio: se retira la marca del gancho de teclado. Si XoPy se cuelga o lo
@@ -4617,6 +4835,7 @@ public sealed partial class MainForm
             _tabFontActive?.Dispose();
             _tabFontIdle?.Dispose();
             _engine.Cancel();
+            _engine2.Cancel();
             _tray.Visible = false;
             _tray.Dispose();
             _trayPauseItem?.Dispose();

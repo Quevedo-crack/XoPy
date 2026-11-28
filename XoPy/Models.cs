@@ -242,6 +242,32 @@ public sealed class AppSettings
     /// <summary>Lista de archivos a la vista. Se oculta con el botón «Ocultar lista».</summary>
     public bool ShowList { get; set; } = true;
 
+    /// <summary>
+    /// ANCHOS DE COLUMNA FIJADOS A MANO. Siete valores (Archivo y ruta, Subcarpeta, Tamaño,
+    /// Estado, Progreso, Hash origen, Hash destino); 0 = «que lo reparta XoPy». En cuanto
+    /// el usuario arrastra el borde de una columna, ese ancho se guarda aquí y ya no se le
+    /// vuelve a tocar, ni al redimensionar la ventana ni al reabrir el programa.
+    /// </summary>
+    public List<int> ColumnWidths { get; set; } = new();
+
+    /// <summary>
+    /// Ancho en píxeles de la columna de listas/trabajos de la izquierda. Se guarda para
+    /// que al mostrar u ocultar la lista de copia la ventana vuelva como estaba.
+    /// </summary>
+    public int ListPanelWidth { get; set; }
+
+    /// <summary>Ancho de la ventana en formato completo, para no estrecharla al volver.</summary>
+    public int ExpandedWidth { get; set; }
+
+    /// <summary>
+    /// UN SOLO ICONO DE XoPy A LA VISTA. Con la ventana abierta, XoPy ya tiene su botón en
+    /// la barra de tareas: enseñar ADEMÁS el icono junto al reloj son dos iconos para un
+    /// solo programa, que es justo lo que el usuario no quiere. De fábrica el icono del
+    /// área de notificación aparece solo cuando la ventana está escondida. Quien lo quiera
+    /// siempre a la vista (para ver el porcentaje junto al reloj) lo marca aquí.
+    /// </summary>
+    public bool AlwaysShowTrayIcon { get; set; }
+
     public List<string> Favorites { get; set; } = new();
 
     // Opciones con equivalente en TeraCopy (todas se aplican de forma conservadora).
@@ -310,6 +336,13 @@ public sealed class StartupRequest
 
     /// <summary>Prueba de repetición: copiar, recopiar y mover dos veces (--self-test-repeat).</summary>
     public bool SelfTestRepeat { get; set; }
+
+    /// <summary>
+    /// Prueba de los arreglos de la 2.6.7 (--self-test-arreglos): orden manual al replegar,
+    /// anchos de columna, cabecera origen/destino, saltar en pausa, dos copias a la vez en
+    /// la misma ventana, ancho de la ventana al mostrar la lista y un solo icono.
+    /// </summary>
+    public bool SelfTestFixes { get; set; }
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
     public bool VerifyAfterCopy { get; set; }
@@ -366,6 +399,12 @@ public sealed class StartupRequest
                     break;
                 case "--self-test-queue":
                     request.SelfTestQueue = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-arreglos":
+                case "--self-test-fixes":
+                    request.SelfTestFixes = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;

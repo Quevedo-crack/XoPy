@@ -754,12 +754,15 @@ public sealed partial class MainForm
     {
         if (_hdrCopyState is null) return;
 
-        var running = _engine.IsRunning;
+        // El motor de la lista que se está VIENDO: con dos copias a la vez en la misma
+        // ventana, la cabecera enseña la de la lista abierta.
+        var engine = ViewEngine;
+        var running = engine.IsRunning;
         // LA COPIA PARADA ESPERANDO UNA RESPUESTA SE DICE. Mientras hay un cuadro abierto
         // (un conflicto o un error) el motor no toca el disco: el archivo en curso se
         // quedaba clavado con «0 B/s» y «quedan 00:00» y parecía que XoPy se hubiera
         // colgado. Ahora la píldora lo dice y el renglón explica qué hacer.
-        var waiting = running && _engine.IsWaitingForUser;
+        var waiting = running && engine.IsWaitingForUser;
         var stateText = waiting
             ? "Esperando"
             : running
@@ -773,18 +776,21 @@ public sealed partial class MainForm
             : _items.Count == 0 ? "Inactivo"
             : _items.Any(item => item.State == ItemState.Failed) ? "Con errores" : "Preparado";
 
-        _hdrCopyState.Text = stateText;
-        if (_hdrCopyState is PillLabel pillCopy)
-            pillCopy.Accent = _items.Any(item => item.State == ItemState.Failed) ? _palette.Danger
+        // ORIGEN ARRIBA, DESTINO ABAJO. La línea de arriba lleva la píldora del estado y la
+        // RUTA COMPLETA DEL ARCHIVO DE ORIGEN («C:\Users\…\Movies\peli.mkv»); la de abajo,
+        // la ruta completa a donde se está escribiendo («E:\Need for Speed\peli.mkv»).
+        // Antes arriba salía la carpeta de destino y debajo el origen: estaba del revés.
+        _hdrTargetState.Text = stateText;
+        if (_hdrTargetState is PillLabel pillTop)
+            pillTop.Accent = _items.Any(item => item.State == ItemState.Failed) ? _palette.Danger
                 : running ? _palette.AccentSoft
                 : _palette.Raised;
-        // Fila de arriba: el ORIGEN real que se está leyendo (ruta completa del archivo).
         var current = runningLeaf?.SourcePath;
         if (string.IsNullOrWhiteSpace(current) && !string.IsNullOrWhiteSpace(runningLeaf?.CurrentFile))
             current = runningLeaf!.CurrentFile;
-        _hdrCopyPath.Text = string.IsNullOrWhiteSpace(current)
+        _hdrTargetPath.Text = string.IsNullOrWhiteSpace(current)
             ? (running ? "Preparando la transferencia…" : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first
-                ? first : _lastDestination is { Length: > 0 } last ? "Último destino: " + last : "—")
+                ? first : "—")
             : current;
         if (leaves.Count == 0)
         {
@@ -797,13 +803,13 @@ public sealed partial class MainForm
         {
             _hdrCopyInfo.Text = "Contesta al aviso";
         }
-        else if (running && _engine.IsPaused)
+        else if (running && engine.IsPaused)
         {
             _hdrCopyInfo.Text = "En pausa";
         }
         else if (running)
         {
-            var remaining = _engine.Remaining;
+            var remaining = engine.Remaining;
             _hdrCopyInfo.Text = remaining > TimeSpan.Zero
                 ? $"Quedan {Format.Duration(remaining)}"
                 : "Terminando…";
@@ -826,29 +832,17 @@ public sealed partial class MainForm
         _hdrCopyPercent.Text = running && runningLeaf is not null ? $"{fileNow:0.0} %" : "—";
         if (running && runningLeaf is { SizeBytes: > 0 })
             _hdrCopyInfo.Text = $"{Format.Bytes(runningLeaf.TransferredBytes)} de {Format.Bytes(runningLeaf.SizeBytes)}"
-                                + (_engine.IsPaused ? "  ·  en pausa"
+                                + (engine.IsPaused ? "  ·  en pausa"
                                     : waiting ? "  ·  esperando tu respuesta" : string.Empty);
 
-        _hdrTargetState.Text = "Total";
-        if (_hdrTargetState is PillLabel pillTarget)
-            pillTarget.Accent = running && !string.IsNullOrWhiteSpace(_destination.Text) ? _palette.AccentSoft : _palette.Raised;
-        // Fila de en medio: la CARPETA REAL de destino del archivo en curso, no la raíz.
-        var destination = string.IsNullOrWhiteSpace(_destination.Text)
-            ? "Sin destino — se preguntará al copiar"
-            : _destination.Text.Trim();
-        if (runningLeaf is not null && !string.IsNullOrWhiteSpace(_destination.Text))
-        {
-            if (!string.IsNullOrWhiteSpace(runningLeaf.DestinationPath))
-                destination = Path.GetDirectoryName(runningLeaf.DestinationPath) ?? destination;
-            else if (!string.IsNullOrWhiteSpace(runningLeaf.RelativePath))
-            {
-                var relativeFolder = Path.GetDirectoryName(runningLeaf.RelativePath);
-                if (!string.IsNullOrEmpty(relativeFolder) && !string.IsNullOrWhiteSpace(_destination.Text))
-                    destination = Path.Combine(_destination.Text.Trim(), relativeFolder);
-            }
-        }
+        _hdrCopyState.Text = "Destino";
+        if (_hdrCopyState is PillLabel pillBottom)
+            pillBottom.Accent = running && !string.IsNullOrWhiteSpace(_destination.Text) ? _palette.AccentSoft : _palette.Raised;
+        // RUTA COMPLETA HASTA EL ARCHIVO, no la carpeta: el usuario quiere leer de un
+        // vistazo el archivo que se está escribiendo, igual que arriba lee el de origen.
+        var destination = DestinationPathOf(runningLeaf);
         var extras = _settings.ExtraDestinations.Count;
-        _hdrTargetPath.Text = extras > 0 ? $"{destination}  (+{extras})" : destination;
+        _hdrCopyPath.Text = extras > 0 ? $"{destination}  (+{extras})" : destination;
 
         // CUÁNTOS ARCHIVOS VAN. Va en la línea «Total», que se ve en los dos modos: en la
         // ventana reducida la lista está escondida y el pie no existe, así que este era el
@@ -887,14 +881,14 @@ public sealed partial class MainForm
             cola = "parada: hay un aviso esperando respuesta";
             colaCorta = "esperando";
         }
-        else if (running && _engine.IsPaused)
+        else if (running && engine.IsPaused)
         {
             cola = colaCorta = "en pausa";
         }
         else if (running)
         {
-            var speed = _engine.SpeedBytesPerSecond;
-            var remaining = _engine.Remaining;
+            var speed = engine.SpeedBytesPerSecond;
+            var remaining = engine.Remaining;
             cola = speed > 0 ? $"{Format.Speed(speed)}  ·  quedan {Format.Duration(remaining)}" : "calculando…";
             colaCorta = speed > 0 ? $"{Format.Speed(speed)} · {Format.Duration(remaining)}" : "…";
         }
@@ -913,6 +907,28 @@ public sealed partial class MainForm
         _hdrCopyBar.Value = percent;
         _hdrCopyBar.FillColor = _items.Any(item => item.State == ItemState.Failed) && !running ? _palette.Warning : _palette.Accent;
         _hdrTargetPercent.Text = leaves.Count == 0 ? "—" : $"{percent:0.0} %";
+    }
+
+    /// <summary>
+    /// Ruta COMPLETA (carpeta + nombre) a la que va ese archivo. Si el motor aún no la ha
+    /// fijado, se arma con el destino de la lista y la subcarpeta que le toque; si no hay
+    /// archivo en curso, se enseña el destino de la lista para no dejar la línea vacía.
+    /// </summary>
+    private string DestinationPathOf(TransferItem? leaf)
+    {
+        var root = _destination.Text.Trim();
+        if (leaf is not null && !string.IsNullOrWhiteSpace(leaf.DestinationPath)) return leaf.DestinationPath;
+        if (string.IsNullOrWhiteSpace(root)) return "Sin destino — se preguntará al copiar";
+        if (leaf is null) return root;
+        try
+        {
+            var relative = leaf.RelativePath;
+            if (string.IsNullOrWhiteSpace(relative))
+                relative = string.IsNullOrWhiteSpace(leaf.SourcePath) ? leaf.Name : Path.GetFileName(leaf.SourcePath);
+            if (string.IsNullOrWhiteSpace(relative)) return root;
+            return Path.Combine(root, relative);
+        }
+        catch { return root; }
     }
 
     private static string Unir(string head, string tail, string separator) =>
@@ -957,7 +973,7 @@ public sealed partial class MainForm
         var failed = files.Count(item => item.State == ItemState.Failed);
         var ok = files.Count(item => item.State == ItemState.Completed) - verified;
         var completed = files.Where(item => item.State == ItemState.Completed).ToList();
-        var elapsed = _engine.IsRunning ? _engine.Elapsed : _sessionElapsed;
+        var elapsed = ViewEngine.IsRunning ? ViewEngine.Elapsed : _sessionElapsed;
         var bytes = completed.Sum(item => Math.Max(0, item.SizeBytes));
         var time = elapsed > TimeSpan.Zero ? Format.Duration(elapsed) : "—";
 
@@ -991,7 +1007,8 @@ public sealed partial class MainForm
     private void UpdateStatusTab(double percent, long done, long total, string current)
     {
         if (_stOperation is null) return;
-        var running = _engine.IsRunning;
+        var engine = ViewEngine;
+        var running = engine.IsRunning;
         var operationText = _lastOperation switch
         {
             OperationType.Move => "mover",
@@ -1008,10 +1025,10 @@ public sealed partial class MainForm
 
         if (running)
         {
-            var speed = _engine.SpeedBytesPerSecond;
+            var speed = engine.SpeedBytesPerSecond;
             var remaining = speed > 1 && total > done ? TimeSpan.FromSeconds((total - done) / speed) : TimeSpan.Zero;
             _stSpeed.Text = $"Velocidad: {(speed > 0 ? Format.Speed(speed) : "calculando…")}"
-                + (_engine.IsPaused ? "  ·  en pausa" : string.Empty);
+                + (engine.IsPaused ? "  ·  en pausa" : string.Empty);
             _stEta.Text = "Tiempo restante: " + (remaining > TimeSpan.Zero ? Format.Duration(remaining) : "—");
         }
         else
@@ -1442,7 +1459,6 @@ public sealed partial class MainForm
         // temporizador, las columnas se verían con el ancho de la ventana anterior.
         if (_lastSizedClient.IsEmpty && _list is not null && _list.ClientSize.Width > 0)
         {
-            _lastSizedClient = _list.ClientSize;
             ResizeDebounceTick(this, EventArgs.Empty);
             return;
         }
@@ -1452,6 +1468,9 @@ public sealed partial class MainForm
         _resizeDebounce.Start();
     }
 
+    /// <summary>Estado de la lista en el último reparto: tamaño y si estaba vacía.</summary>
+    private bool _lastSizedEmpty = true;
+
     private void ResizeDebounceTick(object? sender, EventArgs e)
     {
         _resizeDebounce.Stop();
@@ -1459,10 +1478,15 @@ public sealed partial class MainForm
         // Primero el reparto de franjas de la ventana (barra, cabecera, pestañas, lista y
         // pie) y después el de columnas: si no, las columnas se calculan con el alto viejo.
         LayoutRootRows();
-        // Si el tamaño no cambió de verdad, no se toca nada: evita repintados en bucle.
-        if (_list.ClientSize == _lastSizedClient && _columnUpdatePending) return;
-        _lastSizedClient = _list.ClientSize;
         if (_columnUpdatePending) return;
+        // NADA CAMBIÓ = NO SE TOCA NADA. Este era el parpadeo de «Mostrar lista»: repartir
+        // columnas movía anchos, mover anchos pedía otro reparto y la lista se quedaba
+        // repintándose sola varias veces por segundo. Ahora solo se recalcula cuando el
+        // hueco de la lista cambia de tamaño o pasa de vacía a con filas (y al revés).
+        var empty = _list.Items.Count == 0;
+        if (_list.ClientSize == _lastSizedClient && empty == _lastSizedEmpty) return;
+        _lastSizedClient = _list.ClientSize;
+        _lastSizedEmpty = empty;
         _columnUpdatePending = true;
         BeginInvoke(new Action(() =>
         {
@@ -1492,9 +1516,67 @@ public sealed partial class MainForm
         ResizeColumns();
     }
 
-    private static void SetWidth(ColumnHeader column, int width)
+    /// <summary>
+    /// COLUMNAS A MEDIDA. XoPy reparte los anchos solo mientras el usuario no los toque:
+    /// en cuanto arrastra el borde de una columna, ese ancho queda fijado (se guarda en los
+    /// ajustes) y ni el reparto automático ni redimensionar la ventana se lo vuelven a
+    /// cambiar. Antes cada reparto pisaba el arrastre y parecía que no se podían mover.
+    /// Un ancho 0 es «columna oculta» (los hashes) y eso sí manda siempre.
+    /// </summary>
+    private void SetWidth(ColumnHeader column, int width)
     {
+        if (width > 0 && ManualWidth(column.Index) is { } manual) width = manual;
         if (column.Width != width) column.Width = width;
+    }
+
+    /// <summary>Ancho que el usuario fijó a mano para esa columna, o null si no tocó nada.</summary>
+    private int? ManualWidth(int index)
+    {
+        var widths = _settings.ColumnWidths;
+        if (widths is null || index < 0 || index >= widths.Count) return null;
+        return widths[index] > 0 ? widths[index] : null;
+    }
+
+    /// <summary>¿Queda alguna columna con ancho puesto a mano?</summary>
+    private bool HasManualWidths()
+        => _settings.ColumnWidths is { } widths && widths.Any(width => width > 0);
+
+    /// <summary>
+    /// El usuario acaba de soltar el borde de una columna: se guarda ese ancho y no se
+    /// vuelve a repartir nada en ese momento (repartir aquí era justo lo que deshacía el
+    /// arrastre). La columna del nombre se recalcula sola en el próximo cambio de tamaño.
+    /// </summary>
+    private void ColumnWidthDragged(int index)
+    {
+        if (_list is null || _updatingColumns) return;
+        if (index < 0 || index >= _list.Columns.Count) return;
+        var width = _list.Columns[index].Width;
+        // Las columnas de hash ocultas tienen ancho 0: eso no es un arrastre del usuario.
+        if (width <= 0) return;
+        var widths = _settings.ColumnWidths ??= new List<int>();
+        while (widths.Count < 7) widths.Add(0);
+        if (widths[index] == width) return;
+        widths[index] = width;
+        // ColumnWidthChanged salta UNA vez, al soltar el ratón: se puede guardar aquí mismo
+        // sin castigar el disco, y así el ancho sigue puesto en el próximo arranque.
+        try { _store.Save(_settings); } catch { }
+        SetStatus($"Ancho de «{_list.Columns[index].Text}» fijado en {width} px. "
+                  + "Para volver al reparto automático: menú de la lista → Restablecer anchos.");
+        UpdateScrollCover();
+        _headerTail?.Repaint();
+        _list.Invalidate();
+    }
+
+    /// <summary>
+    /// Devuelve las columnas al reparto automático de XoPy (menú de la cabecera y F8).
+    /// </summary>
+    private void ResetColumnWidths()
+    {
+        _settings.ColumnWidths = new List<int> { 0, 0, 0, 0, 0, 0, 0 };
+        _store.Save(_settings);
+        _lastSizedClient = Size.Empty;
+        UpdateHashColumns();
+        SetStatus("Anchos de columna restablecidos: XoPy vuelve a repartirlos según la ventana.");
     }
 
     private void UpdateHashColumnsCore()
@@ -1539,14 +1621,15 @@ public sealed partial class MainForm
         var entries = new List<JobLine>();
         foreach (var list in _lists)
         {
-            var running = _engine.IsRunning && list == _runningList;
-            var stage = list.Stage(running, running && _engine.IsPaused);
+            var running = IsListRunning(list);
+            var engine = EngineOf(list);
+            var stage = list.Stage(running, running && engine.IsPaused);
             var files = list.Items.Count(item => item.Kind != ItemKind.Folder);
             var done = list.Items.Count(item => item.Kind != ItemKind.Folder
                 && item.State is ItemState.Completed or ItemState.Skipped);
 
             var detail = running
-                ? $"{(_engine.TotalBytes > 0 ? _engine.DoneBytes * 100d / _engine.TotalBytes : 0):0} % · {Format.Speed(_engine.SpeedBytesPerSecond)}"
+                ? $"{(engine.TotalBytes > 0 ? engine.DoneBytes * 100d / engine.TotalBytes : 0):0} % · {Format.Speed(engine.SpeedBytesPerSecond)}"
                 : files == 0 ? "vacía" : $"{done} de {Format.Files(files)}";
 
             entries.Add(new JobLine(list,
@@ -1635,14 +1718,28 @@ public sealed partial class MainForm
         foreach (var candidate in _items) byId[candidate.Id] = candidate;
 
         // Orden REAL de las filas en pantalla: es lo que permite saber por qué filas pasa
-        // la línea entre una carpeta y su archivo.
-        var order = new Dictionary<Guid, int>(_list.Items.Count);
+        // la línea entre una carpeta y su archivo. UNA CARPETA PUEDE SALIR VARIAS VECES
+        // (una por tramo, con el rótulo «sigue»), así que se guardan TODAS sus posiciones:
+        // antes solo se guardaba la última y el trazo se pintaba desde el tramo que no
+        // tocaba, o cruzaba media lista resaltando filas que no eran de la rama.
+        var order = new Dictionary<Guid, List<int>>(_list.Items.Count);
         var visible = new List<TransferItem>(_list.Items.Count);
         foreach (ListViewItem row in _list.Items)
         {
             if (row.Tag is not TransferItem shown) continue;
-            order[shown.Id] = visible.Count;
+            if (!order.TryGetValue(shown.Id, out var spots)) order[shown.Id] = spots = new List<int>(1);
+            spots.Add(visible.Count);
             visible.Add(shown);
+        }
+
+        // De todas las filas de ese elemento, la más cercana a la fila de referencia.
+        int Nearest(Guid id, int reference)
+        {
+            if (!order.TryGetValue(id, out var spots) || spots.Count == 0) return -1;
+            var best = spots[0];
+            foreach (var spot in spots)
+                if (Math.Abs(spot - reference) < Math.Abs(best - reference)) best = spot;
+            return best;
         }
 
         void Mark(Guid id, int level)
@@ -1669,20 +1766,42 @@ public sealed partial class MainForm
             // Todos los niveles de la propia fila marcada.
             for (var level = 1; level <= Math.Clamp(item.Depth, 0, 12); level++) Mark(item.Id, level);
 
-            // Y el trazo vertical que va de cada padre a su hijo, fila por fila.
+            // Y el trazo vertical que va de cada padre a su hijo, fila por fila. Se parte
+            // de la fila del propio elemento marcado y se va subiendo por la rama: cada
+            // padre se busca en la fila MÁS CERCANA a la de su hijo, que es el tramo al
+            // que de verdad pertenece.
+            var reference = Nearest(item.Id, 0);
             for (var index = 0; index + 1 < chain.Count; index++)
             {
                 var child = chain[index];
                 var parent = chain[index + 1];
-                if (!order.TryGetValue(child.Id, out var childRow) || !order.TryGetValue(parent.Id, out var parentRow)) continue;
+                var childRow = Nearest(child.Id, reference < 0 ? 0 : reference);
+                if (childRow < 0) continue;
+                var parentRow = Nearest(parent.Id, childRow);
+                if (parentRow < 0) continue;
                 var level = Math.Clamp(child.Depth, 1, 12);
                 var from = Math.Min(parentRow, childRow);
                 var to = Math.Max(parentRow, childRow);
                 for (var position = from; position <= to; position++) Mark(visible[position].Id, level);
+                reference = parentRow;
             }
         }
         // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
         if (before > 0 || _highlightChain.Count > 0) _list.Invalidate();
+    }
+
+    /// <summary>
+    /// Vuelve a calcular el resaltado de la ruta después de rehacer las filas. HACE FALTA:
+    /// el resaltado se apoya en la POSICIÓN de cada fila, y al reconstruir la lista (mover
+    /// un archivo, plegar una carpeta, terminar una copia…) todas las posiciones cambian.
+    /// Sin esto, el trazo azul se quedaba pintado por filas que ya no eran de la rama y la
+    /// ruta del archivo marcado aparecía partida o directamente en el sitio equivocado.
+    /// </summary>
+    private void RefreshHighlightAfterRebuild()
+    {
+        if (_list is null || _list.IsDisposed) return;
+        try { UpdateHighlightChain(); }
+        catch { }
     }
 
     // ---------------------------------------------------------------- dibujado de la lista
@@ -1764,9 +1883,14 @@ public sealed partial class MainForm
                     using var plain = new Pen(_palette.Border) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
                     // Sobre la fila marcada el azul de acento se confunde con el fondo de
                     // la selección: ahí la línea se pinta en claro para que se siga viendo.
+                    // LA RUTA MARCADA SE PINTA CONTINUA Y MÁS GRUESA. Con la misma línea de
+                    // puntos que las demás, el resaltado apenas se notaba entre tantas filas:
+                    // ahora el trazo de la rama del archivo seleccionado es una línea sólida
+                    // de 2 px en azul, y sobre la propia fila marcada en azul claro para que
+                    // no se pierda contra el fondo de la selección.
                     using var marked = new Pen(selected ? Blend(_palette.Accent, Color.White, 0.65)
                         : _palette.Accent, 2f)
-                    { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
+                    { DashStyle = System.Drawing.Drawing2D.DashStyle.Solid };
                     Pen GuideFor(int level) => marks is not null && marks.Contains(level) ? marked : plain;
 
                     // Líneas de los niveles de los que CUELGA esta fila. Cada nivel elige su
@@ -2013,10 +2137,16 @@ public sealed partial class MainForm
             var headerHeight = _list.Items.Count > 0
                 ? Math.Max(1, _list.Items[0].Bounds.Top)
                 : _list.ClientSize.Height;
-            _scrollCover.Bounds = new Rectangle(local.X + _list.ClientSize.Width - cover,
+            var bounds = new Rectangle(local.X + _list.ClientSize.Width - cover,
                 local.Y, cover, headerHeight);
-            _scrollCover.Visible = true;
-            _scrollCover.BringToFront();
+            // SOLO SI CAMBIA. Mover el panel y traerlo al frente en cada repaso cambiaba el
+            // orden de dibujo de la ventana y hacía parpadear la zona de la lista.
+            if (_scrollCover.Bounds != bounds) _scrollCover.Bounds = bounds;
+            if (!_scrollCover.Visible)
+            {
+                _scrollCover.Visible = true;
+                _scrollCover.BringToFront();
+            }
         }
         catch
         {
@@ -2038,7 +2168,7 @@ public sealed partial class MainForm
             var used = _list.Columns[1].Width + _list.Columns[2].Width + _list.Columns[3].Width
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
             var available = _list.ClientSize.Width - used - 4 - scrollbar;
-            if (available < 300)
+            if (available < 300 && !HasManualWidths())
             {
                 // En ventanas pequeñas se reduce el resto para que quepa el nombre. Con la
                 // ruta completa encendida, la columna «Subcarpeta» se retira del todo: su
@@ -2052,7 +2182,11 @@ public sealed partial class MainForm
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
                 available = _list.ClientSize.Width - used - 4 - scrollbar;
             }
-            SetWidth(_list.Columns[0], Math.Max(150, available));
+            // La columna del nombre se queda con lo que sobra… salvo que el usuario le haya
+            // dado un ancho a mano: entonces manda el suyo y lo que sobre se deja en blanco
+            // (la cabecera sobrante la pinta ListHeaderTail, así que no hay franja clara).
+            if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
+            else SetWidth(_list.Columns[0], Math.Max(150, available));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna
@@ -2061,8 +2195,13 @@ public sealed partial class MainForm
             for (var index = 0; index < 7; index++) total += _list.Columns[index].Width;
             var spare = _list.ClientSize.Width - total - 4 - scrollbar;
             var last = _list.Columns[6].Width > 0 ? 6 : _list.Columns[5].Width > 0 ? 5 : 4;
-            if (spare > 0) SetWidth(_list.Columns[last], _list.Columns[last].Width + spare);
-            else if (spare < -12) SetWidth(_list.Columns[last], Math.Max(60, _list.Columns[last].Width + spare));
+            // Con anchos puestos a mano no se estira ni se encoge ninguna columna para
+            // cuadrar la fila: sería volver a mover lo que el usuario acaba de colocar.
+            if (!HasManualWidths())
+            {
+                if (spare > 0) SetWidth(_list.Columns[last], _list.Columns[last].Width + spare);
+                else if (spare < -12) SetWidth(_list.Columns[last], Math.Max(60, _list.Columns[last].Width + spare));
+            }
 
             // Con la lista vacía, el ListView nativo seguía mostrando el pulgar de la barra
             // vertical y el tema oscuro de Windows no lo colorea (rectángulo blanco). Si no hay
