@@ -625,6 +625,7 @@ public sealed class CopyEngine
             }
             _clock.Stop();
             Volatile.Write(ref _running, 0);
+            Interlocked.Exchange(ref _finishedAtUtcTicks, DateTime.UtcNow.Ticks);
             lock (_parallelismLock) _activeOptions = null;
             if (items.Any(item => item.Operation == OperationType.Move) && Errors == 0)
                 CleanupMovedFolders(items);
