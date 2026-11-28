@@ -2852,22 +2852,37 @@ public sealed partial class MainForm : Form
             // «nombre (1)» y 3396 errores sin preguntar nada.
             var mismaCarpeta = Path.Combine(folder, "mismaCarpeta");
             Directory.CreateDirectory(mismaCarpeta);
-            var unico = Path.Combine(mismaCarpeta, "unico.bin");
-            File.WriteAllBytes(unico, new byte[4096]);
+            var sueltos = new List<string>();
+            for (var i = 1; i <= 6; i++)
+            {
+                var ruta = Path.Combine(mismaCarpeta, $"m{i}.bin");
+                File.WriteAllBytes(ruta, new byte[4096]);
+                sueltos.Add(ruta);
+            }
             ClearList();
             _destination.Text = mismaCarpeta;
             if (_activeList is not null) _activeList.Destination = mismaCarpeta;
-            WaitForQueueTask(AddPathsAsync(new[] { unico }, askDestination: false));
+            WaitForQueueTask(AddPathsAsync(sueltos, askDestination: false));
             var avisosAntes = _sameFolderBlocked;
             _sameFolderAnswer = 9;                 // responde «Cancelar» sin abrir cuadros
             StartTransfer(OperationType.Copy);
             Pump(900);
-            _sameFolderAnswer = -1;
             var cuantosHay = Directory.GetFiles(mismaCarpeta).Length;
             report.Add($"mismo_sitio_avisos={_sameFolderBlocked - avisosAntes},archivos={cuantosHay}");
             Check(_sameFolderBlocked > avisosAntes,
-                "copiar a la carpeta donde ya está el archivo no avisó de nada");
-            Check(cuantosHay == 1, $"copiar a la misma carpeta creó duplicados ({cuantosHay} archivos)");
+                "copiar un montón de archivos a la carpeta donde ya están no avisó de nada");
+            Check(cuantosHay == 6, $"copiar a la misma carpeta creó duplicados ({cuantosHay} de 6)");
+
+            // Y MOVER a la carpeta donde ya está tampoco hace nada a escondidas, ni
+            // siquiera con un solo archivo (es lo que dejó 3396 errores en el informe).
+            var avisosMover = _sameFolderBlocked;
+            StartTransfer(OperationType.Move);
+            Pump(900);
+            _sameFolderAnswer = -1;
+            var trasMover = Directory.GetFiles(mismaCarpeta).Length;
+            report.Add($"mismo_sitio_mover_avisos={_sameFolderBlocked - avisosMover},archivos={trasMover}");
+            Check(_sameFolderBlocked > avisosMover, "mover a la carpeta donde ya están no avisó de nada");
+            Check(trasMover == 6, $"mover a la misma carpeta tocó los archivos ({trasMover} de 6)");
 
             // ══════════ la lista YA NO PARPADEA mientras se copia ═════════════════════
             // Parpadear = borrar todas las filas y volver a crearlas. Se cuentan esos

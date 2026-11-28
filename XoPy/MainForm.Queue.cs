@@ -2047,56 +2047,76 @@ public sealed partial class MainForm
             }
 
             // ═══ YA ESTÁN AHÍ ═══
-            // Si lo que se va a copiar o mover VIVE YA en la carpeta de destino, no hay
-            // nada que hacer: mover sería borrar el original para nada y copiar llena la
-            // carpeta de «nombre (1)». Se mira para archivos Y PARA CARPETAS: el caso que
-            // se coló (mover el Escritorio al propio Escritorio) acabó en miles de
-            // duplicados y 3396 errores de «no se borró el original». SE PREGUNTA ANTES
-            // DE TOCAR EL DISCO, que es lo que pidió el usuario: avisar, no acumular
-            // errores en silencio.
+            // Lo que se va a copiar o mover VIVE YA en la carpeta de destino.
+            //   · Copiar UNOS POCOS (hasta tres) es duplicarlos a propósito, igual que
+            //     hace Windows con «archivo - copia»: eso se sigue haciendo sin molestar.
+            //   · Copiar MUCHOS, o MOVER cualquier cosa, es el desastre del informe:
+            //     miles de «nombre (1)» y 3396 errores de «no se borró el original» por
+            //     mover el Escritorio al propio Escritorio. Ahí se PREGUNTA antes de
+            //     tocar el disco, que es lo que se pidió: avisar, no acumular errores.
             var yaEstan = basis.Where(item => LivesIn(item, destination)).ToList();
             if (yaEstan.Count > 0)
             {
-                _sameFolderBlocked++;
-                var nombres = string.Join(", ", yaEstan.Take(3).Select(item => item.Name));
-                if (yaEstan.Count > 3) nombres += $" y {yaEstan.Count - 3} más";
                 var mover = operation == OperationType.Move;
-                var opciones = mover
-                    ? new[] { "Elegir otra carpeta…", "Cancelar" }
-                    : new[] { "Elegir otra carpeta…", "Duplicar ahí mismo", "Cancelar" };
-                var queHago = _sameFolderAnswer >= 0
-                    ? Math.Min(_sameFolderAnswer, opciones.Length - 1)
-                    : PromptDialog.Ask(this, _palette,
-                        mover ? "Eso ya está en esa carpeta" : "Ya están en esa carpeta",
-                        $"{nombres}\n\nya está en:\n{destination}",
-                        mover
-                            ? "Mover algo a la carpeta donde ya está no hace nada: XoPy tendría que " +
-                              "copiarlo al lado como «nombre (1)» y borrar el original. Elige otra carpeta."
-                            : "Si duplicas, XoPy dejará «nombre (1)» al lado de cada original. " +
-                              "Normalmente lo que quieres es elegir otra carpeta.",
-                        opciones);
+                var duplicadoAdrede = !mover && yaEstan.Count <= 3;
+                if (!duplicadoAdrede)
+                {
+                    _sameFolderBlocked++;
+                    // Sin nadie delante (XoPy abierto solo para copiar y cerrarse, o para
+                    // la captura del CI) no se puede preguntar: mover se cancela —nunca se
+                    // borra un original por las buenas— y copiar sigue adelante.
+                    var sinNadie = _sameFolderAnswer < 0
+                        && (_startupRequest.ExitWhenDone || _startupRequest.Screenshot);
+                    if (sinNadie)
+                    {
+                        if (mover)
+                        {
+                            SetStatus("No se ha movido nada: los archivos ya están en esa carpeta.");
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        var nombres = string.Join(", ", yaEstan.Take(3).Select(item => item.Name));
+                        if (yaEstan.Count > 3) nombres += $" y {yaEstan.Count - 3} más";
+                        var opciones = mover
+                            ? new[] { "Elegir otra carpeta…", "Cancelar" }
+                            : new[] { "Elegir otra carpeta…", "Duplicar ahí mismo", "Cancelar" };
+                        var queHago = _sameFolderAnswer >= 0
+                            ? Math.Min(_sameFolderAnswer, opciones.Length - 1)
+                            : PromptDialog.Ask(this, _palette,
+                                mover ? "Eso ya está en esa carpeta" : "Ya están en esa carpeta",
+                                $"{nombres}\n\nya está en:\n{destination}",
+                                mover
+                                    ? "Mover algo a la carpeta donde ya está no hace nada: XoPy tendría " +
+                                      "que duplicarlo como «nombre (1)» y borrar el original. Elige otra carpeta."
+                                    : $"Si duplicas, XoPy dejará «nombre (1)» al lado de cada original " +
+                                      $"({Format.Files(yaEstan.Count)}). Normalmente lo que quieres es elegir otra carpeta.",
+                                opciones);
 
-                var duplicar = !mover && queHago == 1;
-                if (queHago == 0)
-                {
-                    if (_sameFolderAnswer >= 0) return;         // en las pruebas no se abre el selector
-                    _pickDestination.Description = mover
-                        ? "Elige la carpeta a la que mover"
-                        : "Elige la carpeta a la que copiar";
-                    if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-                    var elegida = _pickDestination.SelectedPath?.Trim() ?? string.Empty;
-                    if (elegida.Length == 0) return;
-                    destination = elegida;
-                    if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
-                    if (list is not null) list.Destination = destination;
-                    UpdateTargetTab();
-                }
-                else if (!duplicar)
-                {
-                    SetStatus(mover
-                        ? "No se ha movido nada: elige una carpeta distinta de donde ya están."
-                        : "No se ha copiado nada.");
-                    return;
+                        var duplicar = !mover && queHago == 1;
+                        if (queHago == 0)
+                        {
+                            if (_sameFolderAnswer >= 0) return;   // en las pruebas no se abren selectores
+                            _pickDestination.Description = mover
+                                ? "Elige la carpeta a la que mover"
+                                : "Elige la carpeta a la que copiar";
+                            if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
+                            var elegida = _pickDestination.SelectedPath?.Trim() ?? string.Empty;
+                            if (elegida.Length == 0) return;
+                            destination = elegida;
+                            if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
+                            if (list is not null) list.Destination = destination;
+                            UpdateTargetTab();
+                        }
+                        else if (!duplicar)
+                        {
+                            SetStatus(mover
+                                ? "No se ha movido nada: elige una carpeta distinta de donde ya están."
+                                : "No se ha copiado nada.");
+                            return;
+                        }
+                    }
                 }
             }
 
