@@ -2329,7 +2329,15 @@ public sealed partial class MainForm
             if (!HasManualWidths())
             {
                 if (spare > 0) SetWidth(_list.Columns[last], _list.Columns[last].Width + spare);
-                else if (spare < -12) SetWidth(_list.Columns[last], Math.Max(60, _list.Columns[last].Width + spare));
+                else if (spare < -12)
+                {
+                    // Se encoge la última columna para cuadrar la fila, PERO NUNCA POR
+                    // DEBAJO DE LO QUE NECESITA SU DATO. Antes bajaba hasta 60 px y la
+                    // cabecera salía como «Pro…»: si no cabe todo, que se desplace la
+                    // lista; esconder el texto no es una solución.
+                    var floor = Math.Max(60, needed?[last] ?? 60);
+                    SetWidth(_list.Columns[last], Math.Max(floor, _list.Columns[last].Width + spare));
+                }
             }
 
             // Con la lista vacía, el ListView nativo seguía mostrando el pulgar de la barra
