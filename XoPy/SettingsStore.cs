@@ -105,6 +105,15 @@ public sealed class SettingsStore
         }
 
         settings.Favorites ??= new List<string>();
+        settings.ColumnWidths ??= new List<int>();
+        // Siete columnas exactas: si el archivo viene de una versión con otro número, se
+        // ajusta en vez de reventar al leerlo.
+        while (settings.ColumnWidths.Count < 7) settings.ColumnWidths.Add(0);
+        if (settings.ColumnWidths.Count > 7) settings.ColumnWidths = settings.ColumnWidths.Take(7).ToList();
+        for (var index = 0; index < 7; index++)
+            settings.ColumnWidths[index] = Math.Clamp(settings.ColumnWidths[index], 0, 4000);
+        settings.ListPanelWidth = Math.Clamp(settings.ListPanelWidth, 0, 2000);
+        settings.ExpandedWidth = Math.Clamp(settings.ExpandedWidth, 0, 20000);
         settings.ExtraDestinations ??= new List<string>();
         settings.ExtraDestinations = settings.ExtraDestinations
             .Where(path => !string.IsNullOrWhiteSpace(path))

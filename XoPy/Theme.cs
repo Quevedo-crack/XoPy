@@ -1407,5 +1407,19 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
         catch { }
     }
 
+    /// <summary>Fuerza un repintado de la cabecera (tras mover un borde de columna a mano).</summary>
+    public void Repaint()
+    {
+        try
+        {
+            if (Handle == IntPtr.Zero) return;
+            InvalidateRect(Handle, IntPtr.Zero, true);
+        }
+        catch { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
+
     public void Dispose() => Detach();
 }

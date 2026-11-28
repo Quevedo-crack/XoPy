@@ -151,6 +151,31 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.6.7
+
+**Los doce fallos de la 2.6.6, uno por uno.**
+
+Ventana y lista
+
+- **El icono vuelve a ser uno solo.** El de la 2.6.6 enseñaba dos hojas superpuestas y descentradas; ahora es una hoja única, centrada en el círculo, con el rayo bien ancho para que se lea también a 16 píxeles en la barra de tareas.
+- **Se acabó el parpadeo al mostrar y esconder la lista**, y **la ventana conserva su ancho**: si la habías estirado, al volver a enseñar la lista sigue igual de ancha en vez de encogerse a la medida de fábrica.
+- **El ancho de columna que arrastras se queda puesto.** Antes el reparto automático te lo pisaba al momento; ahora manda tu arrastre, se guarda y sigue ahí al abrir XoPy de nuevo. Para volver al reparto automático: menú de la lista → **«Restablecer anchos de columna»** (o F8).
+- **La cabecera está del derecho**: arriba la ruta completa del archivo de **origen**, abajo la ruta completa del **destino** (archivo incluido, no solo la carpeta).
+- **El orden que pones a mano ya no se pierde al replegar una carpeta** y volver a desplegarla.
+- **Al marcar un archivo se resalta su rama entera**, con el codo y la línea de puntos en azul, aunque pasen por filas de otros archivos.
+
+Copia
+
+- **«Saltar» funciona también con la copia en pausa.** Pausas, saltas el archivo que se ha atascado, reanudas y la copia sigue con el siguiente; antes el botón no hacía nada hasta reanudar y a veces se saltaba el archivo equivocado.
+- **Dos copias a la vez, en la misma ventana.** «Copiar a la vez que la copia en marcha» (**Mayús+F5**, menú *Transferencia*) arranca la lista que estás viendo en paralelo con la que ya iba, sin abrir otro XoPy. Cada copia se lleva **sus** archivos: antes la segunda copiaba un solo archivo, o los de la primera.
+- **Arrastrar archivos sobre XoPy pregunta qué hacer** —añadir a la lista, copiar ya, nueva lista o copiar a la vez— en vez de decidir por su cuenta.
+
+Área de notificación
+
+- **Un icono por programa.** Con la ventana a la vista no se queda un segundo icono junto al reloj; aparece al minimizar a la bandeja y desaparece al volver. Si prefieres tenerlo siempre, hay una casilla nueva en **Preferencias**.
+
+Y, por debajo: una prueba automática nueva (`--self-test-arreglos`) que reproduce estos doce fallos en cada compilación, para que no vuelvan.
+
 ## Novedades de la versión 2.6.6
 
 **Los trece fallos de la 2.6.5, uno por uno.**

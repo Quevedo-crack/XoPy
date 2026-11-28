@@ -165,7 +165,13 @@ public sealed class CopyEngine
     private TaskCompletionSource _parallelismChanged = NewSignal();
     private EngineOptions? _activeOptions;
     private int _parallelism = 1;
-    private volatile bool _skipCurrent;
+    // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
+    // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
+    // puesta y quien la encontraba era el archivo SIGUIENTE, que desaparecía sin que nadie
+    // lo hubiera pedido. Ahora se apunta el identificador de cada archivo que se manda
+    // saltar y solo ese lo mira.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _skipIds = new();
+    private List<TransferItem> _current = new();
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
@@ -350,7 +356,8 @@ public sealed class CopyEngine
         _resumeSignal = CompletedSignal();
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
-        _skipCurrent = false;
+        _skipIds.Clear();
+        _current = list;
         _stickyConflict = null;
         _stickyError = null;
         options.Parallelism = Math.Clamp(options.Parallelism, 1, 16);
@@ -429,8 +436,32 @@ public sealed class CopyEngine
         _paused = paused;
     }
 
-    /// <summary>Omite el archivo que se está copiando en este momento.</summary>
-    public void SkipCurrent() => _skipCurrent = true;
+    /// <summary>
+    /// Omite el archivo que se está copiando en este momento, ESTÉ COMO ESTÉ: copiando,
+    /// en pausa general o con ese archivo suelto en pausa. La marca la miran los tres
+    /// caminos de copia (nativo, Robocopy y administrado) en su bucle de avance; aquí
+    /// además se despierta a los que estén esperando en la pausa para que no haya que
+    /// reanudar antes de poder saltar.
+    /// </summary>
+    public bool SkipCurrent()
+    {
+        var marked = 0;
+        foreach (var item in _current)
+        {
+            if (item.Kind == ItemKind.Folder) continue;
+            if (item.State is not (ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring)) continue;
+            _skipIds[item.Id] = 1;
+            marked++;
+        }
+        return marked > 0;
+    }
+
+    /// <summary>Marca para saltar un archivo concreto (menú de la lista).</summary>
+    public void SkipItem(TransferItem item) => _skipIds[item.Id] = 1;
+
+    private bool ShouldSkip(TransferItem item) => !_skipIds.IsEmpty && _skipIds.ContainsKey(item.Id);
+
+    private bool TakeSkip(TransferItem item) => _skipIds.TryRemove(item.Id, out _);
 
     public void Cancel()
     {
@@ -495,6 +526,9 @@ public sealed class CopyEngine
         try
         {
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
+            // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
+            // abre ni el archivo.
+            if (TakeSkip(item)) throw new SkipRequestedException();
             item.State = ItemState.Running;
             item.Error = null;
             item.TransferredBytes = 0;
@@ -1231,9 +1265,9 @@ public sealed class CopyEngine
                 }
                 paused = pauseNow;
                 await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
-                if (_skipCurrent)
+                if (ShouldSkip(item))
                 {
-                    _skipCurrent = false;
+                    TakeSkip(item);
                     throw new SkipRequestedException();
                 }
 
@@ -1315,9 +1349,9 @@ public sealed class CopyEngine
                     suspended = false;
                 }
 
-                if (_skipCurrent)
+                if (ShouldSkip(item))
                 {
-                    _skipCurrent = false;
+                    TakeSkip(item);
                     try { process.Kill(true); } catch { }
                     throw new SkipRequestedException();
                 }
@@ -1382,9 +1416,9 @@ public sealed class CopyEngine
                 }
                 wasPaused = pausedNow;
                 WaitWhilePaused(item, token);
-                if (_skipCurrent)
+                if (ShouldSkip(item))
                 {
-                    _skipCurrent = false;
+                    TakeSkip(item);
                     return NativeMethods.CopyProgressResult.Cancel;
                 }
 
@@ -1689,14 +1723,20 @@ public sealed class CopyEngine
         // bloque leído (miles de veces por segundo), así que no puede costar nada.
         if (!_paused && !IsItemPaused(item)) return;
 
-        while (_paused || IsItemPaused(item))
+        // SALTAR MANDA SOBRE LA PAUSA. La marca de «saltar» se mira DESPUÉS de esta espera,
+        // así que con la copia parada el botón Saltar no hacía nada hasta darle a Reanudar.
+        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item))
         {
             if (IsItemPaused(item)) item.State = ItemState.Paused;
             token.ThrowIfCancellationRequested();
             // La pausa general despierta en el acto; la de un archivo suelto se comprueba
             // cuatro veces por segundo, que para un archivo parado a mano sobra.
             var wake = _resumeSignal.Task;
-            await Task.WhenAny(wake, Task.Delay(250, token)).ConfigureAwait(false);
+            // 120 ms: reanudar despierta en el acto por el aviso; el repaso periódico es
+            // el que atiende «Saltar» y las pausas de un archivo suelto. No se puede
+            // completar el aviso de reanudar para saltar: quedaría cumplido y el resto de
+            // hilos giraría en vacío mientras durase la pausa.
+            await Task.WhenAny(wake, Task.Delay(120, token)).ConfigureAwait(false);
         }
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
@@ -1705,11 +1745,11 @@ public sealed class CopyEngine
     {
         if (!_paused && !IsItemPaused(item)) return;
 
-        while (_paused || IsItemPaused(item))
+        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item))
         {
             if (IsItemPaused(item)) item.State = ItemState.Paused;
             token.ThrowIfCancellationRequested();
-            try { _resumeGate.Wait(250, token); }
+            try { _resumeGate.Wait(120, token); }
             catch (ObjectDisposedException) { Thread.Sleep(40); }
         }
         if (item.State == ItemState.Paused) item.State = ItemState.Running;

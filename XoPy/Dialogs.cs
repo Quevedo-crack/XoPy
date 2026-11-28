@@ -239,6 +239,7 @@ internal sealed class OptionsDialog : Form
     private readonly ChoiceButton _theme;
     private readonly CheckBox _confirmDelete;
     private readonly CheckBox _minimizeToTray;
+    private readonly CheckBox _alwaysTrayIcon;
     private readonly CheckBox _startWithWindows;
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
@@ -352,6 +353,8 @@ internal sealed class OptionsDialog : Form
         _theme = new ChoiceButton(palette, new[] { "Oscuro", "Claro" }, settings.DarkTheme ? 0 : 1);
         _confirmDelete = Check("Pedir confirmación antes de eliminar", settings.ConfirmDelete);
         _minimizeToTray = Check("Minimizar en el área de notificación al cerrar la ventana", settings.MinimizeToTray);
+        _alwaysTrayIcon = Check("Mantener también el icono junto al reloj con la ventana abierta (dos iconos)",
+            settings.AlwaysShowTrayIcon);
         _startWithWindows = Check("Iniciar XoPy al encender el equipo", settings.StartWithWindows);
         // Se aclara el alcance: abrir XoPy a mano SIEMPRE muestra la ventana. Esta casilla
         // solo afecta al arranque automático con Windows.
@@ -569,6 +572,7 @@ internal sealed class OptionsDialog : Form
         right.Controls.Add(Stack(_showFullPath));
         right.Controls.Add(Stack(_askWhenPasting));
         right.Controls.Add(Stack(_minimizeToTray, _startWithWindows));
+        right.Controls.Add(Stack(_alwaysTrayIcon));
 
         var columns = new TableLayoutPanel
         {
@@ -1159,6 +1163,7 @@ internal sealed class OptionsDialog : Form
         Result.DarkTheme = _theme.SelectedIndex == 0;
         Result.ConfirmDelete = _confirmDelete.Checked;
         Result.MinimizeToTray = _minimizeToTray.Checked;
+        Result.AlwaysShowTrayIcon = _alwaysTrayIcon.Checked;
         Result.StartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
@@ -1223,6 +1228,7 @@ internal sealed class OptionsDialog : Form
         target.DarkTheme = Result.DarkTheme;
         target.ConfirmDelete = Result.ConfirmDelete;
         target.MinimizeToTray = Result.MinimizeToTray;
+        target.AlwaysShowTrayIcon = Result.AlwaysShowTrayIcon;
         target.StartWithWindows = Result.StartWithWindows;
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
@@ -1273,6 +1279,7 @@ internal sealed class OptionsDialog : Form
         DarkTheme = source.DarkTheme,
         ConfirmDelete = source.ConfirmDelete,
         MinimizeToTray = source.MinimizeToTray,
+        AlwaysShowTrayIcon = source.AlwaysShowTrayIcon,
         StartWithWindows = source.StartWithWindows,
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
