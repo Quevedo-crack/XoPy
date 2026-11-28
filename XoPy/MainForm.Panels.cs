@@ -1623,58 +1623,100 @@ public sealed partial class MainForm
         {
             var running = IsListRunning(list);
             var engine = EngineOf(list);
-            var stage = list.Stage(running, running && engine.IsPaused);
+            var paused = running && engine.IsPaused;
+            var stage = list.Stage(running, paused);
             var files = list.Items.Count(item => item.Kind != ItemKind.Folder);
             var done = list.Items.Count(item => item.Kind != ItemKind.Folder
                 && item.State is ItemState.Completed or ItemState.Skipped);
+            var bytes = list.Items.Where(item => item.Kind != ItemKind.Folder).Sum(item => Math.Max(0, item.SizeBytes));
 
-            var detail = running
-                ? $"{(engine.TotalBytes > 0 ? engine.DoneBytes * 100d / engine.TotalBytes : 0):0} % · {Format.Speed(engine.SpeedBytesPerSecond)}"
-                : files == 0 ? "vacía" : $"{done} de {Format.Files(files)}";
+            // Porcentaje: el del motor mientras copia, y el de archivos terminados cuando no.
+            var percent = running && engine.TotalBytes > 0
+                ? Math.Clamp(engine.DoneBytes * 100d / engine.TotalBytes, 0, 100)
+                : files > 0 ? Math.Clamp(done * 100d / files, 0, 100) : 0;
 
-            entries.Add(new JobLine(list,
-                $"{TransferList.StageGlyph(stage)}  {list.DisplayName}",
-                $"      {TransferList.StageText(stage)} · {detail}",
-                stage));
+            // De dónde sale: la carpeta común si todo viene del mismo sitio.
+            var sources = list.Items.Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
+                .Select(item => item.SourcePath).ToList();
+            string source;
+            if (sources.Count == 0) source = "Sin archivos añadidos";
+            else if (sources.Count == 1)
+                source = Directory.Exists(sources[0]) ? sources[0] : Path.GetDirectoryName(sources[0]) ?? sources[0];
+            else
+            {
+                var folders = sources.Select(path => Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                source = folders.Count == 1 ? folders[0] : $"{folders.Count} carpetas de origen";
+            }
+
+            var right1 = files == 0 ? "—" : files.ToString("N0") + (files == 1 ? " archivo" : " archivos");
+            var right2 = bytes > 0 ? Format.Bytes(bytes) : "—";
+            // Mientras copia, la segunda cifra es la velocidad y el tiempo que queda: es lo
+            // que se quiere saber de un vistazo cuando hay varias copias en marcha.
+            if (running && !paused)
+            {
+                var remaining = engine.Remaining;
+                right2 = Format.Speed(engine.SpeedBytesPerSecond)
+                         + (remaining > TimeSpan.Zero ? "  ·  " + Format.Duration(remaining) : string.Empty);
+            }
+
+            entries.Add(new JobLine(list, list.DisplayName, source,
+                string.IsNullOrWhiteSpace(list.Destination) ? "Sin destino" : list.Destination,
+                right1, right2, percent, stage, running, paused));
         }
         if (entries.Count == 0)
-            entries.Add(new JobLine(null, "Sin listas de copia", "      Arrastra archivos para empezar", ListStage.Preparada));
+            entries.Add(new JobLine(null, "Sin listas de copia", "Arrastra archivos para empezar",
+                "Sin destino", "—", "—", 0, ListStage.Preparada, false, false));
 
-        var signature = string.Join("\n", entries.Select(entry => entry.Title + entry.Detail))
+        var signature = string.Join("\n", entries.Select(entry =>
+                $"{entry.Title}|{entry.Source}|{entry.Destination}|{entry.Right1}|{entry.Right2}|{entry.Percent:0.0}|{entry.Stage}"))
             + "|" + (_activeList?.Id.ToString() ?? string.Empty);
         if (string.Equals(signature, _jobsSignature, StringComparison.Ordinal)) return;
         _jobsSignature = signature;
 
-        // Mientras se copia, el detalle cambia cada segundo y el panel se rehace: hay que
-        // devolver la selección a su sitio o la línea marcada «salta» sola.
-        var selected = _jobsList.SelectedIndex;
+        // Mientras se copia, el panel se rehace cada poco: hay que devolver la selección a
+        // su sitio o la tarjeta marcada «salta» sola.
+        var selectedList = (_jobsList.SelectedItem as JobLine)?.List ?? _activeList;
         _jobsList.BeginUpdate();
         _jobsList.Items.Clear();
-        foreach (var entry in entries)
-        {
-            _jobsList.Items.Add(entry);
-            _jobsList.Items.Add(new JobLine(entry.List, entry.Detail, string.Empty, entry.Stage) { IsDetail = true });
-        }
-        if (selected >= 0 && selected < _jobsList.Items.Count) _jobsList.SelectedIndex = selected;
+        foreach (var entry in entries) _jobsList.Items.Add(entry);
+        var index = entries.FindIndex(entry => entry.List is not null && ReferenceEquals(entry.List, selectedList));
+        if (index >= 0) _jobsList.SelectedIndex = index;
         _jobsList.EndUpdate();
     }
 
-    /// <summary>Una línea del panel de trabajos.</summary>
+    /// <summary>
+    /// Una tarjeta del panel de trabajos: nombre de la lista, estado, barra de avance, de
+    /// dónde sale y a dónde va, con las cifras a la derecha. Es la forma de FlashCopy Pro,
+    /// que es la que el usuario quiere: de un vistazo se ve qué hace cada copia.
+    /// </summary>
     private sealed class JobLine
     {
-        public JobLine(TransferList? list, string title, string detail, ListStage stage)
+        public JobLine(TransferList? list, string title, string source, string destination,
+            string right1, string right2, double percent, ListStage stage, bool running, bool paused)
         {
             List = list;
             Title = title;
-            Detail = detail;
+            Source = source;
+            Destination = destination;
+            Right1 = right1;
+            Right2 = right2;
+            Percent = percent;
             Stage = stage;
+            Running = running;
+            Paused = paused;
         }
 
         public TransferList? List { get; }
         public string Title { get; }
-        public string Detail { get; }
+        public string Source { get; }
+        public string Destination { get; }
+        public string Right1 { get; }
+        public string Right2 { get; }
+        public double Percent { get; }
         public ListStage Stage { get; }
-        public bool IsDetail { get; init; }
+        public bool Running { get; }
+        public bool Paused { get; }
 
         public override string ToString() => Title;
     }
@@ -1714,14 +1756,23 @@ public sealed partial class MainForm
         var before = _highlightChain.Count;
         _highlightChain.Clear();
         _guideMarks.Clear();
+
+        // SOLO CON UN ARCHIVO MARCADO. Resaltar la rama sirve para contestar a «¿de dónde
+        // sale este archivo?»; con media lista seleccionada no contesta nada y lo único
+        // que se conseguía era pintar de azul carpetas que no tenían que ver. Con cero o
+        // con varias filas marcadas, no se resalta ninguna rama.
+        if (_list is null || _list.SelectedItems.Count != 1)
+        {
+            if (before > 0) _list?.Invalidate();
+            return;
+        }
+        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
+
         var byId = new Dictionary<Guid, TransferItem>(_items.Count);
         foreach (var candidate in _items) byId[candidate.Id] = candidate;
 
-        // Orden REAL de las filas en pantalla: es lo que permite saber por qué filas pasa
-        // la línea entre una carpeta y su archivo. UNA CARPETA PUEDE SALIR VARIAS VECES
-        // (una por tramo, con el rótulo «sigue»), así que se guardan TODAS sus posiciones:
-        // antes solo se guardaba la última y el trazo se pintaba desde el tramo que no
-        // tocaba, o cruzaba media lista resaltando filas que no eran de la rama.
+        // Posiciones REALES de cada fila en pantalla. Una carpeta puede salir varias veces
+        // (una por tramo), así que se guardan todas.
         var order = new Dictionary<Guid, List<int>>(_list.Items.Count);
         var visible = new List<TransferItem>(_list.Items.Count);
         foreach (ListViewItem row in _list.Items)
@@ -1732,16 +1783,6 @@ public sealed partial class MainForm
             visible.Add(shown);
         }
 
-        // De todas las filas de ese elemento, la más cercana a la fila de referencia.
-        int Nearest(Guid id, int reference)
-        {
-            if (!order.TryGetValue(id, out var spots) || spots.Count == 0) return -1;
-            var best = spots[0];
-            foreach (var spot in spots)
-                if (Math.Abs(spot - reference) < Math.Abs(best - reference)) best = spot;
-            return best;
-        }
-
         void Mark(Guid id, int level)
         {
             if (level < 1 || level > 12) return;
@@ -1749,43 +1790,45 @@ public sealed partial class MainForm
             levels.Add(level);
         }
 
-        foreach (ListViewItem row in _list.SelectedItems)
+        // La fila del archivo marcado (la primera suya, que es la única en su caso).
+        var leafRow = order.TryGetValue(item.Id, out var leafSpots) && leafSpots.Count > 0 ? leafSpots[0] : -1;
+
+        // LA RAMA DE VERDAD: el archivo y SUS carpetas, las de su ruta, ninguna más.
+        var chain = new List<TransferItem> { item };
+        _highlightChain.Add(item.Id);
+        var node = item;
+        var guard = 0;
+        while (node.ParentId is { } parentId && guard++ < 64 && byId.TryGetValue(parentId, out var parent))
         {
-            if (row.Tag is not TransferItem item) continue;
-            var chain = new List<TransferItem>();
-            var node = item;
-            var guard = 0;
-            while (node is not null && guard++ < 64)
-            {
-                chain.Add(node);
-                _highlightChain.Add(node.Id);
-                if (node.ParentId is not { } parentId) break;
-                node = byId.TryGetValue(parentId, out var parent) ? parent : null;
-            }
-
-            // Todos los niveles de la propia fila marcada.
-            for (var level = 1; level <= Math.Clamp(item.Depth, 0, 12); level++) Mark(item.Id, level);
-
-            // Y el trazo vertical que va de cada padre a su hijo, fila por fila. Se parte
-            // de la fila del propio elemento marcado y se va subiendo por la rama: cada
-            // padre se busca en la fila MÁS CERCANA a la de su hijo, que es el tramo al
-            // que de verdad pertenece.
-            var reference = Nearest(item.Id, 0);
-            for (var index = 0; index + 1 < chain.Count; index++)
-            {
-                var child = chain[index];
-                var parent = chain[index + 1];
-                var childRow = Nearest(child.Id, reference < 0 ? 0 : reference);
-                if (childRow < 0) continue;
-                var parentRow = Nearest(parent.Id, childRow);
-                if (parentRow < 0) continue;
-                var level = Math.Clamp(child.Depth, 1, 12);
-                var from = Math.Min(parentRow, childRow);
-                var to = Math.Max(parentRow, childRow);
-                for (var position = from; position <= to; position++) Mark(visible[position].Id, level);
-                reference = parentRow;
-            }
+            chain.Add(parent);
+            _highlightChain.Add(parent.Id);
+            node = parent;
         }
+
+        // Todos los niveles de la propia fila marcada (su sangría completa).
+        for (var level = 1; level <= Math.Clamp(item.Depth, 0, 12); level++) Mark(item.Id, level);
+
+        // Y el trazo vertical que une cada carpeta con su hijo. LA CARPETA QUE VALE ES LA
+        // QUE ESTÁ JUSTO ENCIMA del hijo en la pantalla: una carpeta puede aparecer varias
+        // veces y, cogiendo «la más cercana» (que podía estar más abajo), el trazo cruzaba
+        // media lista pintando de azul filas de otras carpetas. Ahora se busca su última
+        // aparición ANTES del hijo y, si no hay ninguna, no se pinta nada.
+        var childRow = leafRow;
+        for (var index = 0; index + 1 < chain.Count && childRow >= 0; index++)
+        {
+            var child = chain[index];
+            var parent = chain[index + 1];
+            var parentRow = -1;
+            if (order.TryGetValue(parent.Id, out var spots))
+                foreach (var spot in spots)
+                    if (spot < childRow && spot > parentRow) parentRow = spot;
+            if (parentRow < 0) break;
+
+            var level = Math.Clamp(child.Depth, 1, 12);
+            for (var position = parentRow; position <= childRow; position++) Mark(visible[position].Id, level);
+            childRow = parentRow;
+        }
+
         // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
         if (before > 0 || _highlightChain.Count > 0) _list.Invalidate();
     }
