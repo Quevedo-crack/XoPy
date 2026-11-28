@@ -1751,11 +1751,21 @@ public sealed partial class MainForm
     /// </summary>
     private readonly Dictionary<Guid, HashSet<int>> _guideMarks = new();
 
+    /// <summary>
+    /// TODA LA RUTA, FILA A FILA. No basta con iluminar el archivo y sus carpetas: lo que
+    /// el usuario quiere seguir con la vista es el CAMINO ENTERO, incluidas las filas por
+    /// las que pasa el trazo al bajar de una carpeta a su hijo. Aquí se guardan los
+    /// ÍNDICES de esas filas (índices, no identificadores: una carpeta puede salir varias
+    /// veces y solo cuenta la aparición por la que de verdad pasa la ruta).
+    /// </summary>
+    private readonly HashSet<int> _routeRows = new();
+
     private void UpdateHighlightChain()
     {
-        var before = _highlightChain.Count;
+        var before = _highlightChain.Count + _routeRows.Count;
         _highlightChain.Clear();
         _guideMarks.Clear();
+        _routeRows.Clear();
 
         // SOLO CON UN ARCHIVO MARCADO. Resaltar la rama sirve para contestar a «¿de dónde
         // sale este archivo?»; con media lista seleccionada no contesta nada y lo único
@@ -1825,12 +1835,21 @@ public sealed partial class MainForm
             if (parentRow < 0) break;
 
             var level = Math.Clamp(child.Depth, 1, 12);
-            for (var position = parentRow; position <= childRow; position++) Mark(visible[position].Id, level);
+            for (var position = parentRow; position <= childRow; position++)
+            {
+                Mark(visible[position].Id, level);
+                // La fila se ilumina aunque sea de un hermano cualquiera: forma parte del
+                // camino que hay que recorrer para llegar desde la carpeta al archivo.
+                _routeRows.Add(position);
+            }
             childRow = parentRow;
         }
 
+        // Y la propia fila del archivo, por si cuelga de la raíz y no hay ningún tramo.
+        if (leafRow >= 0) _routeRows.Add(leafRow);
+
         // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
-        if (before > 0 || _highlightChain.Count > 0) _list.Invalidate();
+        if (before > 0 || _highlightChain.Count > 0 || _routeRows.Count > 0) _list.Invalidate();
     }
 
     /// <summary>
@@ -1885,18 +1904,28 @@ public sealed partial class MainForm
         // marcada, y con su propia banda (más estrecha) a la izquierda. Así la vista sube
         // sola desde el archivo hasta la raíz, que es lo que pedía el usuario.
         var onChain = !selected && e.Item.Tag is TransferItem chainItem && _highlightChain.Contains(chainItem.Id);
+        // CAMINO COMPLETO. Las filas por las que pasa la ruta sin ser suyas (los hermanos
+        // que quedan en medio) se iluminan más flojo: así el recorrido entero del archivo
+        // hasta su carpeta se ve como una franja continua, sin confundirse con la rama.
+        var onRoute = !selected && !onChain && _routeRows.Contains(e.ItemIndex);
         var stripes = e.ItemIndex % 2 == 0 ? _palette.Surface : _palette.SurfaceAlt;
         var background = selected
             ? _palette.Selection
-            : (onChain ? Blend(stripes, _palette.Selection, 0.45) : stripes);
+            : (onChain ? Blend(stripes, _palette.Selection, 0.45)
+                : (onRoute ? Blend(stripes, _palette.Selection, 0.18) : stripes));
         using (var brush = new SolidBrush(background))
             e.Graphics.FillRectangle(brush, e.Bounds);
         // La fila marcada lleva además una banda de acento a la izquierda del todo: con la
         // lista llena, el cambio de fondo solo no se distinguía bien.
-        if (e.ColumnIndex == 0 && (selected || onChain))
+        if (e.ColumnIndex == 0 && (selected || onChain || onRoute))
         {
-            using var stripe = new SolidBrush(selected ? _palette.Accent : Blend(_palette.Accent, stripes, 0.45));
-            e.Graphics.FillRectangle(stripe, e.Bounds.Left, e.Bounds.Top, selected ? 3 : 2, e.Bounds.Height);
+            // Banda izquierda: gruesa en la fila marcada, media en su rama y fina en el
+            // resto del camino. Las tres juntas dibujan la ruta de arriba abajo sin cortes.
+            var width = selected ? 3 : (onChain ? 2 : 1);
+            var color = selected ? _palette.Accent
+                : Blend(_palette.Accent, stripes, onChain ? 0.45 : 0.75);
+            using var stripe = new SolidBrush(color);
+            e.Graphics.FillRectangle(stripe, e.Bounds.Left, e.Bounds.Top, width, e.Bounds.Height);
         }
 
         if (e.Item.Tag is not TransferItem item) return;

@@ -151,6 +151,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.6.9
+
+- **Se ilumina la ruta entera, no solo el archivo y sus carpetas.** Al marcar un archivo, XoPy enciende **todas las filas por las que pasa el camino** desde la carpeta de arriba hasta él —incluidas las de los archivos que quedan en medio—, con una franja azul a la izquierda que va de arriba abajo sin cortes: la fila marcada con la banda gruesa, sus carpetas con la banda media y el resto del recorrido con la banda fina, más el trazo azul continuo que las une. Así se sigue el camino con la vista de un tirón aunque la lista esté reordenada a mano.
+- Con varias filas marcadas no se ilumina nada, como antes: el resaltado contesta a «¿de dónde sale **este** archivo?».
+- La prueba automática comprueba ahora que el camino **no tenga huecos** entre la carpeta de arriba y el archivo.
+
 ## Novedades de la versión 2.6.8
 
 **Las nueve pegas de la 2.6.7, una por una.**
