@@ -2606,8 +2606,10 @@ public sealed partial class MainForm : Form
             var origenB = Path.Combine(folder, "parB");
             Directory.CreateDirectory(origenA);
             Directory.CreateDirectory(origenB);
-            for (var i = 1; i <= 400; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i:000}.bin"), relleno);
-            for (var i = 1; i <= 400; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i:000}.bin"), relleno);
+            // Suficientes archivos para que las dos copias duren varios segundos SIN
+            // ponerle freno a nada: así se puede comprobar que de verdad van a la vez.
+            for (var i = 1; i <= 1200; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i:0000}.bin"), relleno);
+            for (var i = 1; i <= 1200; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i:0000}.bin"), relleno);
             var destinoA = Path.Combine(folder, "destinoA");
             var destinoB = Path.Combine(folder, "destinoB");
             Directory.CreateDirectory(destinoA);
@@ -2630,10 +2632,12 @@ public sealed partial class MainForm : Form
             // usuario y antes no pasaba nada de nada.
             SwitchToList(listaA);
             StartTransfer(OperationType.Copy);
+            var motorA = EngineOf(listaA);
+            report.Add("A_arrancada=" + motorA.IsRunning);
             SwitchToList(listaB);
             StartTransfer(OperationType.Copy);
-            var motorA = EngineOf(listaA);
             var motorB = EngineOf(listaB);
+            report.Add($"B_arrancada={motorB.IsRunning},A_sigue={motorA.IsRunning}");
             WaitUntil(() => motorA.IsRunning && motorB.IsRunning, 15000);
             var juntasAhora = motorA.IsRunning && motorB.IsRunning;
             report.Add($"dos_motores_a_la_vez={juntasAhora}");
@@ -2669,15 +2673,15 @@ public sealed partial class MainForm : Form
             var mezcladosA = Directory.GetFiles(destinoA, "b*.bin").Length;
             var mezcladosB = Directory.GetFiles(destinoB, "a*.bin").Length;
             report.Add($"paralela_destinoA={enA},destinoB={enB},mezclados={mezcladosA + mezcladosB}");
-            Check(enA == 400, $"la primera copia no dejó sus 400 archivos (dejó {enA})");
-            Check(enB == 400, $"la segunda copia no dejó sus 400 archivos (dejó {enB})");
+            Check(enA == 1200, $"la primera copia no dejó sus 1200 archivos (dejó {enA})");
+            Check(enB == 1200, $"la segunda copia no dejó sus 1200 archivos (dejó {enB})");
             Check(mezcladosA + mezcladosB == 0, "las dos copias se mezclaron los archivos");
             Check(!AnyEngineRunning, "algún motor se quedó en marcha");
 
             // ══════════ copiar una lista mientras OTRA está EN PAUSA ══════════════════
             var origenC = Path.Combine(folder, "parC");
             Directory.CreateDirectory(origenC);
-            for (var i = 1; i <= 400; i++) File.WriteAllBytes(Path.Combine(origenC, $"c{i:000}.bin"), relleno);
+            for (var i = 1; i <= 600; i++) File.WriteAllBytes(Path.Combine(origenC, $"c{i:0000}.bin"), relleno);
             var destinoC = Path.Combine(folder, "destinoC");
             Directory.CreateDirectory(destinoC);
 
@@ -2708,7 +2712,7 @@ public sealed partial class MainForm : Form
             WaitForEngineIdle(240000);
             var enC = Directory.GetFiles(destinoC, "*.bin").Length;
             report.Add($"destinoC={enC}");
-            Check(enC == 400, $"la lista lanzada con otra en pausa no copió sus archivos (dejó {enC})");
+            Check(enC == 600, $"la lista lanzada con otra en pausa no copió sus archivos (dejó {enC})");
         }
         catch (Exception ex)
         {

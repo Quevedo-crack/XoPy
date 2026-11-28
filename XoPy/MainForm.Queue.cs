@@ -1918,13 +1918,18 @@ public sealed partial class MainForm
         // como esté el resto: si otra lista va copiando (o está en pausa), esta empieza a
         // la vez en su propio motor. Antes se preguntaba «¿dónde pongo esto?» o se dejaba
         // en espera y parecía que el botón no hacía nada.
-        var mine = EngineOf(_activeList);
+        // LA LISTA QUE SE PULSÓ, no «la que esté activa dentro de un rato». Entre este
+        // punto y el arranque del motor puede haber esperas (el análisis de carpetas), y
+        // si mientras tanto el usuario se pasa a otra lista, antes se acababa copiando la
+        // equivocada o no se copiaba nada.
+        var list = _activeList;
+        var mine = EngineOf(list);
         if (mine.IsRunning)
         {
             // Lo único que de verdad no se puede: copiar dos veces la misma lista.
             SetStatus(mine.IsPaused
-                ? $"«{_activeList?.DisplayName ?? "Esta lista"}» está EN PAUSA: pulsa Reanudar para seguir."
-                : $"«{_activeList?.DisplayName ?? "Esta lista"}» ya se está copiando.");
+                ? $"«{list?.DisplayName ?? "Esta lista"}» está EN PAUSA: pulsa Reanudar para seguir."
+                : $"«{list?.DisplayName ?? "Esta lista"}» ya se está copiando.");
             return;
         }
         var others = RunningLists().Count;
@@ -1947,7 +1952,11 @@ public sealed partial class MainForm
             try { await Task.WhenAll(_pendingScans.ToArray()); } catch { }
         }
 
-        var basis = BasisItems();
+        // Si mientras se analizaban las carpetas el usuario se ha ido a otra lista, se
+        // sigue copiando LA QUE PULSÓ: sus elementos raíz, no lo que haya ahora delante.
+        var basis = ReferenceEquals(list, _activeList)
+            ? BasisItems()
+            : list?.Items.Where(item => item.ParentId is null).ToList() ?? new List<TransferItem>();
         if (basis.Count == 0)
         {
             SetStatus("Añade archivos o carpetas para empezar. Puedes arrastrarlos a esta ventana.");
@@ -2011,7 +2020,9 @@ public sealed partial class MainForm
             }
         }
 
-        var destination = _destination.Text.Trim();
+        var destination = ReferenceEquals(list, _activeList)
+            ? _destination.Text.Trim()
+            : (list?.Destination ?? string.Empty).Trim();
         if (operation != OperationType.Delete)
         {
             if (destination.Length == 0)
@@ -2039,7 +2050,7 @@ public sealed partial class MainForm
                 {
                     SetStatus("Para mover, elige una carpeta distinta de la de origen. " +
                               "Los archivos ya están ahí: no se ha tocado nada.");
-                    PromptDestinationForList(_activeList!, sayNothingIfCancelled: true);
+                    PromptDestinationForList(list ?? _activeList!, sayNothingIfCancelled: true);
                     return;
                 }
             }
@@ -2334,8 +2345,8 @@ public sealed partial class MainForm
 
         // El motor de ESTA lista. Quién está copiando y quién no se sabe preguntándole a
         // cada lista por el suyo (IsListRunning), así que no hay nada que apuntar aparte.
-        var engine = EngineOf(_activeList);
-        if (_activeList is not null) _activeList.Queued = false;
+        var engine = EngineOf(list);
+        if (list is not null) list.Queued = false;
 
         if (!engine.Start(targets, options))
         {
