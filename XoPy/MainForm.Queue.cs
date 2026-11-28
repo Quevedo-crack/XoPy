@@ -1326,11 +1326,48 @@ public sealed partial class MainForm
     /// </summary>
     private List<TransferItem> InVisualOrder(IEnumerable<TransferItem> items)
     {
-        var rank = new Dictionary<Guid, int>(_visualOrder.Count);
-        for (var index = 0; index < _visualOrder.Count; index++) rank[_visualOrder[index]] = index;
+        // El orden es EL DEL ÁRBOL, el mismo que se ve en pantalla (con las carpetas
+        // desplegadas y sin filtrar por pestaña). Antes se usaba la lista plana y, con un
+        // archivo movido entre dos carpetas, el motor copiaba en un orden distinto del
+        // que enseñaba la ventana.
+        var rank = TreeRank();
         return items
             .OrderBy(item => rank.TryGetValue(item.Id, out var position) ? position : int.MaxValue)
             .ToList();
+    }
+
+    /// <summary>Sitio de cada elemento en el árbol completo, pase lo que pase con la vista.</summary>
+    private Dictionary<Guid, int> TreeRank()
+    {
+        var flat = VisualItems();
+        var byId = new Dictionary<Guid, TransferItem>(flat.Count);
+        foreach (var item in flat) byId[item.Id] = item;
+
+        var children = new Dictionary<Guid, List<TransferItem>>(flat.Count);
+        var roots = new List<TransferItem>();
+        foreach (var item in flat)
+        {
+            if (item.ParentId is { } parent && byId.ContainsKey(parent))
+            {
+                if (!children.TryGetValue(parent, out var kids)) children[parent] = kids = new List<TransferItem>();
+                kids.Add(item);
+            }
+            else
+            {
+                roots.Add(item);
+            }
+        }
+
+        var rank = new Dictionary<Guid, int>(flat.Count);
+        void Walk(TransferItem item, int depth)
+        {
+            if (depth > 64 || rank.ContainsKey(item.Id)) return;
+            rank[item.Id] = rank.Count;
+            if (children.TryGetValue(item.Id, out var kids))
+                foreach (var kid in kids) Walk(kid, depth + 1);
+        }
+        foreach (var root in roots) Walk(root, 0);
+        return rank;
     }
 
     /// <summary>
@@ -3871,44 +3908,60 @@ public sealed partial class MainForm
         if (a.ParentId != antesPadreA)
             report.AppendLine("FALLO: mover un archivo suelto lo metió dentro de una carpeta.");
 
-        // ---- Orden LIBRE entre carpetas distintas --------------------------------------
-        // Lo que pidió el usuario: un archivo de «Otra» se cuela entre los dos de
-        // «Carpeta». La lista tiene que partir el tramo y repetir la cabecera, para que se
-        // siga viendo de qué carpeta sale cada archivo:
-        //   Carpeta · foto1 · Otra · documento · Carpeta · foto2
+        // ---- UN ÁRBOL DE VERDAD: cada fila, su sitio -----------------------------------
+        // Cada elemento sale UNA sola vez y sus hijos van justo debajo, en el orden que
+        // haya dejado el usuario. (Antes las carpetas se repetían «por tramos», y ese
+        // invento era el que descolocaba la lista al plegar y desplegar.)
         SortQueue(QueueSortField.Name);
         var rutaOtro = otherChild.RelativePath;
         var padreOtro = otherChild.ParentId;
-        if (!MoveBlockBefore(otherChild, child2.Id))
-            report.AppendLine("FALLO: no se pudo cruzar un archivo con los de otra carpeta.");
+        MoveBlockBefore(otherChild, child2.Id);
         RebuildRows();
-        var cruzado = _list.Items.Cast<ListViewItem>()
+        var filas = _list.Items.Cast<ListViewItem>()
             .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
         if (otherChild.ParentId != padreOtro || otherChild.RelativePath != rutaOtro)
-            report.AppendLine("FALLO: cruzar un archivo con otra carpeta le cambió la raíz o el destino.");
-        if (!cruzado.SequenceEqual(new[]
-            { "a.txt", "b.txt", "Carpeta", "foto1.jpg", "Otra", "documento.txt", "Carpeta", "foto2.jpg" }))
-            report.AppendLine("FALLO: la carpeta partida no repite su cabecera en cada tramo: "
-                + string.Join(" · ", cruzado));
+            report.AppendLine("FALLO: mover un archivo de otra carpeta le cambió la raíz o el destino.");
+        if (filas.Count != filas.Distinct().Count())
+            report.AppendLine("FALLO: hay filas repetidas en el árbol: " + string.Join(" · ", filas));
+        if (!filas.SequenceEqual(new[]
+            { "a.txt", "b.txt", "Carpeta", "foto1.jpg", "foto2.jpg", "Otra", "documento.txt" }))
+            report.AppendLine("FALLO: el árbol no coloca cada archivo debajo de su carpeta: "
+                + string.Join(" · ", filas));
 
-        // Y el motor tiene que copiar EN ESE ORDEN, no en el de llegada.
+        // Y el motor copia EN EL ORDEN DE LA LISTA, no en el de llegada.
         var copiaria = InVisualOrder(_items.Where(item => item.Kind == ItemKind.File))
             .Select(item => item.Name).ToList();
-        if (!copiaria.SequenceEqual(new[] { "a.txt", "b.txt", "foto1.jpg", "documento.txt", "foto2.jpg" }))
+        if (!copiaria.SequenceEqual(new[] { "a.txt", "b.txt", "foto1.jpg", "foto2.jpg", "documento.txt" }))
             report.AppendLine("FALLO: el motor no copiaría en el orden de la lista: "
                 + string.Join(" · ", copiaria));
 
-        // Plegar la carpeta partida la vuelve a juntar: si no, los trozos de fuera del
-        // primer tramo no se verían por ninguna parte.
-        folder.IsExpanded = false;
-        RebuildRows();
-        var plegada = _list.Items.Cast<ListViewItem>()
+        // PLEGAR Y DESPLEGAR NO MUEVE NADA. Es la prueba que de verdad importa: la lista
+        // tiene que quedar EXACTAMENTE igual después de diez vueltas.
+        var antesDePlegar = _list.Items.Cast<ListViewItem>()
             .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
-        if (plegada.Count(name => name == "Carpeta") != 1 || plegada.Contains("foto2.jpg"))
-            report.AppendLine("FALLO: la carpeta plegada no se enseña como una sola fila: "
-                + string.Join(" · ", plegada));
-        folder.IsExpanded = true;
-        RebuildRows();
+        for (var vuelta = 0; vuelta < 10; vuelta++)
+        {
+            folder.IsExpanded = false;
+            RebuildRows();
+            var plegada = _list.Items.Cast<ListViewItem>()
+                .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
+            if (plegada.Count(name => name == "Carpeta") != 1 || plegada.Contains("foto2.jpg"))
+            {
+                report.AppendLine("FALLO: la carpeta plegada no se enseña como una sola fila: "
+                    + string.Join(" · ", plegada));
+                break;
+            }
+            folder.IsExpanded = true;
+            RebuildRows();
+            var vuelve = _list.Items.Cast<ListViewItem>()
+                .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
+            if (!vuelve.SequenceEqual(antesDePlegar))
+            {
+                report.AppendLine($"FALLO: plegar y desplegar cambió el orden (vuelta {vuelta + 1}): "
+                    + string.Join(" · ", vuelve));
+                break;
+            }
+        }
 
         var before = _items.Count;
         RemoveItems(new[] { child1 });
