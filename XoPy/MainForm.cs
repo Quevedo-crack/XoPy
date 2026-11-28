@@ -2482,13 +2482,31 @@ public sealed partial class MainForm : Form
                 report.Add($"resaltado_esperado={esperados.Count},resaltado_real={_highlightChain.Count},sobran={sobran.Count},faltan={faltan.Count}");
                 Check(sobran.Count == 0, $"el resaltado marca {sobran.Count} elementos que NO son de la ruta del archivo");
                 Check(faltan.Count == 0, "el resaltado no marca todas las carpetas de la ruta del archivo");
+
+                // EL CAMINO ENTERO, SIN CORTES. No vale con iluminar el archivo y sus
+                // carpetas: desde la carpeta de arriba hasta el archivo, TODAS las filas
+                // de en medio tienen que quedar iluminadas para poder seguir la ruta con
+                // la vista aunque la lista esté reordenada a mano.
+                var filaArchivo = _list.Items.IndexOf(filaSub);
+                var primera = _routeRows.Count > 0 ? _routeRows.Min() : -1;
+                var ultima = _routeRows.Count > 0 ? _routeRows.Max() : -1;
+                var huecos = _routeRows.Count > 0
+                    ? Enumerable.Range(primera, ultima - primera + 1).Count(fila => !_routeRows.Contains(fila))
+                    : -1;
+                report.Add($"ruta_filas={_routeRows.Count},tramo={primera}-{ultima},huecos={huecos}," +
+                           $"incluye_archivo={_routeRows.Contains(filaArchivo)}");
+                Check(huecos == 0, "el camino resaltado tiene huecos: no se puede seguir con la vista");
+                Check(_routeRows.Contains(filaArchivo), "el camino resaltado no incluye la fila del archivo marcado");
+                Check(_routeRows.Count >= esperados.Count,
+                    $"el camino resaltado solo cubre {_routeRows.Count} filas y la ruta tiene {esperados.Count} escalones");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
             _list.SelectedItems.Clear();
             foreach (ListViewItem fila in _list.Items) fila.Selected = true;
             UpdateHighlightChain();
-            report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
+            report.Add($"resaltado_con_seleccion_multiple={_highlightChain.Count},camino={_routeRows.Count}");
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
+            Check(_routeRows.Count == 0, "con varias filas marcadas sigue iluminado el camino");
             _list.SelectedItems.Clear();
 
             // ══════════ nº 6: los anchos de columna se respetan ════════════════════════
