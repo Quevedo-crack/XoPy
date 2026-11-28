@@ -195,6 +195,17 @@ public sealed class CopyEngine
     private long _speedSampleTicks;
     private long _speedSampleBytes;
     private double _recentSpeed;
+    /// <summary>
+    /// Muestras (instante, bytes copiados) de los últimos treinta segundos. El TIEMPO QUE
+    /// QUEDA no se calcula con la velocidad de este instante —que sube y baja con cada
+    /// archivo y hacía que el cálculo saltara de «2 min» a «8 s» y luego a «1 h»—, sino con
+    /// la media de esta ventana, que es la que de verdad describe cómo va la copia.
+    /// </summary>
+    private readonly Queue<(long Ticks, long Bytes)> _speedWindow = new();
+    private double _etaSeconds;
+    private long _etaTicks;
+    private long _startedAtUtcTicks;
+    private long _finishedAtUtcTicks;
 
     public event EventHandler? Finished;
     public Func<ConflictPrompt, ConflictChoice>? ConflictResolver { get; set; }
@@ -296,6 +307,11 @@ public sealed class CopyEngine
                     _recentSpeed = _recentSpeed <= 0 ? instant : (_recentSpeed * 0.55) + (instant * 0.45);
                     _speedSampleTicks = now;
                     _speedSampleBytes = done;
+                    // Ventana de treinta segundos para el tiempo restante.
+                    _speedWindow.Enqueue((now, done));
+                    while (_speedWindow.Count > 2
+                           && (now - _speedWindow.Peek().Ticks) > 30 * TimeSpan.TicksPerSecond)
+                        _speedWindow.Dequeue();
                 }
                 if (_recentSpeed > 0) return _recentSpeed;
             }
@@ -304,15 +320,92 @@ public sealed class CopyEngine
         }
     }
 
-    /// <summary>Tiempo estimado que queda según la velocidad actual (TimeSpan.Zero si no se puede calcular).</summary>
+    /// <summary>
+    /// Velocidad MEDIA de los últimos treinta segundos. Es la que sirve para calcular
+    /// cuánto queda: la velocidad instantánea cambia cada décima (un archivo grande corre,
+    /// mil pequeños se arrastran) y con ella el tiempo restante era un disparate.
+    /// </summary>
+    public double AverageSpeedBytesPerSecond
+    {
+        get
+        {
+            lock (_parallelismLock)
+            {
+                if (_speedWindow.Count >= 2)
+                {
+                    var first = _speedWindow.Peek();
+                    var last = _speedWindow.Last();
+                    var seconds = (last.Ticks - first.Ticks) / (double)TimeSpan.TicksPerSecond;
+                    var bytes = last.Bytes - first.Bytes;
+                    if (seconds >= 1.0 && bytes > 0) return bytes / seconds;
+                }
+            }
+            var elapsed = Elapsed.TotalSeconds;
+            return elapsed > 0.5 ? Math.Max(0, DoneBytes) / elapsed : 0;
+        }
+    }
+
+    /// <summary>
+    /// TIEMPO QUE QUEDA, DE VERDAD. Tres cosas lo mantienen quieto en vez de dar bandazos:
+    ///   1. se calcula con la media de los últimos treinta segundos, no con la velocidad
+    ///      de este instante;
+    ///   2. el valor que se enseña se acerca poco a poco al calculado (nunca salta), y
+    ///      mientras no cambie nada va bajando él solo, como un reloj de cuenta atrás;
+    ///   3. durante los dos primeros segundos no se dice nada (TimeSpan.Zero), porque aún
+    ///      no hay con qué estimar y era cuando salían las «3 horas» de la nada.
+    /// </summary>
     public TimeSpan Remaining
     {
         get
         {
-            var speed = SpeedBytesPerSecond;
             var left = TotalBytes - DoneBytes;
-            if (speed <= 1 || left <= 0) return TimeSpan.Zero;
-            return TimeSpan.FromSeconds(left / speed);
+            if (left <= 0 || !IsRunning) return TimeSpan.Zero;
+            var speed = AverageSpeedBytesPerSecond;
+            var elapsed = Elapsed.TotalSeconds;
+            if (speed <= 1 || elapsed < 2) return TimeSpan.Zero;
+            var raw = left / speed;
+            lock (_parallelismLock)
+            {
+                var now = _clock.Elapsed.Ticks;
+                var step = _etaTicks > 0 ? (now - _etaTicks) / (double)TimeSpan.TicksPerSecond : 0;
+                _etaTicks = now;
+                if (_etaSeconds <= 0 || step <= 0 || step > 10)
+                {
+                    _etaSeconds = raw;
+                }
+                else
+                {
+                    // Cuenta atrás: lo primero es descontar el tiempo que ha pasado.
+                    _etaSeconds = Math.Max(0, _etaSeconds - step);
+                    // Y después un acercamiento suave a la estimación nueva (un 12 % por
+                    // segundo): si la copia se acelera o se atasca, el número cambia, pero
+                    // andando, no a saltos.
+                    var weight = Math.Clamp(step * 0.12, 0, 0.5);
+                    _etaSeconds += (raw - _etaSeconds) * weight;
+                }
+                if (_etaSeconds < 0.5) _etaSeconds = raw;
+                return TimeSpan.FromSeconds(Math.Clamp(_etaSeconds, 0, 48 * 3600));
+            }
+        }
+    }
+
+    /// <summary>Momento (UTC) en que arrancó esta transferencia; DateTime.MinValue si no ha arrancado.</summary>
+    public DateTime StartedAtUtc
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _startedAtUtcTicks);
+            return ticks > 0 ? new DateTime(ticks, DateTimeKind.Utc) : DateTime.MinValue;
+        }
+    }
+
+    /// <summary>Momento (UTC) en que terminó; DateTime.MinValue si sigue en marcha o no ha arrancado.</summary>
+    public DateTime FinishedAtUtc
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _finishedAtUtcTicks);
+            return ticks > 0 ? new DateTime(ticks, DateTimeKind.Utc) : DateTime.MinValue;
         }
     }
 
@@ -368,7 +461,12 @@ public sealed class CopyEngine
             _speedSampleTicks = 0;
             _speedSampleBytes = 0;
             _recentSpeed = 0;
+            _speedWindow.Clear();
+            _etaSeconds = 0;
+            _etaTicks = 0;
         }
+        Interlocked.Exchange(ref _startedAtUtcTicks, DateTime.UtcNow.Ticks);
+        Interlocked.Exchange(ref _finishedAtUtcTicks, 0);
         foreach (var pair in _itemPauseEvents.ToArray())
         {
             pair.Value.Dispose();
@@ -381,10 +479,27 @@ public sealed class CopyEngine
         // buscando en vez de copiando: es la razón de que la copia se volviera mucho más
         // lenta que antes. Si el origen y el destino están en la misma unidad, se copia de
         // uno en uno aunque el multihilo esté encendido.
+        // …PERO ESO SOLO VALE PARA LOS DISCOS QUE GIRAN. En un SSD o un NVMe no hay
+        // cabezal que mover y copiar de uno en uno deja la mitad del disco sin usar: ahí
+        // el multihilo es justo lo que lo hace ir rápido. Se mira si la unidad tiene
+        // «penalización por búsqueda» (lo que Windows usa para saber si es mecánica) y
+        // solo en ese caso se baja a un hilo.
         if (options.Parallelism > 1 && SameVolume(list, options.Destinations))
         {
-            FileLog.Write($"Multihilo desactivado para esta copia ({options.Parallelism} -> 1): origen y destino están en la misma unidad.");
-            options.Parallelism = 1;
+            var mechanical = Storage.IsSpinningDisk(options.Destinations.FirstOrDefault());
+            if (mechanical)
+            {
+                FileLog.Write($"Multihilo desactivado para esta copia ({options.Parallelism} -> 1): "
+                              + "origen y destino están en la misma unidad MECÁNICA.");
+                options.Parallelism = 1;
+            }
+            else
+            {
+                // En SSD se deja multihilo, pero sin pasarse: más de cuatro flujos a la vez
+                // en el mismo disco ya no da más velocidad y sí más tirones.
+                options.Parallelism = Math.Min(options.Parallelism, 4);
+                FileLog.Write($"Misma unidad pero NO es mecánica: se mantiene el multihilo ({options.Parallelism}).");
+            }
         }
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
@@ -510,6 +625,7 @@ public sealed class CopyEngine
             }
             _clock.Stop();
             Volatile.Write(ref _running, 0);
+            Interlocked.Exchange(ref _finishedAtUtcTicks, DateTime.UtcNow.Ticks);
             lock (_parallelismLock) _activeOptions = null;
             if (items.Any(item => item.Operation == OperationType.Move) && Errors == 0)
                 CleanupMovedFolders(items);
@@ -2218,6 +2334,73 @@ public sealed class CopyEngine
     }
 }
 
+/// <summary>
+/// Qué clase de disco hay detrás de una ruta. Sirve para una sola decisión, pero
+/// importante: en un disco que gira, copiar varios archivos a la vez dentro de la misma
+/// unidad lo hace MÁS LENTO (el cabezal se pasa el rato yendo y viniendo); en un SSD o un
+/// NVMe es justo al revés. Se pregunta a Windows por la «penalización por búsqueda», que
+/// es como lo distingue él, y se recuerda la respuesta por unidad.
+/// </summary>
+public static class Storage
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>true si la unidad de esa ruta es un disco mecánico (o no se ha podido averiguar y parece serlo).</summary>
+    public static bool IsSpinningDisk(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            if (string.IsNullOrEmpty(root)) return false;
+            // Una ruta de red no es «la misma unidad» en el sentido que nos importa.
+            if (root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            return Cache.GetOrAdd(root, Probe);
+        }
+        catch { return false; }
+    }
+
+    private static bool Probe(string root)
+    {
+        try
+        {
+            var letter = root.TrimEnd('\\');
+            if (letter.Length < 2) return false;
+            using var handle = NativeMethods.CreateFileW("\\\\.\\" + letter, 0,
+                NativeMethods.FileShareAll, IntPtr.Zero, NativeMethods.OpenExisting, 0, IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+
+            var query = new NativeMethods.StoragePropertyQuery
+            {
+                PropertyId = NativeMethods.StorageDeviceSeekPenaltyProperty,
+                QueryType = NativeMethods.PropertyStandardQuery
+            };
+            var querySize = Marshal.SizeOf<NativeMethods.StoragePropertyQuery>();
+            var resultSize = Marshal.SizeOf<NativeMethods.DeviceSeekPenaltyDescriptor>();
+            var queryPtr = Marshal.AllocHGlobal(querySize);
+            var resultPtr = Marshal.AllocHGlobal(resultSize);
+            try
+            {
+                Marshal.StructureToPtr(query, queryPtr, false);
+                var ok = NativeMethods.DeviceIoControl(handle, NativeMethods.IoctlStorageQueryProperty,
+                    queryPtr, (uint)querySize, resultPtr, (uint)resultSize, out _, IntPtr.Zero);
+                if (!ok) return false;
+                var descriptor = Marshal.PtrToStructure<NativeMethods.DeviceSeekPenaltyDescriptor>(resultPtr);
+                var spinning = descriptor.IncursSeekPenalty;
+                FileLog.Write($"Unidad {root}: {(spinning ? "disco mecánico" : "SSD/NVMe")} (penalización por búsqueda = {spinning}).");
+                return spinning;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(queryPtr);
+                Marshal.FreeHGlobal(resultPtr);
+            }
+        }
+        catch { return false; }
+    }
+
+}
+
 internal static class NativeMethods
 {
     public const uint GenericRead = 0x80000000;
@@ -2240,6 +2423,35 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(IntPtr handle);
+
+    // ── Saber si una unidad es mecánica o de estado sólido ──────────────────────────
+    public const uint IoctlStorageQueryProperty = 0x002D1400;
+    public const uint StorageDeviceSeekPenaltyProperty = 7;
+    public const uint PropertyStandardQuery = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct StoragePropertyQuery
+    {
+        public uint PropertyId;
+        public uint QueryType;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1)]
+        public byte[] AdditionalParameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DeviceSeekPenaltyDescriptor
+    {
+        public uint Version;
+        public uint Size;
+        [MarshalAs(UnmanagedType.U1)]
+        public bool IncursSeekPenalty;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint controlCode,
+        IntPtr inBuffer, uint inBufferSize, IntPtr outBuffer, uint outBufferSize,
+        out uint bytesReturned, IntPtr overlapped);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     public static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);

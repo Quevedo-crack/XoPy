@@ -151,6 +151,31 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.6.8
+
+**Las nueve pegas de la 2.6.7, una por una.**
+
+Copiar varias listas
+
+- **El botón «Copiar» copia la lista que estás viendo. Siempre.** Aunque otra lista vaya copiando, aunque otra esté en pausa: la tuya arranca en el acto, en su propio motor, a la vez que las demás. Antes no pasaba nada, o salía un cuadro preguntando «¿dónde pongo estos archivos?» que ya no existe.
+- **Cada lista tiene su copia.** Ya no son «dos copias como mucho»: son tantas como listas tengas abiertas, cada una con sus archivos, su destino y su propio porcentaje. A partir de cuatro a la vez XoPy avisa de que el disco puede ir más lento, pero manda el usuario.
+- **Pausar, Saltar y Detener actúan sobre la lista que miras**, no sobre «la que esté copiando». Puedes tener la lista A en pausa y la B copiando sin que los botones se confundan.
+- **Si te cambias de lista mientras XoPy analiza las carpetas, sigue copiando la que pulsaste.** Antes, en ese hueco, podía acabar copiando la lista equivocada.
+- **Menú nuevo en la columna TRABAJOS** (botón derecho sobre una lista): «Copiar esta lista ahora (a la vez que las demás)» y «Copiar cuando terminen las demás».
+
+Velocidad y tiempo
+
+- **El tiempo restante deja de dar saltos.** Se calcula con la velocidad de los últimos 30 segundos y se acerca poco a poco al valor nuevo, en vez de pasar de «2 minutos» a «1 hora» y volver.
+- **Vuelve la velocidad en SSD y memorias USB.** La copia solo se limita a un archivo cada vez cuando el disco es de platos (disco duro mecánico), que es donde el multihilo estorba de verdad; en SSD se copia a la velocidad que dé el disco.
+
+Ventana
+
+- **La columna TRABAJOS, con tarjetas.** Cada lista ocupa una ficha con su nombre, origen, destino, estado y barra de progreso, al estilo de FlashCopy Pro, y la columna es más ancha para que quepa sin recortes.
+- **Plegar y desplegar carpetas ya no recoloca nada.** El orden que pones a mano se respeta vuelta tras vuelta: al plegar, la carpeta aparece una sola vez en el sitio donde empieza su contenido, y al desplegar todo vuelve exactamente a como estaba.
+- **El resaltado de rama marca solo lo que toca.** Con un archivo marcado se iluminan ese archivo y sus carpetas padre, y el trazo vertical une la carpeta con su hijo sin pintar media lista por medio. Con varias filas marcadas no se resalta ninguna rama.
+
+Por debajo: la prueba automática de cada compilación (`--self-test-arreglos`) reproduce ahora estos nueve casos **sin frenar la copia** —1200 archivos por lista, dos listas a la vez, una tercera arrancada con otra en pausa— y mide el tiempo restante para comprobar que no se dispara.
+
 ## Novedades de la versión 2.6.7
 
 **Los doce fallos de la 2.6.6, uno por uno.**

@@ -23,13 +23,15 @@ public sealed partial class MainForm : Form
     private List<TransferItem> _items = new();
     private readonly Dictionary<Guid, ListViewItem> _rows = new();
     private readonly List<Task> _scanTasks = new();
-    private readonly CopyEngine _engine = new();
-    // COPIAR A LA VEZ, EN LA MISMA VENTANA. Antes esto abría otro XoPy; ahora la segunda
-    // copia es una lista más de esta ventana con su propio motor, y las dos avanzan a la
-    // vez. La cabecera, el pie y los botones enseñan SIEMPRE los de la lista que se está
-    // viendo (ViewEngine), así que cambiar de lista en el panel TRABAJOS cambia de copia.
-    private readonly CopyEngine _engine2 = new();
-    private TransferList? _runningList2;
+    // UN MOTOR POR LISTA DE COPIA. Cada lista del panel TRABAJOS tiene el suyo, se crea
+    // la primera vez que hace falta y se queda con ella. Esto es lo que hace que TODO lo
+    // que pulses actúe sobre LA LISTA QUE ESTÁS MIRANDO: Copiar arranca esa, Pausar pausa
+    // esa, Parar para esa y Saltar salta el archivo de esa, vayan dos copias a la vez o
+    // vayan cinco. Antes había dos motores fijos y los botones acababan mandando siempre
+    // sobre la primera copia, que es lo que el usuario describía como «no hace nada».
+    private readonly Dictionary<Guid, CopyEngine> _engines = new();
+    /// <summary>Motor de reserva para cuando no hay ninguna lista (nunca llega a arrancar).</summary>
+    private readonly CopyEngine _idleEngine = new();
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 300 };
     private readonly NotifyIcon _tray = new();
     private readonly ContextMenuStrip _trayMenu = new();
@@ -173,8 +175,6 @@ public sealed partial class MainForm : Form
 
     private readonly List<TransferList> _lists = new();
     private TransferList? _activeList;
-    /// <summary>Lista sobre la que está trabajando el motor ahora mismo (null si está parado).</summary>
-    private TransferList? _runningList;
 
     public MainForm(StartupRequest request)
     {
@@ -992,7 +992,7 @@ public sealed partial class MainForm : Form
             RowCount = 1
         };
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 228));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 258));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _tabsHost = new Panel { Dock = DockStyle.Fill, BackColor = _palette.Surface, Padding = new Padding(0) };
@@ -1092,7 +1092,10 @@ public sealed partial class MainForm : Form
             IntegralHeight = false,
             Margin = new Padding(0),
             DrawMode = DrawMode.OwnerDrawFixed,
-            ItemHeight = 19
+            // TARJETAS, NO RENGLONES. Cada lista de copia ocupa una tarjeta con su nombre,
+            // su estado, su barra de avance, de dónde sale y a dónde va: es la forma de
+            // FlashCopy Pro, que es la que el usuario quiere ver aquí.
+            ItemHeight = 74
         };
         // Cada lista se pinta con el color de su estado: azul la que copia ahora, naranja la
         // que está en pausa, verde las terminadas y gris las que esperan turno.
@@ -1112,6 +1115,17 @@ public sealed partial class MainForm : Form
         var jobsMenu = new ContextMenuStrip();
         Ui.StyleMenu(jobsMenu, _palette);
         jobsMenu.Items.Add(MenuItem("Abrir esta lista", (_, _) => ActivateSelectedJob()));
+        jobsMenu.Items.Add(new ToolStripSeparator());
+        jobsMenu.Items.Add(MenuItem("Copiar esta lista ahora  (a la vez que las demás)", (_, _) =>
+        {
+            ActivateSelectedJob();
+            StartTransfer(OperationType.Copy);
+        }));
+        jobsMenu.Items.Add(MenuItem("Copiar cuando terminen las demás", (_, _) =>
+        {
+            ActivateSelectedJob();
+            QueueListForLater(OperationType.Copy);
+        }));
         jobsMenu.Items.Add(new ToolStripSeparator());
         jobsMenu.Items.Add(MenuItem("Nueva lista de copia", (_, _) => AddNewList(_destination.Text.Trim())));
         jobsMenu.Items.Add(MenuItem("Cerrar esta lista…  (Supr)", (_, _) => DeleteList(SelectedJobList(), ask: true)));
@@ -1154,27 +1168,88 @@ public sealed partial class MainForm : Form
     private void JobsDrawItem(object? sender, DrawItemEventArgs e)
     {
         if (_jobsList is null || e.Index < 0 || e.Index >= _jobsList.Items.Count) return;
-        var value = _jobsList.Items[e.Index];
+        var graphics = e.Graphics;
         var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-        using (var background = new SolidBrush(selected ? _palette.Selection : _palette.Surface))
-            e.Graphics.FillRectangle(background, e.Bounds);
+        var card = e.Bounds;
 
-        var text = value?.ToString() ?? string.Empty;
-        var color = _palette.Text;
-        var font = _jobsList.Font;
-        if (value is JobLine line)
+        if (_jobsList.Items[e.Index] is not JobLine line)
         {
-            text = line.Title;
-            color = line.IsDetail ? _palette.Muted : StageColor(line.Stage);
-            // La lista que se está viendo va en negrita. La fuente se crea una sola vez: en
-            // un DrawItem se repinta decenas de veces por segundo y crearla aquí agotaba
-            // los recursos de GDI.
-            if (!line.IsDetail && line.List is not null && line.List == _activeList)
-                font = _jobsBoldFont ??= new Font(_jobsList.Font, FontStyle.Bold);
+            using var plain = new SolidBrush(_palette.Surface);
+            graphics.FillRectangle(plain, card);
+            return;
         }
-        TextRenderer.DrawText(e.Graphics, text, font, Rectangle.Inflate(e.Bounds, -4, 0), color,
+
+        var active = line.List is not null && ReferenceEquals(line.List, _activeList);
+        // Fondo: la lista que se está viendo va encendida; la señalada, con el azul de
+        // selección; el resto, con el fondo del panel.
+        using (var background = new SolidBrush(active ? _palette.Selection : selected ? _palette.Raised : _palette.Surface))
+            graphics.FillRectangle(background, card);
+        // Barra lateral del color del estado: azul copiando, naranja en pausa, verde
+        // terminada, rojo con errores. Se ve aunque el nombre sea largo.
+        using (var edge = new SolidBrush(StageColor(line.Stage)))
+            graphics.FillRectangle(edge, card.X, card.Y + 1, 3, card.Height - 2);
+
+        var pad = 10;
+        var left = card.X + 3 + pad;
+        var width = card.Width - 3 - pad * 2;
+        var text = _palette.Text;
+        var muted = _palette.Muted;
+        var small = _jobsSmallFont ??= new Font("Segoe UI", 8f);
+        var bold = _jobsBoldFont ??= new Font(_jobsList.Font, FontStyle.Bold);
+
+        // ── línea 1: icono, nombre de la lista y estado ────────────────────────────
+        var glyph = line.Running ? (line.Paused ? Icons.Pause : Icons.Play)
+            : line.Stage switch
+            {
+                ListStage.Terminada => Icons.Check,
+                ListStage.ConErrores => Icons.Warning,
+                ListStage.EnEspera => Icons.Clock,
+                _ => Icons.Copy
+            };
+        using (var image = Icons.Glyph(glyph, StageColor(line.Stage), 16))
+            graphics.DrawImage(image, left, card.Y + 7, 16, 16);
+
+        var stateText = TransferList.StageText(line.Stage);
+        var stateWidth = TextRenderer.MeasureText(graphics, stateText, small).Width + 2;
+        TextRenderer.DrawText(graphics, line.Title, active ? bold : _jobsList.Font,
+            new Rectangle(left + 21, card.Y + 5, Math.Max(10, width - 21 - stateWidth), 20), text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(graphics, stateText, small,
+            new Rectangle(left + width - stateWidth, card.Y + 6, stateWidth, 18), StageColor(line.Stage),
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+
+        // ── barra de avance ────────────────────────────────────────────────────────
+        var barTop = card.Y + 28;
+        using (var track = new SolidBrush(_palette.Raised))
+            graphics.FillRectangle(track, left, barTop, width, 5);
+        var fill = (int)Math.Round(width * Math.Clamp(line.Percent, 0, 100) / 100d);
+        if (fill > 0)
+            using (var done = new SolidBrush(line.Running
+                       ? (line.Paused ? _palette.Warning : _palette.Accent)
+                       : line.Stage == ListStage.ConErrores ? _palette.Danger
+                       : line.Stage == ListStage.Terminada ? _palette.Success : _palette.Muted))
+                graphics.FillRectangle(done, left, barTop, fill, 5);
+
+        // ── líneas 2 y 3: de dónde sale y a dónde va, con las cifras a la derecha ──
+        void Row(int y, string path, string number, Color color)
+        {
+            var numberWidth = Math.Min(96, TextRenderer.MeasureText(graphics, number, small).Width + 4);
+            TextRenderer.DrawText(graphics, path, small,
+                new Rectangle(left, y, Math.Max(10, width - numberWidth - 6), 16), color,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(graphics, number, small,
+                new Rectangle(left + width - numberWidth, y, numberWidth, 16), color,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+        Row(card.Y + 38, line.Source, line.Right1, muted);
+        Row(card.Y + 55, line.Destination, line.Right2, line.Running && !line.Paused ? _palette.Accent : muted);
+
+        // Línea de separación entre tarjetas.
+        using (var pen = new Pen(_palette.Border))
+            graphics.DrawLine(pen, card.X, card.Bottom - 1, card.Right, card.Bottom - 1);
     }
+
+    private Font? _jobsSmallFont;
 
     /// <summary>La lista de copia señalada en el panel de trabajos, si hay alguna.</summary>
     private TransferList? SelectedJobList()
@@ -2258,7 +2333,7 @@ public sealed partial class MainForm : Form
 
         var watchdog = new Thread(() =>
         {
-            Thread.Sleep(180000);
+            Thread.Sleep(300000);
             if (finished) return;
             try
             {
@@ -2280,6 +2355,24 @@ public sealed partial class MainForm : Form
             ok = false;
         }
 
+        void Pump(int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until) { Application.DoEvents(); Thread.Sleep(5); }
+        }
+
+        bool WaitUntil(Func<bool> condition, int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until)
+            {
+                if (condition()) return true;
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+            return condition();
+        }
+
         try
         {
             if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
@@ -2287,67 +2380,118 @@ public sealed partial class MainForm : Form
             ApplyCompactView(false, persist: false);
             EnsureDefaultList();
             // Nada de cuadros de diálogo durante la prueba: si saliera uno, nadie lo
-            // contestaría y el vigilante mataría la prueba sin informe.
+            // contestaría y el vigilante mataría la prueba sin informe. Y NINGÚN FRENO:
+            // la copia tiene que ir a toda velocidad, igual que para el usuario.
             _settings.AskWhenBusy = false;
             _settings.AskWhenPasting = false;
             _settings.Conflict = ConflictPolicy.Overwrite;
             _settings.ConfirmDelete = false;
+            _settings.SpeedLimitMiB = 0;
+            _settings.VerifyAfterCopy = false;
+            report.Add("freno_velocidad=" + _settings.SpeedLimitMiB);
 
-            // ───────────────────────── nº 5: el orden manual aguanta al replegar ──────
+            // ══════════ nº 5: el orden manual aguanta plegar y desplegar MUCHAS VECES ══
             var carpeta = Path.Combine(folder, "grupo");
-            Directory.CreateDirectory(carpeta);
+            var subcarpeta = Path.Combine(carpeta, "dentro");
+            Directory.CreateDirectory(subcarpeta);
             foreach (var nombre in new[] { "uno.bin", "dos.bin", "tres.bin" })
                 File.WriteAllBytes(Path.Combine(carpeta, nombre), new byte[4096]);
+            foreach (var nombre in new[] { "sub1.bin", "sub2.bin" })
+                File.WriteAllBytes(Path.Combine(subcarpeta, nombre), new byte[4096]);
+            var otra = Path.Combine(folder, "otra");
+            Directory.CreateDirectory(otra);
+            foreach (var nombre in new[] { "x1.bin", "x2.bin" })
+                File.WriteAllBytes(Path.Combine(otra, nombre), new byte[4096]);
+
             ClearList();
-            WaitForQueueTask(AddPathsAsync(new[] { carpeta }, askDestination: false));
+            WaitForQueueTask(AddPathsAsync(new[] { carpeta, otra }, askDestination: false));
+            ExpandAll(true);
 
-            var padre = _items.FirstOrDefault(item => item.Kind == ItemKind.Folder);
-            Check(padre is not null, "no se añadió la carpeta de la prueba de orden");
-            if (padre is not null)
+            List<string> Visibles() => _list.Items.Cast<ListViewItem>()
+                .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
+                .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var antes = Visibles();
+            report.Add("orden_inicial=" + string.Join(",", antes));
+            // Se sube el ÚLTIMO archivo tres posiciones: un orden que no es el natural.
+            var ultimo = _items.FirstOrDefault(item => item.Kind != ItemKind.Folder
+                && string.Equals(item.Name, antes.LastOrDefault(), StringComparison.Ordinal));
+            if (ultimo is not null && _rows.TryGetValue(ultimo.Id, out var filaUltimo))
             {
-                if (!padre.IsExpanded) ToggleExpand(padre);
-                List<string> Visibles() => _list.Items.Cast<ListViewItem>()
-                    .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
-                    .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                _list.SelectedItems.Clear();
+                filaUltimo.Selected = true;
+                for (var i = 0; i < 3; i++) MoveSelected(-1);
+            }
+            var editado = Visibles();
+            report.Add("orden_editado=" + string.Join(",", editado));
+            Check(!editado.SequenceEqual(antes), "mover un archivo no cambió el orden de la lista");
 
-                var antes = Visibles();
-                report.Add("orden_inicial=" + string.Join(",", antes));
-                var segundo = _items.FirstOrDefault(item => item.Kind != ItemKind.Folder
-                    && string.Equals(item.Name, antes.Count > 1 ? antes[1] : string.Empty, StringComparison.Ordinal));
-                if (segundo is not null && _rows.TryGetValue(segundo.Id, out var fila))
+            // DIEZ vueltas de plegar y desplegar TODAS las raíces, comprobando cada vez.
+            var fallo = 0;
+            var raices = _items.Where(item => item.Kind == ItemKind.Folder && item.ParentId is null).ToList();
+            for (var vuelta = 1; vuelta <= 10; vuelta++)
+            {
+                foreach (var raiz in raices) ToggleExpand(raiz);   // plegar
+                var plegado = Visibles();
+                foreach (var raiz in raices) ToggleExpand(raiz);   // desplegar
+                var vuelto = Visibles();
+                if (!vuelto.SequenceEqual(editado))
                 {
-                    _list.SelectedItems.Clear();
-                    fila.Selected = true;
-                    MoveSelected(-1);
+                    fallo++;
+                    if (fallo == 1) report.Add($"orden_roto_en_vuelta_{vuelta}=" + string.Join(",", vuelto));
                 }
-                var movido = Visibles();
-                report.Add("orden_tras_subir=" + string.Join(",", movido));
-                Check(!movido.SequenceEqual(antes), "subir un archivo dentro de la carpeta no cambió el orden");
+                if (vuelta == 1) report.Add("orden_plegado=" + string.Join(",", plegado));
+            }
+            report.Add("vueltas_plegar_desplegar=10,fallos=" + fallo);
+            Check(fallo == 0, $"el orden manual se perdió al plegar y desplegar ({fallo} de 10 vueltas)");
 
-                ToggleExpand(padre);            // replegar
-                ToggleExpand(padre);            // y volver a desplegar
-                var despues = Visibles();
-                report.Add("orden_tras_replegar=" + string.Join(",", despues));
-                Check(despues.SequenceEqual(movido),
-                    "el orden manual se perdió al replegar la carpeta: " + string.Join(",", despues));
-
-                // nº 4: al marcar un archivo se resalta su rama (el archivo y su carpeta).
-                var hijo = _items.FirstOrDefault(item => item.ParentId is not null);
-                if (hijo is not null && _rows.TryGetValue(hijo.Id, out var filaHijo))
+            // Y lo mismo con una SUBCARPETA, que es el otro caso que se rompía.
+            var sub = _items.FirstOrDefault(item => item.Kind == ItemKind.Folder && item.ParentId is not null);
+            var falloSub = 0;
+            if (sub is not null)
+            {
+                for (var vuelta = 0; vuelta < 5; vuelta++)
                 {
-                    _list.SelectedItems.Clear();
-                    filaHijo.Selected = true;
-                    UpdateHighlightChain();
-                    report.Add("resaltados=" + _highlightChain.Count);
-                    Check(_highlightChain.Contains(hijo.Id), "el archivo marcado no se resalta");
-                    if (hijo.ParentId is { } padreId)
-                        Check(_highlightChain.Contains(padreId), "la carpeta del archivo marcado no se resalta");
+                    ToggleExpand(sub);
+                    ToggleExpand(sub);
+                    if (!Visibles().SequenceEqual(editado)) falloSub++;
                 }
             }
+            report.Add("vueltas_subcarpeta=5,fallos=" + falloSub);
+            Check(falloSub == 0, "el orden manual se perdió al plegar y desplegar una subcarpeta");
 
-            // ───────────────────────── nº 6: los anchos de columna se respetan ────────
-            _settings.ColumnWidths = new List<int> { 0, 0, 0, 0, 0, 0, 0 };
+            // ══════════ nº 4: el resaltado marca SU rama y nada más ════════════════════
+            ExpandAll(true);
+            var hijoSub = _items.FirstOrDefault(item => item.ParentId is not null && item.Kind != ItemKind.Folder
+                && item.SourcePath.Contains("dentro", StringComparison.OrdinalIgnoreCase));
+            if (hijoSub is not null && _rows.TryGetValue(hijoSub.Id, out var filaSub))
+            {
+                _list.SelectedItems.Clear();
+                filaSub.Selected = true;
+                UpdateHighlightChain();
+                var esperados = new HashSet<Guid> { hijoSub.Id };
+                var subiendo = hijoSub;
+                while (subiendo.ParentId is { } pid && _items.FirstOrDefault(i => i.Id == pid) is { } padreReal)
+                {
+                    esperados.Add(padreReal.Id);
+                    subiendo = padreReal;
+                }
+                var sobran = _highlightChain.Except(esperados).ToList();
+                var faltan = esperados.Except(_highlightChain).ToList();
+                report.Add($"resaltado_esperado={esperados.Count},resaltado_real={_highlightChain.Count},sobran={sobran.Count},faltan={faltan.Count}");
+                Check(sobran.Count == 0, $"el resaltado marca {sobran.Count} elementos que NO son de la ruta del archivo");
+                Check(faltan.Count == 0, "el resaltado no marca todas las carpetas de la ruta del archivo");
+            }
+            // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
+            _list.SelectedItems.Clear();
+            foreach (ListViewItem fila in _list.Items) fila.Selected = true;
+            UpdateHighlightChain();
+            report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
+            Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
+            _list.SelectedItems.Clear();
+
+            // ══════════ nº 6: los anchos de columna se respetan ════════════════════════
             _list.Columns[2].Width = 173;
             ColumnWidthDragged(2);
             UpdateHashColumns();
@@ -2356,7 +2500,7 @@ public sealed partial class MainForm : Form
             Check(_list.Columns[2].Width == 173, "el ancho de columna puesto a mano se perdió al repartir");
             ResetColumnWidths();
 
-            // ───────────────────────── nº 3: el ancho de la ventana se conserva ───────
+            // ══════════ nº 3: el ancho de la ventana se conserva ═══════════════════════
             var anchoAntes = Width;
             ApplyCompactView(true, persist: true);
             var anchoBanda = Math.Min(Screen.FromControl(this).WorkingArea.Width - 20, Math.Max(900, anchoAntes + 120));
@@ -2366,16 +2510,13 @@ public sealed partial class MainForm : Form
             Check(Math.Abs(Width - anchoBanda) <= 4,
                 $"mostrar la lista cambió el ancho de la ventana ({anchoBanda} -> {Width})");
 
-            // ───────────────────────── nº 12: un solo icono con la ventana visible ────
-            // Se enciende el icono a propósito (como al minimizar a la bandeja) y se
-            // comprueba que, con la ventana otra vez a la vista, XoPy lo apaga solo.
+            // ══════════ nº 12: un icono junto al reloj, no dos ═════════════════════════
             _settings.AlwaysShowTrayIcon = false;
             EnsureTrayIcon();
             report.Add("icono_bandeja_encendido=" + _tray.Visible);
             UpdateTrayPresence();
             report.Add("icono_bandeja_con_ventana=" + _tray.Visible);
             Check(!_tray.Visible, "con la ventana a la vista sigue habiendo un segundo icono junto al reloj");
-            // Y con la casilla «mostrarlo siempre» marcada, vuelve a aparecer.
             _settings.AlwaysShowTrayIcon = true;
             UpdateTrayPresence();
             report.Add("icono_bandeja_siempre=" + _tray.Visible);
@@ -2383,7 +2524,7 @@ public sealed partial class MainForm : Form
             _settings.AlwaysShowTrayIcon = false;
             UpdateTrayPresence();
 
-            // ───────────────────────── nº 7: origen arriba, destino abajo ─────────────
+            // ══════════ nº 7: origen arriba, destino abajo ═════════════════════════════
             var destinoPrueba = Path.Combine(folder, "destino7");
             Directory.CreateDirectory(destinoPrueba);
             _destination.Text = destinoPrueba;
@@ -2391,7 +2532,6 @@ public sealed partial class MainForm : Form
             var hoja = _items.FirstOrDefault(item => item.Kind != ItemKind.Folder);
             if (hoja is not null)
             {
-                hoja.State = ItemState.Running;
                 hoja.DestinationPath = Path.Combine(destinoPrueba, "grupo", hoja.Name);
                 UpdateTransferHeader(new List<TransferItem> { hoja }, hoja, 0, hoja.SizeBytes, 0);
                 report.Add("cabecera_arriba=" + _hdrTargetPath.Text);
@@ -2400,71 +2540,76 @@ public sealed partial class MainForm : Form
                     "la línea de arriba no enseña la ruta completa del ORIGEN");
                 Check(_hdrCopyPath.Text.StartsWith(hoja.DestinationPath, StringComparison.OrdinalIgnoreCase),
                     "la línea de abajo no enseña la ruta completa del DESTINO");
-                hoja.State = ItemState.Pending;
             }
 
-            // ───────────────────────── nº 11: saltar con la copia EN PAUSA ────────────
+            // ══════════ nº 11: saltar con la copia EN PAUSA, SIN frenar nada ═══════════
+            // Muchos archivos pequeños: la copia dura lo suficiente para pausarla sin
+            // tener que ponerle freno a nada (el usuario quiere la máxima velocidad).
             var origenSalto = Path.Combine(folder, "salto");
             Directory.CreateDirectory(origenSalto);
-            for (var i = 1; i <= 3; i++)
-                File.WriteAllBytes(Path.Combine(origenSalto, $"s{i}.bin"), new byte[3 * 1024 * 1024]);
+            var relleno = new byte[16 * 1024];
+            for (var i = 1; i <= 1200; i++)
+                File.WriteAllBytes(Path.Combine(origenSalto, $"s{i:0000}.bin"), relleno);
             var destinoSalto = Path.Combine(folder, "destino-salto");
             Directory.CreateDirectory(destinoSalto);
 
-            var limiteAntes = _settings.SpeedLimitMiB;
-            var hilosAntes = _settings.MultiThreadCopy;
-            var verificarAntes = _settings.VerifyAfterCopy;
-            // Con freno de 2 MiB/s cada archivo tarda ~1,5 s: tiempo de sobra para pausar,
-            // pulsar Saltar y reanudar, que es exactamente lo que hace el usuario.
-            _settings.SpeedLimitMiB = 2;
-            _settings.MultiThreadCopy = false;
-            _settings.VerifyAfterCopy = false;
             ClearList();
             _destination.Text = destinoSalto;
             if (_activeList is not null) _activeList.Destination = destinoSalto;
-            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenSalto, "*.bin"), askDestination: false));
+            WaitForQueueTask(AddPathsAsync(new[] { origenSalto }, askDestination: false));
             StartTransfer(OperationType.Copy);
 
-            var esperando = Environment.TickCount64 + 15000;
-            while (Environment.TickCount64 < esperando
-                   && !_items.Any(item => item.State == ItemState.Running))
-            {
-                Application.DoEvents();
-                Thread.Sleep(20);
-            }
+            WaitUntil(() => _items.Any(item => item.State == ItemState.Running), 20000);
             var enCurso = _items.FirstOrDefault(item => item.State == ItemState.Running);
             report.Add("salto_archivo=" + (enCurso?.Name ?? "ninguno"));
             Check(enCurso is not null, "la copia de la prueba de salto no llegó a empezar");
 
             TogglePause();
-            Thread.Sleep(250);
-            Application.DoEvents();
+            Pump(300);
+            report.Add("salto_en_pausa=" + ViewEngine.IsPaused);
             var marcado = ViewEngine.SkipCurrent();
             report.Add("salto_marcado_en_pausa=" + marcado);
             Check(marcado, "«Saltar» no marcó nada con la copia en pausa");
             TogglePause();                      // reanudar: el archivo marcado debe caerse
-            WaitForEngineIdle(90000);
 
+            // ══════════ el tiempo que queda no puede dar bandazos ══════════════════════
+            var muestras = new List<double>();
+            var hastaMuestras = Environment.TickCount64 + 8000;
+            while (Environment.TickCount64 < hastaMuestras && ViewEngine.IsRunning)
+            {
+                var queda = ViewEngine.Remaining;
+                if (queda > TimeSpan.Zero) muestras.Add(queda.TotalSeconds);
+                Application.DoEvents();
+                Thread.Sleep(250);
+            }
+            var saltos = 0;
+            for (var i = 1; i < muestras.Count; i++)
+            {
+                var anterior = Math.Max(1, muestras[i - 1]);
+                // Un salto es que el tiempo restante se triplique de una muestra a la
+                // siguiente (un cuarto de segundo): eso es lo que el usuario veía cuando
+                // pasaba «de minutos a segundos y de ahí a horas».
+                if (muestras[i] > anterior * 3) saltos++;
+            }
+            report.Add($"tiempo_muestras={muestras.Count},saltos={saltos}");
+            Check(saltos == 0, $"el tiempo que queda sigue dando bandazos ({saltos} saltos de más del triple)");
+
+            WaitForEngineIdle(180000);
             var saltados = _items.Count(item => item.State == ItemState.Skipped);
             var completados = _items.Count(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed);
             report.Add($"salto_saltados={saltados},completados={completados}");
             Check(saltados >= 1, "el archivo no se saltó al reanudar");
-            Check(completados >= 1, "tras saltar uno, los demás no se copiaron");
+            Check(completados >= 1000, $"tras saltar uno, los demás no se copiaron (solo {completados})");
 
-            // ───────────────────── nº 8 y 9: dos copias A LA VEZ, cada una la suya ────
+            // ══════════ nº 8 y 9: dos listas copiando A LA VEZ, a toda velocidad ═══════
             var origenA = Path.Combine(folder, "parA");
             var origenB = Path.Combine(folder, "parB");
             Directory.CreateDirectory(origenA);
             Directory.CreateDirectory(origenB);
-            for (var i = 1; i <= 3; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i}.bin"), new byte[2 * 1024 * 1024]);
-            for (var i = 1; i <= 2; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i}.bin"), new byte[2 * 1024 * 1024]);
-            // CON FRENO. Sin él las dos copias terminan en décimas de segundo y la segunda
-            // arranca cuando la primera YA HA ACABADO: es decir, una detrás de otra, que es
-            // justo lo que esta prueba tiene que descartar. A 2 MiB/s cada lista tarda unos
-            // segundos y se puede comprobar que los dos motores van a la vez de verdad.
-            _settings.SpeedLimitMiB = 2;
-            _settings.MultiThreadCopy = false;
-            _settings.VerifyAfterCopy = false;
+            // Suficientes archivos para que las dos copias duren varios segundos SIN
+            // ponerle freno a nada: así se puede comprobar que de verdad van a la vez.
+            for (var i = 1; i <= 1200; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i:0000}.bin"), relleno);
+            for (var i = 1; i <= 1200; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i:0000}.bin"), relleno);
             var destinoA = Path.Combine(folder, "destinoA");
             var destinoB = Path.Combine(folder, "destinoB");
             Directory.CreateDirectory(destinoA);
@@ -2483,48 +2628,91 @@ public sealed partial class MainForm : Form
             _destination.Text = destinoB;
             WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenB, "*.bin"), askDestination: false));
 
+            // Se arranca la A y, SIN esperar a nada, se arranca la B: es lo que hace el
+            // usuario y antes no pasaba nada de nada.
             SwitchToList(listaA);
             StartTransfer(OperationType.Copy);
-            // Hay que esperar a que la PRIMERA esté realmente en marcha: «copiar a la vez»
-            // solo coge el segundo motor si el primero ya está ocupado (si no, arrancaría
-            // en el primero y se pisarían las dos listas).
-            var arranque = Environment.TickCount64 + 15000;
-            while (Environment.TickCount64 < arranque && !_engine.IsRunning)
-            {
-                Application.DoEvents();
-                Thread.Sleep(20);
-            }
-            Check(_engine.IsRunning, "la primera copia en paralelo no arrancó");
+            var motorA = EngineOf(listaA);
+            report.Add("A_arrancada=" + motorA.IsRunning);
             SwitchToList(listaB);
-            StartSideBySide(OperationType.Copy);
-            // Se busca el instante en que LAS DOS están copiando a la vez: eso es lo que
-            // pidió el usuario («que pueda copiar dos cosas al mismo tiempo»).
-            var juntas = false;
-            var arranque2 = Environment.TickCount64 + 20000;
-            while (Environment.TickCount64 < arranque2 && _engine.IsRunning)
-            {
-                if (_engine.IsRunning && _engine2.IsRunning) { juntas = true; break; }
-                Application.DoEvents();
-                Thread.Sleep(10);
-            }
-            report.Add("dos_motores_a_la_vez=" + juntas);
-            Check(juntas, "las dos copias no llegaron a ir a la vez (una esperó a la otra)");
-            WaitForEngineIdle(120000);
-            _settings.SpeedLimitMiB = limiteAntes;
-            _settings.MultiThreadCopy = hilosAntes;
-            _settings.VerifyAfterCopy = verificarAntes;
+            StartTransfer(OperationType.Copy);
+            var motorB = EngineOf(listaB);
+            report.Add($"B_arrancada={motorB.IsRunning},A_sigue={motorA.IsRunning}");
+            WaitUntil(() => motorA.IsRunning && motorB.IsRunning, 15000);
+            var juntasAhora = motorA.IsRunning && motorB.IsRunning;
+            report.Add($"dos_motores_a_la_vez={juntasAhora}");
 
-            var enA = Directory.Exists(destinoA) ? Directory.GetFiles(destinoA, "*.bin").Select(Path.GetFileName).OrderBy(n => n).ToList() : new List<string?>();
-            var enB = Directory.Exists(destinoB) ? Directory.GetFiles(destinoB, "*.bin").Select(Path.GetFileName).OrderBy(n => n).ToList() : new List<string?>();
-            report.Add("paralela_destinoA=" + string.Join(",", enA));
-            report.Add("paralela_destinoB=" + string.Join(",", enB));
-            Check(enA.Count == 3, $"la primera copia no dejó sus 3 archivos (dejó {enA.Count})");
-            Check(enB.Count == 2, $"la segunda copia no dejó sus 2 archivos (dejó {enB.Count})");
-            Check(enB.All(name => name is not null && name.StartsWith("b", StringComparison.OrdinalIgnoreCase)),
-                "la segunda copia copió archivos de la primera");
-            Check(enA.All(name => name is not null && name.StartsWith("a", StringComparison.OrdinalIgnoreCase)),
-                "la primera copia recibió archivos de la segunda");
-            Check(!_engine.IsRunning && !_engine2.IsRunning, "algún motor se quedó en marcha");
+            // ══════════ pausar actúa sobre LA LISTA QUE SE ESTÁ VIENDO ════════════════
+            if (juntasAhora)
+            {
+                SwitchToList(listaB);
+                TogglePause();
+                Pump(200);
+                report.Add($"pausa_en_B={motorB.IsPaused},A_sigue={motorA.IsRunning && !motorA.IsPaused}");
+                Check(motorB.IsPaused, "Pausar no pausó la lista que se estaba viendo");
+                Check(!motorA.IsPaused, "Pausar la lista B paró también la lista A");
+                TogglePause();
+                Pump(100);
+                Check(!motorB.IsPaused, "Reanudar no reanudó la lista que se estaba viendo");
+            }
+
+            WaitForEngineIdle(240000);
+
+            // ¿Coincidieron de verdad en el tiempo? Se comprueba con las marcas de reloj
+            // de cada motor, que no dependen de cuándo mire la prueba.
+            var inicioA = motorA.StartedAtUtc;
+            var finA = motorA.FinishedAtUtc;
+            var inicioB = motorB.StartedAtUtc;
+            var finB = motorB.FinishedAtUtc;
+            var solapan = inicioA < finB && inicioB < finA;
+            report.Add($"solape_por_reloj={solapan}");
+            Check(juntasAhora || solapan, "las dos copias no llegaron a ir a la vez");
+
+            var enA = Directory.GetFiles(destinoA, "*.bin").Length;
+            var enB = Directory.GetFiles(destinoB, "*.bin").Length;
+            var mezcladosA = Directory.GetFiles(destinoA, "b*.bin").Length;
+            var mezcladosB = Directory.GetFiles(destinoB, "a*.bin").Length;
+            report.Add($"paralela_destinoA={enA},destinoB={enB},mezclados={mezcladosA + mezcladosB}");
+            Check(enA == 1200, $"la primera copia no dejó sus 1200 archivos (dejó {enA})");
+            Check(enB == 1200, $"la segunda copia no dejó sus 1200 archivos (dejó {enB})");
+            Check(mezcladosA + mezcladosB == 0, "las dos copias se mezclaron los archivos");
+            Check(!AnyEngineRunning, "algún motor se quedó en marcha");
+
+            // ══════════ copiar una lista mientras OTRA está EN PAUSA ══════════════════
+            var origenC = Path.Combine(folder, "parC");
+            Directory.CreateDirectory(origenC);
+            for (var i = 1; i <= 600; i++) File.WriteAllBytes(Path.Combine(origenC, $"c{i:0000}.bin"), relleno);
+            var destinoC = Path.Combine(folder, "destinoC");
+            Directory.CreateDirectory(destinoC);
+
+            foreach (var item in listaA.Items) { item.State = ItemState.Pending; item.TransferredBytes = 0; }
+            SwitchToList(listaA);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motorA.IsRunning, 15000);
+            TogglePause();                       // la A se queda EN PAUSA
+            Pump(200);
+            report.Add("A_en_pausa=" + motorA.IsPaused);
+
+            var listaC = new TransferList { Name = "Paralela C", Destination = destinoC };
+            _lists.Add(listaC);
+            SwitchToList(listaC);
+            _destination.Text = destinoC;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenC, "*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var motorC = EngineOf(listaC);
+            var arrancoC = WaitUntil(() => motorC.IsRunning || Directory.GetFiles(destinoC, "*.bin").Length > 0, 15000);
+            report.Add($"C_arranca_con_A_en_pausa={arrancoC}");
+            Check(arrancoC, "con otra copia EN PAUSA, la lista nueva no arrancó (no hacía nada)");
+
+            // Y la A sigue en pausa: arrancar otra no la toca.
+            report.Add("A_sigue_en_pausa=" + motorA.IsPaused);
+            Check(motorA.IsPaused, "arrancar otra lista sacó de la pausa a la que estaba parada");
+            SwitchToList(listaA);
+            TogglePause();                       // reanudar la A
+            WaitForEngineIdle(240000);
+            var enC = Directory.GetFiles(destinoC, "*.bin").Length;
+            report.Add($"destinoC={enC}");
+            Check(enC == 600, $"la lista lanzada con otra en pausa no copió sus archivos (dejó {enC})");
         }
         catch (Exception ex)
         {
@@ -2994,41 +3182,86 @@ public sealed partial class MainForm : Form
 
     private void WireEngine()
     {
-        foreach (var engine in new[] { _engine, _engine2 })
-        {
-            var mine = engine;
-            mine.ConflictResolver = ResolveConflict;
-            mine.ErrorResolver = ResolveError;
-            mine.Finished += (_, _) =>
-            {
-                try
-                {
-                    if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => OnEngineFinished(mine)));
-                }
-                catch { }
-            };
-        }
+        // Los motores se cablean uno a uno según se van creando (ver EngineOf); aquí solo
+        // se prepara el de la lista que ya esté abierta, para no dejar nada a medias.
+        if (_activeList is not null) EngineOf(_activeList);
     }
 
-    /// <summary>El motor que lleva esa lista: el segundo si es la que va en paralelo.</summary>
+    /// <summary>Deja un motor listo para trabajar: conflictos, errores y aviso de fin.</summary>
+    private void WireEngine(CopyEngine engine)
+    {
+        engine.ConflictResolver = ResolveConflict;
+        engine.ErrorResolver = ResolveError;
+        engine.Finished += (_, _) =>
+        {
+            try
+            {
+                if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => OnEngineFinished(engine)));
+            }
+            catch { }
+        };
+    }
+
+    /// <summary>
+    /// EL MOTOR DE ESA LISTA. Si todavía no tiene, se le crea uno ahora mismo. Cada lista
+    /// con el suyo es lo que permite copiar varias a la vez y que cada botón mande sobre
+    /// la lista que tienes delante.
+    /// </summary>
     private CopyEngine EngineOf(TransferList? list)
-        => list is not null && ReferenceEquals(list, _runningList2) ? _engine2 : _engine;
+    {
+        if (list is null) return _idleEngine;
+        if (_engines.TryGetValue(list.Id, out var found)) return found;
+        var engine = new CopyEngine();
+        WireEngine(engine);
+        _engines[list.Id] = engine;
+        return engine;
+    }
+
+    /// <summary>La lista a la que pertenece ese motor (null si ya se cerró).</summary>
+    private TransferList? ListOf(CopyEngine engine)
+    {
+        foreach (var list in _lists)
+            if (_engines.TryGetValue(list.Id, out var mine) && ReferenceEquals(mine, engine)) return list;
+        return null;
+    }
 
     /// <summary>
     /// Motor de la lista que se está VIENDO. Es el que mandan a enseñar la cabecera, el
-    /// pie, el título, los botones y la barra de tareas: con dos copias a la vez, lo que
-    /// se ve es siempre lo de la lista abierta en la pantalla.
+    /// pie, el título, los botones y la barra de tareas, y el que reciben Pausar, Parar y
+    /// Saltar: lo que ves en pantalla es siempre sobre lo que actúas.
     /// </summary>
     private CopyEngine ViewEngine => EngineOf(_activeList);
 
-    /// <summary>¿Hay alguna copia en marcha, sea la principal o la de al lado?</summary>
-    private bool AnyEngineRunning => _engine.IsRunning || _engine2.IsRunning;
+    /// <summary>¿Hay alguna copia en marcha, en cualquiera de las listas?</summary>
+    private bool AnyEngineRunning
+    {
+        get
+        {
+            foreach (var engine in _engines.Values) if (engine.IsRunning) return true;
+            return false;
+        }
+    }
 
-    /// <summary>¿Esta lista es la que está copiando ahora mismo (en cualquiera de los dos motores)?</summary>
+    /// <summary>Las listas que están copiando ahora mismo, en el orden del panel TRABAJOS.</summary>
+    private List<TransferList> RunningLists()
+    {
+        var running = new List<TransferList>();
+        foreach (var list in _lists)
+            if (_engines.TryGetValue(list.Id, out var engine) && engine.IsRunning) running.Add(list);
+        return running;
+    }
+
+    /// <summary>La primera lista que está copiando (para los mensajes que hablan de «la copia en curso»).</summary>
+    private TransferList? FirstRunningList()
+    {
+        foreach (var list in _lists)
+            if (_engines.TryGetValue(list.Id, out var engine) && engine.IsRunning) return list;
+        return null;
+    }
+
+    /// <summary>¿Esta lista es la que está copiando ahora mismo?</summary>
     private bool IsListRunning(TransferList? list)
-        => list is not null
-           && ((ReferenceEquals(list, _runningList) && _engine.IsRunning)
-               || (ReferenceEquals(list, _runningList2) && _engine2.IsRunning));
+        => list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning;
 
     private void ApplyCopierReplacement()
     {
@@ -3723,6 +3956,13 @@ public sealed partial class MainForm : Form
         var name = list.DisplayName;
         var wasActive = list == _activeList;
         _lists.Remove(list);
+        // Su motor se va con ella: si no, quedaría un motor huérfano en memoria por cada
+        // lista cerrada (y AnyEngineRunning podría contar copias que ya no existen).
+        if (_engines.TryGetValue(list.Id, out var engineGone))
+        {
+            try { engineGone.Cancel(); } catch { }
+            _engines.Remove(list.Id);
+        }
         if (_lists.Count == 0)
         {
             _activeList = null;
@@ -3742,7 +3982,7 @@ public sealed partial class MainForm : Form
 
     /// <summary>
     /// Cambia la lista que se está viendo. Se puede hacer CON LA COPIA EN MARCHA: el motor
-    /// sigue trabajando sobre su lista (_runningList) y la ventana simplemente enseña otra.
+    /// sigue trabajando sobre su lista (cada una tiene su motor) y la ventana enseña otra.
     /// Antes se forzaba a volver a la lista activa, así que era imposible preparar una copia
     /// nueva mientras había una en curso.
     /// </summary>
@@ -4129,15 +4369,12 @@ public sealed partial class MainForm : Form
         {
             StartTransfer(operation);
         }
-        else if (target is not null && target != _runningList)
+        else if (target is not null && !IsListRunning(target))
         {
-            // Ya hay una copia en marcha y esto es una lista NUEVA: se pone a esperar turno y
-            // arranca sola al terminar la de delante. Sin preguntar otra vez: la elección ya
-            // se hizo en el cuadro anterior.
-            target.Queued = true;
-            target.QueuedOperation = operation;
-            UpdateJobs();
-            SetStatus($"«{target.DisplayName}» esperará turno: empezará al terminar la copia actual.");
+            // Ya hay una copia en marcha y esto es una lista NUEVA: con un motor por lista
+            // no hay que esperar a nadie, arranca a la vez que las demás.
+            target.Queued = false;
+            StartTransfer(operation);
         }
         else
         {
