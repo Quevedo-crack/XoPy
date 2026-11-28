@@ -1751,21 +1751,11 @@ public sealed partial class MainForm
     /// </summary>
     private readonly Dictionary<Guid, HashSet<int>> _guideMarks = new();
 
-    /// <summary>
-    /// TODA LA RUTA, FILA A FILA. No basta con iluminar el archivo y sus carpetas: lo que
-    /// el usuario quiere seguir con la vista es el CAMINO ENTERO, incluidas las filas por
-    /// las que pasa el trazo al bajar de una carpeta a su hijo. Aquí se guardan los
-    /// ÍNDICES de esas filas (índices, no identificadores: una carpeta puede salir varias
-    /// veces y solo cuenta la aparición por la que de verdad pasa la ruta).
-    /// </summary>
-    private readonly HashSet<int> _routeRows = new();
-
     private void UpdateHighlightChain()
     {
-        var before = _highlightChain.Count + _routeRows.Count;
+        var before = _highlightChain.Count;
         _highlightChain.Clear();
         _guideMarks.Clear();
-        _routeRows.Clear();
 
         // SOLO CON UN ARCHIVO MARCADO. Resaltar la rama sirve para contestar a «¿de dónde
         // sale este archivo?»; con media lista seleccionada no contesta nada y lo único
@@ -1834,22 +1824,17 @@ public sealed partial class MainForm
                     if (spot < childRow && spot > parentRow) parentRow = spot;
             if (parentRow < 0) break;
 
+            // SOLO SE ILUMINAN EL ARCHIVO Y SUS CARPETAS. Las filas de en medio no se
+            // tocan: de ellas únicamente se pinta en azul el TRAZO vertical que pasa por
+            // encima, que es lo que une la carpeta con su archivo.
             var level = Math.Clamp(child.Depth, 1, 12);
             for (var position = parentRow; position <= childRow; position++)
-            {
                 Mark(visible[position].Id, level);
-                // La fila se ilumina aunque sea de un hermano cualquiera: forma parte del
-                // camino que hay que recorrer para llegar desde la carpeta al archivo.
-                _routeRows.Add(position);
-            }
             childRow = parentRow;
         }
 
-        // Y la propia fila del archivo, por si cuelga de la raíz y no hay ningún tramo.
-        if (leafRow >= 0) _routeRows.Add(leafRow);
-
         // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
-        if (before > 0 || _highlightChain.Count > 0 || _routeRows.Count > 0) _list.Invalidate();
+        if (before > 0 || _highlightChain.Count > 0) _list.Invalidate();
     }
 
     /// <summary>
@@ -1904,28 +1889,18 @@ public sealed partial class MainForm
         // marcada, y con su propia banda (más estrecha) a la izquierda. Así la vista sube
         // sola desde el archivo hasta la raíz, que es lo que pedía el usuario.
         var onChain = !selected && e.Item.Tag is TransferItem chainItem && _highlightChain.Contains(chainItem.Id);
-        // CAMINO COMPLETO. Las filas por las que pasa la ruta sin ser suyas (los hermanos
-        // que quedan en medio) se iluminan más flojo: así el recorrido entero del archivo
-        // hasta su carpeta se ve como una franja continua, sin confundirse con la rama.
-        var onRoute = !selected && !onChain && _routeRows.Contains(e.ItemIndex);
         var stripes = e.ItemIndex % 2 == 0 ? _palette.Surface : _palette.SurfaceAlt;
         var background = selected
             ? _palette.Selection
-            : (onChain ? Blend(stripes, _palette.Selection, 0.45)
-                : (onRoute ? Blend(stripes, _palette.Selection, 0.18) : stripes));
+            : (onChain ? Blend(stripes, _palette.Selection, 0.45) : stripes);
         using (var brush = new SolidBrush(background))
             e.Graphics.FillRectangle(brush, e.Bounds);
         // La fila marcada lleva además una banda de acento a la izquierda del todo: con la
         // lista llena, el cambio de fondo solo no se distinguía bien.
-        if (e.ColumnIndex == 0 && (selected || onChain || onRoute))
+        if (e.ColumnIndex == 0 && (selected || onChain))
         {
-            // Banda izquierda: gruesa en la fila marcada, media en su rama y fina en el
-            // resto del camino. Las tres juntas dibujan la ruta de arriba abajo sin cortes.
-            var width = selected ? 3 : (onChain ? 2 : 1);
-            var color = selected ? _palette.Accent
-                : Blend(_palette.Accent, stripes, onChain ? 0.45 : 0.75);
-            using var stripe = new SolidBrush(color);
-            e.Graphics.FillRectangle(stripe, e.Bounds.Left, e.Bounds.Top, width, e.Bounds.Height);
+            using var stripe = new SolidBrush(selected ? _palette.Accent : Blend(_palette.Accent, stripes, 0.45));
+            e.Graphics.FillRectangle(stripe, e.Bounds.Left, e.Bounds.Top, selected ? 3 : 2, e.Bounds.Height);
         }
 
         if (e.Item.Tag is not TransferItem item) return;
@@ -2226,6 +2201,73 @@ public sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// Ancho que necesita cada columna para que NO se recorte nada: el texto más largo de
+    /// las filas y, como mínimo, el título de la cabecera. Se mide una sola vez por
+    /// reconstrucción y solo sobre las filas que hay (hasta 400, que es de sobra para
+    /// saber cuál es la más larga sin que el repintado se note).
+    /// </summary>
+    private int[]? MeasureColumnContent()
+    {
+        if (_list is null || _list.Columns.Count < 7) return null;
+        var widths = new int[7];
+        using var graphics = _list.CreateGraphics();
+
+        int Measure(string text, Font font)
+            => text.Length == 0 ? 0
+                : TextRenderer.MeasureText(graphics, text, font, new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
+
+        // Las cabeceras también cuentan: «Progreso» salía como «Pro…».
+        for (var index = 0; index < 7; index++)
+            widths[index] = _list.Columns[index].Width > 0
+                ? Measure(_list.Columns[index].Text, _headerFont) + 26
+                : 0;
+
+        var rows = Math.Min(_list.Items.Count, 400);
+        var nombreLargo = string.Empty;
+        var sangriaLarga = 0;
+        var subLarga = string.Empty;
+        var tamanoLargo = string.Empty;
+        var estadoLargo = string.Empty;
+        for (var index = 0; index < rows; index++)
+        {
+            if (_list.Items[index].Tag is not TransferItem item) continue;
+
+            var nombre = item.Name;
+            if (item.ParentId is null && _settings.ShowFullPath)
+            {
+                try { nombre = Path.GetFullPath(item.SourcePath); } catch { nombre = item.SourcePath ?? nombre; }
+            }
+            var sangria = Math.Clamp(item.Depth, 0, 12) * 18;
+            if (nombre.Length + sangria / 8 > nombreLargo.Length + sangriaLarga / 8)
+            {
+                nombreLargo = nombre;
+                sangriaLarga = sangria;
+            }
+
+            var sub = RelativeTargetText(item);
+            if (sub.Length > subLarga.Length) subLarga = sub;
+            var tamano = item.SizeText;
+            if (tamano.Length > tamanoLargo.Length) tamanoLargo = tamano;
+            var estado = item.StateText;
+            if (item.Kind == ItemKind.Folder && ChildCount(item) > 0) estado += " · 0000";
+            if (estado.Length > estadoLargo.Length) estadoLargo = estado;
+        }
+
+        // 8 (margen) + 16 (flecha) + 22 (icono) + 8 (margen derecho) = 54 px de adornos.
+        widths[0] = Math.Max(widths[0], Measure(nombreLargo, _list.Font) + sangriaLarga + 54);
+        if (_list.Columns[1].Width > 0) widths[1] = Math.Max(widths[1], Measure(subLarga, _list.Font) + 18);
+        if (_list.Columns[2].Width > 0) widths[2] = Math.Max(widths[2], Measure(tamanoLargo, _list.Font) + 20);
+        if (_list.Columns[3].Width > 0) widths[3] = Math.Max(widths[3], Measure(estadoLargo, _list.Font) + 34);
+        // Progreso: barra (mínimo 90) + hueco + «100 %».
+        if (_list.Columns[4].Width > 0)
+            widths[4] = Math.Max(widths[4], Measure("100 %", _percentFont) + 112);
+
+        for (var index = 0; index < 7; index++) widths[index] = Math.Min(widths[index], 1400);
+        return widths;
+    }
+
     private void ResizeColumns()
     {
         if (_list is null || _list.Columns.Count < 7 || _updatingColumns) return;
@@ -2254,11 +2296,26 @@ public sealed partial class MainForm
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
                 available = _list.ClientSize.Width - used - 4 - scrollbar;
             }
+            // TODO EL DATO, SIN RECORTAR. Cada columna se mide con su contenido más largo
+            // (y con el título de su cabecera) y se le da ese ancho: nada de «Pro…» ni de
+            // «C:\…\informe.pdf». Si entre todas pasan del ancho de la ventana, aparece la
+            // barra de abajo y se desplaza, que es mejor que esconder la mitad del texto.
+            var needed = MeasureColumnContent();
+            if (needed is not null)
+            {
+                for (var index = 1; index <= 4; index++)
+                    if (ManualWidth(index) is null && needed[index] > _list.Columns[index].Width)
+                        SetWidth(_list.Columns[index], needed[index]);
+                used = _list.Columns[1].Width + _list.Columns[2].Width + _list.Columns[3].Width
+                       + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
+                available = _list.ClientSize.Width - used - 4 - scrollbar;
+            }
+
             // La columna del nombre se queda con lo que sobra… salvo que el usuario le haya
             // dado un ancho a mano: entonces manda el suyo y lo que sobre se deja en blanco
             // (la cabecera sobrante la pinta ListHeaderTail, así que no hay franja clara).
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
-            else SetWidth(_list.Columns[0], Math.Max(150, available));
+            else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna
@@ -2272,7 +2329,15 @@ public sealed partial class MainForm
             if (!HasManualWidths())
             {
                 if (spare > 0) SetWidth(_list.Columns[last], _list.Columns[last].Width + spare);
-                else if (spare < -12) SetWidth(_list.Columns[last], Math.Max(60, _list.Columns[last].Width + spare));
+                else if (spare < -12)
+                {
+                    // Se encoge la última columna para cuadrar la fila, PERO NUNCA POR
+                    // DEBAJO DE LO QUE NECESITA SU DATO. Antes bajaba hasta 60 px y la
+                    // cabecera salía como «Pro…»: si no cabe todo, que se desplace la
+                    // lista; esconder el texto no es una solución.
+                    var floor = Math.Max(60, needed?[last] ?? 60);
+                    SetWidth(_list.Columns[last], Math.Max(floor, _list.Columns[last].Width + spare));
+                }
             }
 
             // Con la lista vacía, el ListView nativo seguía mostrando el pulgar de la barra

@@ -2483,30 +2483,20 @@ public sealed partial class MainForm : Form
                 Check(sobran.Count == 0, $"el resaltado marca {sobran.Count} elementos que NO son de la ruta del archivo");
                 Check(faltan.Count == 0, "el resaltado no marca todas las carpetas de la ruta del archivo");
 
-                // EL CAMINO ENTERO, SIN CORTES. No vale con iluminar el archivo y sus
-                // carpetas: desde la carpeta de arriba hasta el archivo, TODAS las filas
-                // de en medio tienen que quedar iluminadas para poder seguir la ruta con
-                // la vista aunque la lista esté reordenada a mano.
-                var filaArchivo = _list.Items.IndexOf(filaSub);
-                var primera = _routeRows.Count > 0 ? _routeRows.Min() : -1;
-                var ultima = _routeRows.Count > 0 ? _routeRows.Max() : -1;
-                var huecos = _routeRows.Count > 0
-                    ? Enumerable.Range(primera, ultima - primera + 1).Count(fila => !_routeRows.Contains(fila))
-                    : -1;
-                report.Add($"ruta_filas={_routeRows.Count},tramo={primera}-{ultima},huecos={huecos}," +
-                           $"incluye_archivo={_routeRows.Contains(filaArchivo)}");
-                Check(huecos == 0, "el camino resaltado tiene huecos: no se puede seguir con la vista");
-                Check(_routeRows.Contains(filaArchivo), "el camino resaltado no incluye la fila del archivo marcado");
-                Check(_routeRows.Count >= esperados.Count,
-                    $"el camino resaltado solo cubre {_routeRows.Count} filas y la ruta tiene {esperados.Count} escalones");
+                // Y NADA MÁS: las filas por las que pasa el trazo no se iluminan. De ellas
+                // solo se pinta en azul la línea vertical que une la carpeta con su hijo.
+                var marcadas = _list.Items.Cast<ListViewItem>()
+                    .Count(fila => fila.Tag is TransferItem dato && _highlightChain.Contains(dato.Id));
+                report.Add($"filas_iluminadas={marcadas},de_la_ruta={esperados.Count}");
+                Check(marcadas == esperados.Count,
+                    $"se iluminan {marcadas} filas y la ruta del archivo solo tiene {esperados.Count}");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
             _list.SelectedItems.Clear();
             foreach (ListViewItem fila in _list.Items) fila.Selected = true;
             UpdateHighlightChain();
-            report.Add($"resaltado_con_seleccion_multiple={_highlightChain.Count},camino={_routeRows.Count}");
+            report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
-            Check(_routeRows.Count == 0, "con varias filas marcadas sigue iluminado el camino");
             _list.SelectedItems.Clear();
 
             // ══════════ nº 6: los anchos de columna se respetan ════════════════════════
@@ -2590,13 +2580,22 @@ public sealed partial class MainForm : Form
             Check(marcado, "«Saltar» no marcó nada con la copia en pausa");
             TogglePause();                      // reanudar: el archivo marcado debe caerse
 
-            // ══════════ el tiempo que queda no puede dar bandazos ══════════════════════
+            // ══════════ el tiempo que queda: ni bandazos ni cifras infladas ═══════════
+            // Se apunta CUÁNDO se tomó cada muestra: al terminar la copia se sabe cuánto
+            // faltaba de verdad en ese instante, y así se comprueba que el número que se
+            // enseñaba no era un disparate (el «15 minutos» de una copia de dos).
             var muestras = new List<double>();
-            var hastaMuestras = Environment.TickCount64 + 8000;
+            var instantes = new List<long>();
+            var arranqueMuestreo = Environment.TickCount64;
+            var hastaMuestras = arranqueMuestreo + 8000;
             while (Environment.TickCount64 < hastaMuestras && ViewEngine.IsRunning)
             {
                 var queda = ViewEngine.Remaining;
-                if (queda > TimeSpan.Zero) muestras.Add(queda.TotalSeconds);
+                if (queda > TimeSpan.Zero)
+                {
+                    muestras.Add(queda.TotalSeconds);
+                    instantes.Add(Environment.TickCount64);
+                }
                 Application.DoEvents();
                 Thread.Sleep(250);
             }
@@ -2613,11 +2612,73 @@ public sealed partial class MainForm : Form
             Check(saltos == 0, $"el tiempo que queda sigue dando bandazos ({saltos} saltos de más del triple)");
 
             WaitForEngineIdle(180000);
+            var finCopia = Environment.TickCount64;
+            // Para cada muestra: lo que decía que faltaba contra lo que faltó de verdad.
+            var exagerado = 0;
+            var peor = 0d;
+            for (var i = 0; i < muestras.Count; i++)
+            {
+                var realQueda = (finCopia - instantes[i]) / 1000d;
+                if (realQueda < 1) continue;
+                var veces = muestras[i] / realQueda;
+                if (veces > peor) peor = veces;
+                // Margen de sobra: se admite hasta el cuádruple. Lo que no se admite es
+                // decir quince minutos cuando faltan dos.
+                if (muestras[i] > realQueda * 4 + 5) exagerado++;
+            }
+            report.Add($"tiempo_exagerado={exagerado},peor_factor={peor:0.0}");
+            Check(exagerado == 0, $"el tiempo que queda se infló en {exagerado} muestras (hasta {peor:0.0} veces lo real)");
+
             var saltados = _items.Count(item => item.State == ItemState.Skipped);
             var completados = _items.Count(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed);
             report.Add($"salto_saltados={saltados},completados={completados}");
             Check(saltados >= 1, "el archivo no se saltó al reanudar");
             Check(completados >= 1000, $"tras saltar uno, los demás no se copiaron (solo {completados})");
+
+            // ══════════ pegar con una copia EN PAUSA no puede quedarse en nada ════════
+            // (lo que pasaba: los archivos entraban en la lista pausada y allí se morían)
+            {
+                var origenPausa = Path.Combine(folder, "pausaOrigen");
+                var destinoPausa = Path.Combine(folder, "pausaDestino");
+                Directory.CreateDirectory(origenPausa);
+                Directory.CreateDirectory(destinoPausa);
+                for (var i = 1; i <= 800; i++) File.WriteAllBytes(Path.Combine(origenPausa, $"p{i:0000}.bin"), relleno);
+
+                var listaOcupada = new TransferList { Name = "En pausa", Destination = destinoPausa };
+                _lists.Add(listaOcupada);
+                SwitchToList(listaOcupada);
+                _destination.Text = destinoPausa;
+                WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenPausa, "*.bin"), askDestination: false));
+                StartTransfer(OperationType.Copy);
+                WaitUntil(() => EngineOf(listaOcupada).IsRunning, 20000);
+                TogglePause();
+                Pump(400);
+                var enPausa = EngineOf(listaOcupada).IsPaused;
+                report.Add($"pegar_lista_en_pausa={enPausa}");
+                Check(enPausa, "no se pudo dejar la lista en pausa para la prueba de pegado");
+
+                var decision = AutoListDecision(destinoPausa);
+                var esOtra = decision is not null && !ReferenceEquals(decision.Value.List, listaOcupada);
+                report.Add($"pegar_abre_lista_nueva={esOtra}");
+                Check(esOtra, "pegar con una copia en pausa sigue metiendo los archivos en la lista pausada");
+
+                TogglePause();
+                Pump(200);
+                StopTransfer();
+                WaitForEngineIdle(60000);
+                SwitchToList(listaOcupada);
+            }
+
+            // ══════════ las columnas enseñan el dato entero, sin recortar ═════════════
+            ResetColumnWidths();
+            Pump(200);
+            var medidas = MeasureColumnContent();
+            var recortadas = 0;
+            if (medidas is not null)
+                for (var index = 0; index <= 4; index++)
+                    if (_list.Columns[index].Width > 0 && _list.Columns[index].Width + 2 < medidas[index]) recortadas++;
+            report.Add($"columnas_recortadas={recortadas},progreso={_list.Columns[4].Width},nombre={_list.Columns[0].Width}");
+            Check(recortadas == 0, $"{recortadas} columnas siguen recortando el dato que enseñan");
 
             // ══════════ nº 8 y 9: dos listas copiando A LA VEZ, a toda velocidad ═══════
             var origenA = Path.Combine(folder, "parA");
@@ -4085,6 +4146,17 @@ public sealed partial class MainForm : Form
             return (active, true);
         }
 
+        // SI LA LISTA DE AHORA ESTÁ OCUPADA, LISTA NUEVA. Ocupada es copiando O EN PAUSA:
+        // meter lo pegado en una lista en pausa era lo que hacía que no pasara nada de
+        // nada (los archivos entraban y se quedaban esperando a una copia que nadie iba a
+        // reanudar). Con un motor por lista, la copia nueva arranca a la vez que la otra.
+        if (IsListRunning(active))
+        {
+            var destino = detectedDestination?.Trim() ?? string.Empty;
+            var libre = NewSideList(destino.Length > 0 ? destino : active.Destination);
+            return (libre, destino.Length > 0);
+        }
+
         var sameDestination = active.Destination.Length > 0
             && string.Equals(active.Destination, detectedDestination, StringComparison.OrdinalIgnoreCase);
         if (sameDestination) return (active, false);
@@ -4101,6 +4173,24 @@ public sealed partial class MainForm : Form
         };
         _lists.Add(fresh);
         return (fresh, true);
+    }
+
+    /// <summary>
+    /// Crea otra lista de copia (con su destino) y la devuelve. El nombre nunca repite:
+    /// se cuenta a partir de las que ya hay, así que salen «Lista de copia 2», 3, 4…
+    /// </summary>
+    private TransferList NewSideList(string? destination)
+    {
+        var number = _lists.Count + 1;
+        while (_lists.Any(list => string.Equals(list.Name, $"Lista de copia {number}", StringComparison.OrdinalIgnoreCase)))
+            number++;
+        var fresh = new TransferList
+        {
+            Name = $"Lista de copia {number}",
+            Destination = destination?.Trim() ?? string.Empty
+        };
+        _lists.Add(fresh);
+        return fresh;
     }
 
     private (TransferList List, bool ChangeDestination)? AskListDecision(
@@ -4351,6 +4441,15 @@ public sealed partial class MainForm : Form
             changeDestination = true;
         }
 
+        // Última red: venga de donde venga la decisión (cuadro incluido), NUNCA se añade
+        // a una lista que está copiando o en pausa. Se abre otra y se copia a la vez.
+        if (target is not null && IsListRunning(target))
+        {
+            var heredado = !string.IsNullOrWhiteSpace(resolvedDestination) ? resolvedDestination : target.Destination;
+            target = NewSideList(heredado);
+            changeDestination = !string.IsNullOrWhiteSpace(resolvedDestination);
+        }
+
         SwitchToList(target);
         if (changeDestination && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
@@ -4382,23 +4481,15 @@ public sealed partial class MainForm : Form
         // carpeta ni se arranca una copia (eso bloqueaba la captura y salía vacía).
         if (_startupRequest.Screenshot) return;
 
+        // ARRANCA SIEMPRE. Con un motor por lista no hay a quién esperar: esta lista se
+        // copia a la vez que las demás. Antes, si había otra copia (sobre todo en pausa),
+        // esto se quedaba en «se copiarán en cuanto termine» y no se copiaba jamás.
         var operation = move ? OperationType.Move : OperationType.Copy;
-        if (!AnyEngineRunning)
-        {
-            StartTransfer(operation);
-        }
-        else if (target is not null && !IsListRunning(target))
-        {
-            // Ya hay una copia en marcha y esto es una lista NUEVA: con un motor por lista
-            // no hay que esperar a nadie, arranca a la vez que las demás.
-            target.Queued = false;
-            StartTransfer(operation);
-        }
-        else
-        {
-            _followUpOperation = operation;
-            SetStatus("Se copiarán en cuanto termine la transferencia en curso.");
-        }
+        if (target is not null) target.Queued = false;
+        var otras = RunningLists().Count;
+        StartTransfer(operation);
+        if (otras > 0)
+            SetStatus($"Copiando «{target?.DisplayName ?? "la lista nueva"}» a la vez que las otras {otras}.");
     }
 
     private void PromptDestinationAndStart(OperationType operation)
@@ -4465,7 +4556,10 @@ public sealed partial class MainForm : Form
                 ? AskListDecision(files, destination, move)
                 : AutoListDecision(destination);
             if (decision is null) return;
-            SwitchToList(decision.Value.List);
+            var elegida = decision.Value.List;
+            // Nunca encima de una copia en marcha o en pausa: se abre otra lista.
+            if (IsListRunning(elegida)) elegida = NewSideList(destination);
+            SwitchToList(elegida);
             if (decision.Value.ChangeDestination)
             {
                 _activeList!.Destination = destination;
