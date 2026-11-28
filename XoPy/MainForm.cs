@@ -2451,17 +2451,20 @@ public sealed partial class MainForm : Form
             Check(saltados >= 1, "el archivo no se saltó al reanudar");
             Check(completados >= 1, "tras saltar uno, los demás no se copiaron");
 
-            _settings.SpeedLimitMiB = limiteAntes;
-            _settings.MultiThreadCopy = hilosAntes;
-            _settings.VerifyAfterCopy = verificarAntes;
-
             // ───────────────────── nº 8 y 9: dos copias A LA VEZ, cada una la suya ────
             var origenA = Path.Combine(folder, "parA");
             var origenB = Path.Combine(folder, "parB");
             Directory.CreateDirectory(origenA);
             Directory.CreateDirectory(origenB);
-            for (var i = 1; i <= 3; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i}.bin"), new byte[512 * 1024]);
-            for (var i = 1; i <= 2; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i}.bin"), new byte[512 * 1024]);
+            for (var i = 1; i <= 3; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i}.bin"), new byte[2 * 1024 * 1024]);
+            for (var i = 1; i <= 2; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i}.bin"), new byte[2 * 1024 * 1024]);
+            // CON FRENO. Sin él las dos copias terminan en décimas de segundo y la segunda
+            // arranca cuando la primera YA HA ACABADO: es decir, una detrás de otra, que es
+            // justo lo que esta prueba tiene que descartar. A 2 MiB/s cada lista tarda unos
+            // segundos y se puede comprobar que los dos motores van a la vez de verdad.
+            _settings.SpeedLimitMiB = 2;
+            _settings.MultiThreadCopy = false;
+            _settings.VerifyAfterCopy = false;
             var destinoA = Path.Combine(folder, "destinoA");
             var destinoB = Path.Combine(folder, "destinoB");
             Directory.CreateDirectory(destinoA);
@@ -2494,14 +2497,22 @@ public sealed partial class MainForm : Form
             Check(_engine.IsRunning, "la primera copia en paralelo no arrancó");
             SwitchToList(listaB);
             StartSideBySide(OperationType.Copy);
-            var arranque2 = Environment.TickCount64 + 15000;
-            while (Environment.TickCount64 < arranque2 && !_engine2.IsRunning && _engine.IsRunning)
+            // Se busca el instante en que LAS DOS están copiando a la vez: eso es lo que
+            // pidió el usuario («que pueda copiar dos cosas al mismo tiempo»).
+            var juntas = false;
+            var arranque2 = Environment.TickCount64 + 20000;
+            while (Environment.TickCount64 < arranque2 && _engine.IsRunning)
             {
+                if (_engine.IsRunning && _engine2.IsRunning) { juntas = true; break; }
                 Application.DoEvents();
-                Thread.Sleep(20);
+                Thread.Sleep(10);
             }
-            report.Add($"dos_motores={_engine.IsRunning}/{_engine2.IsRunning}");
+            report.Add("dos_motores_a_la_vez=" + juntas);
+            Check(juntas, "las dos copias no llegaron a ir a la vez (una esperó a la otra)");
             WaitForEngineIdle(120000);
+            _settings.SpeedLimitMiB = limiteAntes;
+            _settings.MultiThreadCopy = hilosAntes;
+            _settings.VerifyAfterCopy = verificarAntes;
 
             var enA = Directory.Exists(destinoA) ? Directory.GetFiles(destinoA, "*.bin").Select(Path.GetFileName).OrderBy(n => n).ToList() : new List<string?>();
             var enB = Directory.Exists(destinoB) ? Directory.GetFiles(destinoB, "*.bin").Select(Path.GetFileName).OrderBy(n => n).ToList() : new List<string?>();

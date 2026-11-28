@@ -1557,10 +1557,9 @@ public sealed partial class MainForm
         while (widths.Count < 7) widths.Add(0);
         if (widths[index] == width) return;
         widths[index] = width;
-        _columnWidthsDirty = true;
         // ColumnWidthChanged salta UNA vez, al soltar el ratón: se puede guardar aquí mismo
         // sin castigar el disco, y así el ancho sigue puesto en el próximo arranque.
-        try { _store.Save(_settings); _columnWidthsDirty = false; } catch { }
+        try { _store.Save(_settings); } catch { }
         SetStatus($"Ancho de «{_list.Columns[index].Text}» fijado en {width} px. "
                   + "Para volver al reparto automático: menú de la lista → Restablecer anchos.");
         UpdateScrollCover();
@@ -1568,16 +1567,12 @@ public sealed partial class MainForm
         _list.Invalidate();
     }
 
-    /// <summary>Hay anchos de columna nuevos sin guardar en el archivo de ajustes.</summary>
-    private bool _columnWidthsDirty;
-
     /// <summary>
     /// Devuelve las columnas al reparto automático de XoPy (menú de la cabecera y F8).
     /// </summary>
     private void ResetColumnWidths()
     {
         _settings.ColumnWidths = new List<int> { 0, 0, 0, 0, 0, 0, 0 };
-        _columnWidthsDirty = false;
         _store.Save(_settings);
         _lastSizedClient = Size.Empty;
         UpdateHashColumns();
