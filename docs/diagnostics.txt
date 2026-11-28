@@ -1,21 +1,27 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 26 ms).
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(3570,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(142,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 22 ms).
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(3703,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2114,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2150,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2215,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(146,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(142,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
 Build succeeded.
 
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(3570,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(142,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(3703,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2114,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2150,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2215,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(146,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(142,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-    4 Warning(s)
+    7 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:03.38
+Time Elapsed 00:00:03.42
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -27,31 +33,28 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (32524 bytes)
-FILE: arreglos.txt (1320 bytes)
-FILE: cola.txt (775 bytes)
-FILE: compacta.png (12600 bytes)
+FILE: advanced.png (32607 bytes)
+FILE: compacta.png (12587 bytes)
 FILE: conflict.png (16638 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
 FILE: grande.bin (25165824 bytes)
-FILE: history.png (15392 bytes)
+FILE: history.png (15134 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (7688 bytes)
-FILE: menu-menu.png (27281 bytes)
-FILE: mismacarpeta.txt (59 bytes)
+FILE: menu-menu.png (27069 bytes)
+FILE: mismacarpeta.txt (43 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (54460 bytes)
+FILE: options.png (54533 bytes)
 FILE: pequeno.bin (300000 bytes)
-FILE: perf.txt (175 bytes)
+FILE: perf.txt (174 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
-FILE: repeticion.txt (499 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (39925 bytes)
-FILE: verify.png (32967 bytes)
+FILE: shot.png (39712 bytes)
+FILE: verify.png (32754 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -85,62 +88,10 @@ reanudo_de_verdad=True
 descarto_trozo_pequeno=True
 pequeno_final=True
 opcion_reanudar=True
---- C:\xopytest\cola.txt
-ruta_limpia=C:\Users\runneradmin\AppData\Local\Temp\xopy-colatest\destino
-rescate_comillas=E:\|archivos=1
-inicial=archivo1.bin,archivo2.bin,archivo3.bin
-lista_tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
-visual_tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
-tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
-tras_ordenar=archivo3.bin,archivo2.bin,archivo1.bin
-tamano_cruzando_carpetas=grande.bin,archivo1.bin
-planas=a1.bin,a2.bin,b1.bin
-tras_mover_cruzado=b1.bin,a1.bin,a2.bin
-copia_mixta=OK
-archivos_copiados=3
-boton_arriba=a1.bin,b1.bin,a2.bin -> a1.bin,a2.bin,b1.bin
-boton_abajo=a1.bin,b1.bin,a2.bin
-quitar_copiando=2->1
-anadir_copiando=2
-quitados=2
-arbol=OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos.
-resultado=OK
 --- C:\xopytest\robocopytest.txt
 robocopy_copiado=True
 robocopy_hash_igual=True
 --- startup.log (últimas 80 líneas)
-MF-OnShown Activate done
-MF1. BuildUi
-MF1. BuildUi done
-MF2. LoadSettingsIntoUi
-MF2. LoadSettingsIntoUi done
-MF3. ApplyCompactView
-MF3. ApplyCompactView done
-MF4. ApplyJobsCollapsed
-MF4. ApplyJobsCollapsed done
-MF5. WireEngine
-MF5. WireEngine done
-MF6. EnsureDefaultList start
-MF6. EnsureDefaultList done
-MF7. ApplyWindowGeometry start
-MF7. ApplyWindowGeometry done
-MF8. Timer start
-MF8. Timer start done
-MF9. UpdateButtons start
-MF9. UpdateButtons done
-MF10. UpdateFooter start
-MF10. UpdateFooter done
-MF11. UpdateHashColumns start
-MF11. UpdateHashColumns done
-MF12. UpdateJobs start
-MF12. UpdateJobs done
-MF13. BuildTray start
-MF13. BuildTray done
-MF14. ApplyCopierReplacement start
-MF14. ApplyCopierReplacement done
-MF15. InstallShellHookIfNeeded start
-MF15. InstallShellHookIfNeeded done
-MF-OnShown end (UI lista)
 1. Inicio Main
 2. ApplicationConfiguration.Initialize
 2b. Modo oscuro del sistema
@@ -189,124 +140,6 @@ MF14. ApplyCopierReplacement done
 MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
 MF-OnShown end (UI lista)
+MF-OnShown HandleExternalAsync(startup) start
 --- transfer.log (últimas 120 líneas)
-2026-11-28 22:29:06.670  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1082.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1082.bin
-2026-11-28 22:29:06.670  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1083.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1083.bin
-2026-11-28 22:29:06.671  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1084.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1084.bin
-2026-11-28 22:29:06.672  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1085.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1085.bin
-2026-11-28 22:29:06.672  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1086.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1086.bin
-2026-11-28 22:29:06.673  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1087.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1087.bin
-2026-11-28 22:29:06.673  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1088.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1088.bin
-2026-11-28 22:29:06.674  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1089.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1089.bin
-2026-11-28 22:29:06.675  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1090.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1090.bin
-2026-11-28 22:29:06.675  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1091.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1091.bin
-2026-11-28 22:29:06.676  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1092.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1092.bin
-2026-11-28 22:29:06.676  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1093.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1093.bin
-2026-11-28 22:29:06.677  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1094.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1094.bin
-2026-11-28 22:29:06.678  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1095.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1095.bin
-2026-11-28 22:29:06.678  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1096.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1096.bin
-2026-11-28 22:29:06.679  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1097.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1097.bin
-2026-11-28 22:29:06.680  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1098.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1098.bin
-2026-11-28 22:29:06.680  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1099.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1099.bin
-2026-11-28 22:29:06.681  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1100.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1100.bin
-2026-11-28 22:29:06.681  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1101.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1101.bin
-2026-11-28 22:29:06.682  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1102.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1102.bin
-2026-11-28 22:29:06.683  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1103.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1103.bin
-2026-11-28 22:29:06.683  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1104.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1104.bin
-2026-11-28 22:29:06.684  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1105.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1105.bin
-2026-11-28 22:29:06.684  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1106.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1106.bin
-2026-11-28 22:29:06.685  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1107.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1107.bin
-2026-11-28 22:29:06.686  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1108.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1108.bin
-2026-11-28 22:29:06.686  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1109.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1109.bin
-2026-11-28 22:29:06.687  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1110.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1110.bin
-2026-11-28 22:29:06.687  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1111.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1111.bin
-2026-11-28 22:29:06.688  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1112.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1112.bin
-2026-11-28 22:29:06.689  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1113.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1113.bin
-2026-11-28 22:29:06.689  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1114.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1114.bin
-2026-11-28 22:29:06.691  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1115.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1115.bin
-2026-11-28 22:29:06.691  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1116.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1116.bin
-2026-11-28 22:29:06.692  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1117.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1117.bin
-2026-11-28 22:29:06.693  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1118.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1118.bin
-2026-11-28 22:29:06.693  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1119.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1119.bin
-2026-11-28 22:29:06.694  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1120.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1120.bin
-2026-11-28 22:29:06.695  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1121.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1121.bin
-2026-11-28 22:29:06.695  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1122.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1122.bin
-2026-11-28 22:29:06.696  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1123.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1123.bin
-2026-11-28 22:29:06.697  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1124.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1124.bin
-2026-11-28 22:29:06.698  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1125.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1125.bin
-2026-11-28 22:29:06.698  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1126.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1126.bin
-2026-11-28 22:29:06.699  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1127.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1127.bin
-2026-11-28 22:29:06.700  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1128.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1128.bin
-2026-11-28 22:29:06.700  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1129.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1129.bin
-2026-11-28 22:29:06.701  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1130.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1130.bin
-2026-11-28 22:29:06.702  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1131.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1131.bin
-2026-11-28 22:29:06.703  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1132.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1132.bin
-2026-11-28 22:29:06.703  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1133.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1133.bin
-2026-11-28 22:29:06.704  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1134.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1134.bin
-2026-11-28 22:29:06.705  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1135.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1135.bin
-2026-11-28 22:29:06.705  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1136.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1136.bin
-2026-11-28 22:29:06.706  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1137.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1137.bin
-2026-11-28 22:29:06.707  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1138.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1138.bin
-2026-11-28 22:29:06.708  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1139.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1139.bin
-2026-11-28 22:29:06.708  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1140.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1140.bin
-2026-11-28 22:29:06.709  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1141.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1141.bin
-2026-11-28 22:29:06.710  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1142.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1142.bin
-2026-11-28 22:29:06.711  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1143.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1143.bin
-2026-11-28 22:29:06.711  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1144.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1144.bin
-2026-11-28 22:29:06.712  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1145.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1145.bin
-2026-11-28 22:29:06.712  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1146.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1146.bin
-2026-11-28 22:29:06.713  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1147.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1147.bin
-2026-11-28 22:29:06.714  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1148.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1148.bin
-2026-11-28 22:29:06.714  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1149.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1149.bin
-2026-11-28 22:29:06.715  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1150.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1150.bin
-2026-11-28 22:29:06.715  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1151.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1151.bin
-2026-11-28 22:29:06.716  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1152.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1152.bin
-2026-11-28 22:29:06.717  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1153.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1153.bin
-2026-11-28 22:29:06.717  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1154.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1154.bin
-2026-11-28 22:29:06.718  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1155.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1155.bin
-2026-11-28 22:29:06.718  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1156.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1156.bin
-2026-11-28 22:29:06.719  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1157.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1157.bin
-2026-11-28 22:29:06.720  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1158.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1158.bin
-2026-11-28 22:29:06.720  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1159.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1159.bin
-2026-11-28 22:29:06.721  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1160.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1160.bin
-2026-11-28 22:29:06.722  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1161.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1161.bin
-2026-11-28 22:29:06.722  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1162.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1162.bin
-2026-11-28 22:29:06.723  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1163.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1163.bin
-2026-11-28 22:29:06.723  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1164.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1164.bin
-2026-11-28 22:29:06.724  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1165.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1165.bin
-2026-11-28 22:29:06.725  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1166.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1166.bin
-2026-11-28 22:29:06.725  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1167.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1167.bin
-2026-11-28 22:29:06.726  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1168.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1168.bin
-2026-11-28 22:29:06.727  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1169.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1169.bin
-2026-11-28 22:29:06.727  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1170.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1170.bin
-2026-11-28 22:29:06.728  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1171.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1171.bin
-2026-11-28 22:29:06.728  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1172.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1172.bin
-2026-11-28 22:29:06.729  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1173.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1173.bin
-2026-11-28 22:29:06.729  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1174.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1174.bin
-2026-11-28 22:29:06.730  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1175.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1175.bin
-2026-11-28 22:29:06.731  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1176.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1176.bin
-2026-11-28 22:29:06.731  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1177.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1177.bin
-2026-11-28 22:29:06.732  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1178.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1178.bin
-2026-11-28 22:29:06.732  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1179.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1179.bin
-2026-11-28 22:29:06.733  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1180.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1180.bin
-2026-11-28 22:29:06.734  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1181.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1181.bin
-2026-11-28 22:29:06.734  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1182.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1182.bin
-2026-11-28 22:29:06.735  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1183.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1183.bin
-2026-11-28 22:29:06.735  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1184.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1184.bin
-2026-11-28 22:29:06.736  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1185.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1185.bin
-2026-11-28 22:29:06.736  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1186.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1186.bin
-2026-11-28 22:29:06.737  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1187.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1187.bin
-2026-11-28 22:29:06.738  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1188.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1188.bin
-2026-11-28 22:29:06.739  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1189.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1189.bin
-2026-11-28 22:29:06.739  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1190.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1190.bin
-2026-11-28 22:29:06.740  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1191.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1191.bin
-2026-11-28 22:29:06.741  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1192.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1192.bin
-2026-11-28 22:29:06.741  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1193.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1193.bin
-2026-11-28 22:29:06.742  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1194.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1194.bin
-2026-11-28 22:29:06.743  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1195.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1195.bin
-2026-11-28 22:29:06.744  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1196.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1196.bin
-2026-11-28 22:29:06.744  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1197.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1197.bin
-2026-11-28 22:29:06.745  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1198.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1198.bin
-2026-11-28 22:29:06.746  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1199.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1199.bin
-2026-11-28 22:29:06.746  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parA\a1200.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destinoA\a1200.bin
-2026-11-28 22:29:06.746  Fin: 19660800 bytes en 0.9s, errores=0
+2026-11-28 23:54:05.153  Sustitución real: se activa el arranque de XoPy con Windows para que Ctrl+V siga pasando por XoPy tras reiniciar.
