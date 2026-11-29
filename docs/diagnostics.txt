@@ -1,6 +1,6 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 24 ms).
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(3994,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 32 ms).
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(4013,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2442,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2478,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2543,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
@@ -11,7 +11,7 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
 
 Build succeeded.
 
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(3994,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(4013,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2442,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2478,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(2543,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
@@ -21,7 +21,7 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     7 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:03.37
+Time Elapsed 00:00:04.31
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -33,31 +33,31 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (32903 bytes)
-FILE: arreglos.txt (1847 bytes)
+FILE: advanced.png (35603 bytes)
+FILE: arreglos.txt (2120 bytes)
 FILE: cola.txt (775 bytes)
-FILE: compacta.png (12308 bytes)
+FILE: compacta.png (14981 bytes)
 FILE: conflict.png (16638 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
 FILE: grande.bin (25165824 bytes)
-FILE: history.png (15281 bytes)
+FILE: history.png (30043 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (7688 bytes)
-FILE: menu-menu.png (26879 bytes)
+FILE: menu-menu.png (26992 bytes)
 FILE: mismacarpeta.txt (59 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (54866 bytes)
+FILE: options.png (57355 bytes)
 FILE: pequeno.bin (300000 bytes)
-FILE: perf.txt (174 bytes)
+FILE: perf.txt (175 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
 FILE: repeticion.txt (480 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (39582 bytes)
-FILE: verify.png (32629 bytes)
+FILE: shot.png (39578 bytes)
+FILE: verify.png (32648 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -196,123 +196,123 @@ MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
 MF-OnShown end (UI lista)
 --- transfer.log (últimas 120 líneas)
-2026-11-29 15:17:10.956  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1382.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1382.bin
-2026-11-29 15:17:10.957  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1383.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1383.bin
-2026-11-29 15:17:10.957  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1384.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1384.bin
-2026-11-29 15:17:10.958  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1385.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1385.bin
-2026-11-29 15:17:10.958  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1386.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1386.bin
-2026-11-29 15:17:10.958  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1387.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1387.bin
-2026-11-29 15:17:10.959  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1388.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1388.bin
-2026-11-29 15:17:10.959  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1389.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1389.bin
-2026-11-29 15:17:10.960  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1390.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1390.bin
-2026-11-29 15:17:10.960  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1391.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1391.bin
-2026-11-29 15:17:10.960  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1392.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1392.bin
-2026-11-29 15:17:10.961  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1393.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1393.bin
-2026-11-29 15:17:10.961  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1394.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1394.bin
-2026-11-29 15:17:10.962  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1395.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1395.bin
-2026-11-29 15:17:10.962  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1396.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1396.bin
-2026-11-29 15:17:10.963  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1397.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1397.bin
-2026-11-29 15:17:10.963  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1398.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1398.bin
-2026-11-29 15:17:10.963  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1399.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1399.bin
-2026-11-29 15:17:10.964  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1400.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1400.bin
-2026-11-29 15:17:10.964  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1401.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1401.bin
-2026-11-29 15:17:10.965  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1402.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1402.bin
-2026-11-29 15:17:10.965  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1403.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1403.bin
-2026-11-29 15:17:10.965  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1404.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1404.bin
-2026-11-29 15:17:10.966  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1405.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1405.bin
-2026-11-29 15:17:10.966  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1406.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1406.bin
-2026-11-29 15:17:10.967  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1407.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1407.bin
-2026-11-29 15:17:10.967  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1408.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1408.bin
-2026-11-29 15:17:10.968  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1409.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1409.bin
-2026-11-29 15:17:10.968  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1410.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1410.bin
-2026-11-29 15:17:10.969  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1411.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1411.bin
-2026-11-29 15:17:10.969  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1412.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1412.bin
-2026-11-29 15:17:10.969  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1413.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1413.bin
-2026-11-29 15:17:10.970  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1414.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1414.bin
-2026-11-29 15:17:10.970  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1415.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1415.bin
-2026-11-29 15:17:10.971  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1416.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1416.bin
-2026-11-29 15:17:10.971  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1417.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1417.bin
-2026-11-29 15:17:10.972  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1418.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1418.bin
-2026-11-29 15:17:10.972  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1419.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1419.bin
-2026-11-29 15:17:10.972  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1420.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1420.bin
-2026-11-29 15:17:10.973  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1421.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1421.bin
-2026-11-29 15:17:10.974  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1423.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1423.bin
-2026-11-29 15:17:10.974  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1422.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1422.bin
-2026-11-29 15:17:10.974  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1424.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1424.bin
-2026-11-29 15:17:10.974  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1425.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1425.bin
-2026-11-29 15:17:10.976  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1426.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1426.bin
-2026-11-29 15:17:10.976  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1427.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1427.bin
-2026-11-29 15:17:10.976  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1428.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1428.bin
-2026-11-29 15:17:10.976  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1429.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1429.bin
-2026-11-29 15:17:10.977  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1430.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1430.bin
-2026-11-29 15:17:10.977  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1431.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1431.bin
-2026-11-29 15:17:10.977  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1432.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1432.bin
-2026-11-29 15:17:10.978  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1433.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1433.bin
-2026-11-29 15:17:10.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1434.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1434.bin
-2026-11-29 15:17:10.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1435.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1435.bin
-2026-11-29 15:17:10.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1436.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1436.bin
-2026-11-29 15:17:10.980  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1437.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1437.bin
-2026-11-29 15:17:10.980  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1438.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1438.bin
-2026-11-29 15:17:10.981  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1439.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1439.bin
-2026-11-29 15:17:10.981  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1440.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1440.bin
-2026-11-29 15:17:10.982  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1441.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1441.bin
-2026-11-29 15:17:10.982  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1442.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1442.bin
-2026-11-29 15:17:10.982  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1443.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1443.bin
-2026-11-29 15:17:10.983  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1444.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1444.bin
-2026-11-29 15:17:10.983  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1445.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1445.bin
-2026-11-29 15:17:10.984  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1446.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1446.bin
-2026-11-29 15:17:10.984  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1447.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1447.bin
-2026-11-29 15:17:10.985  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1448.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1448.bin
-2026-11-29 15:17:10.985  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1449.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1449.bin
-2026-11-29 15:17:10.986  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1450.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1450.bin
-2026-11-29 15:17:10.987  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1451.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1451.bin
-2026-11-29 15:17:10.987  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1453.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1453.bin
-2026-11-29 15:17:10.988  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1454.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1454.bin
-2026-11-29 15:17:10.988  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1452.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1452.bin
-2026-11-29 15:17:10.989  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1456.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1456.bin
-2026-11-29 15:17:10.989  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1455.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1455.bin
-2026-11-29 15:17:10.990  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1458.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1458.bin
-2026-11-29 15:17:10.990  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1457.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1457.bin
-2026-11-29 15:17:10.992  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1459.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1459.bin
-2026-11-29 15:17:10.993  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1460.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1460.bin
-2026-11-29 15:17:10.993  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1461.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1461.bin
-2026-11-29 15:17:10.993  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1462.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1462.bin
-2026-11-29 15:17:10.994  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1463.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1463.bin
-2026-11-29 15:17:10.995  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1465.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1465.bin
-2026-11-29 15:17:10.995  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1464.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1464.bin
-2026-11-29 15:17:10.995  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1466.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1466.bin
-2026-11-29 15:17:10.996  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1467.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1467.bin
-2026-11-29 15:17:10.997  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1468.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1468.bin
-2026-11-29 15:17:10.997  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1469.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1469.bin
-2026-11-29 15:17:10.998  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1470.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1470.bin
-2026-11-29 15:17:10.998  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1472.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1472.bin
-2026-11-29 15:17:10.999  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1474.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1474.bin
-2026-11-29 15:17:11.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1471.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1471.bin
-2026-11-29 15:17:11.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1473.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1473.bin
-2026-11-29 15:17:11.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1475.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1475.bin
-2026-11-29 15:17:11.001  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1477.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1477.bin
-2026-11-29 15:17:11.001  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1478.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1478.bin
-2026-11-29 15:17:11.002  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1476.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1476.bin
-2026-11-29 15:17:11.002  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1479.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1479.bin
-2026-11-29 15:17:11.003  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1480.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1480.bin
-2026-11-29 15:17:11.003  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1481.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1481.bin
-2026-11-29 15:17:11.003  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1482.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1482.bin
-2026-11-29 15:17:11.004  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1483.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1483.bin
-2026-11-29 15:17:11.005  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1485.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1485.bin
-2026-11-29 15:17:11.005  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1484.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1484.bin
-2026-11-29 15:17:11.005  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1486.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1486.bin
-2026-11-29 15:17:11.006  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1487.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1487.bin
-2026-11-29 15:17:11.006  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1488.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1488.bin
-2026-11-29 15:17:11.007  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1489.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1489.bin
-2026-11-29 15:17:11.007  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1490.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1490.bin
-2026-11-29 15:17:11.007  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1491.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1491.bin
-2026-11-29 15:17:11.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1492.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1492.bin
-2026-11-29 15:17:11.009  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1493.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1493.bin
-2026-11-29 15:17:11.009  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1494.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1494.bin
-2026-11-29 15:17:11.009  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1495.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1495.bin
-2026-11-29 15:17:11.010  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1496.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1496.bin
-2026-11-29 15:17:11.010  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1497.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1497.bin
-2026-11-29 15:17:11.011  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1498.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1498.bin
-2026-11-29 15:17:11.011  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1499.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1499.bin
-2026-11-29 15:17:11.011  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1500.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1500.bin
-2026-11-29 15:17:11.011  Fin: 294912000 bytes en 1.0s, errores=0
+2026-11-29 15:34:39.999  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1382.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1382.bin
+2026-11-29 15:34:40.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1383.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1383.bin
+2026-11-29 15:34:40.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1384.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1384.bin
+2026-11-29 15:34:40.001  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1385.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1385.bin
+2026-11-29 15:34:40.001  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1386.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1386.bin
+2026-11-29 15:34:40.002  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1387.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1387.bin
+2026-11-29 15:34:40.003  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1388.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1388.bin
+2026-11-29 15:34:40.003  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1389.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1389.bin
+2026-11-29 15:34:40.004  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1390.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1390.bin
+2026-11-29 15:34:40.005  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1391.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1391.bin
+2026-11-29 15:34:40.005  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1392.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1392.bin
+2026-11-29 15:34:40.006  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1393.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1393.bin
+2026-11-29 15:34:40.006  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1394.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1394.bin
+2026-11-29 15:34:40.007  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1395.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1395.bin
+2026-11-29 15:34:40.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1396.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1396.bin
+2026-11-29 15:34:40.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1397.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1397.bin
+2026-11-29 15:34:40.009  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1398.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1398.bin
+2026-11-29 15:34:40.010  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1399.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1399.bin
+2026-11-29 15:34:40.010  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1400.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1400.bin
+2026-11-29 15:34:40.010  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1401.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1401.bin
+2026-11-29 15:34:40.011  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1402.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1402.bin
+2026-11-29 15:34:40.012  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1403.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1403.bin
+2026-11-29 15:34:40.012  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1404.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1404.bin
+2026-11-29 15:34:40.013  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1405.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1405.bin
+2026-11-29 15:34:40.014  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1406.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1406.bin
+2026-11-29 15:34:40.014  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1407.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1407.bin
+2026-11-29 15:34:40.015  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1408.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1408.bin
+2026-11-29 15:34:40.016  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1409.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1409.bin
+2026-11-29 15:34:40.016  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1410.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1410.bin
+2026-11-29 15:34:40.017  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1411.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1411.bin
+2026-11-29 15:34:40.017  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1412.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1412.bin
+2026-11-29 15:34:40.018  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1413.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1413.bin
+2026-11-29 15:34:40.019  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1414.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1414.bin
+2026-11-29 15:34:40.019  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1415.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1415.bin
+2026-11-29 15:34:40.020  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1416.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1416.bin
+2026-11-29 15:34:40.020  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1417.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1417.bin
+2026-11-29 15:34:40.021  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1418.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1418.bin
+2026-11-29 15:34:40.021  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1419.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1419.bin
+2026-11-29 15:34:40.023  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1420.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1420.bin
+2026-11-29 15:34:40.023  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1422.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1422.bin
+2026-11-29 15:34:40.023  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1421.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1421.bin
+2026-11-29 15:34:40.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1423.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1423.bin
+2026-11-29 15:34:40.025  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1424.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1424.bin
+2026-11-29 15:34:40.025  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1425.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1425.bin
+2026-11-29 15:34:40.026  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1426.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1426.bin
+2026-11-29 15:34:40.027  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1427.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1427.bin
+2026-11-29 15:34:40.027  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1428.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1428.bin
+2026-11-29 15:34:40.028  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1429.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1429.bin
+2026-11-29 15:34:40.028  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1430.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1430.bin
+2026-11-29 15:34:40.029  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1431.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1431.bin
+2026-11-29 15:34:40.029  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1432.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1432.bin
+2026-11-29 15:34:40.030  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1433.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1433.bin
+2026-11-29 15:34:40.031  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1434.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1434.bin
+2026-11-29 15:34:40.032  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1435.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1435.bin
+2026-11-29 15:34:40.032  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1436.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1436.bin
+2026-11-29 15:34:40.033  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1437.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1437.bin
+2026-11-29 15:34:40.033  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1438.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1438.bin
+2026-11-29 15:34:40.034  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1439.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1439.bin
+2026-11-29 15:34:40.034  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1440.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1440.bin
+2026-11-29 15:34:40.035  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1441.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1441.bin
+2026-11-29 15:34:40.036  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1442.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1442.bin
+2026-11-29 15:34:40.037  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1443.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1443.bin
+2026-11-29 15:34:40.037  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1444.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1444.bin
+2026-11-29 15:34:40.038  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1445.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1445.bin
+2026-11-29 15:34:40.038  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1446.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1446.bin
+2026-11-29 15:34:40.039  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1447.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1447.bin
+2026-11-29 15:34:40.040  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1448.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1448.bin
+2026-11-29 15:34:40.040  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1449.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1449.bin
+2026-11-29 15:34:40.042  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1451.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1451.bin
+2026-11-29 15:34:40.043  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1450.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1450.bin
+2026-11-29 15:34:40.044  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1453.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1453.bin
+2026-11-29 15:34:40.044  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1452.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1452.bin
+2026-11-29 15:34:40.045  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1454.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1454.bin
+2026-11-29 15:34:40.046  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1455.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1455.bin
+2026-11-29 15:34:40.047  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1456.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1456.bin
+2026-11-29 15:34:40.047  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1457.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1457.bin
+2026-11-29 15:34:40.049  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1458.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1458.bin
+2026-11-29 15:34:40.050  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1459.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1459.bin
+2026-11-29 15:34:40.050  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1460.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1460.bin
+2026-11-29 15:34:40.051  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1461.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1461.bin
+2026-11-29 15:34:40.051  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1462.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1462.bin
+2026-11-29 15:34:40.053  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1463.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1463.bin
+2026-11-29 15:34:40.054  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1464.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1464.bin
+2026-11-29 15:34:40.054  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1465.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1465.bin
+2026-11-29 15:34:40.056  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1467.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1467.bin
+2026-11-29 15:34:40.057  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1466.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1466.bin
+2026-11-29 15:34:40.058  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1468.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1468.bin
+2026-11-29 15:34:40.058  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1469.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1469.bin
+2026-11-29 15:34:40.059  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1470.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1470.bin
+2026-11-29 15:34:40.060  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1471.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1471.bin
+2026-11-29 15:34:40.061  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1472.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1472.bin
+2026-11-29 15:34:40.061  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1473.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1473.bin
+2026-11-29 15:34:40.062  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1475.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1475.bin
+2026-11-29 15:34:40.063  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1474.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1474.bin
+2026-11-29 15:34:40.063  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1477.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1477.bin
+2026-11-29 15:34:40.064  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1476.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1476.bin
+2026-11-29 15:34:40.065  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1479.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1479.bin
+2026-11-29 15:34:40.065  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1478.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1478.bin
+2026-11-29 15:34:40.066  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1481.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1481.bin
+2026-11-29 15:34:40.067  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1480.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1480.bin
+2026-11-29 15:34:40.067  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1482.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1482.bin
+2026-11-29 15:34:40.068  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1483.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1483.bin
+2026-11-29 15:34:40.069  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1484.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1484.bin
+2026-11-29 15:34:40.069  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1485.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1485.bin
+2026-11-29 15:34:40.070  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1486.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1486.bin
+2026-11-29 15:34:40.071  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1487.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1487.bin
+2026-11-29 15:34:40.072  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1488.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1488.bin
+2026-11-29 15:34:40.073  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1489.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1489.bin
+2026-11-29 15:34:40.073  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1490.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1490.bin
+2026-11-29 15:34:40.074  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1491.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1491.bin
+2026-11-29 15:34:40.075  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1492.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1492.bin
+2026-11-29 15:34:40.076  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1493.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1493.bin
+2026-11-29 15:34:40.076  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1494.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1494.bin
+2026-11-29 15:34:40.077  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1495.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1495.bin
+2026-11-29 15:34:40.078  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1496.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1496.bin
+2026-11-29 15:34:40.078  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1497.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1497.bin
+2026-11-29 15:34:40.079  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1498.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1498.bin
+2026-11-29 15:34:40.079  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1499.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1499.bin
+2026-11-29 15:34:40.080  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo\q1500.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\parpadeo-destino\q1500.bin
+2026-11-29 15:34:40.080  Fin: 294912000 bytes en 1.1s, errores=0
