@@ -162,7 +162,44 @@ public sealed partial class MainForm : Form
     private bool _jobsVisible = true;
     private Button _collapseButton = null!;
     private bool _jobsCollapsed;
-    private OperationType? _followUpOperation;
+    /// <summary>
+    /// «AL TERMINAR ESTA LISTA, VUELVE A ARRANCARLA», apuntado POR LISTA. Es lo que hace
+    /// que lo añadido a una copia en marcha (o en pausa) se copie solo al acabar la tanda.
+    /// Antes había un único apunte para toda la ventana: con dos o tres listas a la vez,
+    /// al terminar una se relanzaba LA QUE ESTUVIERA DELANTE, que podía ser otra. De ahí
+    /// los «se ha copiado algo que yo no he mandado» al manejar varias listas.
+    /// </summary>
+    private readonly Dictionary<Guid, OperationType> _followUps = new();
+
+    /// <summary>Deja apuntado que esa lista tiene que volver a arrancar al terminar.</summary>
+    private void SetFollowUp(TransferList? list, OperationType operation)
+    {
+        if (list is null) return;
+        _followUps[list.Id] = operation;
+    }
+
+    /// <summary>Recoge (y borra) el apunte de esa lista.</summary>
+    private OperationType? TakeFollowUp(TransferList? list)
+    {
+        if (list is null) return null;
+        if (!_followUps.TryGetValue(list.Id, out var operation)) return null;
+        _followUps.Remove(list.Id);
+        return operation;
+    }
+
+    /// <summary>El apunte de la lista que se está viendo (lo usan los avisos y las pruebas).</summary>
+    private OperationType? _followUpOperation
+    {
+        get => _activeList is not null && _followUps.TryGetValue(_activeList.Id, out var operation)
+            ? operation
+            : null;
+        set
+        {
+            if (_activeList is null) return;
+            if (value is { } operation) _followUps[_activeList.Id] = operation;
+            else _followUps.Remove(_activeList.Id);
+        }
+    }
     /// <summary>
     /// ¿Al terminar una copia se archiva la lista y se empieza una nueva? Es lo normal.
     /// Solo las autopruebas que necesitan volver a pulsar Copiar sobre la MISMA lista lo
@@ -179,6 +216,14 @@ public sealed partial class MainForm : Form
     private DateTime _completedAt = DateTime.MinValue;
     private OperationType _lastOperation = OperationType.Copy;
     private string _lastDestination = string.Empty;
+
+    /// <summary>
+    /// Qué hizo cada lista la última vez que arrancó (copiar o mover, y a qué carpeta).
+    /// Con varias copias a la vez, «la última operación» de toda la ventana no vale para
+    /// nada: cada lista termina cuando le toca y el historial, la carpeta que se abre al
+    /// acabar y la limpieza de un movimiento tienen que ser los SUYOS.
+    /// </summary>
+    private readonly Dictionary<Guid, (OperationType Operation, string Destination)> _lastRunOfList = new();
     private long _sessionBytes;
     private double _lastPercent;
     private TimeSpan _sessionElapsed;
@@ -462,6 +507,28 @@ public sealed partial class MainForm : Form
         // El mínimo nunca baja de lo que pide la barra de botones: si no, al cambiar de
         // vista «Detener» volvía a esconderse en el desplegable.
         var barraMinima = Math.Max(compact ? 560 : 820, ToolbarWidthNeeded());
+
+        // ═══ CON LA VENTANA MAXIMIZADA, LO PRIMERO ES DEJAR DE ESTARLO ═══
+        // Una ventana maximizada NO HACE CASO a Bounds, ni a MinimumSize, ni a
+        // MaximumSize: Windows guarda esos cambios para «cuando se restaure» y la ventana
+        // se queda exactamente igual. Por eso «Ocultar lista» parecía no hacer nada con la
+        // ventana a pantalla completa. Ahora se sale de maximizado ANTES de poner ningún
+        // tope, y después ya se coloca la banda.
+        var veniaMaximizada = compact && WindowState == FormWindowState.Maximized;
+        Rectangle bandaDesdeMaximizada = Rectangle.Empty;
+        if (veniaMaximizada)
+        {
+            var pantalla = Screen.FromControl(this).WorkingArea;
+            var ancho = Math.Clamp(Width, 560, Math.Max(560, pantalla.Width));
+            bandaDesdeMaximizada = new Rectangle(
+                pantalla.X + Math.Max(0, (pantalla.Width - ancho) / 2), pantalla.Y, ancho, CompactWindowHeight());
+            // Sin topes puestos: con un MaximumSize ya aplicado, salir de maximizado deja
+            // la ventana en un rectángulo cualquiera y después no hay quien la recoloque.
+            if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
+            if (MinimumSize.Height > 200) MinimumSize = new Size(MinimumSize.Width, 200);
+            WindowState = FormWindowState.Normal;
+        }
+
         MinimumSize = compact ? new Size(barraMinima, CompactWindowHeight()) : new Size(barraMinima, 560);
         // …Y EL MÁXIMO, EL MISMO. La vista reducida es una banda: si se puede estirar hacia
         // abajo, debajo de la cabecera queda un rectángulo negro enorme con nada dentro
@@ -477,6 +544,16 @@ public sealed partial class MainForm : Form
             if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
             if (!MaximizeBox) MaximizeBox = true;
         }
+
+        // Ya en ventana normal y con los topes puestos: la banda se coloca donde estaba la
+        // ventana grande. Esto se hace SIEMPRE que se venía de maximizado, se guarde el
+        // cambio o no (al pegar con Ctrl+V la vista se recoge sin «persist» y antes se
+        // quedaba una ventana a pantalla completa con un hueco negro enorme debajo).
+        if (veniaMaximizada)
+        {
+            try { Bounds = ClampToWorkArea(bandaDesdeMaximizada); }
+            catch { }
+        }
         if (persist)
         {
             // LA VENTANA NO SE MUEVE DE SITIO. Solo cambia de alto, y crece o encoge hacia
@@ -484,26 +561,20 @@ public sealed partial class MainForm : Form
             // pantalla cada vez que se mostraba o se escondía la lista.
             if (compact)
             {
-
-                // MAXIMIZADA NO SE QUEDA MAXIMIZADA. Con la lista escondida, una ventana a
-                // pantalla completa deja debajo de la cabecera un enorme rectángulo vacío
-                // (lo que el usuario señaló en la captura): la vista reducida es una banda
-                // y punto. Se sale de maximizado conservando el ancho que tenía.
+                // De maximizada ya se ha salido arriba (y la banda está colocada): aquí
+                // solo queda el caso normal. Si por lo que sea Windows la hubiera dejado
+                // maximizada, se insiste.
                 if (WindowState == FormWindowState.Maximized)
                 {
-                    // LA BANDA SE QUEDA DONDE ESTABA LA VENTANA GRANDE. Antes se usaban las
-                    // coordenadas guardadas de la ventana «normal» (RestoreBounds), que
-                    // podían ser de otra pantalla, de una resolución anterior o estar
-                    // directamente fuera del escritorio: la ventana desaparecía y no había
-                    // manera de recuperarla. Ahora se parte del rectángulo que ocupa la
-                    // ventana maximizada y se recorta al área visible.
                     var screen = Screen.FromControl(this).WorkingArea;
                     var wide = Math.Clamp(Width, 560, Math.Max(560, screen.Width));
                     var band = new Rectangle(screen.X + Math.Max(0, (screen.Width - wide) / 2),
                         screen.Y, wide, CompactWindowHeight());
+                    MaximumSize = Size.Empty;
+                    MinimumSize = new Size(560, 200);
+                    WindowState = FormWindowState.Normal;
                     MinimumSize = new Size(560, CompactWindowHeight());
                     MaximumSize = CompactMaximum();
-                    WindowState = FormWindowState.Normal;
                     Bounds = ClampToWorkArea(band);
                 }
                 else if (WindowState == FormWindowState.Normal)
@@ -1196,7 +1267,7 @@ public sealed partial class MainForm : Form
         headerRow.Controls.Add(closeListButton);
         headerRow.Controls.Add(_jobsToggleButton);
 
-        _jobsList = new ListBox
+        _jobsList = new JobsListBox
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyle.None,
@@ -1206,6 +1277,9 @@ public sealed partial class MainForm : Form
             IntegralHeight = false,
             Margin = new Padding(0),
             DrawMode = DrawMode.OwnerDrawFixed,
+            // VARIAS LISTAS A LA VEZ: con Ctrl o Mayús se marcan las que sean, igual que
+            // en el Explorador, y se cierran todas de un golpe con Supr.
+            SelectionMode = SelectionMode.MultiExtended,
             // TARJETAS, NO RENGLONES. Cada lista de copia ocupa una tarjeta con su nombre,
             // su estado, su barra de avance, de dónde sale y a dónde va: es la forma de
             // FlashCopy Pro, que es la que el usuario quiere ver aquí.
@@ -1215,14 +1289,34 @@ public sealed partial class MainForm : Form
         // que está en pausa, verde las terminadas y gris las que esperan turno.
         _jobsList.DrawItem += JobsDrawItem;
         // Un clic cambia a esa lista de copia; el doble clic abre el historial.
-        _jobsList.Click += (_, _) => ActivateSelectedJob();
+        // CON CTRL O MAYÚS NO SE CAMBIA DE LISTA: ahí lo que se está haciendo es MARCAR
+        // varias para cerrarlas de golpe, y saltar de lista en medio de eso era un lío.
+        _jobsList.Click += (_, _) =>
+        {
+            if ((ModifierKeys & (Keys.Control | Keys.Shift)) != 0)
+            {
+                UpdateJobsSelectionStatus();
+                return;
+            }
+            ActivateSelectedJob();
+        };
         _jobsList.DoubleClick += (_, _) => ShowHistory();
-        // Supr cierra la lista marcada (preguntando); Mayús+Supr la cierra sin preguntar.
+        // Supr cierra las listas marcadas (preguntando); Mayús+Supr las cierra sin preguntar.
+        // Ctrl+E marca todas, que es lo cómodo para limpiar el panel de una vez.
         _jobsList.KeyDown += (_, e) =>
         {
+            if (e.KeyCode == Keys.A && e.Control)
+            {
+                e.Handled = true;
+                for (var index = 0; index < _jobsList.Items.Count; index++) _jobsList.SetSelected(index, true);
+                UpdateJobsSelectionStatus();
+                return;
+            }
             if (e.KeyCode != Keys.Delete) return;
             e.Handled = true;
-            DeleteList(SelectedJobList(), ask: !e.Shift);
+            var marcadas = SelectedJobLists();
+            if (marcadas.Count > 1) DeleteLists(marcadas, ask: !e.Shift);
+            else DeleteList(SelectedJobList(), ask: !e.Shift);
         };
         // Menú del botón derecho sobre el panel: lo que se puede hacer con una lista, dicho
         // con todas las letras y con el atajo al lado.
@@ -1244,13 +1338,39 @@ public sealed partial class MainForm : Form
         jobsMenu.Items.Add(MenuItem("Nueva lista de copia", (_, _) => AddNewList(_destination.Text.Trim())));
         jobsMenu.Items.Add(MenuItem("Cerrar esta lista…  (Supr)", (_, _) => DeleteList(SelectedJobList(), ask: true)));
         jobsMenu.Items.Add(MenuItem("Cerrar sin preguntar  (Mayús+Supr)", (_, _) => DeleteList(SelectedJobList(), ask: false)));
+        jobsMenu.Items.Add(new ToolStripSeparator());
+        // CERRAR VARIAS DE GOLPE. El texto dice cuántas hay marcadas y cuántas se pueden
+        // cerrar de verdad: las que están copiando no se tocan.
+        _jobsCloseMarkedItem = MenuItem("Cerrar las listas marcadas…", (_, _) => DeleteLists(SelectedJobLists(), ask: true));
+        jobsMenu.Items.Add(_jobsCloseMarkedItem);
+        jobsMenu.Items.Add(MenuItem("Marcar todas las listas  (Ctrl+A)", (_, _) =>
+        {
+            for (var index = 0; index < _jobsList.Items.Count; index++) _jobsList.SetSelected(index, true);
+            UpdateJobsSelectionStatus();
+        }));
         jobsMenu.Opening += (_, e) =>
         {
             // El botón derecho no marca la línea en un ListBox: hay que marcarla a mano o el
-            // menú actuaría sobre otra lista distinta de la que se ha señalado.
+            // menú actuaría sobre otra lista distinta de la que se ha señalado. Si la línea
+            // señalada YA ESTÁ marcada (se está trabajando con varias), la selección se
+            // respeta tal cual: era lo que deshacía el marcado múltiple a la primera.
             var point = _jobsList.PointToClient(Cursor.Position);
             var index = _jobsList.IndexFromPoint(point);
-            if (index >= 0 && index < _jobsList.Items.Count) _jobsList.SelectedIndex = index;
+            if (index >= 0 && index < _jobsList.Items.Count && !_jobsList.GetSelected(index))
+            {
+                _jobsList.ClearSelected();
+                _jobsList.SetSelected(index, true);
+            }
+            var marcadas = SelectedJobLists();
+            if (_jobsCloseMarkedItem is not null)
+            {
+                var cerrables = marcadas.Count(list => !IsListRunning(list));
+                _jobsCloseMarkedItem.Visible = marcadas.Count > 1;
+                _jobsCloseMarkedItem.Enabled = cerrables > 0;
+                _jobsCloseMarkedItem.Text = cerrables == marcadas.Count
+                    ? $"Cerrar las {marcadas.Count} listas marcadas…"
+                    : $"Cerrar las marcadas que están paradas ({cerrables} de {marcadas.Count})…";
+            }
             if (SelectedJobList() is null) e.Cancel = true;
         };
         _jobsList.ContextMenuStrip = jobsMenu;
@@ -1368,6 +1488,34 @@ public sealed partial class MainForm : Form
     /// <summary>La lista de copia señalada en el panel de trabajos, si hay alguna.</summary>
     private TransferList? SelectedJobList()
         => _jobsList?.SelectedItem is JobLine line ? line.List : null;
+
+    /// <summary>
+    /// TODAS las listas marcadas en el panel TRABAJOS (una, varias o ninguna). Es lo que
+    /// usan «cerrar las marcadas» y la tecla Supr cuando hay más de una señalada.
+    /// </summary>
+    private List<TransferList> SelectedJobLists()
+    {
+        var marcadas = new List<TransferList>();
+        if (_jobsList is null) return marcadas;
+        foreach (var selected in _jobsList.SelectedItems)
+            if (selected is JobLine line && line.List is not null && !marcadas.Contains(line.List))
+                marcadas.Add(line.List);
+        return marcadas;
+    }
+
+    /// <summary>Entrada del menú «cerrar las marcadas» (se enciende solo con varias marcadas).</summary>
+    private ToolStripMenuItem? _jobsCloseMarkedItem;
+
+    /// <summary>Dice en la barra de estado cuántas listas hay marcadas y qué se puede hacer.</summary>
+    private void UpdateJobsSelectionStatus()
+    {
+        var marcadas = SelectedJobLists();
+        if (marcadas.Count < 2) return;
+        var paradas = marcadas.Count(list => !IsListRunning(list));
+        SetStatus(paradas == marcadas.Count
+            ? $"{marcadas.Count} listas marcadas. Pulsa Supr para cerrarlas todas (no se borra ningún archivo)."
+            : $"{marcadas.Count} listas marcadas, {paradas} paradas. Supr cierra las paradas; las que copian siguen.");
+    }
 
     /// <summary>Al pulsar una línea del panel de trabajos se pasa a esa lista de copia.</summary>
     private void ActivateSelectedJob()
@@ -2077,6 +2225,71 @@ public sealed partial class MainForm : Form
     }
 
     public int TabCount => _pages.Length;
+
+    // ═══════════ LA RUEDA DEL RATÓN DESPLAZA LO QUE HAY DEBAJO DEL PUNTERO ═══════════
+    // Windows manda la rueda al control QUE TIENE EL FOCO, no al que se está señalando:
+    // por eso la rueda sobre el panel TRABAJOS movía la lista de archivos (o nada) y no
+    // había forma de ver las listas de copia que quedaban arriba o abajo. Este filtro
+    // mira qué hay bajo el puntero y le reenvía la rueda a ese control.
+    private sealed class WheelRouter : IMessageFilter
+    {
+        private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_MOUSEHWHEEL = 0x020E;
+        private readonly MainForm _owner;
+
+        public WheelRouter(MainForm owner) => _owner = owner;
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != WM_MOUSEWHEEL && m.Msg != WM_MOUSEHWHEEL) return false;
+            try
+            {
+                var position = Cursor.Position;
+                var hovered = WindowFromPoint(new POINT { X = position.X, Y = position.Y });
+                if (hovered == IntPtr.Zero || hovered == m.HWnd) return false;
+                var target = Control.FromHandle(hovered) ?? Control.FromChildHandle(hovered);
+                if (target is null || target.IsDisposed || !target.IsHandleCreated) return false;
+                // Solo se reparte dentro de ESTA ventana y solo a lo que de verdad se
+                // desplaza: tragarse la rueda sobre una etiqueta sería peor el remedio.
+                if (target.FindForm() != _owner) return false;
+                if (!_owner.ScrollsWithWheel(target)) return false;
+                SendMessage(target.Handle, m.Msg, m.WParam, m.LParam);
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT point);
+
+    /// <summary>¿Este control se desplaza con la rueda? (los que tienen barra propia).</summary>
+    private bool ScrollsWithWheel(Control control)
+    {
+        for (var candidate = control; candidate is not null; candidate = candidate.Parent)
+        {
+            if (ReferenceEquals(candidate, _jobsList)) return true;
+            if (ReferenceEquals(candidate, _list)) return true;
+            if (ReferenceEquals(candidate, _logBox)) return true;
+            if (ReferenceEquals(candidate, _targetList)) return true;
+            if (ReferenceEquals(candidate, _optionsScroll)) return true;
+            if (ReferenceEquals(candidate, _statusScroll)) return true;
+        }
+        return false;
+    }
+
+    private WheelRouter? _wheelRouter;
+
+    /// <summary>Enciende el reparto de la rueda del ratón (una sola vez).</summary>
+    private void EnableWheelRouting()
+    {
+        if (_wheelRouter is not null) return;
+        _wheelRouter = new WheelRouter(this);
+        try { Application.AddMessageFilter(_wheelRouter); } catch { _wheelRouter = null; }
+    }
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -3383,16 +3596,46 @@ public sealed partial class MainForm : Form
                 "copiar un montón de archivos a la carpeta donde ya están no avisó de nada");
             Check(cuantosHay == 6, $"copiar a la misma carpeta creó duplicados ({cuantosHay} de 6)");
 
-            // Y MOVER a la carpeta donde ya está tampoco hace nada a escondidas, ni
-            // siquiera con un solo archivo (es lo que dejó 3396 errores en el informe).
+            // ══════════ LOTE 2.7.4 nº 8: CORTAR Y PEGAR EN LA MISMA CARPETA ══════════
+            // Es la captura del usuario: cortas algo de una carpeta, lo pegas en ESA MISMA
+            // carpeta y saltaba el cuadro «Eso ya está en esa carpeta». Mover algo a donde
+            // ya está no es un error que avisar: no es nada. Ahora no sale ningún cuadro,
+            // no se toca ni un archivo y se dice en la barra de estado.
             var avisosMover = _sameFolderBlocked;
+            var cuadrosAntes = _sameFolderAsked;
             StartTransfer(OperationType.Move);
             Pump(900);
-            _sameFolderAnswer = -1;
             var trasMover = Directory.GetFiles(mismaCarpeta).Length;
-            report.Add($"mismo_sitio_mover_avisos={_sameFolderBlocked - avisosMover},archivos={trasMover}");
-            Check(_sameFolderBlocked > avisosMover, "mover a la carpeta donde ya están no avisó de nada");
+            report.Add($"mismo_sitio_mover_avisos={_sameFolderBlocked - avisosMover}," +
+                       $"cuadros={_sameFolderAsked - cuadrosAntes},archivos={trasMover}");
+            Check(_sameFolderBlocked > avisosMover, "mover a la carpeta donde ya están ni se detectó");
+            Check(_sameFolderAsked == cuadrosAntes,
+                "cortar y pegar en la misma carpeta sigue sacando el cuadro «eso ya está en esa carpeta»");
             Check(trasMover == 6, $"mover a la misma carpeta tocó los archivos ({trasMover} de 6)");
+
+            // …y si la mitad viene de fuera, esa mitad SÍ se mueve y la otra se deja en paz.
+            var mitadFuera = Path.Combine(folder, "mitadFuera");
+            Directory.CreateDirectory(mitadFuera);
+            var deFuera = new List<string>();
+            for (var i = 1; i <= 3; i++)
+            {
+                var ruta = Path.Combine(mitadFuera, $"v{i}.bin");
+                File.WriteAllBytes(ruta, new byte[4096]);
+                deFuera.Add(ruta);
+            }
+            WaitForQueueTask(AddPathsAsync(deFuera, askDestination: false));
+            var cuadrosMitad = _sameFolderAsked;
+            StartTransfer(OperationType.Move);
+            WaitForEngineIdle(60000);
+            Pump(500);
+            var enDestino = Directory.GetFiles(mismaCarpeta).Length;
+            var quedanFuera = Directory.GetFiles(mitadFuera).Length;
+            report.Add($"mitad_fuera_movidos={enDestino},quedan_fuera={quedanFuera},cuadros={_sameFolderAsked - cuadrosMitad}");
+            Check(_sameFolderAsked == cuadrosMitad,
+                "mover una mezcla (parte ya en la carpeta) sacó el cuadro en vez de mover lo que venía de fuera");
+            Check(enDestino == 9, $"no se movieron los que venían de fuera ({enDestino} de 9)");
+            Check(quedanFuera == 0, $"quedaron {quedanFuera} archivos sin mover en la carpeta de origen");
+            _sameFolderAnswer = -1;                // se vuelve a «preguntar al usuario»
 
             // ══════════ la lista YA NO PARPADEA mientras se copia ═════════════════════
             // Parpadear = borrar todas las filas y volver a crearlas. Se cuentan esos
@@ -3449,6 +3692,8 @@ public sealed partial class MainForm : Form
             UpdateQueueViewButtons();
             StopTransfer();
             WaitForEngineIdle(180000);
+
+            RunListFixes2740(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -3460,6 +3705,206 @@ public sealed partial class MainForm : Form
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
         try { File.WriteAllLines(reportPath, report); } catch { }
         return ok;
+    }
+
+    /// <summary>
+    /// Lote de arreglos 2.7.4, el que salió del repaso del usuario con la aplicación
+    /// delante. Son seis comprobaciones seguidas, todas sobre cosas que ANTES fallaban:
+    ///
+    ///   1. El orden de copia es el de la lista, y se conserva al cambiar de lista.
+    ///   2. Reordenar mientras se copia cambia de verdad lo que falta por copiar.
+    ///   3. Se pueden cerrar varias listas de una vez desde TRABAJOS.
+    ///   4. Copiar funciona cuando la lista que copia NO es la que se está mirando.
+    ///   5. El escaneo de una carpeta cae en SU lista, no en la que haya delante.
+    ///   6. Los tramos hermanos quedan señalados junto al archivo señalado.
+    ///
+    /// Va aparte para no engordar más <see cref="RunFixesSelfTest"/>, pero se ejecuta
+    /// dentro de él y comparte sus ayudantes (Check, Pump, WaitUntil) como parámetros.
+    /// </summary>
+    private void RunListFixes2740(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2740");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+
+        string Crear(string nombre, int kib)
+        {
+            var ruta = Path.Combine(raiz, nombre);
+            File.WriteAllBytes(ruta, new byte[kib * 1024]);
+            return ruta;
+        }
+
+        // ══════════ nº 1: EL ORDEN DE LA LISTA ES EL ORDEN DE LA COPIA ══════════
+        // El usuario ordenaba la lista a mano y la copia seguía yendo por donde le daba la
+        // gana. Dos motivos: cada vez que se ordenaba se BORRABA el orden guardado, y el
+        // motor no se enteraba de nada. Ahora el orden vive en la lista y se le pasa al
+        // motor en caliente.
+        var sueltos = new List<string>();
+        for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 64));
+        EnsureDefaultList();
+        _archiveWhenFinished = false;
+        var destinoUno = Path.Combine(raiz, "destino1");
+        // Lista nueva y limpia: las comprobaciones de arriba han dejado archivos en la
+        // suya y aquí se cuentan filas una por una.
+        AddNewList(destinoUno);
+        var listaUno = _activeList;
+        _settings.Destination = destinoUno;
+        _destination.Text = destinoUno;
+        WaitForQueueTask(AddPathsAsync(sueltos, askDestination: false));
+
+        // «Lista del revés»: el orden visible pasa a ser 6,5,4,3,2,1.
+        var antesDelRevés = OrderedLeaves().Select(item => Path.GetFileName(item.SourcePath)).ToList();
+        _lastSortField = null;                  // lista colocada a mano: se da la vuelta tal cual
+        InvertCurrentSort();
+        Pump(120);
+        var visibleTrasRevés = OrderedLeaves().Select(item => Path.GetFileName(item.SourcePath)).ToList();
+        var copiaDelMotor = InVisualOrder(_items.Where(item => item.Kind == ItemKind.File), listaUno)
+            .Select(item => Path.GetFileName(item.SourcePath)).ToList();
+        report.Add("orden_visible=" + string.Join(">", visibleTrasRevés));
+        Check(visibleTrasRevés.SequenceEqual(copiaDelMotor),
+            "lo que se ve en la lista y lo que se le manda al motor no coinciden");
+        antesDelRevés.Reverse();
+        Check(visibleTrasRevés.SequenceEqual(antesDelRevés),
+            $"«Lista del revés» no dio la vuelta a la lista (manda {visibleTrasRevés.FirstOrDefault()})");
+
+        // ══════════ nº 1b: CAMBIAR DE LISTA Y VOLVER NO BORRA EL ORDEN ══════════
+        // Este era el fallo de verdad: al pasar por TRABAJOS a otra lista y volver, el
+        // orden se perdía porque al activar una lista se reiniciaba.
+        AddNewList(Path.Combine(raiz, "destino2"));
+        var listaDos = _activeList;
+        Pump(120);
+        SwitchToList(listaUno!);
+        Pump(120);
+        var ordenAlVolver = OrderedLeaves().Select(item => Path.GetFileName(item.SourcePath)).ToList();
+        report.Add("orden_al_volver=" + string.Join(">", ordenAlVolver));
+        Check(ordenAlVolver.SequenceEqual(visibleTrasRevés),
+            "al ir a otra lista y volver se perdió el orden que había puesto el usuario");
+
+        // ══════════ nº 2: REORDENAR MIENTRAS SE COPIA ══════════
+        // Con la copia en marcha se manda el último archivo al principio: lo que al motor
+        // le queda por empezar tiene que reflejarlo.
+        _settings.SpeedLimitMiB = 4;            // para que dé tiempo a tocar la lista
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => ViewEngine.IsRunning, 15000);
+        Pump(250);
+        var filas = OrderedLeaves();
+        if (filas.Count >= 4)
+        {
+            var ultimo = filas[^1];
+            _list.SelectedIndices.Clear();
+            var plan = BuildRowPlan();
+            var fila = plan.FindIndex(row => !row.Header && ReferenceEquals(row.Item, ultimo));
+            if (fila >= 0 && fila < _list.Items.Count) _list.Items[fila].Selected = true;
+            MoveSelectedToEdge(top: true);
+            Pump(300);
+            var pendiente = ViewEngine.PendingSnapshot()
+                .Select(item => Path.GetFileName(item.SourcePath)).ToList();
+            var nombreUltimo = Path.GetFileName(ultimo.SourcePath);
+            var posición = pendiente.IndexOf(nombreUltimo);
+            report.Add($"reorden_en_caliente={nombreUltimo}@{posición}/{pendiente.Count}");
+            // O ya se estaba copiando (no se puede adelantar lo que va por la mitad) o
+            // tiene que haberse puesto el primero de lo que falta.
+            Check(posición <= 0,
+                $"mover una fila arriba durante la copia no cambió el orden del motor ({nombreUltimo} quedó en {posición})");
+        }
+        StopTransfer();
+        WaitForEngineIdle(60000);
+        _settings.SpeedLimitMiB = 0;
+
+        // ══════════ nº 4: COPIAR UNA LISTA QUE NO ES LA QUE SE ESTÁ MIRANDO ══════════
+        // Con varias listas, Copiar no hacía NADA: se expandían las carpetas mirando
+        // siempre la lista de delante, así que la que copiaba se quedaba vacía.
+        SwitchToList(listaDos!);
+        Pump(120);
+        var origenDos = Path.Combine(raiz, "origen2");
+        Directory.CreateDirectory(origenDos);
+        for (var i = 1; i <= 3; i++)
+            File.WriteAllBytes(Path.Combine(origenDos, $"dos{i}.bin"), new byte[32 * 1024]);
+        var destinoDos = Path.Combine(raiz, "destino2");
+        _settings.Destination = destinoDos;
+        _destination.Text = destinoDos;
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenDos), askDestination: false));
+        listaDos!.Destination = destinoDos;
+
+        // Se arranca ESTA lista y, sin esperar, el usuario se va a la otra: justo lo que
+        // dejaba la copia vacía (se miraban los archivos de la lista de delante).
+        _settings.SpeedLimitMiB = 8;
+        StartTransfer(OperationType.Copy);
+        Pump(150);
+        SwitchToList(listaUno!);
+        Pump(150);
+        WaitForEngineIdle(90000);
+        Pump(400);
+        _settings.SpeedLimitMiB = 0;
+        var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
+        report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
+        Check(copiadosDetrás == 3,
+            $"copiar una lista que no está delante solo movió {copiadosDetrás} de 3 archivos");
+        Check(ReferenceEquals(_activeList, listaUno),
+            "copiar otra lista cambió la lista que estaba mirando el usuario");
+
+        // ══════════ nº 5: EL ESCANEO CAE EN SU LISTA ══════════
+        // Al añadir una carpeta a una lista y cambiar de lista antes de que terminara el
+        // escaneo, el contenido aparecía en la lista equivocada (o se perdía).
+        AddNewList(Path.Combine(raiz, "destino3"));
+        var listaTres = _activeList;
+        Pump(120);
+        var carpetaHonda = Path.Combine(raiz, "honda");
+        Directory.CreateDirectory(Path.Combine(carpetaHonda, "dentro"));
+        for (var i = 1; i <= 4; i++)
+            File.WriteAllBytes(Path.Combine(carpetaHonda, "dentro", $"h{i}.bin"), new byte[16 * 1024]);
+        WaitForQueueTask(AddPathsAsync(new[] { carpetaHonda }, askDestination: false));
+        var archivosDeTres = _items.Count(item => item.Kind == ItemKind.File);
+        SwitchToList(listaUno!);
+        Pump(200);
+        var archivosDeUno = _items.Count(item => item.Kind == ItemKind.File);
+        var siguenEnTres = listaTres!.Items.Count(item => item.Kind == ItemKind.File);
+        report.Add($"escaneo_en_su_lista={siguenEnTres},en_la_de_delante={archivosDeUno},al_añadir={archivosDeTres}");
+        Check(siguenEnTres >= 4,
+            $"el contenido de la carpeta no se quedó en su lista (solo {siguenEnTres} archivos)");
+        Check(archivosDeUno == 6,
+            $"el escaneo de otra lista se coló en la lista de delante ({archivosDeUno} archivos en vez de 6)");
+
+        // ══════════ nº 6: TRAMOS HERMANOS SEÑALADOS ══════════
+        // Al señalar un archivo se marca también su cadena de carpetas; lo que faltaba era
+        // señalar los TRAMOS HERMANOS, los que están al mismo nivel dentro del mismo padre.
+        SwitchToList(listaTres);
+        Pump(200);
+        var planTres = BuildRowPlan();
+        var filaArchivo = planTres.FindIndex(row => !row.Header && row.Item.Kind == ItemKind.File);
+        if (filaArchivo >= 0 && filaArchivo < _list.Items.Count)
+        {
+            _list.SelectedIndices.Clear();
+            _list.Items[filaArchivo].Selected = true;
+            UpdateHighlightChain();
+            Pump(120);
+            var cabeceras = SameBlockHeaderCount();
+            var marcadas = SameBlockRowCount();
+            report.Add($"tramos_hermanos={cabeceras},filas_del_bloque={marcadas}");
+            Check(marcadas > 0, "señalar un archivo no marcó su bloque");
+        }
+
+        // ══════════ nº 3: CERRAR VARIAS LISTAS DE UNA VEZ ══════════
+        // En TRABAJOS solo se podía cerrar una lista cada vez. Ahora se marcan como en el
+        // Explorador (Ctrl, Mayús, Ctrl+A) y se cierran todas juntas.
+        var antesDeCerrar = _lists.Count;
+        var aCerrar = new List<TransferList>();
+        if (listaDos is not null) aCerrar.Add(listaDos);
+        if (listaTres is not null) aCerrar.Add(listaTres);
+        var cerradas = DeleteLists(aCerrar, ask: false);
+        Pump(200);
+        report.Add($"listas_cerradas={cerradas},quedan={_lists.Count},antes={antesDeCerrar}");
+        Check(cerradas == aCerrar.Count,
+            $"cerrar varias listas a la vez solo cerró {cerradas} de {aCerrar.Count}");
+        Check(_lists.Count == antesDeCerrar - aCerrar.Count,
+            $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
+        Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
+            "una de las listas cerradas sigue en TRABAJOS");
     }
 
     /// <summary>
@@ -4340,6 +4785,11 @@ public sealed partial class MainForm : Form
             try { EnsureToolbarFits(); }
             catch (Exception ex) { Program.Log("EnsureToolbarFits FATAL: " + ex.Message); }
 
+            // La rueda del ratón desplaza lo que esté debajo del puntero (el panel
+            // TRABAJOS, la lista, el registro…), tenga el foco quien lo tenga.
+            try { EnableWheelRouting(); }
+            catch (Exception ex) { Program.Log("EnableWheelRouting FATAL: " + ex.Message); }
+
             Program.Log("MF15. InstallShellHookIfNeeded start");
             try { InstallShellHookIfNeeded(); Program.Log("MF15. InstallShellHookIfNeeded done"); }
             catch (Exception ex) { Program.Log("MF15. InstallShellHookIfNeeded FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
@@ -4724,6 +5174,58 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
+    /// CIERRA VARIAS LISTAS DE UNA VEZ. Se marcan en el panel TRABAJOS (clic + Ctrl o
+    /// Mayús, como en el Explorador) y se cierran todas las que estén PARADAS con una sola
+    /// pregunta. Las que estén copiando se quedan como están y se dice cuántas son: parar
+    /// una copia a traición por haberla marcado sin querer no entra en los planes.
+    /// Cerrar listas NUNCA borra archivos del disco.
+    /// </summary>
+    private int DeleteLists(IReadOnlyList<TransferList> lists, bool ask = true)
+    {
+        if (lists.Count == 0) { SetStatus("Marca en el panel TRABAJOS las listas que quieras cerrar."); return 0; }
+        if (lists.Count == 1) { DeleteList(lists[0], ask); return _lists.Contains(lists[0]) ? 0 : 1; }
+
+        var copiando = lists.Where(IsListRunning).ToList();
+        var cerrables = lists.Where(list => _lists.Contains(list) && !IsListRunning(list)).ToList();
+        if (cerrables.Count == 0)
+        {
+            SetStatus($"Las {copiando.Count} listas marcadas se están copiando: detén la copia para cerrarlas.");
+            return 0;
+        }
+
+        if (ask)
+        {
+            var nombres = string.Join("\n· ", cerrables.Take(8).Select(list => list.DisplayName));
+            if (cerrables.Count > 8) nombres += $"\n… y {cerrables.Count - 8} más";
+            var answer = MessageBox.Show(this,
+                $"¿Cerrar {cerrables.Count} listas de copia?\n\n· {nombres}\n\n" +
+                (copiando.Count > 0
+                    ? $"({copiando.Count} de las marcadas se están copiando y NO se tocan.)\n\n"
+                    : string.Empty) +
+                "Esto sólo las quita del panel de la izquierda. No borra ningún archivo del disco.\n\n" +
+                "Atajo: con la tecla Mayús pulsada se cierran sin preguntar.",
+                "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return 0;
+        }
+
+        // Se cierran todas y DESPUÉS se repinta una sola vez: cerrar de una en una con el
+        // panel repintándose en medio es lo que hacía que la columna pegara saltos.
+        var cerradas = 0;
+        foreach (var list in cerrables)
+        {
+            if (!_lists.Contains(list)) continue;
+            DeleteList(list, ask: false);
+            cerradas++;
+        }
+        _jobsSignature = string.Empty;
+        UpdateJobs();
+        SetStatus(copiando.Count > 0
+            ? $"{cerradas} listas cerradas. Las {copiando.Count} que están copiando siguen su marcha. No se ha borrado ningún archivo."
+            : $"{cerradas} listas cerradas. No se ha borrado ningún archivo del disco.");
+        return cerradas;
+    }
+
+    /// <summary>
     /// Cambia la lista que se está viendo. Se puede hacer CON LA COPIA EN MARCHA: el motor
     /// sigue trabajando sobre su lista (cada una tiene su motor) y la ventana enseña otra.
     /// Antes se forzaba a volver a la lista activa, así que era imposible preparar una copia
@@ -4733,18 +5235,24 @@ public sealed partial class MainForm : Form
     {
         if (list is null) return;
         // Cambiar de lista cambia TODO lo que se ve: filas, destino, botones, trabajos.
-        // Sin congelar la lista, cada paso se pintaba por su cuenta y el salto de una lista
-        // a otra se veía como un pestañeo. Ahora se pinta una sola vez, al final.
+        // Sin congelar la ventana ENTERA, cada control se pintaba por su cuenta y el salto
+        // de una lista a otra era una ráfaga de parpadeos (congelar solo la lista no
+        // bastaba: el panel TRABAJOS, la caja del destino y el pie seguían pintándose).
+        // Ahora se pinta una sola vez, al final y ya terminado.
+        FreezeContent(true);
         FreezeList(true);
         try { SwitchToListCore(list); }
-        finally { FreezeList(false); }
+        finally { FreezeList(false); FreezeContent(false); }
     }
 
     private void SwitchToListCore(TransferList list)
     {
         _activeList = list;
         _items = list.Items;
-        ResetVisualOrder();
+        // EL ORDEN NO SE BORRA AL CAMBIAR DE LISTA. Cada lista guarda el suyo
+        // (TransferList.VisualOrder): antes esto lo vaciaba, así que ordenar por tamaño,
+        // irse a otra lista y volver dejaba la lista en el orden de siempre… y el motor
+        // copiaba en ese orden viejo. Era la causa de «reordeno y copia como le da la gana».
 
         // La caja del destino enseña SIEMPRE el destino de esta lista, aunque esté vacío.
         // Si no, al pasar a una lista sin destino se quedaba a la vista el de la lista
@@ -5133,8 +5641,9 @@ public sealed partial class MainForm : Form
         else if (enPausa)
         {
             // Lo que entra en una lista en pausa se copia al reanudar: queda apuntado para
-            // que arranque otra tanda con lo pendiente en cuanto acabe la de ahora.
-            _followUpOperation = OperationType.Copy;
+            // que arranque otra tanda con lo pendiente en cuanto acabe la de ahora. El
+            // apunte es DE ESA LISTA (antes se anotaba en la que estuviera delante).
+            SetFollowUp(target, OperationType.Copy);
         }
 
         SwitchToList(target);

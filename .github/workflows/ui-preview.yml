@@ -427,7 +427,7 @@ jobs:
           }
           Write-Host "Prueba de repetición superada"
 
-      - name: Comprobar los arreglos de la 2.7.3
+      - name: Comprobar los arreglos de la 2.7.4
         shell: pwsh
         run: |
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
@@ -437,9 +437,9 @@ jobs:
           if (Test-Path $report) { Get-Content $report }
           $detail = if (Test-Path $report) { (Get-Content $report) -join ' | ' } else { 'sin informe' }
           $detail = $detail -replace '%','%25' -replace '\r','' -replace '\n','%0A'
-          Write-Host "::notice title=Arreglos 2.7.3::$detail"
+          Write-Host "::notice title=Arreglos 2.7.4::$detail"
           if ($process.ExitCode -ne 0) {
-            Write-Host "::error title=Arreglos 2.7.3::$detail"
+            Write-Host "::error title=Arreglos 2.7.4::$detail"
             throw "La prueba de los arreglos falló: $detail"
           }
           Write-Host "Prueba de los arreglos superada"

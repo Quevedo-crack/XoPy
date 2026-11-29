@@ -151,6 +151,20 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.4
+
+**El repaso del usuario con la aplicación delante, pega por pega.**
+
+- **La copia va en el orden en que tú dejas la lista.** Ordenabas a mano, subías un archivo al principio… y la copia seguía yendo por donde le daba la gana. Eran dos cosas a la vez: al ordenar se borraba el orden que habías puesto, y al motor nadie se lo contaba. Ahora **el orden vive en cada lista** (cambias de lista y vuelves y sigue igual) y **se le pasa al motor en caliente**: si mueves un archivo arriba con la copia en marcha, se adelanta de verdad, y la barra de estado te dice cuántos quedan por copiar en ese orden.
+- **Cerrar varias listas de una vez.** En TRABAJOS las listas se marcan como en el Explorador —Ctrl para ir sumando, Mayús para un bloque, **Ctrl+A** para todas— y se cierran juntas con **Supr**, con el botón o desde el menú. **Mayús+Supr** las cierra sin preguntar.
+- **Se acabó el parpadeo de TRABAJOS.** La columna se rehacía entera varias veces por segundo mientras se copiaba. Ahora las tarjetas se reaprovechan (ya no se borran y se vuelven a crear), la lista no borra su propio fondo y el cambio de lista se hace con el dibujo congelado: lo único que se mueve son los números.
+- **Los botones con flechita ya no se ponen blancos al desplegarse.** Al abrir su menú, el botón quedaba en blanco de Windows en mitad de la barra oscura. Era el pintor del menú, no el botón.
+- **La rueda del ratón mueve LO QUE ESTÁS SEÑALANDO.** Antes había que pinchar primero para que la rueda hiciera caso. Ahora basta con poner el ratón encima de la lista, de TRABAJOS o del panel de detalles y girar.
+- **Al marcar un archivo se señalan también los tramos hermanos.** Si una carpeta está partida en «carpeta 1», «carpeta 2» y «carpeta 1 (continuación)», se iluminan todos los trozos del mismo bloque, no solo el de abajo.
+- **La ventana en «vista corta» ya obedece, aunque esté maximizada.** «Ocultar lista» con la ventana maximizada no hacía nada: Windows se guarda el tamaño «para cuando la restaures» y pasa de él. Ahora XoPy **sale de maximizado primero** y después encoge, así que el botón y el Ctrl+V funcionan siempre.
+- **Cortar y pegar en la misma carpeta no dice nada.** Salía un cuadro «Eso ya está en esa carpeta». Mover algo adonde ya está no es un error: no es nada. Ahora no sale ningún cuadro, no se toca ni un archivo y se dice de pasada en la barra de estado. Si de lo que pegas una parte viene de fuera, **esa parte sí se mueve** y la que ya estaba se deja en paz.
+- **Con varias listas, Copiar vuelve a copiar.** Le dabas a Copiar y no pasaba nada: XoPy buscaba el contenido de las carpetas en la lista que tenías delante, no en la que había pulsado, y la copia salía vacía. Lo mismo con el destino, con el resultado de analizar una carpeta (se perdía o aparecía en la lista equivocada) y con el relanzado al terminar (arrancaba la lista que no era). **Ahora cada lista lleva lo suyo**: sus archivos, su destino, su análisis, su orden y lo que tiene que hacer al acabar.
+
 ## Novedades de la versión 2.7.3
 
 **Lo que el usuario volvió a pedir después de la 2.7.2.**

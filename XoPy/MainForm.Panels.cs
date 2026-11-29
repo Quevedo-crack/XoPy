@@ -1676,14 +1676,54 @@ public sealed partial class MainForm
         _jobsSignature = signature;
 
         // Mientras se copia, el panel se rehace cada poco: hay que devolver la selección a
-        // su sitio o la tarjeta marcada «salta» sola.
-        var selectedList = (_jobsList.SelectedItem as JobLine)?.List ?? _activeList;
+        // su sitio o la tarjeta marcada «salta» sola. Y se respetan TODAS las marcadas,
+        // no solo la primera: cerrar varias listas de golpe se hace marcándolas.
+        var selectedLists = SelectedJobLists();
+        if (selectedLists.Count == 0 && _activeList is not null) selectedLists.Add(_activeList);
+
+        // ═══ NI UN PARPADEO DE MÁS ═══
+        // Si las listas son LAS MISMAS y en el mismo orden (lo normal: solo cambian el
+        // porcentaje y la velocidad), las tarjetas se sustituyen una a una y Windows solo
+        // repinta las que cambian. Vaciar el panel y volver a llenarlo en cada repaso
+        // —que es lo que se hacía— daba un fogonazo en la columna varias veces por
+        // segundo y, al cambiar de lista, el salto que señala el usuario.
+        var mismasListas = _jobsList.Items.Count == entries.Count;
+        if (mismasListas)
+        {
+            for (var index = 0; index < entries.Count; index++)
+            {
+                if (_jobsList.Items[index] is JobLine previous
+                    && ReferenceEquals(previous.List, entries[index].List)) continue;
+                mismasListas = false;
+                break;
+            }
+        }
+
         _jobsList.BeginUpdate();
-        _jobsList.Items.Clear();
-        foreach (var entry in entries) _jobsList.Items.Add(entry);
-        var index = entries.FindIndex(entry => entry.List is not null && ReferenceEquals(entry.List, selectedList));
-        if (index >= 0) _jobsList.SelectedIndex = index;
-        _jobsList.EndUpdate();
+        try
+        {
+            if (mismasListas)
+            {
+                for (var index = 0; index < entries.Count; index++) _jobsList.Items[index] = entries[index];
+            }
+            else
+            {
+                _jobsList.Items.Clear();
+                foreach (var entry in entries) _jobsList.Items.Add(entry);
+            }
+
+            // La selección se rehace por LISTA, no por posición: si una lista se cierra o
+            // se archiva, las demás siguen marcadas donde estaban.
+            for (var index = 0; index < entries.Count; index++)
+            {
+                var wanted = entries[index].List is not null && selectedLists.Contains(entries[index].List!);
+                if (_jobsList.GetSelected(index) != wanted) _jobsList.SetSelected(index, wanted);
+            }
+        }
+        finally
+        {
+            _jobsList.EndUpdate();
+        }
     }
 
     /// <summary>
@@ -1748,11 +1788,12 @@ public sealed partial class MainForm
         var hadRoute = false;
         foreach (var entry in _planOf.Values)
         {
-            if (entry.RouteMask != 0 || entry.OnRoute) hadRoute = true;
+            if (entry.RouteMask != 0 || entry.OnRoute || entry.SameBlock) hadRoute = true;
             entry.RouteMask = 0;
             entry.RouteStart = 0;
             entry.RouteEnd = 0;
             entry.OnRoute = false;
+            entry.SameBlock = false;
         }
         _highlightChain.Clear();
 
@@ -1813,8 +1854,41 @@ public sealed partial class MainForm
             if (last >= 0 && last < _plan.Count) _plan[last].RouteEnd |= bit;
         }
 
+        // ═══ LOS TRAMOS HERMANOS TAMBIÉN SE SEÑALAN ═══
+        // Una carpeta reordenada a mano sale partida en varios tramos («Carpeta» y
+        // «Carpeta (continuación)»). Si la fila marcada ES una continuación, o TIENE
+        // continuaciones más abajo, esos otros tramos se señalan también —más flojito que
+        // la ruta— para ver de un golpe que es la misma carpeta repartida. Vale tanto si
+        // se marca la cabecera como si se marca un archivo de dentro: lo que se señala
+        // son los otros tramos de sus carpetas.
+        var deLaRuta = _plan.Where(row => row.Header && row.OnRoute).Select(row => row.Item.Id).ToHashSet();
+        if (target.Header) deLaRuta.Add(target.Item.Id);
+        if (deLaRuta.Count > 0)
+        {
+            foreach (var row in _plan)
+            {
+                if (!row.Header || row.OnRoute) continue;
+                if (!deLaRuta.Contains(row.Item.Id)) continue;
+                row.SameBlock = true;
+                // Y lo que cuelga de ese tramo se marca igual, para que el bloque entero
+                // se distinga: si no, se veía la cabecera señalada y sus archivos no.
+                for (var index = row.Index + 1; index < _plan.Count; index++)
+                {
+                    if (_plan[index].Depth <= row.Depth) break;
+                    if (_plan[index].OnRoute) continue;
+                    _plan[index].SameBlock = true;
+                }
+            }
+        }
+
         _list.Invalidate();
     }
+
+    /// <summary>Cuántas filas se han señalado como «otro tramo de lo mismo» (autopruebas).</summary>
+    private int SameBlockRowCount() => _plan.Count(row => row.SameBlock);
+
+    /// <summary>Cuántas cabeceras de tramo hermano hay señaladas (autopruebas).</summary>
+    private int SameBlockHeaderCount() => _plan.Count(row => row.SameBlock && row.Header);
 
     /// <summary>Cuántas filas forman la ruta marcada (para las autopruebas).</summary>
     private int RouteRowCount() => _plan.Count(row => row.OnRoute);
@@ -1910,17 +1984,25 @@ public sealed partial class MainForm
         // sola desde el archivo hasta la raíz, que es lo que pedía el usuario.
         var plan = _planOf.TryGetValue(e.Item, out var found) ? found : null;
         var onChain = !selected && plan is { OnRoute: true };
+        // OTRO TRAMO DE LA MISMA CARPETA (la continuación de la fila marcada, o aquella de
+        // la que esta es continuación): se señala con el mismo color, pero más flojo.
+        var sameBlock = !selected && !onChain && plan is { SameBlock: true };
         var stripes = e.ItemIndex % 2 == 0 ? _palette.Surface : _palette.SurfaceAlt;
         var background = selected
             ? _palette.Selection
-            : (onChain ? Blend(stripes, _palette.Selection, 0.45) : stripes);
+            : onChain ? Blend(stripes, _palette.Selection, 0.45)
+            : sameBlock ? Blend(stripes, _palette.Selection, 0.20)
+            : stripes;
         using (var brush = new SolidBrush(background))
             e.Graphics.FillRectangle(brush, e.Bounds);
         // La fila marcada lleva además una banda de acento a la izquierda del todo: con la
         // lista llena, el cambio de fondo solo no se distinguía bien.
-        if (e.ColumnIndex == 0 && (selected || onChain))
+        if (e.ColumnIndex == 0 && (selected || onChain || sameBlock))
         {
-            using var stripe = new SolidBrush(selected ? _palette.Accent : Blend(_palette.Accent, stripes, 0.45));
+            using var stripe = new SolidBrush(selected
+                ? _palette.Accent
+                : onChain ? Blend(_palette.Accent, stripes, 0.45)
+                : Blend(_palette.Accent, stripes, 0.72));
             e.Graphics.FillRectangle(stripe, e.Bounds.Left, e.Bounds.Top, selected ? 3 : 2, e.Bounds.Height);
         }
 
