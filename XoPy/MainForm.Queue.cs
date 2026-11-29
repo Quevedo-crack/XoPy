@@ -4529,11 +4529,13 @@ public sealed partial class MainForm
                 + string.Join(" · ", filas));
 
         // Y LA CARPETA SE PARTE EN TRAMOS: «Carpeta», luego «Otra» con el archivo que se
-        // ha colado y luego «Carpeta (continuación)» con lo que quedaba.
+        // ha colado y luego «Carpeta (continuación)» con lo que quedaba. El rótulo se mira
+        // en el TEXTO de la fila (el nombre del elemento sigue siendo «Carpeta» a secas).
+        var rotulos = _list.Items.Cast<ListViewItem>().Select(row => row.Text).ToList();
         var cabeceras = filas.Count(name => name.StartsWith("Carpeta", StringComparison.Ordinal));
-        if (cabeceras < 2 || !filas.Any(name => name.Contains("(continuación)", StringComparison.Ordinal)))
+        if (cabeceras < 2 || !rotulos.Any(text => text.Contains("(continuación)", StringComparison.Ordinal)))
             report.AppendLine("FALLO: la carpeta no se partió en tramos con «(continuación)»: "
-                + string.Join(" · ", filas));
+                + string.Join(" · ", rotulos));
 
         // Y EL MOTOR COPIA EN EL ORDEN QUE SE VE, exactamente.
         var copiaria = InVisualOrder(_items.Where(item => item.Kind == ItemKind.File))
