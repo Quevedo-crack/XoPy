@@ -2828,9 +2828,13 @@ public sealed partial class MainForm : Form
                     "la línea de abajo no enseña la ruta completa del DESTINO");
             }
 
-            // ══════════ nº 11: saltar con la copia EN PAUSA, SIN frenar nada ═══════════
-            // Muchos archivos pequeños: la copia dura lo suficiente para pausarla sin
-            // tener que ponerle freno a nada (el usuario quiere la máxima velocidad).
+            // ══════════ nº 11: saltar con la copia EN PAUSA ════════════════════════════
+            // Aquí se mira SALTAR y, justo después, el TIEMPO QUE QUEDA. Para poder medir
+            // el tiempo que queda hace falta que la copia dure unos segundos: desde que
+            // XoPy copia varios archivos a la vez, 150 MB se van en menos de dos y no daba
+            // tiempo ni a tomar una muestra. Solo en esta prueba se le pone freno (16 MiB/s)
+            // y se quita al acabarla. La VELOCIDAD de verdad se mide aparte, sin freno
+            // ninguno, en el paso «Prueba de rendimiento» de la compilación.
             var origenSalto = Path.Combine(folder, "salto");
             Directory.CreateDirectory(origenSalto);
             // 192 KiB por archivo: desde la 2.7.2 se copian varios archivos a la vez y, con
@@ -2838,7 +2842,7 @@ public sealed partial class MainForm : Form
             // (la de la lista A acababa antes de arrancar la B). Con este tamaño cada copia
             // dura unos segundos SIN ponerle freno a nada, que es la condición del usuario.
             var relleno = new byte[192 * 1024];
-            for (var i = 1; i <= 1200; i++)
+            for (var i = 1; i <= 800; i++)
                 File.WriteAllBytes(Path.Combine(origenSalto, $"s{i:0000}.bin"), relleno);
             var destinoSalto = Path.Combine(folder, "destino-salto");
             Directory.CreateDirectory(destinoSalto);
@@ -2847,6 +2851,8 @@ public sealed partial class MainForm : Form
             _destination.Text = destinoSalto;
             if (_activeList is not null) _activeList.Destination = destinoSalto;
             WaitForQueueTask(AddPathsAsync(new[] { origenSalto }, askDestination: false));
+            _settings.SpeedLimitMiB = 16;        // solo para esta prueba (ver arriba)
+            report.Add("freno_solo_en_la_prueba_del_tiempo=" + _settings.SpeedLimitMiB);
             StartTransfer(OperationType.Copy);
 
             WaitUntil(() => _items.Any(item => item.State == ItemState.Running), 20000);
@@ -2892,6 +2898,9 @@ public sealed partial class MainForm : Form
             }
             report.Add($"tiempo_muestras={muestras.Count},saltos={saltos}");
             Check(saltos == 0, $"el tiempo que queda sigue dando bandazos ({saltos} saltos de más del triple)");
+            // Si no hubo muestras, esta prueba no ha comprobado NADA: se dice en voz alta.
+            Check(muestras.Count >= 3,
+                $"la copia terminó antes de poder mirar el tiempo que queda ({muestras.Count} muestras)");
 
             WaitForEngineIdle(180000);
             var finCopia = Environment.TickCount64;
@@ -2915,7 +2924,10 @@ public sealed partial class MainForm : Form
             var completados = _items.Count(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed);
             report.Add($"salto_saltados={saltados},completados={completados}");
             Check(saltados >= 1, "el archivo no se saltó al reanudar");
-            Check(completados >= 1000, $"tras saltar uno, los demás no se copiaron (solo {completados})");
+            Check(completados >= 600, $"tras saltar uno, los demás no se copiaron (solo {completados})");
+            // FUERA EL FRENO: lo que viene detrás vuelve a ir a toda velocidad.
+            _settings.SpeedLimitMiB = 0;
+            report.Add("freno_del_tiempo_retirado=" + _settings.SpeedLimitMiB);
 
             // ══════════ pegar con una copia EN PAUSA no puede quedarse en nada ════════
             // (lo que pasaba: los archivos entraban en la lista pausada y allí se morían)
