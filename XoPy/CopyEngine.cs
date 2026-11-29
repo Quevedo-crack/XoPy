@@ -810,6 +810,20 @@ public sealed class CopyEngine
                 pair.Value.Dispose();
                 _itemPauseEvents.TryRemove(pair.Key, out _);
             }
+            // ═══ CUADRAR LA CUENTA AL TERMINAR ═══
+            // Cuando la copia acaba ya no queda nada por escribir, así que lo hecho y el
+            // total tienen que ser el mismo número: la barra marca el cien por cien y el
+            // «tiempo que queda» es cero. Lo que se saltó o falló se va descontando sobre
+            // la marcha (DiscardRemaining), pero hay caminos donde ese descuento no puede
+            // saber cuántos megas se habían apuntado ya de ese archivo y la cuenta se
+            // quedaba corta por unos pocos: la barra se plantaba en el 99 %. Aquí se
+            // cuadra de una vez, y SOLO si la copia terminó sola: si la detuvo el
+            // usuario, la barra tiene que quedarse donde estaba, que es la verdad.
+            if (!token.IsCancellationRequested)
+            {
+                var hecho = Interlocked.Read(ref _doneBytes);
+                if (hecho > 0) Interlocked.Exchange(ref _totalBytes, hecho);
+            }
             _clock.Stop();
             Volatile.Write(ref _running, 0);
             Interlocked.Exchange(ref _finishedAtUtcTicks, DateTime.UtcNow.Ticks);

@@ -4134,11 +4134,13 @@ public sealed partial class MainForm : Form
         // y que desde ese historial las pueda volver a pasar a Trabajos e incluso
         // reanudarlas.»
         _archiveWhenFinished = true;
-        _settings.SpeedLimitMiB = 2;
+        // Freno fuerte y archivos de sobra: antes la copia terminaba ANTES de que llegara
+        // el «Detener» y la prueba medía una copia acabada, no una detenida.
+        _settings.SpeedLimitMiB = 1;
         var origenParar = Path.Combine(raiz, "parar");
         Directory.CreateDirectory(origenParar);
         for (var i = 1; i <= 12; i++)
-            File.WriteAllBytes(Path.Combine(origenParar, $"p{i:00}.bin"), new byte[512 * 1024]);
+            File.WriteAllBytes(Path.Combine(origenParar, $"p{i:00}.bin"), new byte[2 * 1024 * 1024]);
         AddNewList(Path.Combine(raiz, "destinoParar"));
         var listaParar = _activeList;
         _destination.Text = Path.Combine(raiz, "destinoParar");
@@ -4147,6 +4149,8 @@ public sealed partial class MainForm : Form
         StartTransfer(OperationType.Copy);
         WaitUntil(() => ViewEngine.IsRunning, 15000);
         Pump(900);
+        var seguiaCopiando = ViewEngine.IsRunning;
+        Check(seguiaCopiando, "la copia terminó antes de poder detenerla: la prueba no mide nada");
         StopTransfer();
         WaitForEngineIdle(60000);
         Pump(900);
