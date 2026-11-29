@@ -13,7 +13,23 @@ namespace XoPy;
 public sealed partial class MainForm
 {
     private readonly List<Task> _pendingScans = new();
-    private readonly List<Guid> _visualOrder = new();
+
+    /// <summary>
+    /// Orden de la lista cuando todavía no hay ninguna lista de copia creada (arranque).
+    /// En cuanto hay lista, el orden vive EN LA LISTA (TransferList.VisualOrder).
+    /// </summary>
+    private readonly List<Guid> _looseVisualOrder = new();
+
+    /// <summary>
+    /// EL ORDEN DE LA LISTA QUE SE ESTÁ VIENDO. Es el de la propia lista, no uno global:
+    /// así cada lista de copia conserva su orden (a mano, por tamaño, por nombre…) aunque
+    /// se pase a otra y se vuelva, y el motor copia SIEMPRE en el orden que se ve.
+    /// </summary>
+    private List<Guid> _visualOrder => _activeList?.VisualOrder ?? _looseVisualOrder;
+
+    /// <summary>El orden de una lista cualquiera (la activa si no se dice otra cosa).</summary>
+    private List<Guid> VisualOrderOf(TransferList? list)
+        => list is null ? _visualOrder : list.VisualOrder;
 
     // ---------------------------------------------------------------- cola
 
@@ -284,7 +300,7 @@ public sealed partial class MainForm
         {
             // Lo añadido a una lista que ya está copiando (o en pausa) se copia solo: al
             // acabar la tanda de ahora arranca otra con lo que quedó pendiente.
-            _followUpOperation = OperationType.Copy;
+            SetFollowUp(destinoLista, OperationType.Copy);
             SetStatus(EngineOf(destinoLista).IsPaused
                 ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» (EN PAUSA): se copiarán al reanudar."
                 : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copiarán al terminar la tanda de ahora.");
@@ -404,7 +420,7 @@ public sealed partial class MainForm
             // con lo que quedó pendiente. Sin esto, los archivos se quedaban en la lista
             // para siempre y parecía que «Añadir» no hacía nada.
             if ((files.Count > 0 || scans.Count > 0) && IsListRunning(targetList ?? _activeList))
-                _followUpOperation = OperationType.Copy;
+                SetFollowUp(targetList ?? _activeList, OperationType.Copy);
 
             UpdateJobs();
         }
@@ -557,9 +573,25 @@ public sealed partial class MainForm
         return size;
     }
 
+    /// <summary>La colección de elementos en la que vive ese elemento (de la lista que sea).</summary>
+    private List<TransferItem>? OwnerItemsOf(TransferItem item)
+    {
+        if (_items.Contains(item)) return _items;
+        foreach (var list in _lists)
+            if (list.Items.Contains(item)) return list.Items;
+        return null;
+    }
+
     private void ApplyScan(TransferItem folder, ScanResult result)
     {
-        var index = _items.IndexOf(folder);
+        // EL ANÁLISIS SE APUNTA EN LA LISTA DE LA CARPETA, no en la que se esté viendo.
+        // Analizar una carpeta tarda, y si mientras tanto el usuario se pasaba a otra
+        // lista, el resultado se tiraba a la basura: la carpeta se quedaba «Midiendo…»
+        // para siempre y su contenido no se copiaba nunca. Pasaba siempre que se trabaja
+        // con varias listas a la vez, que es justo de lo que se quejaba el usuario.
+        var owner = OwnerItemsOf(folder) ?? _items;
+        var mine = ReferenceEquals(owner, _items);
+        var index = owner.IndexOf(folder);
         if (index < 0 || result.Root is null) return;
 
         var rows = new List<TransferItem>();
@@ -568,8 +600,9 @@ public sealed partial class MainForm
             folder.SizeKnown = false;
             folder.Error = result.Error;
             folder.State = ItemState.Failed;
-            RebuildRows();
+            if (mine) RebuildRows();
             UpdateFooter();
+            UpdateJobs();
             return;
         }
         if (result.Root.Children.Count == 0)
@@ -592,7 +625,7 @@ public sealed partial class MainForm
             AppendScanRows(result.Root, folder, rows);
         }
 
-        _items.InsertRange(index + 1, rows);
+        owner.InsertRange(index + 1, rows);
         folder.SizeBytes = result.Bytes;
         folder.SizeKnown = result.Complete;
         folder.Error = result.Error;
@@ -601,9 +634,17 @@ public sealed partial class MainForm
         // El árbol se enseña ABIERTO: el usuario pidió ver carpeta → subcarpeta → archivo.
         // Con listas enormes se deja plegado para que la ventana no se arrastre; en ese caso
         // basta con pulsar la flecha de la carpeta (o «Expandir todo» en el menú de la lista).
-        ExpandByDefault();
-
-        RebuildRows();
+        if (mine)
+        {
+            ExpandByDefault();
+            RebuildRows();
+        }
+        else
+        {
+            // La carpeta era de OTRA lista: ahí no hay filas que repintar, pero sus
+            // archivos ya están contados y su tarjeta del panel TRABAJOS lo dice.
+            foreach (var nueva in rows) nueva.IsExpanded = true;
+        }
         UpdateFooter();
         UpdateButtons();
         UpdateJobs();
@@ -666,6 +707,26 @@ public sealed partial class MainForm
         {
             yield return child;
             foreach (var grandChild in Descendants(child)) yield return grandChild;
+        }
+    }
+
+    /// <summary>
+    /// Lo que cuelga de un elemento DENTRO DE SU LISTA. <see cref="Descendants"/> mira
+    /// siempre la lista que se está viendo: con varias listas abiertas (una copiando y
+    /// otra delante), eso devolvía cero hijos y la copia de la otra lista salía vacía.
+    /// </summary>
+    private IEnumerable<TransferItem> DescendantsOf(TransferItem parent, TransferList? list)
+    {
+        var source = list is null || ReferenceEquals(list, _activeList) ? _items : list.Items;
+        return DescendantsIn(source, parent);
+    }
+
+    private static IEnumerable<TransferItem> DescendantsIn(List<TransferItem> source, TransferItem parent)
+    {
+        foreach (var child in source.Where(item => item.ParentId == parent.Id).ToList())
+        {
+            yield return child;
+            foreach (var grandChild in DescendantsIn(source, child)) yield return grandChild;
         }
     }
 
@@ -812,6 +873,13 @@ public sealed partial class MainForm
         public int RouteStart;
         /// <summary>La fila es de la ruta marcada (el archivo y sus carpetas).</summary>
         public bool OnRoute;
+        /// <summary>
+        /// Esta fila es OTRO TRAMO de una carpeta de la ruta marcada: la continuación de
+        /// la que está señalada, o el tramo del que esta es continuación. Se pinta más
+        /// flojita que la ruta, pero se pinta: el usuario pidió ver de un vistazo que una
+        /// carpeta partida sigue más abajo (o viene de más arriba).
+        /// </summary>
+        public bool SameBlock;
     }
 
     /// <summary>Las filas que se ven, en orden. _plan[i] es la fila i de la lista.</summary>
@@ -1596,9 +1664,11 @@ public sealed partial class MainForm
         // Se pasa el elemento movido para que la lista NO salte a otra parte: se queda donde
         // estaba y solo se desplaza si la fila se ha salido de la pantalla.
         RebuildRows(ordered[0].Id);
+        var recolocados = ApplyOrderToEngine();
         UpdateFooter();
         UpdateButtons();
-        SetStatus("Orden de la cola actualizado.");
+        SetStatus("Orden de la cola actualizado."
+            + (recolocados > 0 ? " La copia en marcha seguirá este orden." : string.Empty));
     }
 
     /// <summary>
@@ -1626,9 +1696,11 @@ public sealed partial class MainForm
 
         if (moved == 0) { SetStatus(top ? "Ya está al principio de la lista." : "Ya está al final de la lista."); return; }
         RebuildRows(order[0].Id);
+        var llevados = ApplyOrderToEngine();
         UpdateFooter();
         UpdateButtons();
-        SetStatus(top ? "Llevado al principio de la lista." : "Llevado al final de la lista.");
+        SetStatus((top ? "Llevado al principio de la lista." : "Llevado al final de la lista.")
+            + (llevados > 0 ? " La copia en marcha seguirá este orden." : string.Empty));
     }
 
     /// <summary>
@@ -1681,16 +1753,38 @@ public sealed partial class MainForm
     /// Pone una colección en el orden de la lista. Es lo que hace que el motor copie en el
     /// orden que el usuario ha dejado, y no en el que se añadieron los archivos.
     /// </summary>
-    private List<TransferItem> InVisualOrder(IEnumerable<TransferItem> items)
+    private List<TransferItem> InVisualOrder(IEnumerable<TransferItem> items, TransferList? list = null)
     {
         // EL MOTOR COPIA EN EL ORDEN QUE SE VE. La lista admite el orden libre que haya
         // dejado el usuario (un archivo puede estar entre los de otra carpeta), así que
         // el orden de copia es exactamente ese: el de la lista visual.
-        var rank = new Dictionary<Guid, int>(_visualOrder.Count);
-        for (var index = 0; index < _visualOrder.Count; index++) rank[_visualOrder[index]] = index;
+        // Y SE MIRA EL ORDEN DE *ESA* LISTA: al arrancar una lista que no es la que se
+        // está viendo (una que esperaba turno, por ejemplo), antes se usaba el orden de
+        // la lista de delante y la copia salía en un orden que nadie había pedido.
+        var order = VisualOrderOf(list);
+        var rank = new Dictionary<Guid, int>(order.Count);
+        for (var index = 0; index < order.Count; index++) rank[order[index]] = index;
         return items
             .OrderBy(item => rank.TryGetValue(item.Id, out var position) ? position : int.MaxValue)
             .ToList();
+    }
+
+    /// <summary>
+    /// EL ORDEN NUEVO MANDA TAMBIÉN SOBRE LO QUE YA SE ESTÁ COPIANDO. Reordenar la lista
+    /// (por tamaño, por nombre, a mano…) con la copia en marcha o en pausa reordena lo que
+    /// al motor le queda por empezar. Antes el motor se quedaba con la foto del orden del
+    /// arranque: la lista se veía ordenada por tamaño y los archivos seguían saliendo en
+    /// el orden de siempre, que es la queja del usuario.
+    /// Devuelve cuántos archivos pendientes se han recolocado.
+    /// </summary>
+    private int ApplyOrderToEngine(TransferList? list = null)
+    {
+        var target = list ?? _activeList;
+        if (target is null) return 0;
+        if (!_engines.TryGetValue(target.Id, out var engine) || !engine.IsRunning) return 0;
+        var ordered = InVisualOrder(
+            target.Items.Where(item => item.Kind is ItemKind.File or ItemKind.DirectoryEntry), target);
+        return engine.Reorder(ordered);
     }
 
     /// <summary>
@@ -2072,7 +2166,7 @@ public sealed partial class MainForm
         var target = FirstRunningList();
         if (target is null || _activeList is null || ReferenceEquals(target, _activeList))
         {
-            _followUpOperation = operation;
+            SetFollowUp(_activeList ?? target, operation);
             SetStatus("Se copiarán en cuanto termine la transferencia en curso.");
             return;
         }
@@ -2080,7 +2174,7 @@ public sealed partial class MainForm
         var moved = _activeList.Items.ToList();
         _activeList.Items.Clear();
         target.Items.AddRange(moved);
-        _followUpOperation = operation;
+        SetFollowUp(target, operation);
         SwitchToList(target);
         SetStatus($"{moved.Count} elemento(s) añadidos a «{target.DisplayName}»; se copiarán al llegarles el turno.");
     }
@@ -2371,15 +2465,20 @@ public sealed partial class MainForm
             // Solo se transfiere lo seleccionado (o todo si no hay selección). Antes además se
             // añadían los hijos de TODAS las carpetas de la lista: al volver a pulsar Copiar
             // entraban archivos que el usuario no había elegido y se remarcaban como Error.
+            // SE MIRAN LOS ELEMENTOS DE *ESTA* LISTA. Si la lista que arranca no es la que
+            // se está viendo (una que esperaba turno, o la de al lado mientras se trastea
+            // con otra), buscar sus hijos en la lista de delante devolvía cero y la copia
+            // salía vacía: «le doy a copiar y no hace nada».
+            var ownItems = ReferenceEquals(list, _activeList) || list is null ? _items : list.Items;
             var bases = new HashSet<Guid>(basis.Select(item => item.Id));
             foreach (var item in basis)
             {
                 if (item.Kind == ItemKind.Folder)
                 {
-                    leaves.AddRange(Descendants(item));
+                    leaves.AddRange(DescendantsIn(ownItems, item));
                     for (var folder = item.ParentId; folder is { } pid;)
                     {
-                        var parent = _items.FirstOrDefault(candidate => candidate.Id == pid);
+                        var parent = ownItems.FirstOrDefault(candidate => candidate.Id == pid);
                         if (parent is null) break;
                         bases.Add(parent.Id);
                         folder = parent.ParentId;
@@ -2398,7 +2497,7 @@ public sealed partial class MainForm
             // Se copia EN EL ORDEN DE LA LISTA. Antes se usaba el orden en que se añadieron
             // los archivos, así que reordenar cambiaba lo que se veía pero no lo que hacía
             // el motor; ahora subir un archivo lo adelanta de verdad.
-            leaves = InVisualOrder(leaves);
+            leaves = InVisualOrder(leaves, list);
 
             if (leaves.Count == 0)
             {
@@ -2420,13 +2519,49 @@ public sealed partial class MainForm
 
             // ═══ YA ESTÁN AHÍ ═══
             // Lo que se va a copiar o mover VIVE YA en la carpeta de destino.
+            //   · MOVER algo a la carpeta en la que ya está NO ES NADA: es lo que pasa al
+            //     cortar en una carpeta y pegar en esa misma carpeta. Windows no dice ni
+            //     mu, y XoPy tampoco: se quita de la faena lo que ya está ahí, se mueve lo
+            //     demás (si hay algo) y se cuenta en la barra de estado. El cuadro «Eso ya
+            //     está en esa carpeta» era un estorbo, no un aviso útil.
             //   · Copiar UNOS POCOS (hasta tres) es duplicarlos a propósito, igual que
             //     hace Windows con «archivo - copia»: eso se sigue haciendo sin molestar.
-            //   · Copiar MUCHOS, o MOVER cualquier cosa, es el desastre del informe:
-            //     miles de «nombre (1)» y 3396 errores de «no se borró el original» por
-            //     mover el Escritorio al propio Escritorio. Ahí se PREGUNTA antes de
-            //     tocar el disco, que es lo que se pidió: avisar, no acumular errores.
+            //   · Copiar MUCHOS sí se pregunta: es el desastre del informe (miles de
+            //     «nombre (1)» por copiar el Escritorio sobre el propio Escritorio).
             var yaEstan = basis.Where(item => LivesIn(item, destination)).ToList();
+            if (yaEstan.Count > 0 && operation == OperationType.Move)
+            {
+                _sameFolderBlocked++;
+                var sobran = new HashSet<Guid>(yaEstan.Select(item => item.Id));
+                foreach (var quieto in yaEstan)
+                    foreach (var dentro in DescendantsOf(quieto, list)) sobran.Add(dentro.Id);
+
+                var quedan = basis.Where(item => !sobran.Contains(item.Id)).ToList();
+                if (quedan.Count == 0)
+                {
+                    // CORTAR Y PEGAR EN LA MISMA CARPETA: no hay nada que hacer y no se
+                    // molesta a nadie con un cuadro de error.
+                    foreach (var quieto in yaEstan)
+                    {
+                        quieto.State = ItemState.Skipped;
+                        quieto.Error = null;
+                    }
+                    SyncRows();
+                    UpdateFooter();
+                    UpdateButtons();
+                    SetStatus(yaEstan.Count == 1
+                        ? $"«{yaEstan[0].Name}» ya está en esa carpeta: no hay nada que mover."
+                        : $"{Format.Files(yaEstan.Count)} ya están en esa carpeta: no hay nada que mover.");
+                    return;
+                }
+
+                // Parte dentro y parte fuera: se mueve lo que de verdad viene de otro sitio.
+                basis = quedan;
+                leaves = leaves.Where(item => !sobran.Contains(item.Id)).ToList();
+                foreach (var quieto in yaEstan) quieto.State = ItemState.Skipped;
+                SetStatus($"{Format.Files(yaEstan.Count)} ya estaban en esa carpeta; se mueve el resto.");
+                yaEstan.Clear();
+            }
             if (yaEstan.Count > 0)
             {
                 var mover = operation == OperationType.Move;
@@ -2454,6 +2589,10 @@ public sealed partial class MainForm
                         var opciones = mover
                             ? new[] { "Elegir otra carpeta…", "Cancelar" }
                             : new[] { "Elegir otra carpeta…", "Duplicar ahí mismo", "Cancelar" };
+                        // Se cuenta SIEMPRE que se llega aquí, se conteste a mano o
+                        // automáticamente: así las autopruebas pueden exigir que cortar y
+                        // pegar en la misma carpeta no llegue nunca a este punto.
+                        _sameFolderAsked++;
                         var queHago = _sameFolderAnswer >= 0
                             ? Math.Min(_sameFolderAnswer, opciones.Length - 1)
                             : PromptDialog.Ask(this, _palette,
@@ -2569,7 +2708,12 @@ public sealed partial class MainForm
                 }
             }
 
-            _destination.Text = destination;
+            // LA CAJA DEL DESTINO ES LA DE LA LISTA QUE SE ESTÁ VIENDO. Si la que arranca
+            // es OTRA lista (una en espera, o la de al lado mientras se prepara esta),
+            // escribir aquí su carpeta cambiaba el destino que el usuario tiene delante…
+            // y la siguiente copia se iba a la carpeta equivocada.
+            if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
+            if (list is not null) list.Destination = destination;
             _settings.Destination = destination;
             _store.Save(_settings);
 
@@ -2606,7 +2750,8 @@ public sealed partial class MainForm
                     if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
                     destination = PathTools.CleanFolder(_pickDestination.SelectedPath);
                     try { Directory.CreateDirectory(destination); } catch { }
-                    _destination.Text = destination;
+                    if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
+                    if (list is not null) list.Destination = destination;
                     _settings.Destination = destination;
                     _store.Save(_settings);
                 }
@@ -2742,7 +2887,7 @@ public sealed partial class MainForm
             target.Error = null;
         }
 
-        var targets = operation == OperationType.Delete ? InVisualOrder(deleteTargets) : leaves;
+        var targets = operation == OperationType.Delete ? InVisualOrder(deleteTargets, list) : leaves;
         if (targets.Count == 0) { SetStatus("No hay elementos que transferir."); return; }
 
         var options = new EngineOptions
@@ -2773,6 +2918,10 @@ public sealed partial class MainForm
 
         _lastOperation = operation;
         _lastDestination = destination;
+        // Y APUNTADO TAMBIÉN POR LISTA: con dos o tres copias a la vez, «lo último» no
+        // dice nada. Al terminar cada una se mira lo SUYO para el historial, para abrir
+        // su carpeta y para saber si hay que limpiar los restos de un movimiento.
+        if (list is not null) _lastRunOfList[list.Id] = (operation, destination);
         SaveQueueFile(_store.LastQueueFile, silent: true);
         _footerGraph.Reset();
         _completedAt = DateTime.MinValue;
@@ -3076,6 +3225,7 @@ public sealed partial class MainForm
         RebuildRows(sources[0].Id);
         foreach (var source in sources)
             if (_rows.TryGetValue(source.Id, out var row)) row.Selected = true;
+        ApplyOrderToEngine();
         UpdateFooter();
         var first = sources[0];
         SetStatus(sources.Count > 1
@@ -3144,6 +3294,13 @@ public sealed partial class MainForm
 
     /// <summary>Cuántas veces se ha frenado una copia por «eso ya está ahí» (autoprueba).</summary>
     private int _sameFolderBlocked;
+
+    /// <summary>
+    /// Cuántas veces se ha ENSEÑADO DE VERDAD el cuadro «ya están en esa carpeta». Cortar
+    /// y pegar en la misma carpeta ya no lo enseña (no hay nada que avisar), y esto es lo
+    /// que lo comprueba en las autopruebas.
+    /// </summary>
+    private int _sameFolderAsked;
 
     /// <summary>
     /// Respuesta automática al aviso «ya están ahí», SOLO para las autopruebas (-1 = preguntar
@@ -3339,10 +3496,82 @@ public sealed partial class MainForm
             if (_listFrozen == 0) return;
             if (--_listFrozen > 0) return;
             if (!_list.IsHandleCreated) return;
+            // Si la VENTANA ENTERA está congelada (cambio de lista), la lista no se
+            // descongela por su cuenta: despertaría ella sola en mitad de la faena y se
+            // vería el medio paso que justamente se está evitando.
+            if (_contentFrozen > 0) return;
             SendMessage(_list.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
             _list.Invalidate(true);
         }
         catch { _listFrozen = 0; }
+    }
+
+    /// <summary>Controles a los que se les ha quitado el repintado (para devolvérselo).</summary>
+    private readonly List<Control> _frozenControls = new();
+    private int _contentFrozen;
+
+    /// <summary>
+    /// CONGELA TODA LA VENTANA, no solo la lista. Cambiar de lista de copia toca MUCHAS
+    /// cosas a la vez (las filas, la caja del destino, las pestañas, los botones, el panel
+    /// TRABAJOS, el pie): cada control es una ventana de Windows y se pintaba por su
+    /// cuenta, así que el salto de una lista a otra se veía como una ráfaga de parpadeos.
+    /// Con esto no se pinta NADA mientras dura el cambio y al soltarlo se pinta una sola
+    /// vez, ya terminado.
+    /// </summary>
+    private void FreezeContent(bool frozen)
+    {
+        try
+        {
+            if (frozen)
+            {
+                if (_contentFrozen++ > 0) return;
+                _frozenControls.Clear();
+                foreach (var control in PaintableControls(_rootLayout))
+                {
+                    try
+                    {
+                        SendMessage(control.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                        _frozenControls.Add(control);
+                    }
+                    catch { }
+                }
+                return;
+            }
+            if (_contentFrozen == 0) return;
+            if (--_contentFrozen > 0) return;
+            foreach (var control in _frozenControls)
+            {
+                try
+                {
+                    if (control.IsDisposed || !control.IsHandleCreated) continue;
+                    SendMessage(control.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                }
+                catch { }
+            }
+            _frozenControls.Clear();
+            try
+            {
+                _rootLayout?.Invalidate(true);
+                Update();
+            }
+            catch { }
+        }
+        catch
+        {
+            _contentFrozen = 0;
+            _frozenControls.Clear();
+        }
+    }
+
+    /// <summary>Todos los controles con ventana propia que cuelgan de este (él incluido).</summary>
+    private static IEnumerable<Control> PaintableControls(Control? root)
+    {
+        if (root is null || root.IsDisposed || !root.IsHandleCreated || !root.Visible) yield break;
+        yield return root;
+        foreach (Control child in root.Controls)
+        {
+            foreach (var nested in PaintableControls(child)) yield return nested;
+        }
     }
 
     private ErrorChoice AskError(ErrorPrompt prompt)
@@ -3409,11 +3638,20 @@ public sealed partial class MainForm
         var skipped = finishedItems.Count(item => item.State == ItemState.Skipped);
         var completed = finishedItems.Count(item => item.State == ItemState.Completed && item.Kind != ItemKind.Folder);
 
+        // Lo que hizo ESTA lista (no «lo último que se pulsó en la ventana»).
+        var ranOperation = _lastOperation;
+        var ranDestination = _lastDestination;
+        if (finishedList is not null && _lastRunOfList.TryGetValue(finishedList.Id, out var apuntado))
+        {
+            ranOperation = apuntado.Operation;
+            ranDestination = apuntado.Destination;
+        }
+
         _store.AppendHistory(new HistoryEntry
         {
             FinishedAt = DateTime.Now,
-            Operation = _lastOperation,
-            Destination = string.IsNullOrWhiteSpace(_lastDestination) ? _destination.Text.Trim() : _lastDestination,
+            Operation = ranOperation,
+            Destination = string.IsNullOrWhiteSpace(ranDestination) ? _destination.Text.Trim() : ranDestination,
             FileCount = completed,
             Bytes = _sessionBytes,
             Seconds = _sessionElapsed.TotalSeconds,
@@ -3476,7 +3714,7 @@ public sealed partial class MainForm
 
         if (failed == 0 && cancelled == 0) RunCompletionTask(failed);
 
-        if (_lastOperation == OperationType.Move && failed == 0)
+        if (ranOperation == OperationType.Move && failed == 0)
         {
             CleanupMovedSourceFolders();
             // Tras un «cortar y pegar» el portapapeles se queda con los archivos ya movidos:
@@ -3489,14 +3727,28 @@ public sealed partial class MainForm
             catch { }
         }
 
+        // ¿ESTA lista tenía algo apuntado para después? (añadido mientras copiaba). El
+        // apunte es de la lista que ha terminado, no de la que se esté mirando: con
+        // varias copias a la vez, relanzar «la de delante» arrancaba la equivocada.
         var followUpLaunched = false;
-        if (_followUpOperation is { } followUp)
+        if (TakeFollowUp(finishedList) is { } followUp)
         {
-            _followUpOperation = null;
             if (failed == 0 && cancelled == 0 && finishedItems.Any(item => item.Kind != ItemKind.Folder && item.State != ItemState.Completed))
             {
                 followUpLaunched = true;
-                try { BeginInvoke(new Action(() => StartTransfer(followUp))); } catch { }
+                var relanzar = finishedList;
+                try
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        // Se arranca SOBRE SU LISTA: si el usuario se ha ido a otra, se
+                        // vuelve un momento a esta para lanzarla y ya está.
+                        if (relanzar is not null && !ReferenceEquals(relanzar, _activeList) && _lists.Contains(relanzar))
+                            SwitchToList(relanzar);
+                        StartTransfer(followUp);
+                    }));
+                }
+                catch { }
             }
         }
 
@@ -3514,8 +3766,8 @@ public sealed partial class MainForm
             && !followUpLaunched && !_startupRequest.Screenshot)
             ArchiveFinishedList(finishedList);
 
-        if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && _lastOperation is OperationType.Copy or OperationType.Move)
-            OpenFolder(string.IsNullOrWhiteSpace(_lastDestination) ? _destination.Text.Trim() : _lastDestination);
+        if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && ranOperation is OperationType.Copy or OperationType.Move)
+            OpenFolder(string.IsNullOrWhiteSpace(ranDestination) ? _destination.Text.Trim() : ranDestination);
 
         if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
@@ -3557,7 +3809,7 @@ public sealed partial class MainForm
         // «Cerrar al terminar» solo cierra la VENTANA de la copia; el proceso, el icono de la
         // bandeja y el interceptor de Ctrl+V siguen activos para las próximas copias. Antes se
         // hacía Application.Exit(), que mataba la aplicación entera y dejaba de funcionar.
-        if (failed == 0 && cancelled == 0 && !other && _settings.CloseWhenDone && _lastOperation is OperationType.Copy or OperationType.Move)
+        if (failed == 0 && cancelled == 0 && !other && _settings.CloseWhenDone && ranOperation is OperationType.Copy or OperationType.Move)
         {
             BeginInvoke(new Action(() => HideAfterTransfer()));
         }
@@ -4933,12 +5185,19 @@ public sealed partial class MainForm
 
         _items.Clear();
         _items.AddRange(rebuilt);
-        ResetVisualOrder();
+        // EL ORDEN NUEVO SE ESCRIBE, NO SE BORRA. Antes aquí se vaciaba el orden visual y
+        // se confiaba en que se volviera a llenar al repintar: bastaba con que algo
+        // mirase el orden antes de ese repintado (arrancar la copia, por ejemplo) para
+        // que el motor recibiera el orden viejo.
+        _visualOrder.Clear();
+        _visualOrder.AddRange(rebuilt.Select(item => item.Id));
         // Se recuerda SIEMPRE, también cuando se ordena desde el menú: así la flechita de la
         // cabecera dice por dónde está ordenada la lista y el siguiente clic invierte.
         _lastSortField = field;
         _lastSortInverted = invert;
         RebuildRows();
+        // Si esta lista se está copiando, lo que queda por copiar se recoloca igual.
+        var recolocados = ApplyOrderToEngine();
         UpdateFooter();
         var label = field switch
         {
@@ -4952,7 +5211,8 @@ public sealed partial class MainForm
             QueueSortField.Modified => "fecha de modificación",
             _ => "nombre"
         };
-        SetStatus($"Cola ordenada por {label}{(invert ? " (descendente)" : string.Empty)}. Las carpetas conservan sus archivos.");
+        SetStatus($"Cola ordenada por {label}{(invert ? " (descendente)" : string.Empty)}. Las carpetas conservan sus archivos."
+            + (recolocados > 0 ? $" La copia en marcha seguirá este orden ({Format.Files(recolocados)} por copiar)." : string.Empty));
     }
 
     /// <summary>
@@ -4990,11 +5250,16 @@ public sealed partial class MainForm
         _visualOrder.AddRange(_items.Where(item => item.Kind == ItemKind.Folder).Select(item => item.Id));
 
         RebuildRows();
+        // Con la copia en marcha, lo que queda por copiar se recoloca con el orden nuevo.
+        var recolocados = ApplyOrderToEngine();
         UpdateFooter();
         var mayor = Format.Bytes(files[0].SizeBytes);
-        SetStatus(invert
+        var seguira = recolocados > 0
+            ? $" La copia en marcha seguirá este orden ({Format.Files(recolocados)} por copiar)."
+            : string.Empty;
+        SetStatus((invert
             ? $"Primero los archivos más grandes (el mayor ocupa {mayor}). Se copiarán en ese orden, vengan de la carpeta que vengan."
-            : "Primero los archivos más pequeños. Se copiarán en ese orden, vengan de la carpeta que vengan.");
+            : "Primero los archivos más pequeños. Se copiarán en ese orden, vengan de la carpeta que vengan.") + seguira);
     }
 
     /// <summary>
@@ -5013,8 +5278,10 @@ public sealed partial class MainForm
             _visualOrder.Clear();
             _visualOrder.AddRange(reversed.Select(item => item.Id));
             RebuildRows();
+            var vueltos = ApplyOrderToEngine();
             UpdateFooter();
-            SetStatus("Lista del revés.");
+            SetStatus("Lista del revés."
+                + (vueltos > 0 ? $" La copia en marcha seguirá este orden ({Format.Files(vueltos)} por copiar)." : string.Empty));
             return;
         }
         if (_lastSortField == QueueSortField.AllSize) SortAllFilesBySize(!_lastSortInverted);
@@ -5530,6 +5797,11 @@ public sealed partial class MainForm
             _timer.Dispose();
             _resizeDebounce.Stop();
             _resizeDebounce.Dispose();
+            if (_wheelRouter is not null)
+            {
+                try { Application.RemoveMessageFilter(_wheelRouter); } catch { }
+                _wheelRouter = null;
+            }
             _jobsBoldFont?.Dispose();
             _jobsSmallFont?.Dispose();
             _tabFontActive?.Dispose();

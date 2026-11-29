@@ -844,6 +844,20 @@ internal sealed class MenuColors : ProfessionalColorTable
     public override Color ButtonSelectedHighlight => _palette.Hover;
     public override Color ButtonSelectedGradientBegin => _palette.Hover;
     public override Color ButtonSelectedGradientEnd => _palette.Hover;
+    // ═══ LOS BOTONES CON FLECHITA, OSCUROS TAMBIÉN AL ABRIRLOS ═══
+    // «Añadir» y «Listas» se ponían BLANCOS al desplegar su menú: el renderizador de
+    // Windows pinta el botón pulsado y el marcado con los colores de fábrica (gris claro
+    // y azul pálido) y el texto claro desaparecía encima. Aquí se le dan los de XoPy.
+    public override Color ButtonPressedHighlight => _palette.Accent;
+    public override Color ButtonPressedGradientBegin => _palette.Accent;
+    public override Color ButtonPressedGradientMiddle => _palette.Accent;
+    public override Color ButtonPressedGradientEnd => _palette.Accent;
+    public override Color ButtonPressedBorder => _palette.Accent;
+    public override Color ButtonSelectedBorder => _palette.Hover;
+    public override Color ButtonCheckedHighlight => _palette.Accent;
+    public override Color ButtonCheckedGradientBegin => _palette.Accent;
+    public override Color ButtonCheckedGradientMiddle => _palette.Accent;
+    public override Color ButtonCheckedGradientEnd => _palette.Accent;
     public override Color CheckBackground => _palette.Accent;
     public override Color CheckSelectedBackground => _palette.Accent;
     public override Color CheckPressedBackground => _palette.Accent;
@@ -900,6 +914,59 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         e.Graphics.FillPath(brush, path);
     }
 
+    /// <summary>
+    /// LOS BOTONES CON FLECHITA («Añadir», «Listas»). Windows los pintaba con sus colores
+    /// de fábrica en cuanto se abría el menú: el botón se ponía BLANCO y el texto claro
+    /// desaparecía —la queja del usuario—. Aquí se pintan igual que los demás botones de
+    /// la barra: fondo de XoPy, más claro al pasar por encima, con el acento al abrirlos,
+    /// su rayita de separación y la flechita en color legible.
+    /// </summary>
+    protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.Item is not ToolStripSplitButton split) { base.OnRenderSplitButtonBackground(e); return; }
+
+        var background = split.BackColor;
+        if (background.IsEmpty || background == Color.Transparent) background = _palette.Surface;
+        var open = split.DropDownButtonPressed || split.Pressed || split.ButtonPressed;
+        if (open) background = _palette.Accent;
+        else if (split.Selected || split.ButtonSelected || split.DropDownButtonSelected)
+            background = Ui.Lighten(background, 14);
+        if (!split.Enabled) background = _palette.SurfaceAlt;
+
+        using (var brush = new SolidBrush(background))
+        using (var path = Ui.RoundedRectangle(
+                   new Rectangle(0, 0, Math.Max(1, split.Width - 1), Math.Max(1, split.Height - 1)), 5))
+            e.Graphics.FillPath(brush, path);
+
+        var foreground = !split.Enabled ? _palette.Muted : open ? Color.White : _palette.Text;
+
+        // Rayita entre el botón y su flechita, para que se vea que son dos cosas.
+        var divider = split.DropDownButtonBounds.Left;
+        if (divider > 2 && divider < split.Width - 2)
+        {
+            using var pen = new Pen(Color.FromArgb(90, foreground));
+            e.Graphics.DrawLine(pen, divider, 7, divider, Math.Max(8, split.Height - 8));
+        }
+
+        DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, split,
+            split.DropDownButtonBounds, foreground, ArrowDirection.Down));
+    }
+
+    /// <summary>Lo mismo para los botones que SOLO son flechita (si alguno se usa).</summary>
+    protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+    {
+        var item = e.Item;
+        var background = item.BackColor;
+        if (background.IsEmpty || background == Color.Transparent) background = _palette.Surface;
+        if (item.Pressed) background = _palette.Accent;
+        else if (item.Selected) background = Ui.Lighten(background, 14);
+        if (!item.Enabled) background = _palette.SurfaceAlt;
+        using var brush = new SolidBrush(background);
+        using var path = Ui.RoundedRectangle(
+            new Rectangle(0, 0, Math.Max(1, item.Width - 1), Math.Max(1, item.Height - 1)), 5);
+        e.Graphics.FillPath(brush, path);
+    }
+
     protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
     {
         using var background = new SolidBrush(_palette.Raised);
@@ -936,7 +1003,11 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        var accent = e.Item.BackColor == _palette.Accent;
+        // Un botón con flechita abierto se pinta con el acento: su texto va en blanco,
+        // que es lo legible encima del azul.
+        var accent = e.Item.BackColor == _palette.Accent
+            || (e.Item is ToolStripSplitButton split
+                && (split.DropDownButtonPressed || split.Pressed || split.ButtonPressed));
         e.TextColor = !e.Item.Enabled ? _palette.Muted : accent ? Color.White : _palette.Text;
         base.OnRenderItemText(e);
     }
@@ -967,6 +1038,53 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     {
         using var brush = new SolidBrush(_palette.Surface);
         e.Graphics.FillRectangle(brush, new Rectangle(Point.Empty, e.Item.Size));
+    }
+}
+
+/// <summary>
+/// El panel TRABAJOS. Es un ListBox dibujado a mano (una tarjeta por lista de copia) con
+/// dos arreglos que Windows no da de serie:
+///   · NO PARPADEA: el fondo no se borra antes de pintar las tarjetas —cada tarjeta pinta
+///     el suyo— y solo se rellena el hueco que queda por debajo de la última. Con el
+///     borrado de siempre, cada repaso de la copia daba un fogonazo gris en la columna.
+///   · LA RUEDA DEL RATÓN LO DESPLAZA aunque el foco esté en otro sitio (lo hace el
+///     repartidor de la rueda de la ventana principal, que le manda aquí el mensaje).
+/// </summary>
+internal sealed class JobsListBox : ListBox
+{
+    private const int WM_ERASEBKGND = 0x0014;
+
+    public JobsListBox()
+    {
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_ERASEBKGND)
+        {
+            // El fondo de cada tarjeta lo pinta su propio dibujo; aquí solo se tapa lo que
+            // queda por debajo de la última tarjeta, que es lo único que nadie pinta.
+            try { PaintTail(m.WParam); } catch { }
+            m.Result = new IntPtr(1);
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    private void PaintTail(IntPtr hdc)
+    {
+        if (hdc == IntPtr.Zero) return;
+        var bottom = 0;
+        if (Items.Count > 0)
+        {
+            var last = GetItemRectangle(Items.Count - 1);
+            bottom = Math.Max(0, last.Bottom);
+        }
+        if (bottom >= ClientSize.Height) return;
+        using var graphics = Graphics.FromHdc(hdc);
+        using var brush = new SolidBrush(BackColor);
+        graphics.FillRectangle(brush, new Rectangle(0, bottom, ClientSize.Width, ClientSize.Height - bottom));
     }
 }
 

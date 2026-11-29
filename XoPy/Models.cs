@@ -728,6 +728,15 @@ public sealed class TransferList
     public List<TransferItem> Items { get; } = new();
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
+    /// <summary>
+    /// EL ORDEN DE ESTA LISTA, que es el orden en el que se copia. Cada lista guarda el
+    /// suyo. Antes había UNO SOLO para toda la ventana: al pasar a otra lista y volver,
+    /// el orden puesto a mano (o por tamaño) se perdía y el motor acababa copiando en el
+    /// orden en que se añadieron los archivos, que es justo lo que el usuario señalaba.
+    /// </summary>
+    [JsonIgnore]
+    public List<Guid> VisualOrder { get; } = new();
+
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }
 

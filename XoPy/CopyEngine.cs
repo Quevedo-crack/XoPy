@@ -179,6 +179,15 @@ public sealed class CopyEngine
     // saltar y solo ese lo mira.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _skipIds = new();
     private List<TransferItem> _current = new();
+    /// <summary>
+    /// Cerrojo de la cola del motor. Lo comparten el bucle que va sacando archivos y
+    /// <see cref="Reorder"/>: reordenar lo que falta por copiar mientras el motor saca el
+    /// siguiente archivo sin coordinarse sería la receta para copiar dos veces uno y
+    /// saltarse otro.
+    /// </summary>
+    private readonly object _queueLock = new();
+    /// <summary>Cuántos archivos de la cola se han repartido ya (los demás se pueden reordenar).</summary>
+    private int _dispatched;
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
@@ -507,7 +516,11 @@ public sealed class CopyEngine
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
         _skipIds.Clear();
-        _current = list;
+        lock (_queueLock)
+        {
+            _current = list;
+            _dispatched = 0;
+        }
         _stickyConflict = null;
         _stickyError = null;
         options.Parallelism = Math.Clamp(options.Parallelism, 1, 16);
@@ -579,6 +592,59 @@ public sealed class CopyEngine
         FileLog.Write($"Inicio: {list.Count} elementos, destinos={string.Join(" | ", options.Destinations)}, verificar={options.VerifyAfterCopy} ({options.Verify}), reanudar={options.ResumePartials}");
         _ = Task.Run(() => RunAsync(list, options, _cts.Token));
         return true;
+    }
+
+    /// <summary>
+    /// RECOLOCA LO QUE FALTA POR COPIAR. El usuario reordena la lista (por tamaño, por
+    /// nombre, a mano…) con la copia en marcha o en pausa y el motor tiene que hacerle
+    /// caso: lo que ya se está copiando sigue su camino, y TODO lo que aún no ha empezado
+    /// pasa a ir en el orden nuevo. Antes el motor se quedaba con la foto del orden que
+    /// había al pulsar Copiar y la lista decía una cosa mientras el disco hacía otra.
+    /// Devuelve cuántos archivos se han recolocado.
+    /// </summary>
+    public int Reorder(IReadOnlyList<TransferItem> order)
+    {
+        if (!IsRunning || order.Count == 0) return 0;
+        lock (_queueLock)
+        {
+            var queue = _current;
+            var start = Math.Clamp(_dispatched, 0, queue.Count);
+            var pending = queue.Count - start;
+            if (pending <= 1) return 0;
+
+            // Puesto de cada archivo en el orden que pide la lista. Lo que no esté en la
+            // lista (se quitó mientras tanto) se va al final sin perder su orden relativo.
+            var rank = new Dictionary<Guid, int>(order.Count);
+            for (var index = 0; index < order.Count; index++) rank[order[index].Id] = index;
+
+            var tail = queue.GetRange(start, pending);
+            var sorted = tail
+                .OrderBy(item => rank.TryGetValue(item.Id, out var position) ? position : int.MaxValue)
+                .ToList();
+            var changed = false;
+            for (var index = 0; index < sorted.Count; index++)
+            {
+                if (!ReferenceEquals(queue[start + index], sorted[index])) changed = true;
+                queue[start + index] = sorted[index];
+            }
+            if (!changed) return 0;
+            FileLog.Write($"Orden nuevo: se recolocan {pending} archivo(s) pendientes.");
+            return pending;
+        }
+    }
+
+    /// <summary>
+    /// Lo que al motor le queda POR EMPEZAR, en su orden real. Lo usan las autopruebas
+    /// para comprobar que reordenar la lista reordena de verdad la copia.
+    /// </summary>
+    public List<TransferItem> PendingSnapshot()
+    {
+        lock (_queueLock)
+        {
+            var queue = _current;
+            var start = Math.Clamp(_dispatched, 0, queue.Count);
+            return queue.GetRange(start, queue.Count - start);
+        }
     }
 
     public void SetPaused(bool paused)
@@ -706,7 +772,15 @@ public sealed class CopyEngine
                 var snapshot = ConcurrencySnapshot();
                 while (next < items.Count && active.Count < snapshot.Limit && !token.IsCancellationRequested)
                 {
-                    var item = items[next++];
+                    // El siguiente archivo se saca CON EL CERROJO: mientras tanto nadie
+                    // puede recolocar la cola, así que reordenar la lista durante la copia
+                    // no se salta ni repite ningún archivo.
+                    TransferItem item;
+                    lock (_queueLock)
+                    {
+                        item = items[next++];
+                        _dispatched = next;
+                    }
                     active.Add(ProcessItemAsync(item, options, token));
                 }
 
@@ -777,6 +851,36 @@ public sealed class CopyEngine
             Interlocked.Increment(ref _errors);
             FileLog.Write($"ERROR {item.SourcePath}: {ex}");
         }
+        finally
+        {
+            if (item.State is ItemState.Skipped or ItemState.Failed or ItemState.Cancelled)
+                DiscardRemaining(item, Math.Max(1, options.Destinations.Count));
+        }
+    }
+
+    /// <summary>
+    /// LO QUE YA NO SE VA A COPIAR DEJA DE CONTAR. Un archivo saltado, fallido o cancelado
+    /// seguía pesando en el total como si estuviera por copiar. Dos destrozos: la barra no
+    /// llegaba nunca al cien por cien, y el TIEMPO QUE QUEDA se calculaba con unos megas
+    /// que ya nadie iba a escribir, así que se quedaba inflado hasta el final (es lo que
+    /// destapó la autoprueba: con tres archivos saltados decía cinco veces más de lo que
+    /// faltaba de verdad).
+    ///
+    /// Se descuenta solo LO QUE FALTABA de ese archivo: si ya se habían copiado unos
+    /// cuantos megas antes de rendirse, esos siguen contando como copiados.
+    /// </summary>
+    private void DiscardRemaining(TransferItem item, int destinations)
+    {
+        var total = Math.Max(0, item.SizeBytes) * destinations;
+        if (total <= 0) return;
+        var credited = Math.Clamp(item.TransferredBytes, 0, total);
+        var left = total - credited;
+        if (left <= 0) return;
+        var now = Interlocked.Add(ref _totalBytes, -left);
+        // Pase lo que pase, el total nunca queda por debajo de lo ya copiado: el
+        // porcentaje no puede pasarse del cien por cien.
+        var done = Interlocked.Read(ref _doneBytes);
+        if (now < done) Interlocked.Exchange(ref _totalBytes, done);
     }
 
     /// <summary>
