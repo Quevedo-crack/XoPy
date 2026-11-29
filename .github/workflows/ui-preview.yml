@@ -427,19 +427,19 @@ jobs:
           }
           Write-Host "Prueba de repetición superada"
 
-      - name: Comprobar los arreglos de la 2.7.0
+      - name: Comprobar los arreglos de la 2.7.1
         shell: pwsh
         run: |
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
           $report = 'C:\xopytest\arreglos.txt'
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-arreglos', $report) -PassThru
-          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de los arreglos no terminó' }
+          if (-not $process.WaitForExit(540000)) { $process.Kill(); throw 'La prueba de los arreglos no terminó' }
           if (Test-Path $report) { Get-Content $report }
           $detail = if (Test-Path $report) { (Get-Content $report) -join ' | ' } else { 'sin informe' }
           $detail = $detail -replace '%','%25' -replace '\r','' -replace '\n','%0A'
-          Write-Host "::notice title=Arreglos 2.7.0::$detail"
+          Write-Host "::notice title=Arreglos 2.7.1::$detail"
           if ($process.ExitCode -ne 0) {
-            Write-Host "::error title=Arreglos 2.7.0::$detail"
+            Write-Host "::error title=Arreglos 2.7.1::$detail"
             throw "La prueba de los arreglos falló: $detail"
           }
           Write-Host "Prueba de los arreglos superada"

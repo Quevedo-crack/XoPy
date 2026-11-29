@@ -1572,6 +1572,7 @@ public sealed partial class MainForm
     /// </summary>
     private void ResetColumnWidths()
     {
+        ForgetMeasuredWidths();
         _settings.ColumnWidths = new List<int> { 0, 0, 0, 0, 0, 0, 0 };
         _store.Save(_settings);
         _lastSizedClient = Size.Empty;
@@ -1741,25 +1742,13 @@ public sealed partial class MainForm
     /// </summary>
     private readonly HashSet<Guid> _highlightChain = new();
 
-    /// <summary>
-    /// Tramos de la línea de puntos que hay que pintar resaltados, fila por fila y nivel a
-    /// nivel. NO BASTA CON RESALTAR LA CARPETA Y EL ARCHIVO: la línea que los une pasa POR
-    /// ENCIMA de las filas de los hermanos, y esas filas no pertenecen a la cadena, así que
-    /// el trazo quedaba partido (resaltada la ruta, pero no la línea, que es justo lo que
-    /// se veía en la captura). Aquí se marca, para cada fila por la que pasa el trazo, el
-    /// nivel concreto que debe ir en azul.
-    /// </summary>
-    private readonly Dictionary<Guid, HashSet<int>> _guideMarks = new();
-
     private void UpdateHighlightChain()
     {
         var before = _highlightChain.Count;
         _highlightChain.Clear();
-        _guideMarks.Clear();
 
         // SOLO CON UN ARCHIVO MARCADO. Resaltar la rama sirve para contestar a «¿de dónde
-        // sale este archivo?»; con media lista seleccionada no contesta nada y lo único
-        // que se conseguía era pintar de azul carpetas que no tenían que ver. Con cero o
+        // sale este archivo?»; con media lista seleccionada no contesta nada. Con cero o
         // con varias filas marcadas, no se resalta ninguna rama.
         if (_list is null || _list.SelectedItems.Count != 1)
         {
@@ -1771,66 +1760,15 @@ public sealed partial class MainForm
         var byId = new Dictionary<Guid, TransferItem>(_items.Count);
         foreach (var candidate in _items) byId[candidate.Id] = candidate;
 
-        // Posiciones REALES de cada fila en pantalla. Una carpeta puede salir varias veces
-        // (una por tramo), así que se guardan todas.
-        var order = new Dictionary<Guid, List<int>>(_list.Items.Count);
-        var visible = new List<TransferItem>(_list.Items.Count);
-        foreach (ListViewItem row in _list.Items)
-        {
-            if (row.Tag is not TransferItem shown) continue;
-            if (!order.TryGetValue(shown.Id, out var spots)) order[shown.Id] = spots = new List<int>(1);
-            spots.Add(visible.Count);
-            visible.Add(shown);
-        }
-
-        void Mark(Guid id, int level)
-        {
-            if (level < 1 || level > 12) return;
-            if (!_guideMarks.TryGetValue(id, out var levels)) _guideMarks[id] = levels = new HashSet<int>();
-            levels.Add(level);
-        }
-
-        // La fila del archivo marcado (la primera suya, que es la única en su caso).
-        var leafRow = order.TryGetValue(item.Id, out var leafSpots) && leafSpots.Count > 0 ? leafSpots[0] : -1;
-
-        // LA RAMA DE VERDAD: el archivo y SUS carpetas, las de su ruta, ninguna más.
-        var chain = new List<TransferItem> { item };
+        // EL ARCHIVO Y SUS CARPETAS. Ni una fila más: las de los demás archivos no se
+        // iluminan ni se les pinta la línea en azul, aunque el trazo pase por encima.
         _highlightChain.Add(item.Id);
         var node = item;
         var guard = 0;
         while (node.ParentId is { } parentId && guard++ < 64 && byId.TryGetValue(parentId, out var parent))
         {
-            chain.Add(parent);
             _highlightChain.Add(parent.Id);
             node = parent;
-        }
-
-        // Todos los niveles de la propia fila marcada (su sangría completa).
-        for (var level = 1; level <= Math.Clamp(item.Depth, 0, 12); level++) Mark(item.Id, level);
-
-        // Y el trazo vertical que une cada carpeta con su hijo. LA CARPETA QUE VALE ES LA
-        // QUE ESTÁ JUSTO ENCIMA del hijo en la pantalla: una carpeta puede aparecer varias
-        // veces y, cogiendo «la más cercana» (que podía estar más abajo), el trazo cruzaba
-        // media lista pintando de azul filas de otras carpetas. Ahora se busca su última
-        // aparición ANTES del hijo y, si no hay ninguna, no se pinta nada.
-        var childRow = leafRow;
-        for (var index = 0; index + 1 < chain.Count && childRow >= 0; index++)
-        {
-            var child = chain[index];
-            var parent = chain[index + 1];
-            var parentRow = -1;
-            if (order.TryGetValue(parent.Id, out var spots))
-                foreach (var spot in spots)
-                    if (spot < childRow && spot > parentRow) parentRow = spot;
-            if (parentRow < 0) break;
-
-            // SOLO SE ILUMINAN EL ARCHIVO Y SUS CARPETAS. Las filas de en medio no se
-            // tocan: de ellas únicamente se pinta en azul el TRAZO vertical que pasa por
-            // encima, que es lo que une la carpeta con su archivo.
-            var level = Math.Clamp(child.Depth, 1, 12);
-            for (var position = parentRow; position <= childRow; position++)
-                Mark(visible[position].Id, level);
-            childRow = parentRow;
         }
 
         // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
@@ -1926,7 +1864,6 @@ public sealed partial class MainForm
                 // ver de un vistazo la ruta completa del archivo marcado).
                 {
                     var onPath = _highlightChain.Count > 0 && _highlightChain.Contains(item.Id);
-                    _guideMarks.TryGetValue(item.Id, out var marks);
                     using var plain = new Pen(_palette.Border) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
                     // Sobre la fila marcada el azul de acento se confunde con el fondo de
                     // la selección: ahí la línea se pinta en claro para que se siga viendo.
@@ -1938,7 +1875,11 @@ public sealed partial class MainForm
                     using var marked = new Pen(selected ? Blend(_palette.Accent, Color.White, 0.65)
                         : _palette.Accent, 2f)
                     { DashStyle = System.Drawing.Drawing2D.DashStyle.Solid };
-                    Pen GuideFor(int level) => marks is not null && marks.Contains(level) ? marked : plain;
+                    // La línea va en azul SOLO en las filas de la ruta (el archivo marcado
+                    // y sus carpetas). En las demás se queda gris, por mucho que el trazo
+                    // pase por encima: iluminar filas de otros archivos era justo lo que
+                    // no se quería.
+                    Pen GuideFor(int level) => onPath ? marked : plain;
 
                     // Líneas de los niveles de los que CUELGA esta fila. Cada nivel elige su
                     // pluma por separado: el trazo que lleva al archivo marcado va en azul
@@ -2265,8 +2206,24 @@ public sealed partial class MainForm
             widths[4] = Math.Max(widths[4], Measure("100 %", _percentFont) + 112);
 
         for (var index = 0; index < 7; index++) widths[index] = Math.Min(widths[index], 1400);
+
+        // LAS COLUMNAS NO BAILAN. Mientras se copia, las filas entran y salen de la vista
+        // («En cola» se vacía archivo a archivo) y, si el ancho se recalculase a la baja
+        // en cada repaso, las columnas se moverían solas: eso era el parpadeo. El ancho
+        // medido solo CRECE; se vuelve a cero al vaciar la lista o con F8.
+        _autoWidths ??= new int[7];
+        for (var index = 0; index < 7; index++)
+        {
+            if (_list.Columns[index].Width <= 0) { _autoWidths[index] = 0; continue; }
+            widths[index] = _autoWidths[index] = Math.Max(_autoWidths[index], widths[index]);
+        }
         return widths;
     }
+
+    /// <summary>Anchos medidos hasta ahora (solo crecen; se olvidan al vaciar la lista).</summary>
+    private int[]? _autoWidths;
+
+    private void ForgetMeasuredWidths() => _autoWidths = null;
 
     private void ResizeColumns()
     {
