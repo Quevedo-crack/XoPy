@@ -459,7 +459,10 @@ public sealed partial class MainForm : Form
         AutoSize = false;
         // Con la lista oculta solo quedan la barra y la cabecera: el mínimo es ese alto
         // exacto, para que no quede ni un dedo de ventana vacía por debajo.
-        MinimumSize = compact ? new Size(560, CompactWindowHeight()) : new Size(820, 560);
+        // El mínimo nunca baja de lo que pide la barra de botones: si no, al cambiar de
+        // vista «Detener» volvía a esconderse en el desplegable.
+        var barraMinima = Math.Max(compact ? 560 : 820, ToolbarWidthNeeded());
+        MinimumSize = compact ? new Size(barraMinima, CompactWindowHeight()) : new Size(barraMinima, 560);
         // …Y EL MÁXIMO, EL MISMO. La vista reducida es una banda: si se puede estirar hacia
         // abajo, debajo de la cabecera queda un rectángulo negro enorme con nada dentro
         // (lo que el usuario fotografió). Se bloquea el alto —el ancho se sigue pudiendo
@@ -858,6 +861,28 @@ public sealed partial class MainForm : Form
     /// usuario tenía que ensanchar la ventana a mano cada vez. Ahora la ventana nace con
     /// el ancho que haga falta para que SE VEA TODO desde el principio.
     /// </summary>
+    /// <summary>
+    /// Sube el ancho mínimo de la ventana hasta lo que pide la barra y, si hace falta,
+    /// ensancha la ventana. Se llama VARIAS VECES: durante el arranque los botones aún no
+    /// se han medido (la barra pide de menos) y hay que repetirlo con la ventana ya
+    /// montada; también al cambiar de vista, que vuelve a fijar el mínimo.
+    /// </summary>
+    private int EnsureToolbarFits()
+    {
+        var barra = ToolbarWidthNeeded();
+        if (barra <= 0) return 0;
+        try
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            var tope = Math.Max(640, area.Width - 40);
+            var minimo = Math.Min(barra, tope);
+            if (minimo > MinimumSize.Width) MinimumSize = new Size(minimo, MinimumSize.Height);
+            if (Width < minimo) Width = minimo;
+        }
+        catch { }
+        return barra;
+    }
+
     private int ToolbarWidthNeeded()
     {
         var needed = 0;
@@ -2079,16 +2104,8 @@ public sealed partial class MainForm : Form
 
         // ANCHO MÍNIMO = LO QUE PIDE LA BARRA. Si los botones no caben, Windows esconde los
         // últimos («Detener», el primero en caer) en el desplegable « » y el usuario abre
-        // el programa con medio juego de botones. Se mide la barra de verdad y la ventana
-        // nace, como poco, con ese ancho.
-        var barra = ToolbarWidthNeeded();
-        if (barra > 0)
-        {
-            var tope = Math.Max(640, workingArea.Width - 40);
-            var minimo = Math.Min(barra, tope);
-            if (minimo > MinimumSize.Width) MinimumSize = new Size(minimo, MinimumSize.Height);
-            if (Width < minimo) { try { Width = minimo; } catch { } }
-        }
+        // el programa con medio juego de botones.
+        var barra = EnsureToolbarFits();
 
         var posX = _settings.WindowX != int.MinValue
             ? _settings.WindowX
@@ -2116,7 +2133,8 @@ public sealed partial class MainForm : Form
             var compactHeight = CompactWindowHeight();
             // El mínimo de la vista reducida también respeta la barra: en reducida la barra
             // de botones sigue estando, y es justo donde más se nota que falte «Detener».
-            var compactMin = Math.Max(560, Math.Min(barra, Math.Max(640, workingArea.Width - 40)));
+            var compactMin = Math.Max(560, Math.Min(Math.Max(barra, ToolbarWidthNeeded()),
+                Math.Max(640, workingArea.Width - 40)));
             var compactWidth = Math.Max(compactMin, Math.Min(
                 _settings.WindowWidth > 400 ? _settings.WindowWidth : Width, workingArea.Width));
             MinimumSize = new Size(compactMin, compactHeight);
@@ -3284,6 +3302,7 @@ public sealed partial class MainForm : Form
                 $"al reanudar no se copió todo lo de la lista en pausa ({copiadosPausa} de 205)");
 
             // ══════════ LOTE 2.7.3 nº 4: «Detener» no se esconde al abrir ════════════
+            EnsureToolbarFits();
             var pideLaBarra = ToolbarWidthNeeded();
             var detenerEscondido = _stopButton is not null && _stopButton.IsOnOverflow;
             report.Add($"barra_pide={pideLaBarra},ancho_minimo={MinimumSize.Width},ancho={Width}," +
@@ -4314,6 +4333,12 @@ public sealed partial class MainForm : Form
             Program.Log("MF14. ApplyCopierReplacement start");
             try { ApplyCopierReplacement(); Program.Log("MF14. ApplyCopierReplacement done"); }
             catch (Exception ex) { Program.Log("MF14. ApplyCopierReplacement FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
+
+            // Con la ventana ya montada los botones SÍ están medidos: ahora es cuando se
+            // sabe de verdad cuánto pide la barra (al arrancar pedía de menos y «Detener»
+            // seguía escondiéndose con la letra de Windows al 125 %).
+            try { EnsureToolbarFits(); }
+            catch (Exception ex) { Program.Log("EnsureToolbarFits FATAL: " + ex.Message); }
 
             Program.Log("MF15. InstallShellHookIfNeeded start");
             try { InstallShellHookIfNeeded(); Program.Log("MF15. InstallShellHookIfNeeded done"); }

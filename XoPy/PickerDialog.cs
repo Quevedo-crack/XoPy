@@ -446,8 +446,8 @@ public sealed class PickerDialog : Form
             e.Handled = true;
             e.SuppressKeyPress = true;
             // Intro con UNA carpeta marcada entra en ella; en cualquier otro caso, añade.
-            if (_list.SelectedItems.Count == 1 && IsFolderRow(_list.SelectedItems[0]))
-                OpenRow(_list.SelectedItems[0]);
+            var marcadas = MarkedRows();
+            if (marcadas.Count == 1 && IsFolderRow(marcadas[0])) OpenRow(marcadas[0]);
             else Accept();
         }
         else if (e.Control && e.KeyCode == Keys.A)
@@ -505,11 +505,24 @@ public sealed class PickerDialog : Form
         _summary.Text = "No se encuentra «" + typed + "».";
     }
 
+    /// <summary>
+    /// Lo marcado AHORA MISMO. Se recorren las filas una a una en vez de preguntar por
+    /// SelectedItems: mientras el cuadro no se ha enseñado todavía, la lista no tiene
+    /// ventana de verdad y esa colección sale vacía (las autopruebas no veían nada).
+    /// </summary>
+    private List<ListViewItem> MarkedRows()
+    {
+        var marked = new List<ListViewItem>();
+        foreach (ListViewItem row in _list.Items)
+            if (row.Selected) marked.Add(row);
+        return marked;
+    }
+
     private void UpdateSummary()
     {
         var folders = 0;
         var files = 0;
-        foreach (ListViewItem row in _list.SelectedItems)
+        foreach (var row in MarkedRows())
         {
             if (IsFolderRow(row)) folders++;
             else files++;
@@ -535,7 +548,7 @@ public sealed class PickerDialog : Form
     public void Accept()
     {
         Picked.Clear();
-        foreach (ListViewItem row in _list.SelectedItems)
+        foreach (var row in MarkedRows())
             if (row.Tag is string path) Picked.Add(path);
         // Sin nada marcado vale la carpeta en la que se está: entrar y pulsar «Añadir» es
         // lo que todo el mundo intenta hacer con el cuadro de Windows.
@@ -549,7 +562,7 @@ public sealed class PickerDialog : Form
     public int SelectAllRows()
     {
         foreach (ListViewItem row in _list.Items) row.Selected = true;
-        return _list.SelectedItems.Count;
+        return MarkedRows().Count;
     }
 
     /// <summary>Cuántas filas hay a la vista (autopruebas).</summary>
@@ -571,7 +584,7 @@ public sealed class PickerDialog : Form
     public List<string> PickSelection()
     {
         var chosen = new List<string>();
-        foreach (ListViewItem row in _list.SelectedItems)
+        foreach (var row in MarkedRows())
             if (row.Tag is string path) chosen.Add(path);
         if (chosen.Count == 0 && Directory.Exists(CurrentFolder)) chosen.Add(CurrentFolder);
         return chosen;
