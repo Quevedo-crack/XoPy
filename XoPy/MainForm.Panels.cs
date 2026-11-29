@@ -2486,8 +2486,16 @@ public sealed partial class MainForm
             // La columna del nombre se queda con lo que sobra… salvo que el usuario le haya
             // dado un ancho a mano: entonces manda el suyo y lo que sobre se deja en blanco
             // (la cabecera sobrante la pinta ListHeaderTail, así que no hay franja clara).
+            // ═══ LA RUTA, ENTERA SI CABE; Y SI NO CABE, LO QUE DÉ LA VENTANA ═══
+            // La columna del nombre se queda con TODO lo que sobra, pero NUNCA pide más
+            // ancho del que tiene la ventana. Pedir más (el ancho del texto más largo)
+            // sacaba la barra de desplazamiento de abajo, que Windows pinta con sus
+            // colores: es la franja blanca de la captura. Con la ventana grande cabe la
+            // ruta completa —que es justo lo que pidió el usuario— y con la ventana
+            // pequeña la ruta se acorta por el medio (C:\…\informe.pdf) y entera se lee
+            // en el globo de ayuda.
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
-            else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
+            else SetWidth(_list.Columns[0], Math.Max(150, Math.Min(available, Math.Max(available, needed?[0] ?? 0))));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna
@@ -2533,11 +2541,21 @@ public sealed partial class MainForm
                 _list.Scrollable = !empty;
             }
 
+            // ═══ NI UNA BARRA DE DESPLAZAMIENTO HORIZONTAL ═══
+            // Último repaso: si entre todas las columnas se pasan del ancho de la ventana,
+            // se le quita la diferencia a la del nombre (que es la elástica). Esa barra la
+            // pinta Windows con SUS colores —la franja blanca al pie de la lista— y, con
+            // las columnas cuadradas al ancho, sencillamente no tiene que existir.
+            if (!HasManualWidths())
+            {
+                var suma = 0;
+                for (var index = 0; index < 7; index++) suma += _list.Columns[index].Width;
+                var sobra = suma - (_list.ClientSize.Width - 4 - scrollbar);
+                if (sobra > 0)
+                    SetWidth(_list.Columns[0], Math.Max(120, _list.Columns[0].Width - sobra));
+            }
+
             UpdateScrollCover();
-
-            // Con las columnas ajustadas al ancho no hace falta desplazarse en horizontal:
-            // su barra (blanca en el tema oscuro) aparecía como una línea al pie de la lista.
-
         }
         finally
         {

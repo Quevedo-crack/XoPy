@@ -737,6 +737,11 @@ public static class Ui
                         or TreeView or TextBoxBase or ComboBox or DataGridView))
                 {
                     NativeTheme.SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+                    // SetWindowTheme por sí solo no repinta las barras que YA existen: el
+                    // marco (donde viven) solo se vuelve a dibujar si se le avisa del
+                    // cambio de tema. Sin este aviso, una barra que apareció antes se
+                    // quedaba blanca hasta que se redimensionaba la ventana.
+                    NativeTheme.NotifyThemeChanged(control.Handle);
                 }
             }
             catch { }
@@ -799,6 +804,27 @@ internal static class NativeTheme
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
     private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    private const int WM_THEMECHANGED = 0x031A;
+
+    /// <summary>
+    /// Avisa a un control de que su tema ha cambiado y le obliga a redibujar el marco (que
+    /// es donde van las barras de desplazamiento). Sin esto, una barra que ya estaba en
+    /// pantalla se quedaba con los colores claros de Windows.
+    /// </summary>
+    internal static void NotifyThemeChanged(IntPtr hwnd)
+    {
+        try
+        {
+            SendMessage(hwnd, WM_THEMECHANGED, IntPtr.Zero, IntPtr.Zero);
+            // SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
+        }
+        catch { }
+    }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLong(IntPtr hwnd, int index);

@@ -208,6 +208,13 @@ public sealed partial class MainForm : Form
     /// apagan un rato.
     /// </summary>
     private bool _archiveWhenFinished = true;
+
+    /// <summary>
+    /// ¿Puede XoPy gobernar la ventana por su cuenta (encogerla al empezar una copia y
+    /// esconderla al terminar)? Las autopruebas lo apagan: una ventana que se esconde sola
+    /// en mitad de la prueba deja de responder a lo que la prueba le pide.
+    /// </summary>
+    private bool _windowFollowsCopies = true;
     private ShellPasteHook? _pasteHook;
     private bool _shellHookInstalled;
     private CopyEngineKind? _engineOverride;
@@ -2194,7 +2201,10 @@ public sealed partial class MainForm : Form
             try
             {
                 if (control is not null && control.IsHandleCreated)
+                {
                     SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+                    NativeTheme.NotifyThemeChanged(control.Handle);
+                }
             }
             catch { }
         }
@@ -2208,7 +2218,11 @@ public sealed partial class MainForm : Form
             {
                 try
                 {
-                    if (child.IsHandleCreated) SetWindowTheme(child.Handle, "DarkMode_Explorer", null);
+                    if (child.IsHandleCreated)
+                    {
+                        SetWindowTheme(child.Handle, "DarkMode_Explorer", null);
+                        NativeTheme.NotifyThemeChanged(child.Handle);
+                    }
                 }
                 catch { }
             }
@@ -2448,6 +2462,7 @@ public sealed partial class MainForm : Form
             // Esta prueba vuelve a usar la misma lista después de copiar: aquí no se
             // archiva al terminar (eso se comprueba en la prueba de arreglos).
             _archiveWhenFinished = false;
+            _windowFollowsCopies = false;
             _settings.Destination = Path.Combine(folder, "destino");
             Directory.CreateDirectory(_settings.Destination);
             _destination.Text = _settings.Destination;
@@ -2737,6 +2752,7 @@ public sealed partial class MainForm : Form
             // archivado automático se apaga aquí y se enciende solo en la prueba que lo
             // comprueba (la de más abajo).
             _archiveWhenFinished = false;
+            _windowFollowsCopies = false;
             report.Add("freno_velocidad=" + _settings.SpeedLimitMiB);
 
             // ══════════ nº 5: el orden manual aguanta plegar y desplegar MUCHAS VECES ══
@@ -3592,6 +3608,7 @@ public sealed partial class MainForm : Form
             report.Add("segunda_copia_pegada=" + pegados);
             Check(pegados == 5, $"la segunda copia pegada no copió nada ({pegados} de 5)");
             _archiveWhenFinished = false;
+            _windowFollowsCopies = false;
 
             // ══════════ copiar algo a la carpeta donde YA ESTÁ: se pregunta ═══════════
             // Es el desastre del informe: mover el Escritorio al Escritorio dejó miles de
@@ -3718,6 +3735,7 @@ public sealed partial class MainForm : Form
 
             RunListFixes2740(folder, report, Check, Pump, WaitUntil);
             RunListFixes2750(folder, report, Check, Pump, WaitUntil);
+            RunListFixes2760(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -3772,6 +3790,7 @@ public sealed partial class MainForm : Form
         for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 64));
         EnsureDefaultList();
         _archiveWhenFinished = false;
+        _windowFollowsCopies = false;
         var destinoUno = Path.Combine(raiz, "destino1");
         // Lista nueva y limpia: las comprobaciones de arriba han dejado archivos en la
         // suya y aquí se cuentan filas una por una.
@@ -3962,6 +3981,230 @@ public sealed partial class MainForm : Form
             $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
         Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
             "una de las listas cerradas sigue en TRABAJOS");
+    }
+
+    /// <summary>
+    /// Lote de arreglos 2.7.6: el segundo repaso del usuario con la aplicación delante.
+    ///
+    ///   1. Una carpeta con muchísimos archivos no cuelga la ventana.
+    ///   2. Un archivo sube por encima de una carpeta (o subcarpeta) plegada.
+    ///   3. Una carpeta entera se mueve igual que un archivo.
+    ///   4. Reordenar no manda la lista al principio.
+    ///   5. Las columnas caben en la ventana: ni barra blanca abajo ni texto escondido.
+    ///   6. No quedan listas de copia vacías por gusto.
+    ///   7. El historial dice QUÉ se copiaba y DE DÓNDE salía.
+    /// </summary>
+    private void RunListFixes2760(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2760");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+        _windowFollowsCopies = false;
+
+        // ══════════ nº 1: UNA CARPETA ENORME NO CUELGA LA VENTANA ══════════
+        // «Cuando es una carpeta que no cabe y tiene bastantes archivos se bloquea.»
+        // Lo que bloqueaba era buscar los hijos recorriendo la lista entera una vez por
+        // cada archivo: con decenas de miles, miles de millones de comparaciones y
+        // Windows poniendo «(No responde)» en el título. Aquí se mide eso mismo, sin
+        // tocar el disco: 20.000 elementos y las operaciones que hace Copiar.
+        var falsa = new List<TransferItem>();
+        var raizFalsa = new TransferItem { Kind = ItemKind.Folder, Name = "grande", SourcePath = @"X:\grande" };
+        falsa.Add(raizFalsa);
+        for (var c = 0; c < 200; c++)
+        {
+            var sub = new TransferItem
+            {
+                ParentId = raizFalsa.Id,
+                Kind = ItemKind.Folder,
+                Name = "sub" + c,
+                SourcePath = $@"X:\grande\sub{c}"
+            };
+            falsa.Add(sub);
+            for (var f = 0; f < 100; f++)
+                falsa.Add(new TransferItem
+                {
+                    ParentId = sub.Id,
+                    Kind = ItemKind.File,
+                    Name = $"f{f}.bin",
+                    SizeBytes = 1024,
+                    SourcePath = $@"X:\grande\sub{c}\f{f}.bin"
+                });
+        }
+
+        var reloj = Stopwatch.StartNew();
+        var hojas = DescendantsIn(falsa, raizFalsa).Count();
+        for (var vuelta = 0; vuelta < 20; vuelta++) _ = DescendantsIn(falsa, raizFalsa).Count();
+        reloj.Stop();
+        report.Add($"carpeta_enorme_elementos={falsa.Count},hojas={hojas},ms_21_pasadas={reloj.ElapsedMilliseconds}");
+        Check(hojas == falsa.Count - 1, $"la carpeta grande devolvió {hojas} elementos en vez de {falsa.Count - 1}");
+        // Con el fallo de antes esto tardaba minutos; arreglado son milisegundos. Se deja
+        // un margen enorme (8 segundos) para que la prueba no falle por un servidor lento.
+        Check(reloj.ElapsedMilliseconds < 8000,
+            $"recorrer una carpeta de {falsa.Count} elementos 21 veces tardó {reloj.ElapsedMilliseconds} ms: la ventana se va a quedar colgada");
+
+        // ══════════ nº 2 y 3: MOVER POR ENCIMA DE CARPETAS ══════════
+        // «Si un archivo llega a una parte que tiene que subir por encima de una carpeta y
+        // subcarpeta no sigue subiendo» y «tienes problemas para mover carpetas o
+        // subcarpetas completas».
+        var origenMover = Path.Combine(raiz, "mover");
+        Directory.CreateDirectory(Path.Combine(origenMover, "carpetaA", "dentro"));
+        Directory.CreateDirectory(Path.Combine(origenMover, "carpetaB"));
+        for (var i = 1; i <= 3; i++)
+        {
+            File.WriteAllBytes(Path.Combine(origenMover, "carpetaA", $"a{i}.bin"), new byte[512]);
+            File.WriteAllBytes(Path.Combine(origenMover, "carpetaA", "dentro", $"d{i}.bin"), new byte[512]);
+            File.WriteAllBytes(Path.Combine(origenMover, "carpetaB", $"b{i}.bin"), new byte[512]);
+        }
+        var sueltoRuta = Path.Combine(origenMover, "suelto.bin");
+        File.WriteAllBytes(sueltoRuta, new byte[512]);
+
+        AddNewList(Path.Combine(raiz, "destinoMover"));
+        var listaMover = _activeList;
+        // Primero las carpetas y el archivo suelto AL FINAL: así tiene que subir por
+        // encima de todas ellas, que es justo lo que no sabía hacer.
+        WaitForQueueTask(AddPathsAsync(new[]
+        {
+            Path.Combine(origenMover, "carpetaA"),
+            Path.Combine(origenMover, "carpetaB"),
+            sueltoRuta
+        }, askDestination: false), 60000);
+        Pump(300);
+        ExpandAll(false);     // todo plegado: por encima del archivo solo hay cabeceras
+        RebuildRows();
+        Pump(200);
+
+        int PosicionDe(string nombre)
+        {
+            var item = _items.FirstOrDefault(row => string.Equals(row.Name, nombre, StringComparison.OrdinalIgnoreCase));
+            return item is null ? -1 : _visualOrder.IndexOf(item.Id);
+        }
+
+        var suelto = _items.FirstOrDefault(row => row.Name == "suelto.bin");
+        var antesSuelto = PosicionDe("suelto.bin");
+        var subidas = 0;
+        if (suelto is not null)
+        {
+            for (var intento = 0; intento < 12; intento++)
+            {
+                var antes = PosicionDe("suelto.bin");
+                SelectRows(new[] { suelto.Id });
+                MoveSelected(-1);
+                Pump(60);
+                var ahora = PosicionDe("suelto.bin");
+                if (ahora >= antes) break;
+                subidas++;
+            }
+        }
+        var finalSuelto = PosicionDe("suelto.bin");
+        report.Add($"archivo_sube_sobre_carpetas={antesSuelto}->{finalSuelto},pasos={subidas}");
+        Check(suelto is not null, "no se encontró el archivo suelto de la prueba de mover");
+        Check(finalSuelto == 0,
+            $"el archivo no consiguió subir por encima de las carpetas: se quedó en la posición {finalSuelto} de {_visualOrder.Count}");
+
+        // Y ahora LA CARPETA ENTERA: carpetaB tiene que poder ponerse por encima de carpetaA.
+        var carpetaB = _items.FirstOrDefault(row => row.Name == "carpetaB");
+        var antesB = PosicionDe("b1.bin");
+        var antesA = PosicionDe("a1.bin");
+        var movida = false;
+        if (carpetaB is not null)
+        {
+            SelectRows(new[] { carpetaB.Id });
+            MoveSelected(-1);
+            Pump(80);
+            movida = true;
+        }
+        var despuesB = PosicionDe("b1.bin");
+        var despuesA = PosicionDe("a1.bin");
+        report.Add($"carpeta_entera_sube=b1:{antesB}->{despuesB},a1:{antesA}->{despuesA},intentada={movida}");
+        Check(carpetaB is not null, "no se encontró carpetaB para la prueba de mover carpetas");
+        Check(despuesB >= 0 && despuesB < despuesA,
+            $"la carpeta entera no se movió por encima de la otra (b1 en {despuesB}, a1 en {despuesA})");
+        // Y sus archivos siguen juntos y en su carpeta: mover no reorganiza el árbol.
+        var hijosB = _items.Count(row => row.ParentId == carpetaB?.Id);
+        Check(hijosB == 3, $"al mover la carpeta se perdieron hijos: quedan {hijosB} de 3");
+
+        // ══════════ nº 4: REORDENAR NO SALTA AL PRINCIPIO ══════════
+        var origenScroll = Path.Combine(raiz, "scroll");
+        Directory.CreateDirectory(origenScroll);
+        var muchos = new List<string>();
+        for (var i = 1; i <= 80; i++)
+        {
+            var ruta = Path.Combine(origenScroll, $"s{i:00}.bin");
+            File.WriteAllBytes(ruta, new byte[256]);
+            muchos.Add(ruta);
+        }
+        AddNewList(Path.Combine(raiz, "destinoScroll"));
+        var listaScroll = _activeList;
+        WaitForQueueTask(AddPathsAsync(muchos, askDestination: false), 60000);
+        Pump(250);
+        if (_list.Items.Count > 40)
+        {
+            ScrollToRow(30);
+            Pump(150);
+            var arribaAntes = CurrentTopIndex();
+            var fila = Math.Min(arribaAntes + 3, _list.Items.Count - 2);
+            _list.SelectedIndices.Clear();
+            _list.Items[fila].Selected = true;
+            MoveSelected(1);
+            Pump(200);
+            var arribaDespues = CurrentTopIndex();
+            report.Add($"scroll_tras_mover={arribaAntes}->{arribaDespues}");
+            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
+            Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
+                $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
+        }
+
+        // ══════════ nº 5: LAS COLUMNAS CABEN EN LA VENTANA ══════════
+        // Si se pasan, Windows saca la barra de desplazamiento de abajo y la pinta con SUS
+        // colores: es la franja blanca de la captura.
+        ResizeColumns();
+        Pump(120);
+        var anchoColumnas = 0;
+        for (var index = 0; index < _list.Columns.Count; index++) anchoColumnas += _list.Columns[index].Width;
+        report.Add($"columnas_suman={anchoColumnas},ventana={_list.ClientSize.Width}");
+        Check(anchoColumnas <= _list.ClientSize.Width + 4,
+            $"las columnas suman {anchoColumnas} px en una lista de {_list.ClientSize.Width}: sale la barra blanca de abajo");
+
+        // ══════════ nº 6: NI UNA LISTA VACÍA ══════════
+        AddNewList(Path.Combine(raiz, "vacia1"));
+        AddNewList(Path.Combine(raiz, "vacia2"));
+        if (listaScroll is not null) SwitchToList(listaScroll);
+        Pump(100);
+        var antesLimpieza = _lists.Count;
+        var quitadas = DropEmptyLists();
+        var vaciasQueQuedan = _lists.Count(list => list.Items.Count == 0);
+        report.Add($"listas_vacias_barridas={quitadas},quedan_vacias={vaciasQueQuedan},listas={antesLimpieza}->{_lists.Count}");
+        Check(vaciasQueQuedan == 0, $"quedaron {vaciasQueQuedan} listas de copia vacías en Trabajos");
+
+        // ══════════ nº 7: EL HISTORIAL DICE QUÉ Y DE DÓNDE ══════════
+        var entrada = new HistoryEntry
+        {
+            FinishedAt = DateTime.Now,
+            Operation = OperationType.Copy,
+            Destination = Path.Combine(raiz, "destinoMover"),
+            FileCount = 9,
+            Bytes = 4608,
+            Seconds = 2,
+            Sources = new List<string> { Path.Combine(origenMover, "carpetaA"), sueltoRuta },
+            Name = "Lista de copia 1"
+        };
+        report.Add($"historial_que={entrada.WhatText},origen={entrada.SourceText},duracion={Format.Duration(TimeSpan.FromSeconds(entrada.Seconds))}");
+        Check(entrada.WhatText.StartsWith("carpetaA", StringComparison.Ordinal),
+            $"el historial no dice qué se copiaba (dice «{entrada.WhatText}»)");
+        Check(entrada.SourceText.EndsWith("mover", StringComparison.OrdinalIgnoreCase),
+            $"el historial no dice de dónde salía (dice «{entrada.SourceText}»)");
+        Check(entrada.Tooltip.Contains("carpetaA", StringComparison.Ordinal),
+            "el globo del historial no lleva la lista de orígenes");
+
+        // Limpieza: las listas de esta prueba no estorban a las siguientes.
+        foreach (var lista in new[] { listaMover, listaScroll })
+            if (lista is not null && _lists.Contains(lista)) DeleteLists(new[] { lista }, ask: false);
+        Pump(150);
     }
 
     /// <summary>
@@ -4271,7 +4514,8 @@ public sealed partial class MainForm : Form
                 File.WriteAllBytes(Path.Combine(source, $"r{i}.bin"), new byte[i * 4096]);
 
             EnsureDefaultList();
-            _archiveWhenFinished = false;   // aquí se repite Copiar sobre la MISMA lista
+            _archiveWhenFinished = false;
+            _windowFollowsCopies = false;   // aquí se repite Copiar sobre la MISMA lista
             var dest1 = Path.Combine(folder, "destinoA");
             _settings.Destination = dest1;
             _destination.Text = dest1;
