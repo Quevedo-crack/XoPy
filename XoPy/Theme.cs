@@ -833,6 +833,7 @@ internal static class NativeTheme
     private const int SB_TOP = 6;
     private const int GWL_STYLE = -16;
     private const int WS_VSCROLL = 0x00200000;
+    private const int WS_HSCROLL = 0x00100000;
 
     /// <summary>
     /// ¿El control está enseñando AHORA MISMO su barra vertical? Hace falta saberlo para
@@ -844,6 +845,18 @@ internal static class NativeTheme
     {
         if (control is null || !control.IsHandleCreated) return false;
         try { return (GetWindowLong(control.Handle, GWL_STYLE) & WS_VSCROLL) != 0; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Igual que la anterior, pero con la barra de abajo. Cuando aparece recién creada,
+    /// Windows la pinta con los colores del sistema (la franja blanca al pie de la lista)
+    /// hasta que se le vuelve a aplicar el tema oscuro.
+    /// </summary>
+    internal static bool HasHorizontalScrollBar(Control control)
+    {
+        if (control is null || !control.IsHandleCreated) return false;
+        try { return (GetWindowLong(control.Handle, GWL_STYLE) & WS_HSCROLL) != 0; }
         catch { return false; }
     }
 

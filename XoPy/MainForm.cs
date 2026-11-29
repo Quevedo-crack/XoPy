@@ -4159,16 +4159,18 @@ public sealed partial class MainForm : Form
                 $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
         }
 
-        // ══════════ nº 5: LAS COLUMNAS CABEN EN LA VENTANA ══════════
-        // Si se pasan, Windows saca la barra de desplazamiento de abajo y la pinta con SUS
-        // colores: es la franja blanca de la captura.
-        ResizeColumns();
-        Pump(120);
-        var anchoColumnas = 0;
-        for (var index = 0; index < _list.Columns.Count; index++) anchoColumnas += _list.Columns[index].Width;
-        report.Add($"columnas_suman={anchoColumnas},ventana={_list.ClientSize.Width}");
-        Check(anchoColumnas <= _list.ClientSize.Width + 4,
-            $"las columnas suman {anchoColumnas} px en una lista de {_list.ClientSize.Width}: sale la barra blanca de abajo");
+        // ══════════ nº 5: «ARCHIVO Y RUTA» SE LEE ENTERA ══════════
+        // La ruta más larga de la lista tiene que caber en su columna. Y la columna nunca
+        // puede quedarse por debajo de lo que sobra en la fila, que sería dejar un hueco
+        // blanco a la derecha.
+        ResetColumnWidths();
+        Pump(150);
+        var anchos = MeasureColumnContent();
+        var anchoNombre = _list.Columns[0].Width;
+        var pideNombre = anchos is null ? 0 : anchos[0];
+        report.Add($"columna_ruta_entera={anchoNombre}>={pideNombre}");
+        Check(anchos is null || anchoNombre + 2 >= pideNombre,
+            $"la columna «Archivo y ruta» mide {anchoNombre} px y su texto más largo pide {pideNombre}: se sigue cortando");
 
         // ══════════ nº 6: NI UNA LISTA VACÍA ══════════
         AddNewList(Path.Combine(raiz, "vacia1"));
