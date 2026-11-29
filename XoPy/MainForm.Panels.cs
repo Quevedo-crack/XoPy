@@ -1751,6 +1751,7 @@ public sealed partial class MainForm
             if (entry.RouteMask != 0 || entry.OnRoute) hadRoute = true;
             entry.RouteMask = 0;
             entry.RouteStart = 0;
+            entry.RouteEnd = 0;
             entry.OnRoute = false;
         }
         _highlightChain.Clear();
@@ -1769,26 +1770,30 @@ public sealed partial class MainForm
             return;
         }
 
-        // LA RUTA ENTERA: el archivo, sus carpetas Y LA LÍNEA QUE LOS UNE. Se recorre la
-        // fila marcada hacia arriba por las cabeceras que la contienen (las de SU tramo,
-        // no las de otros tramos de la misma carpeta) y se marca, en cada fila por la que
-        // pasa, SOLO la línea vertical de ese nivel. Las filas de otros archivos no se
-        // iluminan: por ellas pasa el trazo azul y nada más.
+        // LA RUTA, EN ESCALERA. Se sube desde la fila marcada por las cabeceras que la
+        // contienen y cada nivel pinta su línea vertical SOLO hasta la fila de su hijo,
+        // donde está el codo. Antes todos los niveles bajaban hasta el archivo y quedaban
+        // tres o cuatro rayas azules en paralelo a la izquierda: el usuario pidió quitar
+        // esas y dejar únicamente el trazo que va siguiendo la ruta.
         _highlightChain.Add(target.Item.Id);
         target.OnRoute = true;
 
+        var child = target;
         var owner = target.Owner;
         var guard = 0;
-        while (owner is not null && guard++ < 64 && owner.Index >= 0 && owner.Index <= target.Index)
+        while (owner is not null && guard++ < 64 && owner.Index >= 0 && owner.Index <= child.Index)
         {
             _highlightChain.Add(owner.Item.Id);
             owner.OnRoute = true;
             var bit = 1 << Math.Clamp(owner.Depth + 1, 0, 30);
-            for (var index = owner.Index; index <= target.Index && index < _plan.Count; index++)
+            for (var index = owner.Index; index <= child.Index && index < _plan.Count; index++)
                 _plan[index].RouteMask |= bit;
             // En la cabecera la línea arranca en la mitad de la fila (justo debajo de su
-            // nombre), no desde arriba.
+            // nombre), no desde arriba; y muere en la mitad de la fila del hijo, que es
+            // donde el codo se mete hacia dentro.
             owner.RouteStart |= bit;
+            if (child.Index >= 0 && child.Index < _plan.Count) _plan[child.Index].RouteEnd |= bit;
+            child = owner;
             owner = owner.Owner;
         }
 
@@ -1805,6 +1810,7 @@ public sealed partial class MainForm
             }
             for (var index = target.Index; index <= last; index++) _plan[index].RouteMask |= bit;
             target.RouteStart |= bit;
+            if (last >= 0 && last < _plan.Count) _plan[last].RouteEnd |= bit;
         }
 
         _list.Invalidate();
@@ -1957,13 +1963,23 @@ public sealed partial class MainForm
                     // —que es justo lo que faltaba—, pero esas filas no se iluminan ni se
                     // les pinta el codo: por ellas solo pasa el trazo.
                     var mask = plan?.RouteMask ?? 0;
+                    var endMask = plan?.RouteEnd ?? 0;
                     bool Marked(int level) => (mask & (1 << Math.Clamp(level, 0, 30))) != 0;
+                    bool EndsHere(int level) => (endMask & (1 << Math.Clamp(level, 0, 30))) != 0;
                     Pen GuideFor(int level) => Marked(level) ? marked : plain;
 
                     for (var level = 1; level <= depth; level++)
                     {
                         var gx = e.Bounds.Left + 8 + (level - 1) * 18 + 8;
-                        e.Graphics.DrawLine(GuideFor(level), gx, top, gx, top + height);
+                        if (Marked(level) && EndsHere(level))
+                        {
+                            // Aquí se acaba la ruta de este nivel: el azul llega hasta el
+                            // codo y de ahí para abajo vuelve la línea gris de siempre (si
+                            // es que la carpeta sigue teniendo más cosas debajo).
+                            e.Graphics.DrawLine(marked, gx, top, gx, top + height / 2);
+                            e.Graphics.DrawLine(plain, gx, top + height / 2, gx, top + height);
+                        }
+                        else e.Graphics.DrawLine(GuideFor(level), gx, top, gx, top + height);
                     }
                     if (depth > 0)
                     {

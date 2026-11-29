@@ -151,6 +151,19 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.3
+
+**Lo que el usuario volvió a pedir después de la 2.7.2.**
+
+- **«Añadir» abre UN cuadro que sirve para todo.** Ya no hay que decidir antes si quieres archivos o carpetas: el buscador propio de XoPy enseña las carpetas **y** los archivos juntos en la misma lista, marcas los que sean —uno, varios, mezclados— y «Añadir» se los lleva todos. También vale escribir o pegar una ruta, y entrar en una carpeta y pulsar «Añadir» sin marcar nada la añade entera. (El cuadro de Windows no permite esto: o archivos o carpetas, nunca las dos cosas.)
+- **La ventana nace con el ancho que de verdad necesita la barra.** «Detener» se escondía en el desplegable nada más abrir el programa cuando Windows usa la letra al 125 %. Ahora XoPy mide la barra con la letra que tengas puesta y la ventana no puede abrirse más estrecha que eso: **desde el primer momento se ven todos los botones**.
+- **Nada de textos cortados en Preferencias.** El botón «Examinar…» tenía el ancho clavado a 124 px y con letra grande se quedaba en «Examina…»; las filas de las pestañas crecen ahora con la letra, y las dos columnas de opciones llevan aire por debajo para que la última opción no quede partida contra el borde.
+- **El rayo dice «NO» en mayúsculas.**
+- **La ruta marcada baja en escalera, sin rayas de más.** Al marcar un archivo se pintaban en azul las líneas verticales de **todos** los niveles de su izquierda, una debajo de otra. Ahora cada nivel llega **solo hasta su hijo**, donde está el codo: un único trazo que va siguiendo la ruta y nada más.
+- **Se acabó el pestañeo al mover un archivo o cambiar de lista.** Rehacer las filas no era un solo repintado: detrás venían el ajuste de columnas, el desplazamiento y la franja de la barra, y cada uno enseñaba la lista a medio hacer. Ahora Windows no pinta nada mientras dura la faena y la lista aparece de una vez, ya terminada.
+- **Añadir a una lista EN PAUSA ya no abre otra lista.** Los archivos entran en la lista que está parada y se copian en cuanto le das a Reanudar. Y al soltar archivos con una copia en marcha, XoPy **pregunta** dónde van (o no pregunta y abre lista nueva) según lo que tengas marcado en Preferencias → «Al añadir o soltar con una copia en marcha, preguntar en qué lista van».
+- **El icono del reloj enseña el porcentaje Y la copia que es.** El numerito de la copia iba en una chapa encima de las cifras y a 16 px se tapaban el uno al otro. Ahora el icono se parte: el porcentaje a la izquierda y la copia en su propia banda a la derecha; se leen las dos cosas.
+
 ## Novedades de la versión 2.7.2
 
 **Las ocho pegas de la 2.7.1, una por una.**
@@ -160,7 +173,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **El botón dice «Pausar» o «Reanudar» según la lista que estés mirando.** Con dos copias a la vez, una en pausa y otra corriendo, el botón ya no se queda con el texto de la última que tocaste: se recalcula en cada repaso a partir del motor de **esa** lista.
 - **Un icono junto al reloj por cada copia.** Cada copia en marcha tiene su propio icono con **su** porcentaje; al pasar el ratón se leen todas. Según terminan, su icono desaparece, y cuando acaba la última vuelve el icono normal de XoPy.
 - **Copiar va MUCHO más rápido con lotes de muchos archivos.** XoPy decide solo **cuántos archivos copia a la vez** mirando los discos: uno dentro del mismo disco mecánico, cuatro dentro de un SSD, dos entre discos con alguno mecánico y hasta ocho entre discos rápidos. Además ya no pide crear la carpeta de destino archivo por archivo (se recuerda la que ya existe), al **mover** se dejan de releer los archivos grandes para compararlos, y repasar la lista de miles de elementos dejó de recorrerla entera tres veces por segundo. **De fábrica viene encendido** (si vienes de una versión anterior se enciende al actualizar).
-- **Un solo botón «Añadir»**, que acepta archivos **y** carpetas en el mismo cuadro; en su flechita están «Archivos…», «Carpetas…» y «Pegar lo copiado». El hueco que deja lo ocupa **«Listas»**: todas tus listas de copia con su estado, sus archivos y su porcentaje, para saltar de una a otra de un vistazo.
+- **Un solo botón «Añadir»**, que acepta archivos **y** carpetas en el mismo cuadro. El hueco que deja lo ocupa **«Listas»**: todas tus listas de copia con su estado, sus archivos y su porcentaje, para saltar de una a otra de un vistazo.
 - **Se acabó la palabra «multihilo».** El botón del rayo dice **«no»** o el **número** de archivos que se copian a la vez, y en Opciones pone «Copiar varios archivos a la vez (XoPy ajusta cuántos según los discos)».
 - **«Saltar» funciona también con la copia en pausa.** Si los hilos se habían quedado esperando justo antes de abrir el siguiente archivo, el botón no hacía nada; ahora marca el que viene y, al reanudar, se lo salta sin llegar a abrirlo.
 - **Ordenar por tamaño ordena TODOS los archivos**, estén en la carpeta que estén: se abren todos los tramos, los archivos se colocan de mayor a menor y las carpetas quedan al final. Funciona también pulsando en la cabecera «Tamaño» (o en «%»), y al segundo clic se invierte.

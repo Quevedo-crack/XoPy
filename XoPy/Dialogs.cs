@@ -396,7 +396,7 @@ internal sealed class OptionsDialog : Form
 
         _replaceCopier = Check("Sustituir el copiador de Windows: Ctrl+V y Mayús+Insert en el Explorador abren XoPy",
             settings.ReplaceWindowsCopier);
-        _askWhenBusy = Check("Preguntar qué hacer si ya hay una transferencia en curso", settings.AskWhenBusy);
+        _askWhenBusy = Check("Al añadir o soltar con una copia en marcha, preguntar en qué lista van", settings.AskWhenBusy);
         // De fábrica DESMARCADA: pegar arranca directamente con lo que hay en el
         // portapapeles, sin cuadros por el medio.
         _askWhenPasting = Check("Al pegar, preguntar en qué lista van los archivos", settings.AskWhenPasting);
@@ -571,6 +571,7 @@ internal sealed class OptionsDialog : Form
         right.Controls.Add(Stack(_showHashes));
         right.Controls.Add(Stack(_showFullPath));
         right.Controls.Add(Stack(_askWhenPasting));
+        right.Controls.Add(Stack(_askWhenBusy));
         right.Controls.Add(Stack(_minimizeToTray, _startWithWindows));
         right.Controls.Add(Stack(_alwaysTrayIcon));
 
@@ -591,6 +592,10 @@ internal sealed class OptionsDialog : Form
         left.Dock = DockStyle.Top;
         left.AutoSize = true;
         left.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        // Un dedo de aire por debajo: sin él, la ÚLTIMA opción quedaba pegada al borde y,
+        // con la letra del sistema un poco más grande, se cortaba por la mitad y parecía
+        // que no estaba (queja del usuario: «la última opción marcada no se ve»).
+        left.Padding = new Padding(0, 0, 0, 18);
         leftScroll.Controls.Add(left);
 
         var rightScroll = new Panel { Dock = DockStyle.Fill, BackColor = _palette.Canvas, AutoScroll = true };
@@ -598,6 +603,7 @@ internal sealed class OptionsDialog : Form
         right.Dock = DockStyle.Top;
         right.AutoSize = true;
         right.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        right.Padding = new Padding(0, 0, 0, 18);
         rightScroll.Controls.Add(right);
 
         columns.Controls.Add(leftScroll, 0, 0);
@@ -800,10 +806,14 @@ internal sealed class OptionsDialog : Form
             Margin = new Padding(0)
         };
         destinationRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        destinationRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124));
+        var browseDestination = Ui.DialogButton("Examinar…", _palette);
+        // LA COLUMNA LA MANDA EL BOTÓN, no un número fijo. Con 124 px clavados, en cuanto
+        // Windows usaba letra más grande (125 %) el texto «Examinar…» se salía y se veía
+        // «Examina…»: el botón se estira con Dock y el ancho de la columna no crecía con él.
+        destinationRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,
+            Math.Max(124, browseDestination.Width + 8)));
         _destination.Dock = DockStyle.Fill;
         _destination.Margin = new Padding(0, 2, 8, 2);
-        var browseDestination = Ui.DialogButton("Examinar…", _palette);
         browseDestination.Dock = DockStyle.Fill;
         browseDestination.Margin = new Padding(0, 2, 0, 2);
         browseDestination.Click += (_, _) =>
@@ -941,10 +951,9 @@ internal sealed class OptionsDialog : Form
         // principal de Preferencias (sección «Al finalizar»): repetirlos aquí los borraba
         // de allí y dejaba esta página con filas vacías.
         _tabs.TabPages.Add(Page("Al terminar", 3,
-            ("", Intro("Qué pasa cuando la copia acaba y qué hacer si se pide otra copia mientras hay una en marcha."), 0),
+            ("", Intro("Qué pasa cuando la copia acaba."), 0),
             ("", _closeWhenDone, 42),
-            ("", _shutdown, 42),
-            ("", _askWhenBusy, 42)));
+            ("", _shutdown, 42)));
 
         _tabs.TabPages.Add(BuildFavoritesPage());
     }
@@ -993,6 +1002,23 @@ internal sealed class OptionsDialog : Form
         return page;
     }
 
+    /// <summary>
+    /// Alto de una fila CON LA LETRA QUE TENGA WINDOWS. Los altos fijos (40, 42, 48) se
+    /// pensaron con la letra al 100 %; al 125 % las casillas y los botones no caben y se
+    /// les recorta la base. Se estira la fila en la misma proporción que la letra.
+    /// </summary>
+    private int ScaleRow(int height)
+    {
+        try
+        {
+            var line = TextRenderer.MeasureText("Ag", Font).Height;
+            if (line <= 0) return height;
+            var factor = Math.Max(1.0, line / 15.0);
+            return (int)Math.Round(height * factor);
+        }
+        catch { return height; }
+    }
+
     private TabPage Page(string title, int rows, params (string Label, Control Control, int Height)[] items)
     {
         var page = new TabPage(title) { BackColor = _palette.Canvas, Padding = new Padding(14, 12, 14, 12), AutoScroll = true };
@@ -1026,7 +1052,7 @@ internal sealed class OptionsDialog : Form
             var isDescription = control is Label && string.IsNullOrEmpty(label);
             layout.RowStyles.Add(isDescription
                 ? new RowStyle(SizeType.AutoSize)
-                : new RowStyle(SizeType.Absolute, height));
+                : new RowStyle(SizeType.Absolute, ScaleRow(height)));
             var text = new Label
             {
                 Text = label,
