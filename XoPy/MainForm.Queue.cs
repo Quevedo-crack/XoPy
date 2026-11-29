@@ -3797,6 +3797,11 @@ public sealed partial class MainForm
 
         var ownItems = finishedList?.Items ?? _items;
         var sinCopiar = ownItems.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) != QueueView.Finished);
+        // ¿ESTA LISTA LA PARÓ EL USUARIO? Se mira (y se tacha de la lista de paradas) UNA
+        // sola vez: hace falta dos veces más abajo —para apuntarlo en el Historial y para
+        // decidir si la lista se archiva— y si se consultara otra vez ya no estaría.
+        var laParoElUsuario = _stoppedByUser.Remove(finishedList?.Id ?? Guid.Empty);
+
         _store.AppendHistory(new HistoryEntry
         {
             FinishedAt = DateTime.Now,
@@ -3812,7 +3817,7 @@ public sealed partial class MainForm
                 .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
-            Stopped = _stoppedByUser.Remove(finishedList?.Id ?? Guid.Empty)
+            Stopped = laParoElUsuario
         });
         _history = _store.LoadHistory();
 
@@ -3924,8 +3929,14 @@ public sealed partial class MainForm
         // esa misma lista.
         var todoHecho = finishedItems.All(item => item.Kind == ItemKind.Folder
             || item.State is ItemState.Completed or ItemState.Skipped);
-        if (finishedList is not null && failed == 0 && cancelled == 0 && todoHecho
-            && !followUpLaunched && !_startupRequest.Screenshot)
+        // …Y LO MISMO SI LA DETIENE EL USUARIO. Pulsar «Detener» deja la copia a medias y
+        // la lista se quedaba ahí ocupando sitio en TRABAJOS con medio trabajo hecho. Lo
+        // que el usuario pidió: que salga de los trabajos activos y pase al Historial,
+        // de donde se devuelve (y se reanuda) cuando le venga bien. Por eso una parada a
+        // mano se archiva aunque haya cancelados y aunque quede cosa pendiente: es justo
+        // lo que la hace recuperable.
+        if (finishedList is not null && !followUpLaunched && !_startupRequest.Screenshot
+            && (laParoElUsuario || (failed == 0 && cancelled == 0 && todoHecho)))
             ArchiveFinishedList(finishedList);
 
         if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && ranOperation is OperationType.Copy or OperationType.Move)
