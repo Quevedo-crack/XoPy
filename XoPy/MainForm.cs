@@ -3745,7 +3745,10 @@ public sealed partial class MainForm : Form
         // motor no se enteraba de nada. Ahora el orden vive en la lista y se le pasa al
         // motor en caliente.
         var sueltos = new List<string>();
-        for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 64));
+        // 3 MiB cada uno: con el freno puesto más abajo la copia dura lo bastante como
+        // para que dé tiempo a reordenar en caliente (con archivos de 64 KiB terminaba
+        // antes de empezar la prueba y no se comprobaba nada).
+        for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 3 * 1024));
         EnsureDefaultList();
         _archiveWhenFinished = false;
         var destinoUno = Path.Combine(raiz, "destino1");
@@ -3788,30 +3791,44 @@ public sealed partial class MainForm : Form
         // ══════════ nº 2: REORDENAR MIENTRAS SE COPIA ══════════
         // Con la copia en marcha se manda el último archivo al principio: lo que al motor
         // le queda por empezar tiene que reflejarlo.
-        _settings.SpeedLimitMiB = 4;            // para que dé tiempo a tocar la lista
+        _settings.SpeedLimitMiB = 1;            // para que dé tiempo a tocar la lista
         StartTransfer(OperationType.Copy);
         WaitUntil(() => ViewEngine.IsRunning, 15000);
-        Pump(250);
+        // Se espera a que al motor le queden al menos tres archivos POR EMPEZAR: así la
+        // prueba comprueba algo de verdad en vez de medir una cola ya vacía.
+        var hayCola = WaitUntil(() => ViewEngine.PendingSnapshot().Count >= 3, 15000);
         var filas = OrderedLeaves();
-        if (filas.Count >= 4)
+        var pendientesAntes = ViewEngine.PendingSnapshot()
+            .Select(item => Path.GetFileName(item.SourcePath)).ToList();
+        if (hayCola && filas.Count >= 4)
         {
-            var ultimo = filas[^1];
-            _list.SelectedIndices.Clear();
+            // El último de los que AÚN NO HAN EMPEZADO: adelantar uno que ya va por la
+            // mitad no tendría sentido (el motor no puede deshacer lo hecho).
+            var nombreUltimo = pendientesAntes[^1];
+            var ultimo = filas.FirstOrDefault(item => Path.GetFileName(item.SourcePath) == nombreUltimo);
             var plan = BuildRowPlan();
-            var fila = plan.FindIndex(row => !row.Header && ReferenceEquals(row.Item, ultimo));
-            if (fila >= 0 && fila < _list.Items.Count) _list.Items[fila].Selected = true;
-            MoveSelectedToEdge(top: true);
-            Pump(300);
-            var pendiente = ViewEngine.PendingSnapshot()
-                .Select(item => Path.GetFileName(item.SourcePath)).ToList();
-            var nombreUltimo = Path.GetFileName(ultimo.SourcePath);
-            var posición = pendiente.IndexOf(nombreUltimo);
-            report.Add($"reorden_en_caliente={nombreUltimo}@{posición}/{pendiente.Count}");
-            // O ya se estaba copiando (no se puede adelantar lo que va por la mitad) o
-            // tiene que haberse puesto el primero de lo que falta.
-            Check(posición <= 0,
-                $"mover una fila arriba durante la copia no cambió el orden del motor ({nombreUltimo} quedó en {posición})");
+            var fila = ultimo is null ? -1 : plan.FindIndex(row => !row.Header && ReferenceEquals(row.Item, ultimo));
+            if (fila >= 0 && fila < _list.Items.Count)
+            {
+                _list.SelectedIndices.Clear();
+                _list.Items[fila].Selected = true;
+                MoveSelectedToEdge(top: true);
+                Pump(300);
+                var pendiente = ViewEngine.PendingSnapshot()
+                    .Select(item => Path.GetFileName(item.SourcePath)).ToList();
+                var posición = pendiente.IndexOf(nombreUltimo);
+                report.Add($"reorden_en_caliente={nombreUltimo}:{pendientesAntes.Count - 1}->{posición}/{pendiente.Count}");
+                // Tiene que haberse puesto el primero de lo que falta (o haber empezado ya
+                // a copiarse, y entonces desaparece de la cola de pendientes).
+                Check(posición <= 0,
+                    $"mover una fila arriba durante la copia no cambió el orden del motor ({nombreUltimo} quedó en {posición} de {pendiente.Count})");
+                Check(pendiente.Count > 0 || posición == -1,
+                    "la cola del motor se quedó vacía al reordenar");
+            }
+            else report.Add($"reorden_en_caliente=sin_fila:{nombreUltimo}");
         }
+        else report.Add($"reorden_en_caliente=sin_cola:{pendientesAntes.Count},filas={filas.Count}");
+        Check(hayCola, "no se pudo comprobar el reorden en caliente: la copia terminó antes de empezar");
         StopTransfer();
         WaitForEngineIdle(60000);
         _settings.SpeedLimitMiB = 0;
