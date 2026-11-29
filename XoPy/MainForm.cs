@@ -40,8 +40,8 @@ public sealed partial class MainForm : Form
     private readonly OpenFileDialog _openFiles = new() { Multiselect = true, Title = "Añadir archivos", Filter = "Todos los archivos (*.*)|*.*" };
     private readonly FolderBrowserDialog _pickFolder = new() { Description = "Selecciona la carpeta que quieres añadir" };
     private readonly FolderBrowserDialog _pickDestination = new() { Description = "Selecciona la carpeta de destino" };
-    private readonly SaveFileDialog _saveQueue = new() { Title = "Guardar cola", Filter = "Cola de XoPy (*.xopyq)|*.xopyq|JSON (*.json)|*.json", FileName = "xopy-cola.xopyq" };
-    private readonly OpenFileDialog _loadQueue = new() { Title = "Abrir cola", Filter = "Cola de XoPy (*.xopyq)|*.xopyq|JSON (*.json)|*.json" };
+    private readonly SaveFileDialog _saveQueue = new() { Title = "Guardar la lista de copia", Filter = "Lista de copia de XoPy (*.xopyq)|*.xopyq|JSON (*.json)|*.json", FileName = "mi-lista.xopyq" };
+    private readonly OpenFileDialog _loadQueue = new() { Title = "Abrir una lista de copia guardada", Filter = "Lista de copia de XoPy (*.xopyq)|*.xopyq|JSON (*.json)|*.json" };
 
     private TextBox _destination = null!;
     private CheckBox _verifyCheck = null!;
@@ -70,9 +70,11 @@ public sealed partial class MainForm : Form
     private Button _sortButton = null!;
     // Vista de la lista: «En cola» (lo que falta por copiar) o «Finalizados» (lo ya copiado).
     // Por defecto se ve SOLO lo pendiente, para que ordenar por tamaño no mezcle lo terminado.
-    private bool _showFinished;
+    /// <summary>Pestaña de la lista que se está mirando: en cola, finalizados o errores.</summary>
+    private QueueView _queueView = QueueView.Queued;
     private Button _viewQueueButton = null!;
     private Button _viewDoneButton = null!;
+    private Button _viewErrorButton = null!;
     private PillLabel _hdrCopyState = null!, _hdrTargetState = null!;
     private Label _hdrCopyPath = null!, _hdrCopyInfo = null!, _hdrCopyPercent = null!;
     private Label _hdrTargetPath = null!, _hdrTargetInfo = null!, _hdrTargetPercent = null!;
@@ -717,9 +719,9 @@ public sealed partial class MainForm : Form
         file.DropDownItems.Add(MenuItem("Añadir archivos o carpetas…", (_, _) => AddItems(), Keys.Control | Keys.O));
         file.DropDownItems.Add(MenuItem("Añadir una carpeta (cuadro de Windows)…", (_, _) => AddFolder(), Keys.Control | Keys.Shift | Keys.O));
         file.DropDownItems.Add(new ToolStripSeparator());
-        file.DropDownItems.Add(MenuItem("Abrir cola…", (_, _) => LoadQueueFile()));
+        file.DropDownItems.Add(MenuItem("Guardar esta lista de copia…", (_, _) => SaveQueueFile(), Keys.Control | Keys.S));
+        file.DropDownItems.Add(MenuItem("Abrir una lista guardada…", (_, _) => _ = LoadListFileAsync()));
         file.DropDownItems.Add(MenuItem("Abrir la última cola y reanudar", (_, _) => ResumeLastQueue()));
-        file.DropDownItems.Add(MenuItem("Guardar cola…", (_, _) => SaveQueueFile()));
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add(MenuItem("Exportar informe HTML…", (_, _) => ExportReportHtml()));
         file.DropDownItems.Add(MenuItem("Exportar informe CSV…", (_, _) => ExportReportCsv()));
@@ -1797,11 +1799,13 @@ public sealed partial class MainForm : Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        // Dos vistas, como pidió el usuario: la lista por defecto enseña SOLO lo que falta por
-        // copiar y lo terminado se va a «Finalizados». Así, al ordenar por tamaño, no se
-        // mezclan los archivos ya copiados con los que quedan.
-        _viewQueueButton = ViewTab("En cola", () => SetQueueView(false));
-        _viewDoneButton = ViewTab("Finalizados", () => SetQueueView(true));
+        // TRES vistas. La lista por defecto enseña SOLO lo que falta por copiar; lo que se
+        // copió de verdad se va a «Finalizados» y lo que por lo que sea NO se copió —fallos,
+        // cancelados y saltados— se va a «Errores», que es donde el usuario quiere buscarlo.
+        _viewQueueButton = ViewTab("En cola", () => SetQueueView(QueueView.Queued));
+        _viewDoneButton = ViewTab("Finalizados", () => SetQueueView(QueueView.Finished));
+        _viewErrorButton = ViewTab("Errores", () => SetQueueView(QueueView.Errors));
+        _viewErrorButton.Visible = false;
 
         // Etiqueta de UNA línea: el Label normal partía «4 archivo(s) · 22.0 KB» en dos
         // renglones dentro de una franja de 36 px.
@@ -1823,6 +1827,7 @@ public sealed partial class MainForm : Form
         };
         viewRow.Controls.Add(_viewQueueButton);
         viewRow.Controls.Add(_viewDoneButton);
+        viewRow.Controls.Add(_viewErrorButton);
 
         _upButton = Ui.IconButton(Icons.Up, _palette, "Subir el elemento seleccionado (Alt+↑)");
         _upButton.Click += (_, _) => MoveSelected(-1);
@@ -3068,7 +3073,7 @@ public sealed partial class MainForm : Form
             // Al terminar una copia, la vista salta sola a «Finalizados»: se vuelve a «En
             // cola» para que las pruebas de abajo sigan viendo lo que añaden.
             ClearList();
-            _showFinished = false;
+            _queueView = QueueView.Queued;
             UpdateQueueViewButtons();
             RebuildRows();
 
@@ -3564,10 +3569,15 @@ public sealed partial class MainForm : Form
             report.Add($"lista_archivada={!sigueEnPanel},historial={historialAntes}->{_history.Count}");
             Check(!sigueEnPanel, "la lista terminada se quedó en el panel en vez de irse al Historial");
             Check(_history.Count > historialAntes, "la copia terminada no quedó apuntada en el Historial");
+            // AL TERMINAR SIEMPRE QUEDA UNA LISTA DONDE SEGUIR, pero ya NO tiene por qué
+            // estar vacía: en la 2.7.5 el usuario pidió lo contrario («cuando termina una
+            // copia se queda una lista vacía por gusto»). Lo que se exige ahora es que
+            // haya una lista delante y que no se hayan quedado listas en blanco sueltas.
             var listaNueva = _activeList;
-            report.Add($"lista_nueva_para_la_siguiente={(listaNueva?.Items.Count ?? -1)}");
-            Check(listaNueva is not null && listaNueva.Items.Count == 0,
-                "al terminar no quedó una lista nueva y vacía para la siguiente copia");
+            var vaciasSueltas = _lists.Count(lista => lista.Items.Count == 0 && !ReferenceEquals(lista, listaNueva));
+            report.Add($"lista_para_la_siguiente={(listaNueva?.Items.Count ?? -1)},vacias_sueltas={vaciasSueltas}");
+            Check(listaNueva is not null, "al terminar no quedó ninguna lista donde seguir copiando");
+            Check(vaciasSueltas == 0, $"al terminar quedaron {vaciasSueltas} listas vacías por gusto");
 
             // ══════════ y la SEGUNDA copia pegada copia de verdad ═════════════════════
             var origenDos = Path.Combine(folder, "finOrigen2");
@@ -3665,7 +3675,7 @@ public sealed partial class MainForm : Form
             _destination.Text = destinoParp;
             if (_activeList is not null) _activeList.Destination = destinoParp;
             WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenParp, "*.bin"), askDestination: false));
-            _showFinished = true;                  // la vista que peor parpadeaba
+            _queueView = QueueView.Finished;       // la vista que peor parpadeaba
             UpdateQueueViewButtons();
             RebuildRows();
             StartTransfer(OperationType.Copy);
@@ -3701,12 +3711,13 @@ public sealed partial class MainForm : Form
                 $"la lista se repintó entera {repintados} veces en {segundosParp:0.0} s (eso es el parpadeo)");
             Check(columnasBailando == 0,
                 $"las columnas se movieron solas {columnasBailando} veces mientras se copiaba");
-            _showFinished = false;
+            _queueView = QueueView.Queued;
             UpdateQueueViewButtons();
             StopTransfer();
             WaitForEngineIdle(180000);
 
             RunListFixes2740(folder, report, Check, Pump, WaitUntil);
+            RunListFixes2750(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -3951,6 +3962,293 @@ public sealed partial class MainForm : Form
             $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
         Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
             "una de las listas cerradas sigue en TRABAJOS");
+    }
+
+    /// <summary>
+    /// Lote de arreglos 2.7.5, el repaso que el usuario hizo con la aplicación delante:
+    ///
+    ///   1. El multihilo manda de verdad: apagado copia UN archivo cada vez.
+    ///   2. Lo que no se copia va a «Errores», nunca a «Finalizados».
+    ///   3. Al terminar una copia con varias en marcha no se queda una lista vacía.
+    ///   4. Detener una copia la manda al Historial, y desde allí vuelve a Trabajos.
+    ///   5. Guardar la lista en un archivo y volver a abrirla sin perder la de ahora.
+    ///   6. Reordenar no manda la lista al principio.
+    /// </summary>
+    private void RunListFixes2750(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2750");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+
+        // ══════════ nº 1: EL MULTIHILO MANDA ══════════
+        // «Comprueba que cuando esté en multihilo copie en multihilo y cuando esté
+        // desactivado copie un solo archivo.» Se cuenta cuántos archivos están en estado
+        // «copiando» A LA VEZ mientras corre la copia.
+        var origenHilos = Path.Combine(raiz, "hilos");
+        Directory.CreateDirectory(origenHilos);
+        for (var i = 1; i <= 24; i++)
+            File.WriteAllBytes(Path.Combine(origenHilos, $"h{i:00}.bin"), new byte[512 * 1024]);
+
+        int MaximoALaVez(int milisegundos)
+        {
+            var tope = 0;
+            var hasta = Environment.TickCount64 + milisegundos;
+            while (Environment.TickCount64 < hasta && ViewEngine.IsRunning)
+            {
+                var ahora = _items.Count(item => item.Kind == ItemKind.File && item.State == ItemState.Running);
+                if (ahora > tope) tope = ahora;
+                Application.DoEvents();
+                Thread.Sleep(15);
+            }
+            return tope;
+        }
+
+        var hiloAntes = _settings.MultiThreadCopy;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        _settings.SpeedLimitMiB = 3;             // freno, para que la copia dure lo suficiente
+                                                 // y dé tiempo a contar los archivos en marcha
+
+        // ── apagado: de uno en uno ──
+        _settings.MultiThreadCopy = false;
+        AddNewList(Path.Combine(raiz, "destinoUno"));
+        var listaUno = _activeList;
+        _destination.Text = Path.Combine(raiz, "destinoUno");
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenHilos), askDestination: false));
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => ViewEngine.IsRunning, 15000);
+        var topeApagado = MaximoALaVez(4000);
+        var hilosMotorApagado = ViewEngine.Parallelism;
+        StopTransfer();
+        WaitForEngineIdle(60000);
+        report.Add($"multihilo_apagado_a_la_vez={topeApagado},motor={hilosMotorApagado},rayo={MultiThreadLabel()}");
+        Check(topeApagado <= 1, $"con el multihilo APAGADO se copiaron {topeApagado} archivos a la vez");
+        Check(hilosMotorApagado == 1, $"con el multihilo apagado el motor dice {hilosMotorApagado} hilos");
+        Check(MultiThreadLabel() == "NO", "el botón del rayo no dice NO con el multihilo apagado");
+
+        // ── encendido: varios a la vez ──
+        _settings.MultiThreadCopy = true;
+        _settings.Parallelism = 4;
+        AddNewList(Path.Combine(raiz, "destinoVarios"));
+        var listaVarios = _activeList;
+        _destination.Text = Path.Combine(raiz, "destinoVarios");
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenHilos), askDestination: false));
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => ViewEngine.IsRunning, 15000);
+        // Se fija la cifra a mano: en el servidor de pruebas el automático puede decidir
+        // uno solo (disco único), y aquí lo que se comprueba es que el motor obedece.
+        ViewEngine.SetParallelism(4);
+        var topeEncendido = MaximoALaVez(5000);
+        StopTransfer();
+        WaitForEngineIdle(60000);
+        report.Add($"multihilo_encendido_a_la_vez={topeEncendido},motor={ViewEngine.Parallelism}");
+        Check(topeEncendido >= 2, $"con el multihilo ENCENDIDO solo se copió {topeEncendido} archivo a la vez");
+
+        _settings.MultiThreadCopy = hiloAntes;
+        _settings.SpeedLimitMiB = frenoAntes;
+        if (listaUno is not null) DeleteLists(new[] { listaUno }, ask: false);
+        if (listaVarios is not null) DeleteLists(new[] { listaVarios }, ask: false);
+        Pump(150);
+
+        // ══════════ nº 2: LO QUE NO SE COPIA VA A «ERRORES» ══════════
+        // «Que los archivos que por lo que sea no copien vayan a otra que no sea
+        // finalizados; si es error, que vaya a errores.»
+        SetQueueView(QueueView.Queued);
+        AddNewList(Path.Combine(raiz, "destinoVistas"));
+        var listaVistas = _activeList;
+        var origenVistas = Path.Combine(raiz, "vistas");
+        Directory.CreateDirectory(origenVistas);
+        for (var i = 1; i <= 4; i++)
+            File.WriteAllBytes(Path.Combine(origenVistas, $"v{i}.bin"), new byte[8 * 1024]);
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenVistas), askDestination: false));
+        var filasVistas = _items.Where(item => item.Kind == ItemKind.File).ToList();
+        if (filasVistas.Count >= 4)
+        {
+            filasVistas[0].State = ItemState.Completed;
+            filasVistas[1].State = ItemState.Failed;
+            filasVistas[2].State = ItemState.Skipped;
+            filasVistas[3].State = ItemState.Cancelled;
+        }
+
+        int FilasEn(QueueView vista)
+        {
+            SetQueueView(vista);
+            RebuildRows();   // SetQueueView se sale de largo si ya se estaba en esa vista
+            Pump(60);
+            return _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem item && item.Kind == ItemKind.File);
+        }
+
+        var enFinalizados = FilasEn(QueueView.Finished);
+        var enErrores = FilasEn(QueueView.Errors);
+        var enCola = FilasEn(QueueView.Queued);
+        report.Add($"vistas_finalizados={enFinalizados},errores={enErrores},en_cola={enCola}");
+        Check(enFinalizados == 1, $"«Finalizados» enseña {enFinalizados} archivos en vez del único copiado");
+        Check(enErrores == 3, $"«Errores» enseña {enErrores} archivos en vez de los 3 que no se copiaron");
+        Check(enCola == 0, $"quedan {enCola} archivos en «En cola» cuando ya no hay nada pendiente");
+        SetQueueView(QueueView.Queued);
+        if (listaVistas is not null) DeleteLists(new[] { listaVistas }, ask: false);
+        Pump(150);
+
+        // ══════════ nº 3: NI UNA LISTA VACÍA DE PROPINA ══════════
+        // «Cuando hay varias copias y termina una, se queda una lista de copia vacía: que
+        // no pase eso; que la cree si hace falta, pero que no esté ahí por gusto.»
+        var listasAntes = _lists.Count;
+        AddNewList(Path.Combine(raiz, "destinoA"));
+        var listaA = _activeList;
+        var origenA = Path.Combine(raiz, "origenA");
+        Directory.CreateDirectory(origenA);
+        for (var i = 1; i <= 3; i++)
+            File.WriteAllBytes(Path.Combine(origenA, $"a{i}.bin"), new byte[16 * 1024]);
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenA), askDestination: false));
+
+        AddNewList(Path.Combine(raiz, "destinoB"));
+        var listaB = _activeList;
+        var origenB = Path.Combine(raiz, "origenB");
+        Directory.CreateDirectory(origenB);
+        for (var i = 1; i <= 3; i++)
+            File.WriteAllBytes(Path.Combine(origenB, $"b{i}.bin"), new byte[16 * 1024]);
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenB), askDestination: false));
+
+        // Se deja que A termine de verdad, con el archivado encendido (es lo que hace la
+        // aplicación de verdad al acabar una copia).
+        var archivarAntes = _archiveWhenFinished;
+        _archiveWhenFinished = true;
+        SwitchToList(listaA!);
+        Pump(100);
+        StartTransfer(OperationType.Copy);
+        WaitForEngineIdle(90000);
+        Pump(600);
+        var vacias = _lists.Count(lista => lista.Items.Count == 0);
+        report.Add($"listas_vacias_tras_terminar={vacias},listas={_lists.Count},antes={listasAntes}");
+        Check(vacias == 0, $"al terminar una copia quedaron {vacias} listas vacías en Trabajos");
+        Check(_lists.Any(lista => ReferenceEquals(lista, listaB)),
+            "al terminar una lista desapareció la otra, que tenía archivos esperando");
+        _archiveWhenFinished = archivarAntes;
+
+        // ══════════ nº 4: DETENER → HISTORIAL → VOLVER A TRABAJOS ══════════
+        // «Que cuando detenga una copia salga de los trabajos activos y pase al historial,
+        // y que desde ese historial las pueda volver a pasar a Trabajos e incluso
+        // reanudarlas.»
+        _archiveWhenFinished = true;
+        // Freno fuerte y archivos de sobra: antes la copia terminaba ANTES de que llegara
+        // el «Detener» y la prueba medía una copia acabada, no una detenida.
+        _settings.SpeedLimitMiB = 1;
+        var origenParar = Path.Combine(raiz, "parar");
+        Directory.CreateDirectory(origenParar);
+        for (var i = 1; i <= 12; i++)
+            File.WriteAllBytes(Path.Combine(origenParar, $"p{i:00}.bin"), new byte[2 * 1024 * 1024]);
+        AddNewList(Path.Combine(raiz, "destinoParar"));
+        var listaParar = _activeList;
+        _destination.Text = Path.Combine(raiz, "destinoParar");
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenParar), askDestination: false));
+        var historialAntes = _history.Count;
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => ViewEngine.IsRunning, 15000);
+        Pump(900);
+        var seguiaCopiando = ViewEngine.IsRunning;
+        Check(seguiaCopiando, "la copia terminó antes de poder detenerla: la prueba no mide nada");
+        StopTransfer();
+        WaitForEngineIdle(60000);
+        Pump(900);
+
+        var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
+        // El historial guarda lo más nuevo ARRIBA (AppendHistory hace Insert(0, …)), así que
+        // la entrada que se acaba de crear es la PRIMERA, no la última.
+        var entrada = _history.FirstOrDefault();
+        report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
+                   $"detenida={entrada?.Stopped},recuperable={entrada?.CanRestore},faltaban={entrada?.Pending}");
+        Check(!sigueEnTrabajos, "al detener la copia, la lista se quedó en Trabajos en vez de irse al Historial");
+        Check(_history.Count > historialAntes, "detener la copia no dejó nada apuntado en el Historial");
+        Check(entrada is { Stopped: true }, "la entrada del Historial no dice que la copia la detuvo el usuario");
+        Check(entrada is { CanRestore: true }, "la entrada del Historial no se puede devolver a Trabajos");
+        _settings.SpeedLimitMiB = frenoAntes;
+
+        if (entrada is { CanRestore: true })
+        {
+            var listasAntesVolver = _lists.Count;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, start: false));
+            Pump(400);
+            var vuelta = _activeList;
+            var archivosVuelta = vuelta?.Items.Count(item => item.Kind == ItemKind.File) ?? 0;
+            report.Add($"vuelta_del_historial_listas={listasAntesVolver}->{_lists.Count},archivos={archivosVuelta}," +
+                       $"destino={vuelta?.Destination}");
+            Check(_lists.Count > listasAntesVolver, "devolver una copia del Historial no creó ninguna lista");
+            Check(archivosVuelta >= 12, $"la lista recuperada solo trajo {archivosVuelta} de 12 archivos");
+            Check(!string.IsNullOrWhiteSpace(vuelta?.Destination), "la lista recuperada volvió sin carpeta de destino");
+            if (vuelta is not null) DeleteLists(new[] { vuelta }, ask: false);
+        }
+        _archiveWhenFinished = archivarAntes;
+
+        // ══════════ nº 5: GUARDAR LA LISTA Y VOLVER A ABRIRLA ══════════
+        AddNewList(Path.Combine(raiz, "destinoGuardar"));
+        var listaGuardar = _activeList;
+        var origenGuardar = Path.Combine(raiz, "guardar");
+        Directory.CreateDirectory(origenGuardar);
+        var guardados = new List<string>();
+        for (var i = 1; i <= 5; i++)
+        {
+            var ruta = Path.Combine(origenGuardar, $"g{i}.bin");
+            File.WriteAllBytes(ruta, new byte[4096]);
+            guardados.Add(ruta);
+        }
+        WaitForQueueTask(AddPathsAsync(guardados, askDestination: false));
+        var archivoLista = Path.Combine(raiz, "mi-lista.xopyq");
+        SaveQueueFile(archivoLista, silent: true);
+        var guardadoOk = File.Exists(archivoLista);
+
+        // Al abrirla NO se toca la lista de ahora: se crea otra.
+        var listasAntesAbrir = _lists.Count;
+        var archivosDeLaDeAhora = _items.Count(item => item.Kind == ItemKind.File);
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(archivoLista));
+        report.Add($"lista_guardada={guardadoOk},origenes={snapshot?.Sources.Count},destino={snapshot?.Destination}");
+        Check(guardadoOk, "no se escribió el archivo de la lista guardada");
+        Check(snapshot is not null && snapshot.Sources.Count == 5,
+            $"la lista guardada apuntó {snapshot?.Sources.Count} orígenes en vez de 5");
+        Check(snapshot is not null && !string.IsNullOrWhiteSpace(snapshot.Destination),
+            "la lista guardada no apuntó la carpeta de destino");
+        Check(_lists.Count == listasAntesAbrir && archivosDeLaDeAhora == 5,
+            "guardar la lista cambió la lista que se estaba mirando");
+        if (listaGuardar is not null) DeleteLists(new[] { listaGuardar }, ask: false);
+
+        // ══════════ nº 6: REORDENAR NO MANDA LA LISTA AL PRINCIPIO ══════════
+        // «Cuando muevo el archivo, por un momento me lleva a la parte superior de la
+        // lista y después vuelve a donde estaba: que no haga eso.»
+        AddNewList(Path.Combine(raiz, "destinoScroll"));
+        var listaScroll = _activeList;
+        var origenScroll = Path.Combine(raiz, "scroll");
+        Directory.CreateDirectory(origenScroll);
+        var muchos = new List<string>();
+        for (var i = 1; i <= 60; i++)
+        {
+            var ruta = Path.Combine(origenScroll, $"s{i:00}.bin");
+            File.WriteAllBytes(ruta, new byte[1024]);
+            muchos.Add(ruta);
+        }
+        WaitForQueueTask(AddPathsAsync(muchos, askDestination: false));
+        Pump(200);
+        if (_list.Items.Count > 30)
+        {
+            ScrollToRow(25);
+            Pump(120);
+            var arribaAntes = CurrentTopIndex();
+            // Se marca una fila que se vea y se mueve una posición hacia abajo.
+            var fila = Math.Min(arribaAntes + 2, _list.Items.Count - 2);
+            _list.SelectedIndices.Clear();
+            _list.Items[fila].Selected = true;
+            MoveSelected(1);
+            Pump(200);
+            var arribaDespues = CurrentTopIndex();
+            report.Add($"scroll_al_mover={arribaAntes}->{arribaDespues}");
+            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
+            Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
+                $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
+        }
+        if (listaScroll is not null) DeleteLists(new[] { listaScroll }, ask: false);
+        Pump(150);
     }
 
     /// <summary>

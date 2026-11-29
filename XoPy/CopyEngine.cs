@@ -312,7 +312,7 @@ public sealed class CopyEngine
     {
         get
         {
-            if (_paused) return 0;
+            if (_paused || IsWaitingForUser) return 0;
             var done = DoneBytes;
             lock (_parallelismLock)
             {
@@ -415,7 +415,11 @@ public sealed class CopyEngine
             var left = TotalBytes - DoneBytes;
             if (left <= 0 || !IsRunning) return TimeSpan.Zero;
             // En pausa el número se queda quieto: ni cuenta atrás ni estimación nueva.
-            if (_paused)
+            // Y LO MISMO MIENTRAS SE ESPERA UNA RESPUESTA (el cuadro de «¿qué hago con
+            // este archivo?»): ahí no se copia nada, la velocidad es 0 B/s y la cuenta
+            // atrás seguía corriendo, así que el número bailaba solo y parpadeaba. Si
+            // nadie está copiando, el tiempo que queda no cambia.
+            if (_paused || IsWaitingForUser)
             {
                 lock (_parallelismLock) return TimeSpan.FromSeconds(Math.Clamp(_etaSeconds, 0, 48 * 3600));
             }
@@ -805,6 +809,20 @@ public sealed class CopyEngine
             {
                 pair.Value.Dispose();
                 _itemPauseEvents.TryRemove(pair.Key, out _);
+            }
+            // ═══ CUADRAR LA CUENTA AL TERMINAR ═══
+            // Cuando la copia acaba ya no queda nada por escribir, así que lo hecho y el
+            // total tienen que ser el mismo número: la barra marca el cien por cien y el
+            // «tiempo que queda» es cero. Lo que se saltó o falló se va descontando sobre
+            // la marcha (DiscardRemaining), pero hay caminos donde ese descuento no puede
+            // saber cuántos megas se habían apuntado ya de ese archivo y la cuenta se
+            // quedaba corta por unos pocos: la barra se plantaba en el 99 %. Aquí se
+            // cuadra de una vez, y SOLO si la copia terminó sola: si la detuvo el
+            // usuario, la barra tiene que quedarse donde estaba, que es la verdad.
+            if (!token.IsCancellationRequested)
+            {
+                var hecho = Interlocked.Read(ref _doneBytes);
+                if (hecho > 0) Interlocked.Exchange(ref _totalBytes, hecho);
             }
             _clock.Stop();
             Volatile.Write(ref _running, 0);
@@ -1220,7 +1238,13 @@ public sealed class CopyEngine
             {
                 item.State = ItemState.Skipped;
                 item.Error = null;
-                item.TransferredBytes = item.SizeBytes;
+                // OJO: NO se le ponen los bytes del archivo entero. Se hacía para que la
+                // fila quedara «al 100 %», pero esos megas nunca se escribieron y nadie
+                // los había sumado a lo copiado: el descuento de más abajo
+                // (DiscardRemaining) veía un archivo «entero» y no descontaba nada, así
+                // que el total se quedaba con unos megas fantasma y la barra no llegaba
+                // al cien por cien. Un archivo saltado se queda con lo que de verdad se
+                // copió de él —normalmente nada— y el resto se descuenta del total.
                 FileLog.Write($"Archivo omitido por el usuario: {source}");
                 return;
             }
@@ -2499,6 +2523,15 @@ public sealed class CopyEngine
     public static string Describe(Exception ex, string? source, string? target)
     {
         var code = ex.HResult & 0xFFFF;
+        // ¿QUIÉN LO TIENE COGIDO? Windows lo sabe (es lo que usa el instalador para pedirte
+        // que cierres el Word) y hasta ahora no se lo preguntábamos: el usuario se quedaba
+        // con un «otro programa» que no le decía a qué ventana ir.
+        if (code is 32 or 33 or 1224)
+        {
+            var quien = LockFinder.Sentence(source);
+            if (quien.Length == 0 && !string.IsNullOrWhiteSpace(target)) quien = LockFinder.Sentence(target);
+            if (quien.Length > 0) return Describe(ex) + "\n\n" + quien;
+        }
         if (ex is UnauthorizedAccessException || code == 5) return DescribeAccessDenied(source, target);
         if (code == 87 || code == 123)
             return "La ruta de destino no es válida:\n" + (target ?? "(sin destino)") +
@@ -2521,6 +2554,8 @@ public sealed class CopyEngine
         if (code is 32 or 33)
             return "El archivo está siendo usado por otro programa (error " + code + ") y no se ha podido abrir. " +
                    "Ciérralo y vuelve a intentarlo: XoPy reintenta automáticamente varias veces.";
+        if (code == 1224)
+            return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
         if (code == 112)
             return "No hay espacio suficiente en el disco de destino (error 112).";
         if (code == 1235)

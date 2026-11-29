@@ -17,6 +17,12 @@ public enum FreeSpaceMode
 
 public enum ItemState { Pending = 0, Measuring = 1, Running = 2, Paused = 3, Verifying = 4, Completed = 5, Failed = 6, Skipped = 7, Cancelled = 8 }
 
+/// <summary>
+/// Las tres pestañas de la lista de copia. «Finalizados» es SOLO lo copiado de verdad:
+/// lo que por lo que sea no se copió (fallos, cancelados, saltados) se va a «Errores».
+/// </summary>
+public enum QueueView { Queued = 0, Finished = 1, Errors = 2 }
+
 public enum ConflictPolicy
 {
     Ask = 0,
@@ -134,6 +140,26 @@ public sealed class HistoryEntry
     public double Seconds { get; set; }
     public int Errors { get; set; }
 
+    /// <summary>
+    /// DE DÓNDE SALIÓ LA COPIA. Con esto el historial deja de ser un papel para mirar: la
+    /// entrada se puede DEVOLVER A TRABAJOS tal cual (misma carpeta de destino, mismos
+    /// archivos) y seguir donde se quedó. Es lo que el usuario pidió al detener una copia.
+    /// </summary>
+    public List<string> Sources { get; set; } = new();
+
+    /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Archivos que quedaron SIN copiar cuando la lista salió de TRABAJOS.</summary>
+    public int Pending { get; set; }
+
+    /// <summary>La copia no terminó: la paró el usuario con «Detener».</summary>
+    public bool Stopped { get; set; }
+
+    /// <summary>¿Se puede devolver a TRABAJOS? Solo si quedó apuntado de dónde salía.</summary>
+    [JsonIgnore]
+    public bool CanRestore => Sources.Count > 0;
+
     [JsonIgnore]
     public double BytesPerSecond => Seconds > 0.05 ? Bytes / Seconds : 0;
 
@@ -147,7 +173,9 @@ public sealed class HistoryEntry
     };
 
     [JsonIgnore]
-    public string ResultText => Errors == 0 ? "Correcto" : Format.Plural(Errors, "error", "errores");
+    public string ResultText => Stopped
+        ? (Pending > 0 ? $"Detenida · faltan {Pending}" : "Detenida")
+        : Errors == 0 ? "Correcto" : Format.Plural(Errors, "error", "errores");
 
     [JsonIgnore]
     public string Summary => $"{FinishedAt:yyyy-MM-dd HH:mm}  ·  {OperationText}  ·  {Format.Files(FileCount)}  ·  {Format.Bytes(Bytes)}  ·  {Format.Speed(BytesPerSecond)}  ·  {ResultText}";
@@ -294,6 +322,9 @@ public sealed class QueueSnapshot
     public string Destination { get; set; } = string.Empty;
     public OperationType Operation { get; set; }
     public List<string> Sources { get; set; } = new();
+
+    /// <summary>Nombre de la lista guardada, para reconocerla al volver a abrirla.</summary>
+    public string Name { get; set; } = string.Empty;
     public List<string> ExtraDestinations { get; set; } = new();
     public bool VerifyAfterCopy { get; set; }
     public VerifyAlgorithm Verify { get; set; } = VerifyAlgorithm.Sha256;
