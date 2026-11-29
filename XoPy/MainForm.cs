@@ -3197,8 +3197,12 @@ public sealed partial class MainForm : Form
             Check(muestras.Count >= 3,
                 $"la copia terminó antes de poder mirar el tiempo que queda ({muestras.Count} muestras)");
 
-            WaitForEngineIdle(180000);
+            // Se espera a que pare ESTE motor (no «todos»): el tiempo que queda que se
+            // estaba midiendo es el suyo, y con otra lista copiando al lado la cuenta
+            // salía mal.
+            WaitUntil(() => !ViewEngine.IsRunning, 180000);
             var finCopia = Environment.TickCount64;
+            WaitForEngineIdle(180000);
             // Para cada muestra: lo que decía que faltaba contra lo que faltó de verdad.
             var exagerado = 0;
             var peor = 0d;
@@ -3220,6 +3224,15 @@ public sealed partial class MainForm : Form
             report.Add($"salto_saltados={saltados},completados={completados}");
             Check(saltados >= 1, "el archivo no se saltó al reanudar");
             Check(completados >= 600, $"tras saltar uno, los demás no se copiaron (solo {completados})");
+
+            // Y lo que se saltó DEJA DE CONTAR: si siguiera pesando en el total, la barra
+            // no llegaría al cien por cien y el tiempo que queda se quedaría inflado con
+            // unos megas que ya nadie va a escribir.
+            var totalMotor = ViewEngine.TotalBytes;
+            var hechoMotor = ViewEngine.DoneBytes;
+            report.Add($"saltados_descontados=hecho={hechoMotor},total={totalMotor}");
+            Check(totalMotor > 0 && hechoMotor >= totalMotor * 0.999,
+                $"con {saltados} archivos saltados la copia se quedó en {hechoMotor} de {totalMotor} bytes (no llega al 100 %)");
             // FUERA EL FRENO: lo que viene detrás vuelve a ir a toda velocidad.
             _settings.SpeedLimitMiB = 0;
             report.Add("freno_del_tiempo_retirado=" + _settings.SpeedLimitMiB);

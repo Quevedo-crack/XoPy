@@ -851,6 +851,36 @@ public sealed class CopyEngine
             Interlocked.Increment(ref _errors);
             FileLog.Write($"ERROR {item.SourcePath}: {ex}");
         }
+        finally
+        {
+            if (item.State is ItemState.Skipped or ItemState.Failed or ItemState.Cancelled)
+                DiscardRemaining(item, Math.Max(1, options.Destinations.Count));
+        }
+    }
+
+    /// <summary>
+    /// LO QUE YA NO SE VA A COPIAR DEJA DE CONTAR. Un archivo saltado, fallido o cancelado
+    /// seguía pesando en el total como si estuviera por copiar. Dos destrozos: la barra no
+    /// llegaba nunca al cien por cien, y el TIEMPO QUE QUEDA se calculaba con unos megas
+    /// que ya nadie iba a escribir, así que se quedaba inflado hasta el final (es lo que
+    /// destapó la autoprueba: con tres archivos saltados decía cinco veces más de lo que
+    /// faltaba de verdad).
+    ///
+    /// Se descuenta solo LO QUE FALTABA de ese archivo: si ya se habían copiado unos
+    /// cuantos megas antes de rendirse, esos siguen contando como copiados.
+    /// </summary>
+    private void DiscardRemaining(TransferItem item, int destinations)
+    {
+        var total = Math.Max(0, item.SizeBytes) * destinations;
+        if (total <= 0) return;
+        var credited = Math.Clamp(item.TransferredBytes, 0, total);
+        var left = total - credited;
+        if (left <= 0) return;
+        var now = Interlocked.Add(ref _totalBytes, -left);
+        // Pase lo que pase, el total nunca queda por debajo de lo ya copiado: el
+        // porcentaje no puede pasarse del cien por cien.
+        var done = Interlocked.Read(ref _doneBytes);
+        if (now < done) Interlocked.Exchange(ref _totalBytes, done);
     }
 
     /// <summary>
