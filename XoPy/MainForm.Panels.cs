@@ -1837,6 +1837,20 @@ public sealed partial class MainForm
     private RowPlan? BlockAt(Guid folderId, int ordinal)
         => _plan.Where(row => row.Header && row.Item.Id == folderId).Skip(ordinal).FirstOrDefault();
 
+    /// <summary>Los archivos que hay dentro de ese tramo, por nombre (autopruebas).</summary>
+    private List<string> BlockFiles(Guid folderId, int ordinal)
+    {
+        var result = new List<string>();
+        var header = BlockAt(folderId, ordinal);
+        if (header is null || header.Index < 0) return result;
+        for (var index = header.Index + 1; index < _plan.Count; index++)
+        {
+            if (_plan[index].Depth <= header.Depth) break;
+            if (!_plan[index].Header) result.Add(_plan[index].Item.Name);
+        }
+        return result;
+    }
+
     /// <summary>
     /// Vuelve a calcular el resaltado de la ruta después de rehacer las filas. HACE FALTA:
     /// el resaltado se apoya en la POSICIÓN de cada fila, y al reconstruir la lista (mover

@@ -2617,16 +2617,21 @@ public sealed partial class MainForm : Form
                 .Select(dato => dato!.Name).ToList();
 
             var todosLosArchivos = ArchivosALaVista();
-            // Se pliega SOLO el segundo tramo: el primero tiene que seguir a la vista.
+            // Se pliega SOLO el segundo tramo: el primero tiene que seguir a la vista. Qué
+            // archivos lleva cada tramo lo dice la propia lista (el orden en que el disco
+            // devuelve los archivos no es siempre el mismo, así que no se dan por sabidos).
+            var delPrimerTramo = BlockFiles(raizGrupo.Id, 0);
+            var delSegundoTramo = BlockFiles(raizGrupo.Id, 1);
             var segundoTramo = BlockAt(raizGrupo.Id, 1);
             if (segundoTramo is not null) ToggleBlock(segundoTramo);
             var trasPlegarUno = ArchivosALaVista();
-            report.Add($"archivos_con_un_tramo_plegado={trasPlegarUno.Count},de={todosLosArchivos.Count}");
+            report.Add($"archivos_con_un_tramo_plegado={trasPlegarUno.Count},de={todosLosArchivos.Count}"
+                + $",tramo1={delPrimerTramo.Count},tramo2={delSegundoTramo.Count}");
             Check(trasPlegarUno.Count > 0 && trasPlegarUno.Count < todosLosArchivos.Count,
                 $"plegar un tramo no dejó el resto a la vista ({trasPlegarUno.Count} de {todosLosArchivos.Count})");
-            Check(trasPlegarUno.Contains("uno.bin"),
+            Check(delPrimerTramo.Count > 0 && delPrimerTramo.All(trasPlegarUno.Contains),
                 "plegar el SEGUNDO tramo escondió también los archivos del primero");
-            Check(!trasPlegarUno.Contains("tres.bin"),
+            Check(delSegundoTramo.Count > 0 && !delSegundoTramo.Any(trasPlegarUno.Contains),
                 "plegar el segundo tramo no escondió sus archivos");
             // Y al desplegarlo vuelve todo exactamente igual.
             var segundoOtraVez = BlockAt(raizGrupo.Id, 1);
@@ -2641,7 +2646,7 @@ public sealed partial class MainForm : Form
             RebuildRows();
             var plegadaDelTodo = ArchivosALaVista();
             report.Add($"tramos_plegada={BlockCount(raizGrupo.Id)},archivos_visibles={plegadaDelTodo.Count}");
-            Check(!plegadaDelTodo.Contains("uno.bin") && !plegadaDelTodo.Contains("tres.bin"),
+            Check(!delPrimerTramo.Any(plegadaDelTodo.Contains) && !delSegundoTramo.Any(plegadaDelTodo.Contains),
                 "plegar la carpeta entera dejó archivos suyos a la vista");
             Check(BlockCount(raizGrupo.Id) == tramosGrupo,
                 "al plegar la carpeta entera se pierden sus tramos (no se comporta igual plegada que desplegada)");
@@ -2828,7 +2833,11 @@ public sealed partial class MainForm : Form
             // tener que ponerle freno a nada (el usuario quiere la máxima velocidad).
             var origenSalto = Path.Combine(folder, "salto");
             Directory.CreateDirectory(origenSalto);
-            var relleno = new byte[16 * 1024];
+            // 192 KiB por archivo: desde la 2.7.2 se copian varios archivos a la vez y, con
+            // archivos de 16 KiB, las copias de prueba terminaban antes de poder mirarlas
+            // (la de la lista A acababa antes de arrancar la B). Con este tamaño cada copia
+            // dura unos segundos SIN ponerle freno a nada, que es la condición del usuario.
+            var relleno = new byte[192 * 1024];
             for (var i = 1; i <= 1200; i++)
                 File.WriteAllBytes(Path.Combine(origenSalto, $"s{i:0000}.bin"), relleno);
             var destinoSalto = Path.Combine(folder, "destino-salto");
