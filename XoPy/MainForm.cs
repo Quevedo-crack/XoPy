@@ -2634,8 +2634,8 @@ public sealed partial class MainForm : Form
                 // carpeta. Era lo que el usuario veía como tres rayas azules en paralelo.
                 var nivelPropio = RouteDepthAt(filaCarpeta) + 1;
                 var deMas = 0;
-                for (var nivel = 1; nivel < nivelPropio; nivel++)
-                    if (RouteLevelMarked(filaArchivo, nivel)) deMas++;
+                for (var capa = 1; capa < nivelPropio; capa++)
+                    if (RouteLevelMarked(filaArchivo, capa)) deMas++;
                 report.Add($"rayas_de_mas_a_la_izquierda={deMas},nivel_del_archivo={nivelPropio}");
                 Check(deMas == 0,
                     $"en la fila del archivo se pintan {deMas} líneas de niveles de más afuera");
@@ -3205,16 +3205,16 @@ public sealed partial class MainForm : Form
             }
 
             // ══════════ LOTE 2.7.3 nº 2: el icono del reloj enseña LAS DOS COSAS ══════
-            static int Blancos(Bitmap mapa, int x0, int y0, int ancho, int alto)
+            static int Blancos(Bitmap mapaIcono, int desdeX, int desdeY, int anchoZona, int altoZona)
             {
-                var total = 0;
-                for (var x = x0; x < Math.Min(mapa.Width, x0 + ancho); x++)
-                for (var y = y0; y < Math.Min(mapa.Height, y0 + alto); y++)
+                var cuenta = 0;
+                for (var px = desdeX; px < Math.Min(mapaIcono.Width, desdeX + anchoZona); px++)
+                for (var py = desdeY; py < Math.Min(mapaIcono.Height, desdeY + altoZona); py++)
                 {
-                    var color = mapa.GetPixel(x, y);
-                    if (color.A > 150 && color.R > 200 && color.G > 200 && color.B > 200) total++;
+                    var tono = mapaIcono.GetPixel(px, py);
+                    if (tono.A > 150 && tono.R > 200 && tono.G > 200 && tono.B > 200) cuenta++;
                 }
-                return total;
+                return cuenta;
             }
             using (var iconoUno = Icons.ProgressIcon(57, true, false, false, false, 0))
             using (var iconoDos = Icons.ProgressIcon(57, true, false, false, false, 2))
@@ -3232,21 +3232,21 @@ public sealed partial class MainForm : Form
             // ══════════ LOTE 2.7.3 nº 3: añadir a una lista EN PAUSA ═════════════════
             // No puede abrir otra lista por su cuenta: lo añadido entra en la que está
             // parada y sale en cuanto se reanuda.
-            var origenPausa = Path.Combine(folder, "pausaOrigen");
-            var destinoPausa = Path.Combine(folder, "pausaDestino");
-            var extraPausa = Path.Combine(folder, "pausaExtra");
-            Directory.CreateDirectory(origenPausa);
-            Directory.CreateDirectory(destinoPausa);
-            Directory.CreateDirectory(extraPausa);
-            var relleno = new byte[64 * 1024];
-            for (var i = 1; i <= 200; i++) File.WriteAllBytes(Path.Combine(origenPausa, $"p{i}.bin"), relleno);
-            for (var i = 1; i <= 5; i++) File.WriteAllBytes(Path.Combine(extraPausa, $"x{i}.bin"), relleno);
+            var origenEnPausa = Path.Combine(folder, "enPausaOrigen");
+            var destinoEnPausa = Path.Combine(folder, "enPausaDestino");
+            var extraEnPausa = Path.Combine(folder, "enPausaExtra");
+            Directory.CreateDirectory(origenEnPausa);
+            Directory.CreateDirectory(destinoEnPausa);
+            Directory.CreateDirectory(extraEnPausa);
+            var rellenoEnPausa = new byte[64 * 1024];
+            for (var i = 1; i <= 200; i++) File.WriteAllBytes(Path.Combine(origenEnPausa, $"p{i}.bin"), rellenoEnPausa);
+            for (var i = 1; i <= 5; i++) File.WriteAllBytes(Path.Combine(extraEnPausa, $"x{i}.bin"), rellenoEnPausa);
 
-            var listaPausa = new TransferList { Name = "En pausa", Destination = destinoPausa };
+            var listaPausa = new TransferList { Name = "En pausa", Destination = destinoEnPausa };
             _lists.Add(listaPausa);
             SwitchToList(listaPausa);
-            _destination.Text = destinoPausa;
-            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenPausa, "*.bin"), askDestination: false));
+            _destination.Text = destinoEnPausa;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenEnPausa, "*.bin"), askDestination: false));
             _settings.SpeedLimitMiB = 4;          // para que dé tiempo a pausarla
             var motorPausa = EngineOf(listaPausa);
             StartTransfer(OperationType.Copy);
@@ -3259,7 +3259,7 @@ public sealed partial class MainForm : Form
             var listasAntes = _lists.Count;
             var itemsAntes = listaPausa.Items.Count;
             _followUpOperation = null;
-            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(extraPausa, "*.bin"), askDestination: false));
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(extraEnPausa, "*.bin"), askDestination: false));
             var listasDespues = _lists.Count;
             var entraronAqui = listaPausa.Items.Count - itemsAntes;
             report.Add($"pausa_listas={listasAntes}->{listasDespues},anadidos_en_la_misma={entraronAqui}," +
@@ -3275,10 +3275,10 @@ public sealed partial class MainForm : Form
             // Son DOS tandas: la que estaba en pausa y, detrás, la de lo recién añadido.
             // Por eso se espera a los archivos, no a que el motor pare (entre tanda y
             // tanda para un instante y se daría por terminado antes de tiempo).
-            WaitUntil(() => Directory.GetFiles(destinoPausa, "*.bin").Length >= 205, 240000);
+            WaitUntil(() => Directory.GetFiles(destinoEnPausa, "*.bin").Length >= 205, 240000);
             WaitForEngineIdle(60000);
             Pump(500);
-            var copiadosPausa = Directory.GetFiles(destinoPausa, "*.bin").Length;
+            var copiadosPausa = Directory.GetFiles(destinoEnPausa, "*.bin").Length;
             report.Add($"pausa_copiados={copiadosPausa}");
             Check(copiadosPausa == 205,
                 $"al reanudar no se copió todo lo de la lista en pausa ({copiadosPausa} de 205)");
