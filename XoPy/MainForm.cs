@@ -45,8 +45,14 @@ public sealed partial class MainForm : Form
 
     private TextBox _destination = null!;
     private CheckBox _verifyCheck = null!;
-    private ToolStripButton _addFilesButton = null!;
-    private ToolStripButton _addFolderButton = null!;
+    /// <summary>
+    /// UN SOLO BOTÓN PARA AÑADIR. Da igual que sean archivos o carpetas: se pueden elegir
+    /// las dos cosas desde aquí. El hueco que deja el antiguo «Añadir archivos» lo ocupa
+    /// el botón de las LISTAS DE COPIA.
+    /// </summary>
+    private ToolStripSplitButton _addButton = null!;
+    /// <summary>Todas las listas de copia activas, para cambiar de una a otra.</summary>
+    private ToolStripSplitButton _listsButton = null!;
     private ToolStripButton _copyButton = null!;
     private ToolStripButton _moveButton = null!;
     private ToolStripButton _testButton = null!;
@@ -613,8 +619,7 @@ public sealed partial class MainForm : Form
     {
         // Como en TeraCopy, la vista reducida mantiene las acciones principales y los
         // controles de la transferencia (pausar, saltar y detener) siempre visibles.
-        var listButtons = new[] { _addFilesButton, _addFolderButton, _copyButton, _moveButton, _testButton };
-        foreach (var button in listButtons)
+        foreach (ToolStripItem button in new ToolStripItem[] { _addButton, _listsButton, _copyButton, _moveButton, _testButton })
         {
             if (button is not null) button.Visible = true;
         }
@@ -711,7 +716,7 @@ public sealed partial class MainForm : Form
 
     /// <summary>Texto de cada opción del selector de modo de copia.</summary>
     private static string ModeLabel(bool multi, int threads) =>
-        multi ? $"Multihilo · {threads} a la vez" : "Secuencial · 1 a la vez";
+        multi ? $"{threads} archivos a la vez" : "Un archivo cada vez";
 
     private static ToolStripMenuItem SubMenu(string text) => new(text);
 
@@ -744,8 +749,19 @@ public sealed partial class MainForm : Form
 
         // Acciones de la lista con icono (el texto va en el tooltip): así caben todas en una
         // sola fila. Con texto completo no cabían y, sin desplegable, desaparecían.
-        _addFilesButton = BarButton("Añadir", Icons.Add, (_, _) => AddFiles(), iconOnly: true);
-        _addFolderButton = BarButton("Carpeta", Icons.FolderAdd, (_, _) => AddFolder(), iconOnly: true);
+        // AÑADIR: un botón para las dos cosas. Al pulsarlo se abre el buscador de archivos,
+        // que admite TAMBIÉN carpetas (se pueden escribir o pegar en el nombre), y en la
+        // flechita están «Carpetas…» y «Pegar lo copiado». Antes eran dos botones y el
+        // usuario pidió quitar uno para dejar sitio al de las listas.
+        _addButton = BarDropDown("Añadir", Icons.Add,
+            "Añadir archivos o carpetas a esta lista (admite las dos cosas)");
+        _addButton.ButtonClick += (_, _) => AddItems();
+        _addButton.DropDownOpening += (_, _) => FillAddMenu(_addButton.DropDownItems);
+        // LISTAS DE COPIA: todas las que hay, con su estado, para saltar de una a otra sin
+        // buscar el panel de trabajos. Es el botón que ocupa el hueco de «Añadir archivos».
+        _listsButton = BarDropDown("Listas", Icons.Lists, "Listas de copia: ver todas y cambiar de una a otra");
+        _listsButton.ButtonClick += (_, _) => _listsButton.ShowDropDown();
+        _listsButton.DropDownOpening += (_, _) => FillListsMenu(_listsButton.DropDownItems);
         _copyButton = BarButton("Copiar", Icons.Copy, (_, _) => StartTransfer(OperationType.Copy), true, iconOnly: true);
         _moveButton = BarButton("Mover", Icons.Move, (_, _) => StartTransfer(OperationType.Move), iconOnly: true);
         _testButton = BarButton("Verificar", Icons.Verify, (_, _) => StartTransfer(OperationType.Test), iconOnly: true);
@@ -759,7 +775,7 @@ public sealed partial class MainForm : Form
         _multiThreadButton = BarButton(MultiThreadLabel(), Icons.Lightning,
             (_, _) => ToggleMultiThread());
         _multiThreadButton.AutoSize = false;
-        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, "Multihilo · 16", "Multihilo: no"), 36);
+        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, "16", "no"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.
@@ -795,7 +811,7 @@ public sealed partial class MainForm : Form
         };
         left.Items.AddRange(new ToolStripItem[]
         {
-            _addFilesButton, _addFolderButton, _copyButton, _moveButton, _testButton
+            _addButton, _listsButton, _copyButton, _moveButton, _testButton
         });
 
         // Los controles de la transferencia siguen con las acciones: si no caben, se
@@ -831,8 +847,12 @@ public sealed partial class MainForm : Form
         return bar;
     }
 
-    /// <summary>Ancho fijo del botón de multihilo: su texto cambia y el botón no debe bailar.</summary>
-    private const int MultiThreadButtonWidth = 128;
+    /// <summary>
+    /// Ancho fijo del botón del rayo (los archivos a la vez): su texto cambia —«no» o un
+    /// número— y el botón no debe bailar. Ya no pone «Multihilo»: el rayo y la cifra lo
+    /// dicen todo, que es lo que pidió el usuario.
+    /// </summary>
+    private const int MultiThreadButtonWidth = 72;
 
     /// <summary>Ancho fijo del botón que oculta y muestra la lista.</summary>
     private const int ListToggleButtonWidth = 124;
@@ -854,6 +874,34 @@ public sealed partial class MainForm : Form
         }
         catch { }
         return width;
+    }
+
+    /// <summary>
+    /// Botón de la barra con flechita: al pulsarlo hace lo suyo y la flechita abre un menú.
+    /// Se usa para «Añadir» (archivos o carpetas) y para «Listas» (cambiar de lista).
+    /// </summary>
+    private ToolStripSplitButton BarDropDown(string text, string glyph, string tooltip)
+    {
+        var font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        var button = new ToolStripSplitButton(text)
+        {
+            Image = Icons.Glyph(glyph, _palette.Text, 18),
+            ImageScaling = ToolStripItemImageScaling.None,
+            DisplayStyle = ToolStripItemDisplayStyle.Image,
+            TextImageRelation = TextImageRelation.ImageBeforeText,
+            Font = font,
+            ForeColor = _palette.Text,
+            BackColor = _palette.Surface,
+            AutoSize = false,
+            Size = new Size(54, 36),
+            Margin = new Padding(0, 0, 3, 0),
+            Padding = new Padding(4, 0, 0, 0),
+            DropDownButtonWidth = 14,
+            ToolTipText = tooltip,
+            AccessibleName = tooltip
+        };
+        if (button.DropDown is ToolStripDropDownMenu dropdown) Ui.StyleMenu(dropdown, _palette);
+        return button;
     }
 
     private ToolStripButton BarButton(string text, string glyph, EventHandler click, bool accent = false, bool iconOnly = false)
@@ -2498,11 +2546,35 @@ public sealed partial class MainForm : Form
 
                 // Y NADA MÁS: las filas por las que pasa el trazo no se iluminan. De ellas
                 // solo se pinta en azul la línea vertical que une la carpeta con su hijo.
-                var marcadas = _list.Items.Cast<ListViewItem>()
-                    .Count(fila => fila.Tag is TransferItem dato && _highlightChain.Contains(dato.Id));
+                var marcadas = RouteRowCount();
                 report.Add($"filas_iluminadas={marcadas},de_la_ruta={esperados.Count}");
                 Check(marcadas == esperados.Count,
                     $"se iluminan {marcadas} filas y la ruta del archivo solo tiene {esperados.Count}");
+
+                // ══ LA LÍNEA QUE LOS UNE TAMBIÉN VA MARCADA ══════════════════════════
+                // Es la queja nº 1: se resaltaba el archivo y su carpeta, pero el trazo
+                // que los une se quedaba gris. Se comprueba fila a fila: entre la
+                // cabecera y el archivo, la línea de ese nivel tiene que ir marcada; por
+                // encima y por debajo, NO.
+                var filaArchivo = RouteRowAt(hijoSub.Id);
+                var filaCarpeta = RouteOwnerRow(filaArchivo);
+                var tramo = 0;
+                var fuera = 0;
+                if (filaArchivo >= 0 && filaCarpeta >= 0)
+                {
+                    var nivel = RouteDepthAt(filaCarpeta) + 1;
+                    for (var fila = 0; fila < RouteRowTotal(); fila++)
+                    {
+                        var marcada = RouteLevelMarked(fila, nivel);
+                        if (fila >= filaCarpeta && fila <= filaArchivo) { if (marcada) tramo++; }
+                        else if (marcada) fuera++;
+                    }
+                }
+                var esperado = filaArchivo - filaCarpeta + 1;
+                report.Add($"linea_ruta_marcada={tramo},esperadas={esperado},fuera_de_la_ruta={fuera}");
+                Check(filaArchivo > 0 && filaCarpeta >= 0 && tramo == esperado,
+                    $"la línea que une la carpeta con el archivo no va marcada entera ({tramo} de {esperado})");
+                Check(fuera == 0, $"la línea de la ruta se pinta en {fuera} filas que no son de la rama");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
             _list.SelectedItems.Clear();
@@ -2511,6 +2583,194 @@ public sealed partial class MainForm : Form
             report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
             _list.SelectedItems.Clear();
+
+            // ══════════ LOTE 2.7.2 nº 2: «carpeta 1 (continuación)» ═══════════════════
+            // La carpeta se parte en TRAMOS: carpeta 1 con sus archivos, carpeta 2 con los
+            // suyos y carpeta 1 (continuación) con los que quedaban. Y cada tramo se
+            // pliega y se despliega POR SEPARADO.
+            ClearList();
+            WaitForQueueTask(AddPathsAsync(new[] { carpeta, otra }, askDestination: false));
+            ExpandAll(true);
+
+            var raizGrupo = _items.First(item => item.Kind == ItemKind.Folder && item.ParentId is null
+                && item.SourcePath.EndsWith("grupo", StringComparison.OrdinalIgnoreCase));
+            var raizOtra = _items.First(item => item.Kind == ItemKind.Folder && item.ParentId is null
+                && item.SourcePath.EndsWith("otra", StringComparison.OrdinalIgnoreCase));
+            var intruso = _items.First(item => item.Kind != ItemKind.Folder
+                && string.Equals(item.Name, "x1.bin", StringComparison.OrdinalIgnoreCase));
+            var enMedio = _items.First(item => item.Kind != ItemKind.Folder
+                && string.Equals(item.Name, "dos.bin", StringComparison.OrdinalIgnoreCase));
+            MoveBlockBefore(intruso, enMedio.Id);
+            RebuildRows();
+
+            var tramosGrupo = BlockCount(raizGrupo.Id);
+            var textos = _list.Items.Cast<ListViewItem>().Select(fila => fila.Text).ToList();
+            report.Add($"tramos_carpeta1={tramosGrupo},continuacion="
+                + textos.Count(texto => texto.Contains("(continuación)", StringComparison.Ordinal)));
+            Check(tramosGrupo >= 2, "la carpeta no se parte en tramos al colar un archivo de otra carpeta en medio");
+            Check(textos.Any(texto => texto.Contains("(continuación)", StringComparison.Ordinal)),
+                "el segundo tramo de la carpeta no se llama «(continuación)»");
+
+            List<string> ArchivosALaVista() => _list.Items.Cast<ListViewItem>()
+                .Select(fila => fila.Tag as TransferItem)
+                .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
+                .Select(dato => dato!.Name).ToList();
+
+            var todosLosArchivos = ArchivosALaVista();
+            // Se pliega SOLO el segundo tramo: el primero tiene que seguir a la vista.
+            var segundoTramo = BlockAt(raizGrupo.Id, 1);
+            if (segundoTramo is not null) ToggleBlock(segundoTramo);
+            var trasPlegarUno = ArchivosALaVista();
+            report.Add($"archivos_con_un_tramo_plegado={trasPlegarUno.Count},de={todosLosArchivos.Count}");
+            Check(trasPlegarUno.Count > 0 && trasPlegarUno.Count < todosLosArchivos.Count,
+                $"plegar un tramo no dejó el resto a la vista ({trasPlegarUno.Count} de {todosLosArchivos.Count})");
+            Check(trasPlegarUno.Contains("uno.bin"),
+                "plegar el SEGUNDO tramo escondió también los archivos del primero");
+            Check(!trasPlegarUno.Contains("tres.bin"),
+                "plegar el segundo tramo no escondió sus archivos");
+            // Y al desplegarlo vuelve todo exactamente igual.
+            var segundoOtraVez = BlockAt(raizGrupo.Id, 1);
+            if (segundoOtraVez is not null) ToggleBlock(segundoOtraVez);
+            var vueltaTramos = ArchivosALaVista();
+            report.Add("tramo_vuelve_igual=" + vueltaTramos.SequenceEqual(todosLosArchivos));
+            Check(vueltaTramos.SequenceEqual(todosLosArchivos),
+                "desplegar el tramo no dejó la lista como estaba");
+
+            // Plegada entera, la carpeta sigue enseñando sus tramos y ningún archivo suyo.
+            SetFolderExpanded(raizGrupo, false);
+            RebuildRows();
+            var plegadaDelTodo = ArchivosALaVista();
+            report.Add($"tramos_plegada={BlockCount(raizGrupo.Id)},archivos_visibles={plegadaDelTodo.Count}");
+            Check(!plegadaDelTodo.Contains("uno.bin") && !plegadaDelTodo.Contains("tres.bin"),
+                "plegar la carpeta entera dejó archivos suyos a la vista");
+            Check(BlockCount(raizGrupo.Id) == tramosGrupo,
+                "al plegar la carpeta entera se pierden sus tramos (no se comporta igual plegada que desplegada)");
+            SetFolderExpanded(raizGrupo, true);
+            RebuildRows();
+            _ = raizOtra;
+
+            // ══════════ LOTE 2.7.2 nº 8: ordenar por tamaño ═══════════════════════════
+            var grandes = Path.Combine(folder, "tamanos");
+            var grandesB = Path.Combine(grandes, "dentro");
+            Directory.CreateDirectory(grandesB);
+            File.WriteAllBytes(Path.Combine(grandes, "peque.bin"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(grandes, "enorme.bin"), new byte[200000]);
+            File.WriteAllBytes(Path.Combine(grandesB, "mediano.bin"), new byte[40000]);
+            ClearList();
+            WaitForQueueTask(AddPathsAsync(new[] { grandes }, askDestination: false));
+            ExpandAll(true);
+            SortAllFilesBySize(invert: true);
+            var porTamano = _list.Items.Cast<ListViewItem>()
+                .Select(fila => fila.Tag as TransferItem)
+                .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
+                .Select(dato => dato!.SizeBytes).ToList();
+            var bienOrdenado = porTamano.Count >= 3 && porTamano.SequenceEqual(porTamano.OrderByDescending(x => x));
+            report.Add("orden_tamano_mayor_primero=" + string.Join(",", porTamano));
+            Check(bienOrdenado, "ordenar por tamaño (los más grandes primero) no ordena la lista");
+            // Y el clic en la cabecera «Tamaño» hace lo mismo, invirtiendo al segundo clic.
+            ListColumnClick(null, new ColumnClickEventArgs(2));
+            var trasClic = _list.Items.Cast<ListViewItem>()
+                .Select(fila => fila.Tag as TransferItem)
+                .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
+                .Select(dato => dato!.SizeBytes).ToList();
+            report.Add("orden_tamano_clic=" + string.Join(",", trasClic));
+            Check(trasClic.Count >= 3 && (trasClic.SequenceEqual(trasClic.OrderBy(x => x))
+                    || trasClic.SequenceEqual(trasClic.OrderByDescending(x => x))),
+                "el clic en la cabecera «Tamaño» no ordena por tamaño");
+
+            // ══════════ LOTE 2.7.2 nº 7: el rayo no dice «multihilo» ══════════════════
+            var antesRayo = _settings.MultiThreadCopy;
+            _settings.MultiThreadCopy = true;
+            var rayoSi = MultiThreadLabel();
+            _settings.MultiThreadCopy = false;
+            var rayoNo = MultiThreadLabel();
+            _settings.MultiThreadCopy = antesRayo;
+            UpdateMultiThreadButton();
+            report.Add($"rayo_encendido={rayoSi},rayo_apagado={rayoNo}");
+            Check(!rayoSi.Contains("ultihilo", StringComparison.OrdinalIgnoreCase)
+                  && !rayoNo.Contains("ultihilo", StringComparison.OrdinalIgnoreCase),
+                "el botón del rayo sigue diciendo «multihilo»");
+            Check(rayoNo == "no" && int.TryParse(rayoSi, out _),
+                $"el botón del rayo debe decir «no» o un número, y dice «{rayoNo}» / «{rayoSi}»");
+
+            // ══════════ LOTE 2.7.2 nº 3 y 4: Pausar/Reanudar y la bandeja ═════════════
+            var origenBoton = Path.Combine(folder, "botonOrigen");
+            var destinoBoton = Path.Combine(folder, "botonDestino");
+            Directory.CreateDirectory(origenBoton);
+            Directory.CreateDirectory(destinoBoton);
+            // Bastantes archivos para que la copia dure lo suficiente como para pausarla de
+            // verdad. NO se frena la copia para que la prueba cuadre: se copia MÁS.
+            var bloque = new byte[192 * 1024];
+            for (var i = 1; i <= 600; i++) File.WriteAllBytes(Path.Combine(origenBoton, $"p{i:0000}.bin"), bloque);
+
+            ClearList();
+            _destination.Text = destinoBoton;
+            if (_activeList is not null) _activeList.Destination = destinoBoton;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenBoton, "*.bin"), askDestination: false));
+            var listaCopiando = _activeList;
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 20000);
+            UpdateButtons();
+            var textoCopiando = _pauseButton.Text;
+            var seguiaCopiando = ViewEngine.IsRunning;
+            TogglePause();
+            var textoEnPausa = _pauseButton.Text;
+
+            // Con la copia EN PAUSA se cambia a otra lista: el botón tiene que decir
+            // «Pausar» (esta lista no está copiando), y al volver, «Reanudar».
+            var listaVacia = NewSideList(destinoBoton);
+            SwitchToList(listaVacia);
+            UpdateButtons();
+            var textoEnOtraLista = _pauseButton.Text;
+            var jobs = ActiveJobs();
+            SwitchToList(listaCopiando);
+            UpdateButtons();
+            var textoAlVolver = _pauseButton.Text;
+            report.Add($"boton_copiando={textoCopiando},en_pausa={textoEnPausa},"
+                + $"en_otra_lista={textoEnOtraLista},al_volver={textoAlVolver}");
+            report.Add("copia_seguia_en_marcha=" + seguiaCopiando);
+            Check(seguiaCopiando, "la copia de prueba terminó antes de poder pausarla (prueba no concluyente)");
+            if (seguiaCopiando)
+            {
+                Check(textoCopiando == "Pausar", "con la lista copiando el botón no dice «Pausar»");
+                Check(textoEnPausa == "Reanudar", "con la lista en pausa el botón no dice «Reanudar»");
+                Check(textoEnOtraLista == "Pausar", "mirando otra lista el botón sigue diciendo «Reanudar»");
+                Check(textoAlVolver == "Reanudar", "al volver a la lista en pausa el botón no dice «Reanudar»");
+            }
+
+            // La bandeja cuenta TODAS las copias activas o en pausa, con su porcentaje.
+            report.Add($"bandeja_copias={jobs.Count},porcentajes="
+                + string.Join("/", jobs.Select(job => job.Percent)));
+            Check(jobs.Count >= 1, "la bandeja no ve ninguna copia activa o en pausa");
+            Check(jobs.All(job => job.Percent is >= 0 and <= 100),
+                "la bandeja enseña porcentajes imposibles");
+
+            TogglePause();
+            WaitUntil(() => !ViewEngine.IsPaused, 5000);
+            StopTransfer();
+            WaitForEngineIdle(60000);
+            Pump(300);
+            var jobsFinal = ActiveJobs();
+            report.Add("bandeja_tras_terminar=" + jobsFinal.Count);
+            Check(jobsFinal.Count == 0, $"al terminar siguen contándose {jobsFinal.Count} copias en la bandeja");
+            // ══════════ LOTE 2.7.2 nº 5: la lista no se come el procesador ════════════
+            // Repasar la lista (SyncRows) con miles de elementos tiene que ser BARATO: si
+            // no, el repaso de la ventana se come el procesador que necesita la copia y
+            // la velocidad se desploma (era parte del «va a 25 MB/s»).
+            var relojRepaso = System.Diagnostics.Stopwatch.StartNew();
+            for (var vuelta = 0; vuelta < 20; vuelta++) SyncRows();
+            relojRepaso.Stop();
+            report.Add($"repaso_lista_ms={relojRepaso.ElapsedMilliseconds},elementos={_items.Count}");
+            Check(relojRepaso.ElapsedMilliseconds < 6000,
+                $"repasar la lista 20 veces tardó {relojRepaso.ElapsedMilliseconds} ms: eso frena la copia");
+
+            if (_lists.Contains(listaVacia)) DeleteList(listaVacia, ask: false);
+            // Al terminar una copia, la vista salta sola a «Finalizados»: se vuelve a «En
+            // cola» para que las pruebas de abajo sigan viendo lo que añaden.
+            ClearList();
+            _showFinished = false;
+            UpdateQueueViewButtons();
+            RebuildRows();
 
             // ══════════ nº 6: los anchos de columna se respetan ════════════════════════
             _list.Columns[2].Width = 173;

@@ -166,12 +166,13 @@ public sealed class AppSettings
     public int RetryCount { get; set; } = 3;
     public int Parallelism { get; set; } = 4;
     /// <summary>
-    /// Copiar varios archivos a la vez. Apagado de fábrica: dentro de un mismo disco (y en
-    /// la mayoría de discos duros y memorias USB) ir en paralelo hace que el disco pase el
-    /// rato buscando en vez de copiando, y la copia tarda MÁS. Se puede encender en la
-    /// barra o en Opciones para copiar entre dos discos rápidos distintos.
+    /// Copiar varios archivos a la vez. ENCENDIDO de fábrica, porque es lo que hace que la
+    /// copia vaya a la velocidad del disco y no a un tercio. El NÚMERO lo decide XoPy solo
+    /// según los discos: uno solo dentro de un disco mecánico (allí el paralelo estorba:
+    /// el cabezal se pasa el rato buscando) y hasta ocho entre discos rápidos distintos.
+    /// Se apaga desde el botón del rayo de la barra o desde Opciones.
     /// </summary>
-    public bool MultiThreadCopy { get; set; }
+    public bool MultiThreadCopy { get; set; } = true;
     public int BufferKiB { get; set; } = 4096;
     public int SpeedLimitMiB { get; set; }
     public bool PreserveTimestamps { get; set; } = true;

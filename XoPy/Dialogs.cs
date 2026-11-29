@@ -360,7 +360,7 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThread = Check("Copiar varios archivos a la vez (solo ayuda entre discos distintos)", settings.MultiThreadCopy);
+        _multiThread = Check("Copiar varios archivos a la vez (XoPy ajusta cuántos según los discos)", settings.MultiThreadCopy);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
             settings.ShowJobs);
@@ -871,7 +871,7 @@ internal sealed class OptionsDialog : Form
             ("", Intro("Cómo copia XoPy: cuántos archivos a la vez, qué motor usa y qué hace con las fechas, " +
                        "la papelera y los archivos en uso. Lo de fábrica va bien para casi todo."), 0),
             ("", _multiThread, 32),
-            ("Hilos en paralelo (solo con multihilo)", _parallel, 44),
+            ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
             ("Búfer por archivo (KiB)", _buffer, 44),
             ("Límite de velocidad (MiB/s, 0 = sin límite)", _speed, 44),
             ("", _preserveTimestamps, 36),
