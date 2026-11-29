@@ -3569,10 +3569,15 @@ public sealed partial class MainForm : Form
             report.Add($"lista_archivada={!sigueEnPanel},historial={historialAntes}->{_history.Count}");
             Check(!sigueEnPanel, "la lista terminada se quedó en el panel en vez de irse al Historial");
             Check(_history.Count > historialAntes, "la copia terminada no quedó apuntada en el Historial");
+            // AL TERMINAR SIEMPRE QUEDA UNA LISTA DONDE SEGUIR, pero ya NO tiene por qué
+            // estar vacía: en la 2.7.5 el usuario pidió lo contrario («cuando termina una
+            // copia se queda una lista vacía por gusto»). Lo que se exige ahora es que
+            // haya una lista delante y que no se hayan quedado listas en blanco sueltas.
             var listaNueva = _activeList;
-            report.Add($"lista_nueva_para_la_siguiente={(listaNueva?.Items.Count ?? -1)}");
-            Check(listaNueva is not null && listaNueva.Items.Count == 0,
-                "al terminar no quedó una lista nueva y vacía para la siguiente copia");
+            var vaciasSueltas = _lists.Count(lista => lista.Items.Count == 0 && !ReferenceEquals(lista, listaNueva));
+            report.Add($"lista_para_la_siguiente={(listaNueva?.Items.Count ?? -1)},vacias_sueltas={vaciasSueltas}");
+            Check(listaNueva is not null, "al terminar no quedó ninguna lista donde seguir copiando");
+            Check(vaciasSueltas == 0, $"al terminar quedaron {vaciasSueltas} listas vacías por gusto");
 
             // ══════════ y la SEGUNDA copia pegada copia de verdad ═════════════════════
             var origenDos = Path.Combine(folder, "finOrigen2");
@@ -4052,6 +4057,7 @@ public sealed partial class MainForm : Form
         // ══════════ nº 2: LO QUE NO SE COPIA VA A «ERRORES» ══════════
         // «Que los archivos que por lo que sea no copien vayan a otra que no sea
         // finalizados; si es error, que vaya a errores.»
+        SetQueueView(QueueView.Queued);
         AddNewList(Path.Combine(raiz, "destinoVistas"));
         var listaVistas = _activeList;
         var origenVistas = Path.Combine(raiz, "vistas");
@@ -4071,6 +4077,7 @@ public sealed partial class MainForm : Form
         int FilasEn(QueueView vista)
         {
             SetQueueView(vista);
+            RebuildRows();   // SetQueueView se sale de largo si ya se estaba en esa vista
             Pump(60);
             return _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem item && item.Kind == ItemKind.File);
         }
@@ -4145,7 +4152,9 @@ public sealed partial class MainForm : Form
         Pump(900);
 
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
-        var entrada = _history.LastOrDefault();
+        // El historial guarda lo más nuevo ARRIBA (AppendHistory hace Insert(0, …)), así que
+        // la entrada que se acaba de crear es la PRIMERA, no la última.
+        var entrada = _history.FirstOrDefault();
         report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
                    $"detenida={entrada?.Stopped},recuperable={entrada?.CanRestore},faltaban={entrada?.Pending}");
         Check(!sigueEnTrabajos, "al detener la copia, la lista se quedó en Trabajos en vez de irse al Historial");

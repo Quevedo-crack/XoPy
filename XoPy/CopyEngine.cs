@@ -1224,7 +1224,13 @@ public sealed class CopyEngine
             {
                 item.State = ItemState.Skipped;
                 item.Error = null;
-                item.TransferredBytes = item.SizeBytes;
+                // OJO: NO se le ponen los bytes del archivo entero. Se hacía para que la
+                // fila quedara «al 100 %», pero esos megas nunca se escribieron y nadie
+                // los había sumado a lo copiado: el descuento de más abajo
+                // (DiscardRemaining) veía un archivo «entero» y no descontaba nada, así
+                // que el total se quedaba con unos megas fantasma y la barra no llegaba
+                // al cien por cien. Un archivo saltado se queda con lo que de verdad se
+                // copió de él —normalmente nada— y el resto se descuenta del total.
                 FileLog.Write($"Archivo omitido por el usuario: {source}");
                 return;
             }
