@@ -3745,10 +3745,7 @@ public sealed partial class MainForm : Form
         // motor no se enteraba de nada. Ahora el orden vive en la lista y se le pasa al
         // motor en caliente.
         var sueltos = new List<string>();
-        // 3 MiB cada uno: con el freno puesto más abajo la copia dura lo bastante como
-        // para que dé tiempo a reordenar en caliente (con archivos de 64 KiB terminaba
-        // antes de empezar la prueba y no se comprobaba nada).
-        for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 3 * 1024));
+        for (var i = 1; i <= 6; i++) sueltos.Add(Crear($"orden{i}.bin", 64));
         EnsureDefaultList();
         _archiveWhenFinished = false;
         var destinoUno = Path.Combine(raiz, "destino1");
@@ -3789,22 +3786,40 @@ public sealed partial class MainForm : Form
             "al ir a otra lista y volver se perdió el orden que había puesto el usuario");
 
         // ══════════ nº 2: REORDENAR MIENTRAS SE COPIA ══════════
-        // Con la copia en marcha se manda el último archivo al principio: lo que al motor
-        // le queda por empezar tiene que reflejarlo.
-        _settings.SpeedLimitMiB = 1;            // para que dé tiempo a tocar la lista
+        // Con la copia en marcha se manda un archivo de los que aún no han empezado al
+        // principio: lo que al motor le queda por repartir tiene que reflejarlo.
+        // Hacen falta MUCHOS archivos: el motor reparte de golpe tantos como hilos tenga,
+        // así que con seis no queda nada «por empezar» que reordenar.
+        var carpetaReorden = Path.Combine(raiz, "reorden");
+        Directory.CreateDirectory(carpetaReorden);
+        var montón = new List<string>();
+        for (var i = 1; i <= 40; i++)
+        {
+            var ruta = Path.Combine(carpetaReorden, $"r{i:00}.bin");
+            File.WriteAllBytes(ruta, new byte[256 * 1024]);
+            montón.Add(ruta);
+        }
+        var destinoReorden = Path.Combine(raiz, "destinoR");
+        AddNewList(destinoReorden);
+        var listaReorden = _activeList;
+        _settings.Destination = destinoReorden;
+        _destination.Text = destinoReorden;
+        WaitForQueueTask(AddPathsAsync(montón, askDestination: false));
+
+        _settings.SpeedLimitMiB = 2;            // 10 MiB a 2 MiB/s: unos cinco segundos
         StartTransfer(OperationType.Copy);
         WaitUntil(() => ViewEngine.IsRunning, 15000);
-        // Se espera a que al motor le queden al menos tres archivos POR EMPEZAR: así la
-        // prueba comprueba algo de verdad en vez de medir una cola ya vacía.
-        var hayCola = WaitUntil(() => ViewEngine.PendingSnapshot().Count >= 3, 15000);
-        var filas = OrderedLeaves();
+        // Se espera a que al motor le queden archivos POR REPARTIR: así la prueba
+        // comprueba algo de verdad en vez de medir una cola ya vacía.
+        var hayCola = WaitUntil(() => ViewEngine.PendingSnapshot().Count >= 5, 15000);
         var pendientesAntes = ViewEngine.PendingSnapshot()
             .Select(item => Path.GetFileName(item.SourcePath)).ToList();
-        if (hayCola && filas.Count >= 4)
+        if (hayCola)
         {
-            // El último de los que AÚN NO HAN EMPEZADO: adelantar uno que ya va por la
+            // El ÚLTIMO de los que aún no han empezado: adelantar uno que ya va por la
             // mitad no tendría sentido (el motor no puede deshacer lo hecho).
             var nombreUltimo = pendientesAntes[^1];
+            var filas = OrderedLeaves();
             var ultimo = filas.FirstOrDefault(item => Path.GetFileName(item.SourcePath) == nombreUltimo);
             var plan = BuildRowPlan();
             var fila = ultimo is null ? -1 : plan.FindIndex(row => !row.Header && ReferenceEquals(row.Item, ultimo));
@@ -3813,25 +3828,26 @@ public sealed partial class MainForm : Form
                 _list.SelectedIndices.Clear();
                 _list.Items[fila].Selected = true;
                 MoveSelectedToEdge(top: true);
-                Pump(300);
+                Pump(200);
                 var pendiente = ViewEngine.PendingSnapshot()
                     .Select(item => Path.GetFileName(item.SourcePath)).ToList();
                 var posición = pendiente.IndexOf(nombreUltimo);
                 report.Add($"reorden_en_caliente={nombreUltimo}:{pendientesAntes.Count - 1}->{posición}/{pendiente.Count}");
-                // Tiene que haberse puesto el primero de lo que falta (o haber empezado ya
-                // a copiarse, y entonces desaparece de la cola de pendientes).
+                // Tiene que haberse puesto el primero de lo que falta (o le habrá dado
+                // tiempo a empezar, y entonces ya no está en la cola de pendientes).
                 Check(posición <= 0,
                     $"mover una fila arriba durante la copia no cambió el orden del motor ({nombreUltimo} quedó en {posición} de {pendiente.Count})");
-                Check(pendiente.Count > 0 || posición == -1,
-                    "la cola del motor se quedó vacía al reordenar");
             }
             else report.Add($"reorden_en_caliente=sin_fila:{nombreUltimo}");
         }
-        else report.Add($"reorden_en_caliente=sin_cola:{pendientesAntes.Count},filas={filas.Count}");
-        Check(hayCola, "no se pudo comprobar el reorden en caliente: la copia terminó antes de empezar");
+        else report.Add($"reorden_en_caliente=sin_cola:{pendientesAntes.Count}");
+        Check(hayCola, "no se pudo comprobar el reorden en caliente: no quedó nada por repartir");
         StopTransfer();
         WaitForEngineIdle(60000);
         _settings.SpeedLimitMiB = 0;
+        DeleteLists(new[] { listaReorden! }, ask: false);
+        SwitchToList(listaUno!);
+        Pump(150);
 
         // ══════════ nº 4: COPIAR UNA LISTA QUE NO ES LA QUE SE ESTÁ MIRANDO ══════════
         // Con varias listas, Copiar no hacía NADA: se expandían las carpetas mirando
