@@ -38,28 +38,42 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// AÑADIR, SIN PREGUNTAR SI ES ARCHIVO O CARPETA. Se abre el buscador de archivos y
-    /// vale TODO: se pueden marcar varios archivos de golpe y también escribir o pegar la
-    /// ruta de una carpeta en el nombre (o entrar en ella y pulsar Abrir). Lo que salga
-    /// se añade igual, que es lo que pidió el usuario al quitar el botón de «Añadir
-    /// archivos»: un solo botón para las dos cosas.
+    /// AÑADIR, SIN PREGUNTAR SI ES ARCHIVO O CARPETA. Se abre el buscador PROPIO de XoPy,
+    /// donde las carpetas y los archivos salen juntos en la misma lista y se marcan los
+    /// que sean —uno, varios, mezclados— para añadirlos de una vez. El cuadro de Windows
+    /// no permite eso (o archivos o carpetas, nunca las dos cosas), y era justo lo que el
+    /// usuario pedía: UN botón que valga para lo que sea.
     /// </summary>
     private void AddItems()
     {
-        _openFiles.Title = "Añadir archivos o carpetas";
-        // Sin validar el nombre: así el cuadro también acepta la ruta de una carpeta.
-        _openFiles.ValidateNames = false;
-        _openFiles.CheckFileExists = false;
-        _openFiles.CheckPathExists = true;
-        if (_openFiles.ShowDialog(this) != DialogResult.OK) return;
-        var paths = CleanPicked(_openFiles.FileNames);
+        var inicio = _activeList?.Destination;
+        if (string.IsNullOrWhiteSpace(inicio) || !Directory.Exists(inicio)) inicio = _lastBrowsedFolder;
+        List<string> paths;
+        try
+        {
+            using var picker = new PickerDialog(_palette, inicio);
+            if (picker.ShowDialog(this) != DialogResult.OK) return;
+            _lastBrowsedFolder = picker.CurrentFolder;
+            paths = CleanPicked(picker.Picked);
+        }
+        catch (Exception ex)
+        {
+            // Red de seguridad: si por lo que sea el buscador propio no abre, se cae al
+            // cuadro de Windows en lugar de dejar el botón sin hacer nada.
+            FileLog.Write("No se pudo abrir el buscador propio: " + ex);
+            AddFiles();
+            return;
+        }
         if (paths.Count == 0)
         {
-            SetStatus("No se eligió nada. Para una carpeta entera, usa la flechita del botón → «Carpetas…».");
+            SetStatus("No se eligió nada.");
             return;
         }
         _ = AddPathsAsync(paths);
     }
+
+    /// <summary>La última carpeta que se miró en el buscador de «Añadir».</summary>
+    private string? _lastBrowsedFolder;
 
     /// <summary>
     /// Deja solo rutas que existan de verdad. Si el cuadro devuelve «C:\\fotos\\nombre que
@@ -84,14 +98,20 @@ public sealed partial class MainForm
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Menú de la flechita de «Añadir».</summary>
+    /// <summary>
+    /// Menú de la flechita de «Añadir». Ya NO separa archivos de carpetas: el botón abre
+    /// un buscador donde caben las dos cosas. Aquí solo quedan los caminos alternativos
+    /// (pegar lo copiado y el cuadro de toda la vida de Windows, por si alguien lo echa
+    /// de menos).
+    /// </summary>
     private void FillAddMenu(ToolStripItemCollection items)
     {
         items.Clear();
-        items.Add(MenuItem("Archivos…  (Ctrl+O)", (_, _) => AddFiles()));
-        items.Add(MenuItem("Carpetas…  (Ctrl+Mayús+O)", (_, _) => AddFolder()));
-        items.Add(new ToolStripSeparator());
+        items.Add(MenuItem("Añadir archivos o carpetas…  (Ctrl+O)", (_, _) => AddItems()));
         items.Add(MenuItem("Pegar lo copiado  (Ctrl+V)", (_, _) => _ = PasteFromClipboardAsync(null)));
+        items.Add(new ToolStripSeparator());
+        items.Add(MenuItem("Cuadro de Windows: solo archivos…", (_, _) => AddFiles()));
+        items.Add(MenuItem("Cuadro de Windows: solo una carpeta…  (Ctrl+Mayús+O)", (_, _) => AddFolder()));
     }
 
     /// <summary>
@@ -170,13 +190,15 @@ public sealed partial class MainForm
             return;
         }
 
-        // CON UNA COPIA EN MARCHA (O EN PAUSA) NO SE PREGUNTA NADA Y SE COPIA YA. Antes se
-        // enseñaba el cuadro de siempre, los archivos caían en la lista ocupada y allí se
-        // quedaban esperando a una copia en pausa: no pasaba absolutamente nada. Ahora
-        // van a una lista nueva que arranca al momento, a la vez que la otra.
-        // Lo mismo si la lista que se ve YA TERMINÓ: lo que se suelta encima empieza en
-        // una lista limpia y se copia al momento, sin mezclarse con lo ya copiado.
-        if (current is not null && (IsListRunning(current) || ListFinished(current)))
+        // CON LA LISTA OCUPADA MANDA LO QUE DIGA PREFERENCIAS. Si está marcado «Preguntar
+        // qué hacer si ya hay una transferencia en curso» (de fábrica lo está), se enseña
+        // el mismo cuadro de siempre y el usuario decide: a esta misma lista (aunque esté
+        // copiando o en pausa) o a una nueva. Sin esa marca, XoPy no pregunta y abre una
+        // lista nueva que arranca al momento, a la vez que la otra.
+        // Antes se abría la lista nueva SIEMPRE, sin preguntar: era la queja del usuario
+        // («arrastro un archivo y me monta otra lista en vez de preguntar»).
+        var ocupada = current is not null && (IsListRunning(current) || ListFinished(current));
+        if (ocupada && !_settings.AskWhenBusy)
         {
             var heredado = currentDestination;
             var nueva = NewSideList(heredado);
@@ -210,10 +232,20 @@ public sealed partial class MainForm
             "Lista nueva, mismo destino",
             "Cancelar"
         };
+        var estadoLista = !ocupada
+            ? string.Empty
+            : EngineOf(current).IsPaused
+                ? "\n\nOJO: «" + current!.DisplayName + "» está EN PAUSA. Si los añades a esa misma lista, " +
+                  "esperarán ahí y se copiarán en cuanto le des a Reanudar."
+                : IsListRunning(current)
+                    ? "\n\nOJO: «" + current!.DisplayName + "» está COPIANDO. Si los añades a esa misma lista, " +
+                      "entran al final y se copian en cuanto termine la tanda de ahora."
+                    : "\n\nOJO: «" + current!.DisplayName + "» ya terminó. Si los añades a esa misma lista, " +
+                      "se copiarán solo los nuevos (lo ya copiado no se repite).";
         var elegido = PromptDialog.Ask(this, _palette,
             "Archivos soltados en XoPy",
             $"{Format.Files(paths.Count)} {Format.Plural(paths.Count, "listo", "listos")} para copiar. ¿Dónde van?",
-            $"Lista de ahora: «{current!.DisplayName}»  ·  destino: {destinoActual}\n\n" +
+            $"Lista de ahora: «{current!.DisplayName}»  ·  destino: {destinoActual}{estadoLista}\n\n" +
             "· Esta lista, mismo destino: se ponen al final de la lista que estás viendo y van a su misma carpeta.\n" +
             "· Esta lista, otro destino: se añaden a la misma lista, pero TODA la lista pasa a copiarse a la carpeta que elijas.\n" +
             "· Lista nueva, otro destino: se crea otra lista de copia y se elige a dónde va (puede copiarse A LA VEZ que la de ahora).\n" +
@@ -248,6 +280,16 @@ public sealed partial class MainForm
         UpdateButtons();
 
         var destinoFinal = destinoLista.Destination?.Trim() ?? string.Empty;
+        if (IsListRunning(destinoLista))
+        {
+            // Lo añadido a una lista que ya está copiando (o en pausa) se copia solo: al
+            // acabar la tanda de ahora arranca otra con lo que quedó pendiente.
+            _followUpOperation = OperationType.Copy;
+            SetStatus(EngineOf(destinoLista).IsPaused
+                ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» (EN PAUSA): se copiarán al reanudar."
+                : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copiarán al terminar la tanda de ahora.");
+            return;
+        }
         SetStatus(destinoFinal.Length > 0
             ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» → {destinoFinal}. Pulsa Copiar cuando quieras."
             : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}». Elige el destino y pulsa Copiar.");
@@ -355,6 +397,14 @@ public sealed partial class MainForm
             if (askDestination && (targetList ?? _activeList) is { } list &&
                 _items.Count > 0 && !AnyEngineRunning)
                 PromptDestinationForList(list, sayNothingIfCancelled: true);
+
+            // AÑADIR A UNA LISTA QUE ESTÁ COPIANDO (o en pausa) SIRVE DE ALGO. El motor
+            // trabaja sobre la instantánea que cogió al arrancar, así que lo que entra
+            // ahora no lo ve; se deja apuntado y, al terminar esa tanda, arranca sola otra
+            // con lo que quedó pendiente. Sin esto, los archivos se quedaban en la lista
+            // para siempre y parecía que «Añadir» no hacía nada.
+            if ((files.Count > 0 || scans.Count > 0) && IsListRunning(targetList ?? _activeList))
+                _followUpOperation = OperationType.Copy;
 
             UpdateJobs();
         }
@@ -752,6 +802,12 @@ public sealed partial class MainForm
         public int Index = -1;
         /// <summary>Niveles cuya línea vertical va pintada como RUTA (uno por bit).</summary>
         public int RouteMask;
+        /// <summary>
+        /// Niveles cuya línea de ruta SE ACABA en esta fila (aquí está el codo). La ruta
+        /// baja en escalera: cada nivel muere en la fila de su hijo en vez de seguir
+        /// bajando en paralelo al de dentro.
+        /// </summary>
+        public int RouteEnd;
         /// <summary>Niveles cuya línea de ruta ARRANCA en la mitad de esta fila.</summary>
         public int RouteStart;
         /// <summary>La fila es de la ruta marcada (el archivo y sus carpetas).</summary>
@@ -960,6 +1016,14 @@ public sealed partial class MainForm
     private int _rebuildCount;
 
     private void RebuildRows(Guid? keepVisible)
+    {
+        if (_list is null) return;
+        FreezeList(true);
+        try { RebuildRowsCore(keepVisible); }
+        finally { FreezeList(false); }
+    }
+
+    private void RebuildRowsCore(Guid? keepVisible)
     {
         if (_list is null) return;
         _rebuildCount++;
@@ -1811,7 +1875,7 @@ public sealed partial class MainForm
         // «Ctrl+O» y no pasaba nada.
         if (keyData == (Keys.Control | Keys.O))
         {
-            AddFiles();
+            AddItems();
             return true;
         }
         if (keyData == (Keys.Control | Keys.Shift | Keys.O))
@@ -2829,7 +2893,9 @@ public sealed partial class MainForm
     /// </summary>
     private string MultiThreadLabel()
     {
-        if (!_settings.MultiThreadCopy) return "no";
+        // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
+        // como un borrón. Pedido expreso del usuario.
+        if (!_settings.MultiThreadCopy) return "NO";
         // Con una copia en marcha se enseña lo que el motor está haciendo DE VERDAD (en un
         // disco mecánico baja solo a 1, por ejemplo); parada, lo que se usará.
         var engine = ViewEngine;
@@ -3243,6 +3309,41 @@ public sealed partial class MainForm
 
     [DllImport("user32.dll")]
     private static extern bool FlashWindow(IntPtr hwnd, bool invert);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam);
+
+    private const int WM_SETREDRAW = 0x000B;
+    private int _listFrozen;
+
+    /// <summary>
+    /// EL PARPADEO AL MOVER UN ARCHIVO O CAMBIAR DE LISTA. Rehacer las filas no es un
+    /// único repintado: BeginUpdate/EndUpdate deja pasar los de después (ajustar columnas,
+    /// devolver el desplazamiento a su sitio, tapar la franja de la barra…) y cada uno
+    /// enseña la lista a medio hacer. Con WM_SETREDRAW Windows no pinta NADA mientras dura
+    /// la faena y al soltarlo se pinta una sola vez, ya terminada.
+    /// Se cuentan las congelaciones: así se pueden anidar sin descongelar antes de tiempo.
+    /// </summary>
+    private void FreezeList(bool frozen)
+    {
+        if (_list is null) return;
+        try
+        {
+            if (frozen)
+            {
+                if (_listFrozen++ > 0) return;
+                if (!_list.IsHandleCreated) return;
+                SendMessage(_list.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                return;
+            }
+            if (_listFrozen == 0) return;
+            if (--_listFrozen > 0) return;
+            if (!_list.IsHandleCreated) return;
+            SendMessage(_list.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+            _list.Invalidate(true);
+        }
+        catch { _listFrozen = 0; }
+    }
 
     private ErrorChoice AskError(ErrorPrompt prompt)
     {
@@ -3791,8 +3892,10 @@ public sealed partial class MainForm
             _trayPaused = first.Paused;
             _trayError = first.Error;
             _trayJobs = jobs.Count;
+            // El icono de siempre es el de la copia 1; el numerito solo sale si hay más
+            // de una copia (con una sola no hay nada que distinguir).
             ReplaceTrayIcon(Icons.ProgressIcon(first.Percent, _settings.DarkTheme, first.Paused, first.Error,
-                first.Percent >= 100, jobs.Count));
+                first.Percent >= 100, jobs.Count > 1 ? 1 : 0));
             SetTrayText(jobs.Count > 1
                 ? $"XoPy — {jobs.Count} copias: " + string.Join(", ", jobs.Select(job => job.Percent + " %"))
                 : $"XoPy — {first.Percent} %" + (first.Paused ? " · en pausa" : string.Empty));
@@ -3805,7 +3908,7 @@ public sealed partial class MainForm
             var job = jobs[index];
             if (job.List is null) continue;
             alive.Add(job.List.Id);
-            ShowJobTray(job.List, index + 1, job.Percent, job.Paused, job.Error);
+            ShowJobTray(job.List, index + 1, jobs.Count, job.Percent, job.Paused, job.Error);
         }
         foreach (var id in _jobTrays.Keys.ToList())
         {
@@ -3861,7 +3964,7 @@ public sealed partial class MainForm
     }
 
     /// <summary>Crea (o pone al día) el icono de una copia concreta.</summary>
-    private void ShowJobTray(TransferList list, int number, int percent, bool paused, bool error)
+    private void ShowJobTray(TransferList list, int number, int total, int percent, bool paused, bool error)
     {
         try
         {
@@ -3882,7 +3985,7 @@ public sealed partial class MainForm
                 };
                 _jobTrays[list.Id] = icon;
             }
-            var state = $"{percent}:{paused}:{error}";
+            var state = $"{percent}:{paused}:{error}:{number}/{total}";
             if (_jobTrayState.TryGetValue(list.Id, out var before) && string.Equals(before, state, StringComparison.Ordinal))
             {
                 icon.Visible = true;
@@ -3890,7 +3993,8 @@ public sealed partial class MainForm
             }
             _jobTrayState[list.Id] = state;
             var previous = icon.Icon;
-            icon.Icon = Icons.ProgressIcon(percent, _settings.DarkTheme, paused, error, percent >= 100);
+            icon.Icon = Icons.ProgressIcon(percent, _settings.DarkTheme, paused, error, percent >= 100,
+                total > 1 ? number : 0);
             icon.Text = Trim63($"XoPy — copia {number}: {percent} %" + (paused ? " · en pausa" : string.Empty));
             icon.Visible = true;
             try { previous?.Dispose(); } catch { }

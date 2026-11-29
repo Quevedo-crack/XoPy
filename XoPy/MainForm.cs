@@ -459,7 +459,10 @@ public sealed partial class MainForm : Form
         AutoSize = false;
         // Con la lista oculta solo quedan la barra y la cabecera: el mínimo es ese alto
         // exacto, para que no quede ni un dedo de ventana vacía por debajo.
-        MinimumSize = compact ? new Size(560, CompactWindowHeight()) : new Size(820, 560);
+        // El mínimo nunca baja de lo que pide la barra de botones: si no, al cambiar de
+        // vista «Detener» volvía a esconderse en el desplegable.
+        var barraMinima = Math.Max(compact ? 560 : 820, ToolbarWidthNeeded());
+        MinimumSize = compact ? new Size(barraMinima, CompactWindowHeight()) : new Size(barraMinima, 560);
         // …Y EL MÁXIMO, EL MISMO. La vista reducida es una banda: si se puede estirar hacia
         // abajo, debajo de la cabecera queda un rectángulo negro enorme con nada dentro
         // (lo que el usuario fotografió). Se bloquea el alto —el ancho se sigue pudiendo
@@ -640,8 +643,8 @@ public sealed partial class MainForm : Form
         Ui.StyleMenu(menu, _palette);
 
         var file = new ToolStripMenuItem("Archivo");
-        file.DropDownItems.Add(MenuItem("Añadir archivos…", (_, _) => AddFiles(), Keys.Control | Keys.O));
-        file.DropDownItems.Add(MenuItem("Añadir carpeta…", (_, _) => AddFolder(), Keys.Control | Keys.Shift | Keys.O));
+        file.DropDownItems.Add(MenuItem("Añadir archivos o carpetas…", (_, _) => AddItems(), Keys.Control | Keys.O));
+        file.DropDownItems.Add(MenuItem("Añadir una carpeta (cuadro de Windows)…", (_, _) => AddFolder(), Keys.Control | Keys.Shift | Keys.O));
         file.DropDownItems.Add(new ToolStripSeparator());
         file.DropDownItems.Add(MenuItem("Abrir cola…", (_, _) => LoadQueueFile()));
         file.DropDownItems.Add(MenuItem("Abrir la última cola y reanudar", (_, _) => ResumeLastQueue()));
@@ -754,7 +757,7 @@ public sealed partial class MainForm : Form
         // flechita están «Carpetas…» y «Pegar lo copiado». Antes eran dos botones y el
         // usuario pidió quitar uno para dejar sitio al de las listas.
         _addButton = BarDropDown("Añadir", Icons.Add,
-            "Añadir archivos o carpetas a esta lista (admite las dos cosas)");
+            "Añadir a esta lista: archivos, carpetas o las dos cosas a la vez (Ctrl+O)");
         _addButton.ButtonClick += (_, _) => AddItems();
         _addButton.DropDownOpening += (_, _) => FillAddMenu(_addButton.DropDownItems);
         // LISTAS DE COPIA: todas las que hay, con su estado, para saltar de una a otra sin
@@ -775,7 +778,7 @@ public sealed partial class MainForm : Form
         _multiThreadButton = BarButton(MultiThreadLabel(), Icons.Lightning,
             (_, _) => ToggleMultiThread());
         _multiThreadButton.AutoSize = false;
-        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, "16", "no"), 36);
+        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.
@@ -794,7 +797,7 @@ public sealed partial class MainForm : Form
         // barra: estaban creados pero nunca se añadían, así que no se veían. Todo lo de las
         // listas de copia está ahora en el panel TRABAJOS, que es donde se distinguen por
         // color el estado de cada una.
-        var left = new ToolStrip
+        var left = _leftBar = new ToolStrip
         {
             Dock = DockStyle.Fill,
             GripStyle = ToolStripGripStyle.Hidden,
@@ -823,7 +826,7 @@ public sealed partial class MainForm : Form
         });
 
         // Barra derecha: siempre visible, nunca se recoge.
-        var right = new ToolStrip
+        var right = _rightBar = new ToolStrip
         {
             Dock = DockStyle.Fill,
             GripStyle = ToolStripGripStyle.Hidden,
@@ -847,8 +850,65 @@ public sealed partial class MainForm : Form
         return bar;
     }
 
+    /// <summary>Las dos mitades de la barra de herramientas, para poder medirlas.</summary>
+    private ToolStrip? _leftBar;
+    private ToolStrip? _rightBar;
+
     /// <summary>
-    /// Ancho fijo del botón del rayo (los archivos a la vez): su texto cambia —«no» o un
+    /// LO QUE MIDE LA BARRA DE VERDAD, con la letra que tenga Windows puesta. Los 860 px
+    /// de siempre bastaban al 100 %, pero con el tamaño de letra al 125 % la barra pide
+    /// más y «Detener» se escondía en el desplegable nada más abrir el programa: el
+    /// usuario tenía que ensanchar la ventana a mano cada vez. Ahora la ventana nace con
+    /// el ancho que haga falta para que SE VEA TODO desde el principio.
+    /// </summary>
+    /// <summary>
+    /// Sube el ancho mínimo de la ventana hasta lo que pide la barra y, si hace falta,
+    /// ensancha la ventana. Se llama VARIAS VECES: durante el arranque los botones aún no
+    /// se han medido (la barra pide de menos) y hay que repetirlo con la ventana ya
+    /// montada; también al cambiar de vista, que vuelve a fijar el mínimo.
+    /// </summary>
+    private int EnsureToolbarFits()
+    {
+        var barra = ToolbarWidthNeeded();
+        if (barra <= 0) return 0;
+        try
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            var tope = Math.Max(640, area.Width - 40);
+            var minimo = Math.Min(barra, tope);
+            if (minimo > MinimumSize.Width) MinimumSize = new Size(minimo, MinimumSize.Height);
+            if (Width < minimo) Width = minimo;
+        }
+        catch { }
+        return barra;
+    }
+
+    private int ToolbarWidthNeeded()
+    {
+        var needed = 0;
+        try
+        {
+            foreach (var strip in new[] { _leftBar, _rightBar })
+            {
+                if (strip is null) continue;
+                foreach (ToolStripItem item in strip.Items)
+                {
+                    if (!item.Available) continue;
+                    var width = item.Width;
+                    if (width <= 0) width = item.GetPreferredSize(Size.Empty).Width;
+                    needed += width + item.Margin.Horizontal;
+                }
+            }
+            // Relleno de la franja (10+10), separación entre las dos mitades y un poco de
+            // holgura para que el último botón no quede pegado al borde.
+            if (needed > 0) needed += 52;
+        }
+        catch { return 0; }
+        return needed;
+    }
+
+    /// <summary>
+    /// Ancho fijo del botón del rayo (los archivos a la vez): su texto cambia —«NO» o un
     /// número— y el botón no debe bailar. Ya no pone «Multihilo»: el rayo y la cifra lo
     /// dicen todo, que es lo que pidió el usuario.
     /// </summary>
@@ -2041,6 +2101,12 @@ public sealed partial class MainForm : Form
         // completa) y el usuario cuando la redimensiona a mano. Restaurar aquí el tamaño
         // guardado deshacía el arranque contraído: la ventana se abría grande.
         var workingArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+
+        // ANCHO MÍNIMO = LO QUE PIDE LA BARRA. Si los botones no caben, Windows esconde los
+        // últimos («Detener», el primero en caer) en el desplegable « » y el usuario abre
+        // el programa con medio juego de botones.
+        var barra = EnsureToolbarFits();
+
         var posX = _settings.WindowX != int.MinValue
             ? _settings.WindowX
             : workingArea.X + (workingArea.Width - Width) / 2;
@@ -2065,15 +2131,19 @@ public sealed partial class MainForm : Form
             // conservaba su alto grande y quedaba media pantalla negra debajo: ese es el
             // hueco que el usuario señala en cada captura.
             var compactHeight = CompactWindowHeight();
-            var compactWidth = Math.Max(560, Math.Min(
+            // El mínimo de la vista reducida también respeta la barra: en reducida la barra
+            // de botones sigue estando, y es justo donde más se nota que falte «Detener».
+            var compactMin = Math.Max(560, Math.Min(Math.Max(barra, ToolbarWidthNeeded()),
+                Math.Max(640, workingArea.Width - 40)));
+            var compactWidth = Math.Max(compactMin, Math.Min(
                 _settings.WindowWidth > 400 ? _settings.WindowWidth : Width, workingArea.Width));
-            MinimumSize = new Size(560, compactHeight);
+            MinimumSize = new Size(compactMin, compactHeight);
             try { Size = new Size(compactWidth, compactHeight); }
             catch { }
         }
         else if (_settings.WindowWidth > 400 && _settings.WindowHeight > 300)
         {
-            var width = Math.Min(_settings.WindowWidth, workingArea.Width);
+            var width = Math.Min(Math.Max(_settings.WindowWidth, MinimumSize.Width), workingArea.Width);
             var height = Math.Min(_settings.WindowHeight, workingArea.Height);
             try { Size = new Size(width, height); }
             catch { }
@@ -2575,6 +2645,18 @@ public sealed partial class MainForm : Form
                 Check(filaArchivo > 0 && filaCarpeta >= 0 && tramo == esperado,
                     $"la línea que une la carpeta con el archivo no va marcada entera ({tramo} de {esperado})");
                 Check(fuera == 0, $"la línea de la ruta se pinta en {fuera} filas que no son de la rama");
+
+                // ══ LA RUTA BAJA EN ESCALERA, SIN RAYAS DE SOBRA A LA IZQUIERDA ══════
+                // En la fila del archivo solo puede ir marcada la línea de SU nivel: las
+                // de los niveles de más afuera mueren antes, en la fila de su propia
+                // carpeta. Era lo que el usuario veía como tres rayas azules en paralelo.
+                var nivelPropio = RouteDepthAt(filaCarpeta) + 1;
+                var deMas = 0;
+                for (var capa = 1; capa < nivelPropio; capa++)
+                    if (RouteLevelMarked(filaArchivo, capa)) deMas++;
+                report.Add($"rayas_de_mas_a_la_izquierda={deMas},nivel_del_archivo={nivelPropio}");
+                Check(deMas == 0,
+                    $"en la fila del archivo se pintan {deMas} líneas de niveles de más afuera");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
             _list.SelectedItems.Clear();
@@ -2695,8 +2777,8 @@ public sealed partial class MainForm : Form
             Check(!rayoSi.Contains("ultihilo", StringComparison.OrdinalIgnoreCase)
                   && !rayoNo.Contains("ultihilo", StringComparison.OrdinalIgnoreCase),
                 "el botón del rayo sigue diciendo «multihilo»");
-            Check(rayoNo == "no" && int.TryParse(rayoSi, out _),
-                $"el botón del rayo debe decir «no» o un número, y dice «{rayoNo}» / «{rayoSi}»");
+            Check(rayoNo == "NO" && int.TryParse(rayoSi, out _),
+                $"el botón del rayo debe decir «NO» (en mayúsculas) o un número, y dice «{rayoNo}» / «{rayoSi}»");
 
             // ══════════ LOTE 2.7.2 nº 3 y 4: Pausar/Reanudar y la bandeja ═════════════
             var origenBoton = Path.Combine(folder, "botonOrigen");
@@ -3105,6 +3187,134 @@ public sealed partial class MainForm : Form
             var enC = Directory.GetFiles(destinoC, "*.bin").Length;
             report.Add($"destinoC={enC}");
             Check(enC == 600, $"la lista lanzada con otra en pausa no copió sus archivos (dejó {enC})");
+
+            // ══════════ LOTE 2.7.3 nº 1: UN SOLO BUSCADOR PARA TODO ═════════════════
+            // El cuadro de Windows obliga a elegir: o archivos o carpetas. El buscador
+            // propio enseña las dos cosas juntas y deja marcar la mezcla que sea.
+            var raizBuscador = Path.Combine(folder, "buscador");
+            var subBuscador = Path.Combine(raizBuscador, "una carpeta");
+            Directory.CreateDirectory(subBuscador);
+            File.WriteAllBytes(Path.Combine(raizBuscador, "suelto1.bin"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(raizBuscador, "suelto2.bin"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(subBuscador, "dentro.bin"), new byte[4096]);
+            using (var buscador = new PickerDialog(_palette, raizBuscador))
+            {
+                _ = buscador.Handle;   // sin enseñarlo: solo hace falta que exista
+                buscador.Navigate(raizBuscador);
+                var filas = buscador.RowCount;
+                var carpetas = buscador.FolderRows;
+                buscador.SelectAllRows();
+                var elegido = buscador.PickSelection();
+                var conArchivos = elegido.Count(ruta => File.Exists(ruta));
+                var conCarpetas = elegido.Count(ruta => Directory.Exists(ruta));
+                report.Add($"buscador_filas={filas},carpetas={carpetas},elegidos={elegido.Count}," +
+                           $"archivos={conArchivos},carpetas_elegidas={conCarpetas}");
+                Check(filas == 3 && carpetas == 1,
+                    $"el buscador no enseña juntas carpetas y archivos ({filas} filas, {carpetas} carpetas)");
+                Check(conArchivos == 2 && conCarpetas == 1,
+                    "el buscador no deja añadir archivos y carpetas a la vez");
+
+                // Y sin marcar nada vale la carpeta en la que estás.
+                buscador.Navigate(subBuscador);
+                var soloCarpeta = buscador.PickSelection();
+                report.Add("buscador_sin_marcar=" + soloCarpeta.Count);
+                Check(soloCarpeta.Count == 1 && Directory.Exists(soloCarpeta[0]),
+                    "sin marcar nada, el buscador no añade la carpeta en la que está");
+            }
+
+            // ══════════ LOTE 2.7.3 nº 2: el icono del reloj enseña LAS DOS COSAS ══════
+            static int Blancos(Bitmap mapaIcono, int desdeX, int desdeY, int anchoZona, int altoZona)
+            {
+                var cuenta = 0;
+                for (var px = desdeX; px < Math.Min(mapaIcono.Width, desdeX + anchoZona); px++)
+                for (var py = desdeY; py < Math.Min(mapaIcono.Height, desdeY + altoZona); py++)
+                {
+                    var tono = mapaIcono.GetPixel(px, py);
+                    if (tono.A > 150 && tono.R > 200 && tono.G > 200 && tono.B > 200) cuenta++;
+                }
+                return cuenta;
+            }
+            using (var iconoUno = Icons.ProgressIcon(57, true, false, false, false, 0))
+            using (var iconoDos = Icons.ProgressIcon(57, true, false, false, false, 2))
+            using (var mapaUno = iconoUno.ToBitmap())
+            using (var mapaDos = iconoDos.ToBitmap())
+            {
+                var cifraSola = Blancos(mapaUno, 0, 0, 42, 50);
+                var cifraConDos = Blancos(mapaDos, 0, 0, 42, 50);
+                var numeroCopia = Blancos(mapaDos, 43, 8, 21, 48);
+                report.Add($"icono_porciento_solo={cifraSola},porciento_con_dos={cifraConDos},numero_copia={numeroCopia}");
+                Check(cifraConDos > 60, "con dos copias el porcentaje desaparece del icono de la bandeja");
+                Check(numeroCopia > 20, "el número de la copia no se ve en el icono de la bandeja");
+            }
+
+            // ══════════ LOTE 2.7.3 nº 3: añadir a una lista EN PAUSA ═════════════════
+            // No puede abrir otra lista por su cuenta: lo añadido entra en la que está
+            // parada y sale en cuanto se reanuda.
+            var origenEnPausa = Path.Combine(folder, "enPausaOrigen");
+            var destinoEnPausa = Path.Combine(folder, "enPausaDestino");
+            var extraEnPausa = Path.Combine(folder, "enPausaExtra");
+            Directory.CreateDirectory(origenEnPausa);
+            Directory.CreateDirectory(destinoEnPausa);
+            Directory.CreateDirectory(extraEnPausa);
+            var rellenoEnPausa = new byte[64 * 1024];
+            for (var i = 1; i <= 200; i++) File.WriteAllBytes(Path.Combine(origenEnPausa, $"p{i}.bin"), rellenoEnPausa);
+            for (var i = 1; i <= 5; i++) File.WriteAllBytes(Path.Combine(extraEnPausa, $"x{i}.bin"), rellenoEnPausa);
+
+            var listaPausa = new TransferList { Name = "En pausa", Destination = destinoEnPausa };
+            _lists.Add(listaPausa);
+            SwitchToList(listaPausa);
+            _destination.Text = destinoEnPausa;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenEnPausa, "*.bin"), askDestination: false));
+            _settings.SpeedLimitMiB = 4;          // para que dé tiempo a pausarla
+            var motorPausa = EngineOf(listaPausa);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motorPausa.IsRunning, 15000);
+            TogglePause();
+            Pump(200);
+            _settings.SpeedLimitMiB = 0;
+            report.Add("pausa_lista_parada=" + motorPausa.IsPaused);
+
+            var listasAntes = _lists.Count;
+            var itemsAntes = listaPausa.Items.Count;
+            _followUpOperation = null;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(extraEnPausa, "*.bin"), askDestination: false));
+            var listasDespues = _lists.Count;
+            var entraronAqui = listaPausa.Items.Count - itemsAntes;
+            report.Add($"pausa_listas={listasAntes}->{listasDespues},anadidos_en_la_misma={entraronAqui}," +
+                       $"apuntado_para_copiar={_followUpOperation is not null}");
+            Check(listasDespues == listasAntes,
+                "añadir a una lista EN PAUSA abrió otra lista de copia en vez de meterlos en la suya");
+            Check(entraronAqui == 5, $"los archivos no entraron en la lista en pausa (entraron {entraronAqui} de 5)");
+            Check(_followUpOperation is not null,
+                "lo añadido a la lista en pausa no queda apuntado para copiarse al reanudar");
+
+            SwitchToList(listaPausa);
+            TogglePause();                        // reanudar
+            // Son DOS tandas: la que estaba en pausa y, detrás, la de lo recién añadido.
+            // Por eso se espera a los archivos, no a que el motor pare (entre tanda y
+            // tanda para un instante y se daría por terminado antes de tiempo).
+            WaitUntil(() => Directory.GetFiles(destinoEnPausa, "*.bin").Length >= 205, 240000);
+            WaitForEngineIdle(60000);
+            Pump(500);
+            var copiadosPausa = Directory.GetFiles(destinoEnPausa, "*.bin").Length;
+            report.Add($"pausa_copiados={copiadosPausa}");
+            Check(copiadosPausa == 205,
+                $"al reanudar no se copió todo lo de la lista en pausa ({copiadosPausa} de 205)");
+
+            // ══════════ LOTE 2.7.3 nº 4: «Detener» no se esconde al abrir ════════════
+            EnsureToolbarFits();
+            var pideLaBarra = ToolbarWidthNeeded();
+            var detenerEscondido = _stopButton is not null && _stopButton.IsOnOverflow;
+            report.Add($"barra_pide={pideLaBarra},ancho_minimo={MinimumSize.Width},ancho={Width}," +
+                       $"detener_escondido={detenerEscondido}");
+            Check(pideLaBarra <= 0 || MinimumSize.Width >= Math.Min(pideLaBarra, 1600),
+                $"la ventana nace más estrecha ({MinimumSize.Width}) de lo que pide la barra ({pideLaBarra})");
+            Check(!detenerEscondido, "«Detener» sale escondido en el desplegable con el ancho de salida");
+
+            // La lista no puede quedarse congelada: si el contador se descuadra, se queda
+            // sin repintar para siempre.
+            report.Add("lista_congelada=" + _listFrozen);
+            Check(_listFrozen == 0, "la lista se quedó congelada (el contador de repintado está descuadrado)");
 
             // ══════════ al terminar: la lista se va al Historial y empieza otra limpia ══
             _archiveWhenFinished = true;
@@ -4124,6 +4334,12 @@ public sealed partial class MainForm : Form
             try { ApplyCopierReplacement(); Program.Log("MF14. ApplyCopierReplacement done"); }
             catch (Exception ex) { Program.Log("MF14. ApplyCopierReplacement FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
 
+            // Con la ventana ya montada los botones SÍ están medidos: ahora es cuando se
+            // sabe de verdad cuánto pide la barra (al arrancar pedía de menos y «Detener»
+            // seguía escondiéndose con la letra de Windows al 125 %).
+            try { EnsureToolbarFits(); }
+            catch (Exception ex) { Program.Log("EnsureToolbarFits FATAL: " + ex.Message); }
+
             Program.Log("MF15. InstallShellHookIfNeeded start");
             try { InstallShellHookIfNeeded(); Program.Log("MF15. InstallShellHookIfNeeded done"); }
             catch (Exception ex) { Program.Log("MF15. InstallShellHookIfNeeded FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
@@ -4516,7 +4732,16 @@ public sealed partial class MainForm : Form
     private void SwitchToList(TransferList? list)
     {
         if (list is null) return;
+        // Cambiar de lista cambia TODO lo que se ve: filas, destino, botones, trabajos.
+        // Sin congelar la lista, cada paso se pintaba por su cuenta y el salto de una lista
+        // a otra se veía como un pestañeo. Ahora se pinta una sola vez, al final.
+        FreezeList(true);
+        try { SwitchToListCore(list); }
+        finally { FreezeList(false); }
+    }
 
+    private void SwitchToListCore(TransferList list)
+    {
         _activeList = list;
         _items = list.Items;
         ResetVisualOrder();
@@ -4893,14 +5118,23 @@ public sealed partial class MainForm : Form
             changeDestination = true;
         }
 
-        // Última red: venga de donde venga la decisión (cuadro incluido), NUNCA se añade a
-        // una lista que está copiando, en pausa o YA TERMINADA. Se abre otra y se copia a
-        // la vez. Así pegar hace algo SIEMPRE.
-        if (target is not null && (IsListRunning(target) || ListFinished(target)))
+        // Última red: si la lista elegida está COPIANDO o YA TERMINÓ, se abre otra y se
+        // copia a la vez. Pero UNA LISTA EN PAUSA SÍ ADMITE COSAS NUEVAS: los archivos se
+        // quedan esperando dentro y salen en cuanto se pulsa Reanudar. Antes también se le
+        // montaba una lista nueva y el usuario se encontraba dos listas donde quería una
+        // (su queja: «le doy añadir a la lista en pausa e igual me abre una lista nueva»).
+        var enPausa = target is not null && EngineOf(target).IsPaused;
+        if (target is not null && !enPausa && (IsListRunning(target) || ListFinished(target)))
         {
             var heredado = !string.IsNullOrWhiteSpace(resolvedDestination) ? resolvedDestination : target.Destination;
             target = NewSideList(heredado);
             changeDestination = !string.IsNullOrWhiteSpace(resolvedDestination);
+        }
+        else if (enPausa)
+        {
+            // Lo que entra en una lista en pausa se copia al reanudar: queda apuntado para
+            // que arranque otra tanda con lo pendiente en cuanto acabe la de ahora.
+            _followUpOperation = OperationType.Copy;
         }
 
         SwitchToList(target);

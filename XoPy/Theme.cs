@@ -246,8 +246,12 @@ public static class Icons
         return path;
     }
 
+    /// <param name="copy">
+    /// QUÉ COPIA ES (1, 2, 3…), para distinguir un icono de otro cuando hay varias a la
+    /// vez. 0 = copia única, sin numerito.
+    /// </param>
     public static Icon ProgressIcon(int percent, bool dark, bool paused = false, bool error = false, bool completed = false,
-        int jobs = 1)
+        int copy = 0)
     {
         var clamped = Math.Clamp(percent, 0, 100);
         // Icono del área de notificación (junto al reloj). Windows lo enseña a 16 px: el
@@ -273,36 +277,49 @@ public static class Icons
 
             using var white = new SolidBrush(Color.White);
 
+            // CON VARIAS COPIAS, EL ICONO SE PARTE EN DOS. Antes el número de la copia iba
+            // en una chapa encima del porcentaje y, a 16 px —que es como lo enseña
+            // Windows—, se tapaban el uno al otro y no se leía ninguno de los dos. Ahora
+            // el porcentaje se queda con la parte ancha de la izquierda y la copia tiene
+            // su propia banda a la derecha, más oscura: las dos cosas se ven a la vez.
+            var band = copy > 0 ? 22 : 0;
+            var main = box - band;
+
             if (paused)
             {
-                graphics.FillRectangle(white, 20, 16, 8, 32);
-                graphics.FillRectangle(white, 36, 16, 8, 32);
+                var barWidth = copy > 0 ? 6 : 8;
+                var gap = copy > 0 ? 12 : 16;
+                var left = (main - (gap + barWidth)) / 2;
+                graphics.FillRectangle(white, left, 16, barWidth, 32);
+                graphics.FillRectangle(white, left + gap, 16, barWidth, 32);
             }
             else
             {
                 // Cifras lo más grandes que quepan ENTERAS: el tamaño se mide, no se adivina
                 // por el número de dígitos (así «100» ya no pierde el último cero).
                 var label = clamped.ToString();
-                DrawFittedNumber(graphics, label, new RectangleF(3, 1, box - 6, box - 15), white, 54f);
+                DrawFittedNumber(graphics, label, new RectangleF(3, 1, main - 6, box - 15), white, 54f);
 
                 // Franja de progreso en la base: se entiende de un vistazo aun sin leer el número.
                 using var trackBrush = new SolidBrush(Color.FromArgb(90, 0, 0, 0));
-                graphics.FillRectangle(trackBrush, 6, box - 11, box - 12, 6);
-                var width = (int)Math.Round((box - 12) * clamped / 100.0);
+                graphics.FillRectangle(trackBrush, 6, box - 11, main - 12, 6);
+                var width = (int)Math.Round((main - 12) * clamped / 100.0);
                 if (width > 0) graphics.FillRectangle(white, 6, box - 11, width, 6);
             }
 
-            // VARIAS COPIAS A LA VEZ: una chapita en la esquina con cuántas quedan. El
-            // número grande es el de la que está copiando ahora mismo; la chapa avisa de
-            // que detrás vienen más, y va bajando según terminan.
-            if (jobs > 1)
+            if (copy > 0)
             {
-                var badge = new Rectangle(box - 30, 0, 30, 28);
-                using (var badgeBrush = new SolidBrush(Color.FromArgb(28, 28, 28)))
-                using (var shape = RoundedRect(badge, 10))
-                    graphics.FillPath(badgeBrush, shape);
-                DrawFittedNumber(graphics, jobs > 9 ? "9+" : jobs.ToString(),
-                    new RectangleF(badge.X + 2, badge.Y + 1, badge.Width - 4, badge.Height - 3), white, 24f);
+                // La banda se recorta con la silueta redondeada del icono para que no
+                // asome por las esquinas.
+                using (var shape = RoundedRect(new Rectangle(0, 0, box, box), 12))
+                {
+                    graphics.SetClip(shape);
+                    using (var bandBrush = new SolidBrush(Color.FromArgb(26, 26, 26)))
+                        graphics.FillRectangle(bandBrush, main, 0, band, box);
+                    graphics.ResetClip();
+                }
+                DrawFittedNumber(graphics, copy > 9 ? "+" : copy.ToString(),
+                    new RectangleF(main + 1, 10, band - 2, box - 20), white, 38f);
             }
             _ = dark;
         }
