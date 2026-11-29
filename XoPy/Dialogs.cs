@@ -102,6 +102,11 @@ internal sealed class PromptDialog : Form
 
         var detailText = (detail ?? string.Empty).Replace("\r\n", "\n").Replace("\n", "\r\n");
         var detailFont = new Font("Segoe UI", 8.25f);
+        // EL TEXTO SE PARTE POR LAS PALABRAS, NO POR LA MITAD DE UNA. El ajuste del
+        // TextBox dejaba renglones como «…no se ha podido abrir. Cié» / «rralo y vuelve a
+        // intentarlo» (está en la captura del usuario). Se parte aquí, a mano y midiendo
+        // con la letra de verdad, y al control le llega ya repartido.
+        detailText = WrapWords(detailText, detailFont, inner - 24);
         // El alto se MIDE con el texto real. Antes eran 76 px fijos: el mensaje salía
         // recortado y, encima, con la barra de desplazamiento bajada, así que se leía por la
         // mitad («…bloqueado, activa Copiar archivos bloqueados en Opciones»).
@@ -189,6 +194,51 @@ internal sealed class PromptDialog : Form
         };
         AcceptButton = buttonRow.Controls.Count > 0 ? buttonRow.Controls[buttonRow.Controls.Count - 1] as Button : null;
         CancelButton = buttonRow.Controls.Count > 0 ? buttonRow.Controls[0] as Button : null;
+    }
+
+    /// <summary>
+    /// Reparte el texto en renglones que quepan en <paramref name="width"/> píxeles
+    /// cortando SIEMPRE por un hueco entre palabras. Si una sola palabra no cabe (una ruta
+    /// larga, por ejemplo), se parte por la última barra de carpeta y, si tampoco la hay,
+    /// por donde toque: más vale una ruta partida por una barra que una palabra partida.
+    /// </summary>
+    private static string WrapWords(string text, Font font, int width)
+    {
+        if (string.IsNullOrEmpty(text) || width < 60) return text;
+
+        int Ancho(string value) => TextRenderer.MeasureText(value, font,
+            new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+
+        var salida = new StringBuilder();
+        foreach (var parrafo in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (salida.Length > 0) salida.Append("\r\n");
+            if (parrafo.Length == 0) continue;
+
+            var linea = new StringBuilder();
+            foreach (var palabra in parrafo.Split(' '))
+            {
+                var candidata = linea.Length == 0 ? palabra : linea + " " + palabra;
+                if (Ancho(candidata) <= width) { linea.Clear().Append(candidata); continue; }
+
+                if (linea.Length > 0) { salida.Append(linea).Append("\r\n"); linea.Clear(); }
+
+                // La palabra sola tampoco cabe: se parte por barras de carpeta si las tiene.
+                var resto = palabra;
+                while (Ancho(resto) > width && resto.Length > 1)
+                {
+                    var corte = resto.Length;
+                    while (corte > 1 && Ancho(resto[..corte]) > width) corte--;
+                    var barra = resto.LastIndexOfAny(new[] { '\\', '/' }, Math.Min(corte, resto.Length - 1));
+                    if (barra > 0) corte = barra + 1;
+                    salida.Append(resto[..corte]).Append("\r\n");
+                    resto = resto[corte..];
+                }
+                linea.Append(resto);
+            }
+            salida.Append(linea);
+        }
+        return salida.ToString();
     }
 
     public static int Ask(IWin32Window owner, Palette palette, string title, string message, string? detail, string[] buttons)
@@ -1386,6 +1436,16 @@ internal sealed class HistoryDialog : Form
     public bool Modified { get; private set; }
     public IReadOnlyList<HistoryEntry> Entries => _entries;
 
+    /// <summary>
+    /// Entrada que el usuario quiere DEVOLVER A TRABAJOS (null si no ha pedido ninguna).
+    /// El historial deja así de ser solo un papel: una copia detenida se recupera desde
+    /// aquí con sus mismos archivos y su mismo destino.
+    /// </summary>
+    public HistoryEntry? RestoreRequest { get; private set; }
+
+    /// <summary>true si además de devolverla hay que reanudarla al momento.</summary>
+    public bool RestoreAndStart { get; private set; }
+
     public HistoryDialog(List<HistoryEntry> entries, Palette palette)
     {
         _entries = entries.ToList();
@@ -1535,7 +1595,42 @@ internal sealed class HistoryDialog : Form
         var remove = Ui.DialogButton("Borrar entrada", palette);
         remove.Click += (_, _) => RemoveSelected();
 
+        // ═══ DEVOLVER A TRABAJOS ═══
+        // Una copia detenida (o terminada) vuelve a la columna de listas con sus mismos
+        // archivos y su mismo destino. «Reanudar» además la pone en marcha: lo que ya esté
+        // copiado en el destino se salta solo, así que sigue por donde iba.
+        var restore = Ui.DialogButton("Devolver a Trabajos", palette);
+        var resume = Ui.DialogButton("Devolver y reanudar", palette);
+        void Restore(bool start)
+        {
+            if (Selected() is not { } entry) return;
+            if (!entry.CanRestore)
+            {
+                MessageBox.Show(this, "De esa copia no se guardó de dónde salía, así que no se puede devolver a Trabajos.\n\n"
+                                      + "Las copias hechas a partir de ahora sí se podrán recuperar desde aquí.",
+                    "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            RestoreRequest = entry;
+            RestoreAndStart = start;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+        restore.Click += (_, _) => Restore(false);
+        resume.Click += (_, _) => Restore(true);
+        void RefreshRestoreButtons()
+        {
+            var entry = Selected();
+            restore.Enabled = entry is { CanRestore: true };
+            resume.Enabled = entry is { CanRestore: true };
+        }
+        _list.SelectedIndexChanged += (_, _) => RefreshRestoreButtons();
+        _list.DoubleClick += (_, _) => Restore(false);
+        RefreshRestoreButtons();
+
         buttons.Controls.Add(close);
+        buttons.Controls.Add(resume);
+        buttons.Controls.Add(restore);
         buttons.Controls.Add(exportHtml);
         buttons.Controls.Add(export);
         buttons.Controls.Add(clear);
@@ -1597,6 +1692,10 @@ internal sealed class HistoryDialog : Form
         base.Dispose(disposing);
     }
 
+    /// <summary>La entrada marcada ahora mismo, o null si no hay ninguna.</summary>
+    private HistoryEntry? Selected()
+        => _list.SelectedItems.Count > 0 ? _list.SelectedItems[0].Tag as HistoryEntry : null;
+
     private void FillList()
     {
         // Con el historial vacío se esconde la lista entera y se enseña el aviso: así no queda
@@ -1619,6 +1718,7 @@ internal sealed class HistoryDialog : Form
                 Format.Speed(entry.BytesPerSecond),
                 entry.ResultText
             });
+            if (entry.Stopped) row.ToolTipText = "Copia detenida por ti. Se puede devolver a Trabajos y seguir donde se quedó.";
             row.Tag = entry;
             _list.Items.Add(row);
         }

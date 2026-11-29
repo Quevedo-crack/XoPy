@@ -1126,7 +1126,8 @@ public sealed partial class MainForm
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XoPy", "transfer.log");
             if (!File.Exists(path)) return "(el registro todavía está vacío)";
             var info = new FileInfo(path);
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
             var start = Math.Max(0, info.Length - 160 * 1024);
             stream.Seek(start, SeekOrigin.Begin);
             using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -2181,13 +2182,18 @@ public sealed partial class MainForm
                 break;
             }
             case 2:
+                // EL TAMAÑO DE LAS CARPETAS, EN DORADO. Una carpeta no pesa: lo que se ve
+                // ahí es la suma de todo lo que lleva dentro, y mezclarlo con el tamaño de
+                // cada archivo en el mismo gris obligaba a leer la sangría para saber qué
+                // era cada cifra.
                 TextRenderer.DrawText(e.Graphics, item.SizeText, _list.Font,
                     new Rectangle(e.Bounds.Left, top, Math.Max(0, e.Bounds.Width - 12), height),
-                    _palette.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    IsGroupRow(item) ? _palette.Folder : _palette.Muted,
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 break;
             case 3:
             {
-                var color = StateColor(item);
+                var color = GroupAwareColor(item);
                 var glyph = item.State switch
                 {
                     ItemState.Completed => Icons.Check,
@@ -2232,13 +2238,17 @@ public sealed partial class MainForm
                 if (barWidth >= 12)
                 {
                     var bar = new Rectangle(e.Bounds.Left + 6, top + (height - 10) / 2, barWidth, 10);
-                    Ui.DrawProgress(e.Graphics, bar, percent, _palette, StateColor(item));
+                    // La barra de una carpeta va en dorado: es el avance DEL CONJUNTO, no
+                    // el de un archivo. Así se sigue de un vistazo por dónde va cada
+                    // carpeta sin tener que sumar sus archivos con la vista.
+                    Ui.DrawProgress(e.Graphics, bar, percent, _palette, GroupAwareColor(item));
                     textLeft = bar.Right + 6;
                 }
                 // Si la columna es tan estrecha que no caben barra y número, se queda el
                 // número: es el dato, la barra es solo el adorno.
                 TextRenderer.DrawText(e.Graphics, text, _percentFont,
-                    new Rectangle(textLeft, top, Math.Max(0, e.Bounds.Right - textLeft - 6), height), _palette.Muted,
+                    new Rectangle(textLeft, top, Math.Max(0, e.Bounds.Right - textLeft - 6), height),
+                    IsGroupRow(item) ? _palette.Folder : _palette.Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 break;
             }
@@ -2254,6 +2264,23 @@ public sealed partial class MainForm
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 break;
         }
+    }
+
+    /// <summary>
+    /// ¿Esta fila es una CARPETA (o subcarpeta)? Lo que enseña no es un archivo sino el
+    /// resumen de lo que lleva dentro, y por eso se pinta en dorado.
+    /// </summary>
+    private static bool IsGroupRow(TransferItem item) => item.Kind is ItemKind.Folder or ItemKind.DirectoryEntry;
+
+    /// <summary>
+    /// Color del estado y del progreso teniendo en cuenta si la fila es una carpeta. El
+    /// rojo de los errores manda SIEMPRE: una carpeta con un fallo dentro tiene que
+    /// seguir viéndose en rojo, el dorado es para lo demás.
+    /// </summary>
+    private Color GroupAwareColor(TransferItem item)
+    {
+        if (item.State is ItemState.Failed) return _palette.Danger;
+        return IsGroupRow(item) ? _palette.Folder : StateColor(item);
     }
 
     private Color StateColor(TransferItem item) => item.State switch
@@ -2343,7 +2370,12 @@ public sealed partial class MainForm
                 ? Measure(_list.Columns[index].Text, _headerFont) + 26
                 : 0;
 
-        var rows = Math.Min(_list.Items.Count, 400);
+        // SE MIRAN TODAS LAS FILAS, no las 400 primeras. El bucle solo compara longitudes
+        // de texto (medir de verdad se hace una sola vez al final), así que recorrerlas
+        // todas no cuesta nada; con el tope de 400, en una lista larga la ruta más larga
+        // quedaba fuera de la cuenta y la columna se quedaba corta justo donde hacía
+        // falta. «Que se vea entera siempre que sea posible» era esto.
+        var rows = _list.Items.Count;
         var nombreLargo = string.Empty;
         var sangriaLarga = 0;
         var subLarga = string.Empty;
@@ -2383,7 +2415,12 @@ public sealed partial class MainForm
         if (_list.Columns[4].Width > 0)
             widths[4] = Math.Max(widths[4], Measure("100 %", _percentFont) + 112);
 
-        for (var index = 0; index < 7; index++) widths[index] = Math.Min(widths[index], 1400);
+        // Tope por columna. El de la PRIMERA es mucho más alto que el resto: ahí va la
+        // ruta completa («E:\0000000\Need for Speed Most Wanted\MOVIES\…»), y con 1400 px
+        // para todas se recortaba con puntos suspensivos aunque hubiera sitio de sobra
+        // para desplazar la lista a lo ancho.
+        widths[0] = Math.Min(widths[0], 2600);
+        for (var index = 1; index < 7; index++) widths[index] = Math.Min(widths[index], 1400);
 
         // LAS COLUMNAS NO BAILAN. Mientras se copia, las filas entran y salen de la vista
         // («En cola» se vacía archivo a archivo) y, si el ancho se recalculase a la baja

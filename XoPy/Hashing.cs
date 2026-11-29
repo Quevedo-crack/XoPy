@@ -33,7 +33,12 @@ public static class Hashing
         var buffer = (int)Math.Clamp(length > 0 ? length : 64L * 1024, 4 * 1024, 1024 * 1024);
         var mode = FileOptions.SequentialScan;
         if (length > 1024 * 1024) mode |= FileOptions.Asynchronous;
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, buffer, mode);
+        // CON FileShare.Delete. Sin él, mientras XoPy comprueba un archivo NADIE puede
+        // moverlo ni borrarlo: Windows contesta «lo está usando otro programa (error 32)».
+        // Es exactamente lo que pasaba al copiar un archivo y cortarlo justo después: el
+        // programa que lo tenía abierto era XoPy.
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, buffer, mode);
         return algorithm switch
         {
             VerifyAlgorithm.Crc32 => await Crc32Async(stream, token).ConfigureAwait(false),

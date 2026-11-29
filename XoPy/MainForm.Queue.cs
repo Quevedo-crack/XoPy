@@ -156,6 +156,10 @@ public sealed partial class MainForm
         if (items.Count == 0) items.Add(new ToolStripMenuItem("(todavía no hay listas)") { Enabled = false });
         items.Add(new ToolStripSeparator());
         items.Add(MenuItem("Lista nueva", (_, _) => SwitchToList(NewSideList(_destination.Text))));
+        // Guardar y volver a abrir una lista, también desde aquí: es donde el usuario está
+        // mirando cuando se le ocurre que quiere conservarla para otro día.
+        items.Add(MenuItem("Guardar esta lista…", (_, _) => SaveQueueFile()));
+        items.Add(MenuItem("Abrir una lista guardada…", (_, _) => _ = LoadListFileAsync()));
     }
 
     /// <summary>Cuánto lleva copiado una lista, en tanto por ciento.</summary>
@@ -294,6 +298,33 @@ public sealed partial class MainForm
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
+
+        // ═══ Y AHORA, ¿QUÉ HAGO CON ELLA? ═══
+        // Al crear una lista nueva y elegirle carpeta, XoPy se quedaba ahí parado: lista
+        // montada y a esperar que alguien se acordara de pulsar Copiar. Ahora se pregunta
+        // en el momento —copiar, mover o dejarla preparada—, que es lo que el usuario
+        // tenía en la cabeza al arrastrar los archivos.
+        if (nuevaLista && !IsListRunning(destinoLista)
+            && !string.IsNullOrWhiteSpace(destinoLista.Destination))
+        {
+            var queHacer = PromptDialog.Ask(this, _palette,
+                "Lista nueva preparada",
+                $"«{destinoLista.DisplayName}» ya tiene {Format.Files(paths.Count)} y su carpeta. ¿Qué hago?",
+                $"Destino: {destinoLista.Destination}\n\n" +
+                "· Copiar ahora: arranca al momento, a la vez que las demás copias que haya en marcha.\n" +
+                "· Mover ahora: lo mismo, pero los archivos se quitan del origen al terminar.\n" +
+                "· Dejarla preparada: no se toca nada; la lista se queda en Trabajos y arranca cuando pulses Copiar.",
+                new[] { "Copiar ahora", "Mover ahora", "Dejarla preparada" });
+            if (queHacer is 0 or 1)
+            {
+                var operacion = queHacer == 0 ? OperationType.Copy : OperationType.Move;
+                SetStatus($"«{destinoLista.DisplayName}» → {destinoLista.Destination}");
+                StartTransfer(operacion);
+                return;
+            }
+            SetStatus($"«{destinoLista.DisplayName}» preparada con {Format.Files(paths.Count)} → {destinoLista.Destination}. Pulsa Copiar cuando quieras.");
+            return;
+        }
 
         var destinoFinal = destinoLista.Destination?.Trim() ?? string.Empty;
         if (IsListRunning(destinoLista))
@@ -964,7 +995,7 @@ public sealed partial class MainForm
             // Las carpetas CON CONTENIDO no ocupan sitio por sí mismas: salen como cabecera
             // delante de cada tramo de archivos suyos.
             if (ChildCount(item) > 0) continue;
-            if (IsFinished(item) != _showFinished) continue;
+            if (ViewOf(item) != _queueView) continue;
 
             var chain = ChainOf(item, byId);
             var common = 0;
@@ -1023,19 +1054,32 @@ public sealed partial class MainForm
     private List<TransferItem> OrderedLeaves() => BuildRowPlan().Where(row => !row.Header).Select(row => row.Item).ToList();
 
     /// <summary>
-    /// ¿Este archivo ya está hecho? «En cola» muestra lo que falta por copiar (incluido lo
-    /// que se está copiando ahora o lo que falló, que hay que reintentar); «Finalizados»
-    /// muestra lo ya terminado. Es lo que pedía el usuario: al ordenar por tamaño, la lista
-    /// de siempre solo enseña lo pendiente.
+    /// EN QUÉ PESTAÑA CAE CADA ARCHIVO. Son tres, no dos:
+    ///   · «En cola»      → lo que falta: pendiente, midiéndose, copiándose o en pausa.
+    ///   · «Finalizados»  → SOLO lo que se copió de verdad y entero.
+    ///   · «Errores»      → lo que, por lo que sea, NO se copió: fallos, cancelados y
+    ///                      saltados (incluido lo que ya estaba en el destino).
+    /// Antes lo saltado se colaba en «Finalizados» y parecía copiado; eso es justo lo que
+    /// el usuario no quería: «que no vaya a finalizados».
     /// </summary>
-    private static bool IsFinished(TransferItem item)
-        => item.State is ItemState.Completed or ItemState.Skipped;
-
-    /// <summary>Cambia entre «En cola» y «Finalizados» sin perder la selección.</summary>
-    private void SetQueueView(bool finished)
+    private static QueueView ViewOf(TransferItem item) => item.State switch
     {
-        if (_showFinished == finished) return;
-        _showFinished = finished;
+        ItemState.Completed => QueueView.Finished,
+        ItemState.Failed or ItemState.Cancelled or ItemState.Skipped => QueueView.Errors,
+        _ => QueueView.Queued
+    };
+
+    /// <summary>
+    /// ¿Este archivo ya salió de «En cola»? Sirve para recortar filas y para saber cuándo
+    /// la lista ha terminado; lo que distingue «copiado» de «no copiado» es <see cref="ViewOf"/>.
+    /// </summary>
+    private static bool IsFinished(TransferItem item) => ViewOf(item) != QueueView.Queued;
+
+    /// <summary>Cambia de pestaña sin perder la selección.</summary>
+    private void SetQueueView(QueueView view)
+    {
+        if (_queueView == view) return;
+        _queueView = view;
         RebuildRows();
         UpdateQueueViewButtons();
         UpdateFooter();
@@ -1044,17 +1088,32 @@ public sealed partial class MainForm
 
     private void UpdateQueueViewButtons()
     {
-        if (_viewQueueButton is null || _viewDoneButton is null) return;
+        if (_viewQueueButton is null || _viewDoneButton is null || _viewErrorButton is null) return;
         var files = _items.Where(item => item.Kind != ItemKind.Folder).ToList();
-        var done = files.Count(IsFinished);
-        var pending = files.Count - done;
+        var done = files.Count(item => ViewOf(item) == QueueView.Finished);
+        var failed = files.Count(item => ViewOf(item) == QueueView.Errors);
+        var pending = files.Count - done - failed;
         _viewQueueButton.Text = $"En cola ({pending})";
         _viewDoneButton.Text = $"Finalizados ({done})";
-        foreach (var (button, active) in new[] { (_viewQueueButton, !_showFinished), (_viewDoneButton, _showFinished) })
+        _viewErrorButton.Text = $"Errores ({failed})";
+        // La pestaña de errores solo se enseña cuando hay alguno: con la lista limpia no
+        // tiene sentido ofrecer una pestaña que siempre está vacía.
+        _viewErrorButton.Visible = failed > 0 || _queueView == QueueView.Errors;
+        foreach (var (button, active) in new[]
+                 {
+                     (_viewQueueButton, _queueView == QueueView.Queued),
+                     (_viewDoneButton, _queueView == QueueView.Finished),
+                     (_viewErrorButton, _queueView == QueueView.Errors)
+                 })
         {
-            button.BackColor = active ? _palette.Accent : _palette.Raised;
-            button.ForeColor = active ? Color.White : _palette.Muted;
-            button.FlatAppearance.BorderColor = active ? _palette.Accent : _palette.Border;
+            // Los errores llevan su propio color cuando están delante: enseñar «Errores (7)»
+            // en el azul de siempre no decía que ahí hay algo que mirar.
+            var fondo = ReferenceEquals(button, _viewErrorButton) ? _palette.Danger : _palette.Accent;
+            button.BackColor = active ? fondo : _palette.Raised;
+            button.ForeColor = active ? Color.White : ReferenceEquals(button, _viewErrorButton) && failed > 0
+                ? _palette.Danger
+                : _palette.Muted;
+            button.FlatAppearance.BorderColor = active ? fondo : _palette.Border;
         }
     }
 
@@ -1100,8 +1159,7 @@ public sealed partial class MainForm
         // La posición de desplazamiento se guarda como ÍNDICE de la primera fila visible, no
         // como identificador: al mover un elemento, su fila cambia de sitio y anclarse a ella
         // hacía que la lista se fuera a otra parte (justo la queja del usuario).
-        var topIndex = 0;
-        try { topIndex = _list.TopItem?.Index ?? 0; } catch { }
+        var topIndex = CurrentTopIndex();
 
         _list.BeginUpdate();
         try
@@ -1167,23 +1225,53 @@ public sealed partial class MainForm
     private void RestoreScroll(int topIndex, Guid? keepVisible)
     {
         if (_list is null || _list.Items.Count == 0) return;
-        try
-        {
-            var wanted = Math.Clamp(topIndex, 0, _list.Items.Count - 1);
-            _list.TopItem = _list.Items[wanted];
-        }
-        catch { }
+        var wanted = Math.Clamp(topIndex, 0, _list.Items.Count - 1);
+        ScrollToRow(wanted);
 
         if (keepVisible is null) return;
         if (!_rows.TryGetValue(keepVisible.Value, out var row)) return;
         try
         {
-            var first = _list.TopItem?.Index ?? 0;
+            var first = CurrentTopIndex();
             var rowHeight = Math.Max(1, row.Bounds.Height);
             var visible = Math.Max(1, _list.ClientSize.Height / rowHeight - 1);
-            if (row.Index < first || row.Index > first + visible - 1) _list.EnsureVisible(row.Index);
+            if (row.Index >= first && row.Index <= first + visible - 1) return;
+            // La fila movida se ha salido de la pantalla: se desplaza LO JUSTO para verla,
+            // con el mismo mensaje (EnsureVisible tampoco funciona con el dibujo parado).
+            var destino = row.Index < first ? row.Index : row.Index - visible + 1;
+            ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1));
         }
         catch { }
+    }
+
+    /// <summary>Primera fila visible según el propio control (vale con el dibujo parado).</summary>
+    private int CurrentTopIndex()
+    {
+        if (_list is null || !_list.IsHandleCreated) return 0;
+        try { return (int)SendMessage(_list.Handle, LVM_GETTOPINDEX, IntPtr.Zero, IntPtr.Zero); }
+        catch { return 0; }
+    }
+
+    /// <summary>
+    /// Deja <paramref name="index"/> como primera fila visible SIN PINTAR NADA. Es la pieza
+    /// que quita el salto a lo alto de la lista al reordenar: rehacer las filas la manda al
+    /// principio, y esto la devuelve a su sitio antes de que Windows vuelva a dibujar.
+    /// </summary>
+    private void ScrollToRow(int index)
+    {
+        if (_list is null || _list.Items.Count == 0) return;
+        try
+        {
+            if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[index]; return; }
+            var actual = CurrentTopIndex();
+            if (actual == index) return;
+            var alto = Math.Max(1, _list.Items[0].Bounds.Height);
+            SendMessage(_list.Handle, LVM_SCROLL, IntPtr.Zero, new IntPtr((index - actual) * alto));
+        }
+        catch
+        {
+            try { _list.TopItem = _list.Items[Math.Clamp(index, 0, _list.Items.Count - 1)]; } catch { }
+        }
     }
 
     /// <summary>Cuántos archivos hay terminados. Si cambia, hay que repintar la lista.</summary>
@@ -1196,7 +1284,7 @@ public sealed partial class MainForm
     /// </summary>
     private void TrimFinishedRows()
     {
-        if (_list is null || _showFinished) return;
+        if (_list is null || _queueView != QueueView.Queued) return;
 
         var byId = new Dictionary<Guid, TransferItem>(_items.Count);
         foreach (var item in _items) byId[item.Id] = item;
@@ -1297,7 +1385,7 @@ public sealed partial class MainForm
             // En «Finalizados» ENTRAN filas nuevas: hay que rehacer la lista. En «En cola»
             // solo SALEN, y quitarlas una a una es mucho más barato que reconstruirlo todo
             // en cada archivo terminado (con miles de archivos eso se arrastraba).
-            if (_showFinished) _repaintPending = true;
+            if (_queueView != QueueView.Queued) _repaintPending = true;
             else TrimFinishedRows();
         }
 
@@ -1566,10 +1654,15 @@ public sealed partial class MainForm
         }
 
         var files = _items.Where(item => item.Kind != ItemKind.Folder).ToList();
-        var shown = files.Where(item => IsFinished(item) == _showFinished).ToList();
+        var shown = files.Where(item => ViewOf(item) == _queueView).ToList();
         if (shown.Count == 0)
         {
-            _countLabel.Text = _showFinished ? "Nada terminado" : "Nada pendiente";
+            _countLabel.Text = _queueView switch
+            {
+                QueueView.Finished => "Nada terminado",
+                QueueView.Errors => "Ningún error",
+                _ => "Nada pendiente"
+            };
             return;
         }
         var bytes = shown.Sum(item => Math.Max(0, item.SizeBytes));
@@ -3272,13 +3365,60 @@ public sealed partial class MainForm
             : "Saltando el archivo actual…");
     }
 
+    /// <summary>
+    /// Listas que ha parado EL USUARIO con «Detener». Se apuntan aquí para que, al llegar
+    /// el aviso de fin, la entrada del historial diga «Detenida» y la lista salga de
+    /// TRABAJOS en vez de quedarse ahí a medias.
+    /// </summary>
+    private readonly HashSet<Guid> _stoppedByUser = new();
+
     private void StopTransfer()
     {
         var engine = ViewEngine;
         if (!engine.IsRunning) return;
+        // DETENER CIERRA LA LISTA. Lo que el usuario pidió: al parar una copia, esa lista
+        // deja de ocupar sitio en TRABAJOS y pasa al Historial con lo que llevaba hecho;
+        // desde allí se devuelve a TRABAJOS (y se reanuda) cuando se quiera.
+        if (_activeList is not null) _stoppedByUser.Add(_activeList.Id);
         engine.Cancel();
-        SetStatus("Cancelando… se eliminarán los archivos temporales.");
+        SetStatus("Deteniendo… la lista pasará al Historial y podrás devolverla a Trabajos cuando quieras.");
         UpdateButtons();
+    }
+
+    /// <summary>
+    /// DEVUELVE UNA ENTRADA DEL HISTORIAL A TRABAJOS. Se crea una lista nueva con los
+    /// mismos orígenes y el mismo destino que tenía, y —si se pide— arranca al momento.
+    /// Lo que ya estuviera copiado en el destino se salta solo, así que reanudar una copia
+    /// detenida sigue por donde iba en vez de empezar de cero.
+    /// </summary>
+    private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
+    {
+        var existentes = entry.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
+        if (existentes.Count == 0)
+        {
+            ShowError("No queda nada de aquella lista: sus archivos ya no están donde estaban.");
+            return;
+        }
+
+        var lista = NewSideList(entry.Destination);
+        lista.Name = string.IsNullOrWhiteSpace(entry.Name) ? lista.Name : entry.Name;
+        SwitchToList(lista);
+        await AddPathsAsync(existentes, lista, askDestination: false);
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+
+        var perdidos = entry.Sources.Count - existentes.Count;
+        var aviso = perdidos > 0 ? $" ({perdidos} ya no existen y se han dejado fuera)" : string.Empty;
+        if (!start || string.IsNullOrWhiteSpace(lista.Destination))
+        {
+            SetStatus(string.IsNullOrWhiteSpace(lista.Destination)
+                ? $"«{lista.DisplayName}» de vuelta en Trabajos{aviso}. Elige el destino y pulsa Copiar."
+                : $"«{lista.DisplayName}» de vuelta en Trabajos{aviso}. Pulsa Copiar para seguir.");
+            return;
+        }
+        SetStatus($"Reanudando «{lista.DisplayName}» → {lista.Destination}{aviso}");
+        StartTransfer(entry.Operation == OperationType.Move ? OperationType.Move : OperationType.Copy);
     }
 
     /// <summary>
@@ -3471,6 +3611,14 @@ public sealed partial class MainForm
     private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam);
 
     private const int WM_SETREDRAW = 0x000B;
+    // Desplazamiento de la lista POR MENSAJE. Con el dibujo congelado (WM_SETREDRAW),
+    // asignar TopItem no mueve nada: el ListView se guarda el encargo «para luego» y la
+    // lista se queda arriba del todo hasta que algún repaso posterior la devuelve a su
+    // sitio. Eso es el salto que señala el usuario al mover un archivo. LVM_SCROLL sí
+    // mueve el contenido aunque no se esté pintando.
+    private const int LVM_FIRST = 0x1000;
+    private const int LVM_SCROLL = LVM_FIRST + 20;
+    private const int LVM_GETTOPINDEX = LVM_FIRST + 39;
     private int _listFrozen;
 
     /// <summary>
@@ -3647,6 +3795,8 @@ public sealed partial class MainForm
             ranDestination = apuntado.Destination;
         }
 
+        var ownItems = finishedList?.Items ?? _items;
+        var sinCopiar = ownItems.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) != QueueView.Finished);
         _store.AppendHistory(new HistoryEntry
         {
             FinishedAt = DateTime.Now,
@@ -3655,7 +3805,14 @@ public sealed partial class MainForm
             FileCount = completed,
             Bytes = _sessionBytes,
             Seconds = _sessionElapsed.TotalSeconds,
-            Errors = failed
+            Errors = failed,
+            // De dónde salía y cuánto quedó sin hacer: con esto la entrada del historial se
+            // puede DEVOLVER A TRABAJOS y seguir donde se dejó.
+            Sources = ownItems.Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
+                .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            Name = finishedList?.DisplayName ?? string.Empty,
+            Pending = sinCopiar,
+            Stopped = _stoppedByUser.Remove(finishedList?.Id ?? Guid.Empty)
         });
         _history = _store.LoadHistory();
 
@@ -3691,7 +3848,12 @@ public sealed partial class MainForm
         // en blanco. Si se está mirando otra lista con cosas pendientes, no se toca nada.
         var viendoLaQueTermino = finishedList is null || ReferenceEquals(finishedList, _activeList);
         var quedaPendiente = _items.Any(item => item.Kind != ItemKind.Folder && !IsFinished(item));
-        if (viendoLaQueTermino && !quedaPendiente && _items.Count > 0 && !_showFinished) _showFinished = true;
+        // Al terminar, la lista salta sola a la pestaña que cuenta algo: si hubo fallos,
+        // a «Errores» (que es lo que hay que mirar); si no, a «Finalizados».
+        if (viendoLaQueTermino && !quedaPendiente && _items.Count > 0 && _queueView == QueueView.Queued)
+            _queueView = _items.Any(item => item.Kind != ItemKind.Folder && ViewOf(item) == QueueView.Errors)
+                ? QueueView.Errors
+                : QueueView.Finished;
         UpdateQueueViewButtons();
 
         _finishedCount = -1;
@@ -3837,29 +3999,70 @@ public sealed partial class MainForm
 
         if (wasActive || _activeList is null || !_lists.Contains(_activeList))
         {
-            // LISTA NUEVA Y VACÍA, que es lo que se pidió: la siguiente copia empieza en
-            // limpio. Si ya había una lista vacía sin usar se aprovecha esa (para no ir
-            // acumulando listas de copia vacías una detrás de otra). Hereda la carpeta de
-            // destino de la que acaba de terminar, que suele ser la misma.
-            var siguiente = _lists.FirstOrDefault(other => other.Items.Count == 0 && !IsListRunning(other));
+            // ¿A DÓNDE SE MIRA AHORA? Por orden:
+            //   1. a otra lista que esté COPIANDO (es lo que el usuario quiere ver),
+            //   2. a otra lista que tenga archivos esperando,
+            //   3. a una lista vacía que ya hubiera (se aprovecha, no se amontonan),
+            //   4. y solo si no queda ninguna, se crea una nueva y limpia.
+            // Los pasos 1 y 2 son el arreglo: antes se saltaba directamente a crear (o a
+            // rescatar) una lista VACÍA, así que con dos o tres copias a la vez, cada vez
+            // que terminaba una aparecía una lista en blanco que nadie había pedido. Una
+            // lista nueva se crea CUANDO HACE FALTA, no por gusto.
+            var siguiente = _lists.FirstOrDefault(IsListRunning)
+                            ?? _lists.FirstOrDefault(other => other.Items.Count > 0)
+                            ?? _lists.FirstOrDefault(other => other.Items.Count == 0 && !IsListRunning(other))
+                            ?? _lists.FirstOrDefault();
             if (siguiente is null)
             {
                 siguiente = NewSideList(list.Destination);
             }
-            else if (string.IsNullOrWhiteSpace(siguiente.Destination))
+            else if (string.IsNullOrWhiteSpace(siguiente.Destination) && siguiente.Items.Count == 0)
             {
                 siguiente.Destination = list.Destination;
             }
             SwitchToList(siguiente);
-            _showFinished = false;
+            _queueView = QueueView.Queued;
             UpdateQueueViewButtons();
         }
+
+        // Y DE PASO, LIMPIEZA. Si de tantas idas y venidas quedaron listas vacías sueltas
+        // (sin archivos, sin copiar y sin ser la que se está mirando), se cierran: son las
+        // «listas de copia vacías» que el usuario ve aparecer solas.
+        DropEmptyLists();
 
         ForgetMeasuredWidths();
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
         SetStatus("Copia terminada y guardada en el Historial. La lista está lista para la siguiente.");
+    }
+
+    /// <summary>
+    /// CIERRA LAS LISTAS VACÍAS QUE SOBRAN. Una lista sin un solo archivo, que no está
+    /// copiando, que no es la que se está mirando y que no espera turno no pinta nada en
+    /// TRABAJOS: solo ensucia la columna. Siempre se deja al menos una lista viva.
+    /// Devuelve cuántas se han quitado.
+    /// </summary>
+    private int DropEmptyLists()
+    {
+        if (_lists.Count <= 1) return 0;
+        var sobran = _lists
+            .Where(list => list.Items.Count == 0
+                           && !IsListRunning(list)
+                           && !list.Queued
+                           && !ReferenceEquals(list, _activeList))
+            .ToList();
+        // Nunca se quita la última: si todo está vacío, una tiene que quedar.
+        while (sobran.Count > 0 && _lists.Count - sobran.Count < 1) sobran.RemoveAt(sobran.Count - 1);
+        if (sobran.Count == 0) return 0;
+        foreach (var list in sobran)
+        {
+            _lists.Remove(list);
+            _engines.Remove(list.Id);
+            _followUps.Remove(list.Id);
+        }
+        UpdateJobs();
+        return sobran.Count;
     }
 
     /// <summary>
@@ -4443,7 +4646,14 @@ public sealed partial class MainForm
             ? "Sin archivos en la lista"
             : $"{Format.Bytes(done)} de {Format.Bytes(total)} · {percent:0.0} %";
 
-        if (ViewEngine.IsRunning && ViewEngine.IsPaused)
+        if (ViewEngine.IsRunning && ViewEngine.IsWaitingForUser)
+        {
+            // CON UN AVISO ABIERTO NO SE COPIA NADA. Aquí salía «0 B/s · quedan 08:01» y
+            // el número cambiaba en cada repaso: parecía que la copia seguía (y parpadeaba)
+            // cuando en realidad estaba esperando a que el usuario contestara al cuadro.
+            _speedLabel.Text = "Esperando tu respuesta";
+        }
+        else if (ViewEngine.IsRunning && ViewEngine.IsPaused)
         {
             _speedLabel.Text = "En pausa · 0 B/s";
         }
@@ -4451,7 +4661,11 @@ public sealed partial class MainForm
         {
             var speed = ViewEngine.SpeedBytesPerSecond;
             var remaining = ViewEngine.Remaining;
-            _speedLabel.Text = $"{Format.Speed(speed)}  ·  quedan {Format.Duration(remaining)}";
+            // Sin velocidad todavía no hay nada que estimar: «0 B/s · quedan 08:01» era un
+            // número inventado. Mejor decir que se está calculando.
+            _speedLabel.Text = speed > 0 && remaining > TimeSpan.Zero
+                ? $"{Format.Speed(speed)}  ·  quedan {Format.Duration(remaining)}"
+                : "calculando…";
         }
         else
         {
@@ -4813,21 +5027,35 @@ public sealed partial class MainForm
         // otra pestaña. Es la petición directa del usuario.
         SortQueue(QueueSortField.Name);
         child1.State = ItemState.Completed;
-        _showFinished = false;
+        _queueView = QueueView.Queued;
         RebuildRows();
         if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: un archivo ya copiado sigue en la lista «En cola».");
         if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente no aparece en la lista «En cola».");
 
-        _showFinished = true;
+        _queueView = QueueView.Finished;
         RebuildRows();
         if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: el archivo copiado no aparece en «Finalizados».");
         if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente aparece en «Finalizados».");
+
+        // Lo que NO se copió (fallo o saltado) va a «Errores», nunca a «Finalizados».
+        child2.State = ItemState.Failed;
+        RebuildRows();
+        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+            report.AppendLine("FALLO: un archivo con error aparece en «Finalizados».");
+        _queueView = QueueView.Errors;
+        RebuildRows();
+        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+            report.AppendLine("FALLO: un archivo con error no aparece en «Errores».");
+        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+            report.AppendLine("FALLO: un archivo copiado aparece en «Errores».");
+
         child1.State = ItemState.Pending;
-        _showFinished = false;
+        child2.State = ItemState.Pending;
+        _queueView = QueueView.Queued;
         RebuildRows();
 
         // ---- Jerarquía carpeta → subcarpeta → archivo -----------------------------------
@@ -4968,6 +5196,14 @@ public sealed partial class MainForm
         }
         UpdateJobs();
         UpdateTargetTab();
+        // Si se ha pedido recuperar una copia del historial, se hace DESPUÉS de cerrar el
+        // cuadro: montar la lista y arrancarla con el diálogo todavía abierto dejaba la
+        // ventana a medias.
+        if (dialog.RestoreRequest is { } entry)
+        {
+            var reanudar = dialog.RestoreAndStart;     // el cuadro se desecha al salir
+            BeginInvoke(new Action(async () => await RestoreFromHistoryAsync(entry, reanudar)));
+        }
     }
 
     private void ShowAbout()
@@ -5023,7 +5259,11 @@ public sealed partial class MainForm
             {
                 Destination = _destination.Text.Trim(),
                 Operation = OperationType.Copy,
-                Sources = RootItems().Select(item => item.SourcePath).ToList(),
+                Name = _activeList?.DisplayName ?? string.Empty,
+                // EN EL ORDEN EN QUE ESTÁ LA LISTA, no en el que se añadieron. Guardar una
+                // lista colocada a mano y recuperarla descolocada no servía de nada.
+                Sources = VisualItems().Where(item => item.ParentId is null)
+                    .Select(item => item.SourcePath).ToList(),
                 ExtraDestinations = _settings.ExtraDestinations.ToList(),
                 VerifyAfterCopy = _settings.VerifyAfterCopy,
                 Verify = _settings.Verify,
@@ -5038,6 +5278,58 @@ public sealed partial class MainForm
         {
             if (!silent) ShowError("No se pudo guardar la cola: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Abre una lista guardada EN UNA LISTA NUEVA, sin tocar la que hubiera delante. Antes
+    /// vaciaba la lista de ahora para meter la del archivo: si se te olvidaba, perdías lo
+    /// que llevabas preparado. Y ya no hace falta detener nada: la lista abierta se queda
+    /// en Trabajos esperando a que pulses Copiar.
+    /// </summary>
+    private async Task LoadListFileAsync()
+    {
+        if (_loadQueue.ShowDialog(this) != DialogResult.OK) return;
+        var file = _loadQueue.FileName;
+        QueueSnapshot? snapshot;
+        try
+        {
+            if (!File.Exists(file)) { ShowError("No existe la lista guardada: " + file); return; }
+            snapshot = JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(file));
+        }
+        catch (Exception ex)
+        {
+            ShowError("No se pudo abrir la lista: " + ex.Message);
+            return;
+        }
+        if (snapshot is null) { ShowError("El archivo no contiene una lista de copia válida."); return; }
+
+        var existentes = snapshot.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
+        if (existentes.Count == 0)
+        {
+            ShowError("Nada de esa lista sigue en su sitio: los archivos que guardaba ya no existen.");
+            return;
+        }
+
+        var lista = NewSideList(snapshot.Destination);
+        if (!string.IsNullOrWhiteSpace(snapshot.Name)) lista.Name = snapshot.Name;
+        SwitchToList(lista);
+        if (snapshot.ExtraDestinations is { Count: > 0 })
+        {
+            _settings.ExtraDestinations = snapshot.ExtraDestinations;
+            RefreshExtraDestinations();
+        }
+        _verifyCheck.Checked = snapshot.VerifyAfterCopy;
+        await AddPathsAsync(existentes, lista, askDestination: false);
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+
+        var perdidos = snapshot.Sources.Count - existentes.Count;
+        SetStatus($"«{lista.DisplayName}» abierta con {Format.Files(existentes.Count)}"
+                  + (perdidos > 0 ? $" ({perdidos} ya no existen)" : string.Empty)
+                  + (string.IsNullOrWhiteSpace(lista.Destination)
+                      ? ". Elige el destino y pulsa Copiar."
+                      : $" → {lista.Destination}. Pulsa Copiar cuando quieras."));
     }
 
     private void LoadQueueFile()

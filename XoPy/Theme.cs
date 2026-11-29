@@ -26,6 +26,14 @@ public sealed class Palette
     public Color Selection { get; init; }
     public Color Track { get; init; }
 
+    /// <summary>
+    /// DORADO DE LAS CARPETAS. En la lista, el tamaño, el estado y el progreso de una
+    /// carpeta o subcarpeta van en este color y los de los archivos en el de siempre: de
+    /// un vistazo se distingue el avance del conjunto del de cada archivo suelto. Es un
+    /// latón apagado a propósito, para no confundirlo con el ámbar de los avisos.
+    /// </summary>
+    public Color Folder { get; init; }
+
     public static Palette For(bool dark) => dark ? DarkTheme : LightTheme;
 
     /// <summary>
@@ -50,7 +58,8 @@ public sealed class Palette
         Warning = Color.FromArgb(0xF4, 0xC5, 0x42),
         Danger = Color.FromArgb(0xFF, 0x6B, 0x6B),
         Selection = Color.FromArgb(0x11, 0x4A, 0x78),
-        Track = Color.FromArgb(0x3A, 0x3A, 0x3A)
+        Track = Color.FromArgb(0x3A, 0x3A, 0x3A),
+        Folder = Color.FromArgb(0xD7, 0xB3, 0x6A)
     };
 
     public static readonly Palette LightTheme = new()
@@ -70,7 +79,8 @@ public sealed class Palette
         Warning = Color.FromArgb(184, 126, 24),
         Danger = Color.FromArgb(196, 61, 58),
         Selection = Color.FromArgb(212, 229, 252),
-        Track = Color.FromArgb(224, 229, 236)
+        Track = Color.FromArgb(224, 229, 236),
+        Folder = Color.FromArgb(138, 109, 31)
     };
 }
 

@@ -312,7 +312,7 @@ public sealed class CopyEngine
     {
         get
         {
-            if (_paused) return 0;
+            if (_paused || IsWaitingForUser) return 0;
             var done = DoneBytes;
             lock (_parallelismLock)
             {
@@ -415,7 +415,11 @@ public sealed class CopyEngine
             var left = TotalBytes - DoneBytes;
             if (left <= 0 || !IsRunning) return TimeSpan.Zero;
             // En pausa el número se queda quieto: ni cuenta atrás ni estimación nueva.
-            if (_paused)
+            // Y LO MISMO MIENTRAS SE ESPERA UNA RESPUESTA (el cuadro de «¿qué hago con
+            // este archivo?»): ahí no se copia nada, la velocidad es 0 B/s y la cuenta
+            // atrás seguía corriendo, así que el número bailaba solo y parpadeaba. Si
+            // nadie está copiando, el tiempo que queda no cambia.
+            if (_paused || IsWaitingForUser)
             {
                 lock (_parallelismLock) return TimeSpan.FromSeconds(Math.Clamp(_etaSeconds, 0, 48 * 3600));
             }
@@ -2499,6 +2503,15 @@ public sealed class CopyEngine
     public static string Describe(Exception ex, string? source, string? target)
     {
         var code = ex.HResult & 0xFFFF;
+        // ¿QUIÉN LO TIENE COGIDO? Windows lo sabe (es lo que usa el instalador para pedirte
+        // que cierres el Word) y hasta ahora no se lo preguntábamos: el usuario se quedaba
+        // con un «otro programa» que no le decía a qué ventana ir.
+        if (code is 32 or 33 or 1224)
+        {
+            var quien = LockFinder.Sentence(source);
+            if (quien.Length == 0 && !string.IsNullOrWhiteSpace(target)) quien = LockFinder.Sentence(target);
+            if (quien.Length > 0) return Describe(ex) + "\n\n" + quien;
+        }
         if (ex is UnauthorizedAccessException || code == 5) return DescribeAccessDenied(source, target);
         if (code == 87 || code == 123)
             return "La ruta de destino no es válida:\n" + (target ?? "(sin destino)") +
@@ -2521,6 +2534,8 @@ public sealed class CopyEngine
         if (code is 32 or 33)
             return "El archivo está siendo usado por otro programa (error " + code + ") y no se ha podido abrir. " +
                    "Ciérralo y vuelve a intentarlo: XoPy reintenta automáticamente varias veces.";
+        if (code == 1224)
+            return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
         if (code == 112)
             return "No hay espacio suficiente en el disco de destino (error 112).";
         if (code == 1235)
