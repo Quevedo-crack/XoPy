@@ -634,7 +634,23 @@ public sealed class CopyEngine
             _skipIds[item.Id] = 1;
             marked++;
         }
-        return marked > 0;
+        if (marked > 0) return true;
+
+        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA. Pasa sobre todo con la copia EN PAUSA:
+        // los hilos terminan lo que tenían entre manos y se quedan esperando JUSTO ANTES
+        // de abrir el siguiente archivo, así que no hay ninguno «en curso» que saltar y el
+        // botón no hacía nada. Lo que el usuario quiere saltarse es el que viene ahora:
+        // se marca ese y, al reanudar, se cae solo sin llegar a abrirse.
+        if (!IsRunning) return false;
+        foreach (var item in _current)
+        {
+            if (item.Kind == ItemKind.Folder) continue;
+            if (item.State != ItemState.Pending) continue;
+            if (ShouldSkip(item)) continue;
+            _skipIds[item.Id] = 1;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Marca para saltar un archivo concreto (menú de la lista).</summary>

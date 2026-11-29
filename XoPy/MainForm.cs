@@ -3074,10 +3074,15 @@ public sealed partial class MainForm : Form
 
             foreach (var item in listaA.Items) { item.State = ItemState.Pending; item.TransferredBytes = 0; }
             SwitchToList(listaA);
+            // La A vuelve a copiar FRENADA (8 MiB/s): hay que dejarla EN PAUSA un buen rato
+            // y, a toda velocidad, terminaba sola antes de que arrancara la C (y una copia
+            // terminada ya no está «en pausa»). La C, en cambio, va sin freno.
+            _settings.SpeedLimitMiB = 8;
             StartTransfer(OperationType.Copy);
             WaitUntil(() => motorA.IsRunning, 15000);
             TogglePause();                       // la A se queda EN PAUSA
             Pump(200);
+            _settings.SpeedLimitMiB = 0;
             report.Add("A_en_pausa=" + motorA.IsPaused);
 
             var listaC = new TransferList { Name = "Paralela C", Destination = destinoC };
