@@ -2967,14 +2967,15 @@ public sealed partial class MainForm : Form
             var origenB = Path.Combine(folder, "parB");
             Directory.CreateDirectory(origenA);
             Directory.CreateDirectory(origenB);
-            // POCOS ARCHIVOS Y GORDOS. La copia tiene que durar varios segundos SIN ponerle
-            // freno a nada (el usuario quiere la máxima velocidad) y, a la vez, cambiar de
-            // lista tiene que ser instantáneo: con 1200 filas, repintar la lista al cambiar
-            // de la A a la B tardaba más que la propia copia y la A terminaba antes de
-            // arrancar la B. Con 400 archivos de 512 KiB cada copia mueve 200 MB.
+            // POCOS ARCHIVOS Y GORDOS: 200 de 512 KiB (100 MB por lista). Lo que esta prueba
+            // mira es que DOS LISTAS COPIEN A LA VEZ, no lo rápido que van, así que aquí
+            // —y solo aquí— se le pone un freno a la velocidad: desde que XoPy copia varios
+            // archivos a la vez, 100 MB vuelan y la lista A terminaba mientras la ventana
+            // todavía estaba cambiando a la lista B, así que nunca llegaban a coincidir.
+            // El freno se quita en cuanto termina esta prueba.
             var gordo = new byte[512 * 1024];
-            for (var i = 1; i <= 400; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i:0000}.bin"), gordo);
-            for (var i = 1; i <= 400; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i:0000}.bin"), gordo);
+            for (var i = 1; i <= 200; i++) File.WriteAllBytes(Path.Combine(origenA, $"a{i:0000}.bin"), gordo);
+            for (var i = 1; i <= 200; i++) File.WriteAllBytes(Path.Combine(origenB, $"b{i:0000}.bin"), gordo);
             var destinoA = Path.Combine(folder, "destinoA");
             var destinoB = Path.Combine(folder, "destinoB");
             Directory.CreateDirectory(destinoA);
@@ -2999,6 +3000,8 @@ public sealed partial class MainForm : Form
             // haya más trabajo que el de pulsar el botón.
             SwitchToList(listaA);
             Pump(50);
+            _settings.SpeedLimitMiB = 8;         // solo para esta prueba (ver arriba)
+            report.Add("freno_solo_en_la_prueba_de_dos_listas=" + _settings.SpeedLimitMiB);
             StartTransfer(OperationType.Copy);
             var motorA = EngineOf(listaA);
             report.Add("A_arrancada=" + motorA.IsRunning);
@@ -3041,10 +3044,14 @@ public sealed partial class MainForm : Form
             var mezcladosA = Directory.GetFiles(destinoA, "b*.bin").Length;
             var mezcladosB = Directory.GetFiles(destinoB, "a*.bin").Length;
             report.Add($"paralela_destinoA={enA},destinoB={enB},mezclados={mezcladosA + mezcladosB}");
-            Check(enA == 400, $"la primera copia no dejó sus 400 archivos (dejó {enA})");
-            Check(enB == 400, $"la segunda copia no dejó sus 400 archivos (dejó {enB})");
+            Check(enA == 200, $"la primera copia no dejó sus 200 archivos (dejó {enA})");
+            Check(enB == 200, $"la segunda copia no dejó sus 200 archivos (dejó {enB})");
             Check(mezcladosA + mezcladosB == 0, "las dos copias se mezclaron los archivos");
             Check(!AnyEngineRunning, "algún motor se quedó en marcha");
+
+            // FUERA EL FRENO: el resto de la prueba vuelve a ir a toda velocidad.
+            _settings.SpeedLimitMiB = 0;
+            report.Add("freno_retirado=" + _settings.SpeedLimitMiB);
 
             // ══════════ copiar una lista mientras OTRA está EN PAUSA ══════════════════
             var origenC = Path.Combine(folder, "parC");
