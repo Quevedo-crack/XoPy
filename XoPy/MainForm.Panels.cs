@@ -1308,8 +1308,8 @@ public sealed partial class MainForm
         text.AppendLine("---------------- AJUSTES ----------------");
         Line("Motor", _settings.Engine);
         Line("Verificación", _settings.Verify);
-        Line("Copia multihilo", _settings.MultiThreadCopy);
-        Line("Hilos", _settings.Parallelism);
+        Line("Varios archivos a la vez", _settings.MultiThreadCopy);
+        Line("Cuántos a la vez", _settings.Parallelism);
         Line("Búfer (KiB)", _settings.BufferKiB);
         Line("Reintentos", _settings.RetryCount);
         Line("Si el archivo existe", _settings.Conflict);
@@ -1745,34 +1745,110 @@ public sealed partial class MainForm
     private void UpdateHighlightChain()
     {
         var before = _highlightChain.Count;
+        var hadRoute = false;
+        foreach (var entry in _planOf.Values)
+        {
+            if (entry.RouteMask != 0 || entry.OnRoute) hadRoute = true;
+            entry.RouteMask = 0;
+            entry.RouteStart = 0;
+            entry.OnRoute = false;
+        }
         _highlightChain.Clear();
 
-        // SOLO CON UN ARCHIVO MARCADO. Resaltar la rama sirve para contestar a «¿de dónde
+        // SOLO CON UNA FILA MARCADA. Resaltar la rama sirve para contestar a «¿de dónde
         // sale este archivo?»; con media lista seleccionada no contesta nada. Con cero o
         // con varias filas marcadas, no se resalta ninguna rama.
         if (_list is null || _list.SelectedItems.Count != 1)
         {
-            if (before > 0) _list?.Invalidate();
+            if (before > 0 || hadRoute) _list?.Invalidate();
             return;
         }
-        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
-
-        var byId = new Dictionary<Guid, TransferItem>(_items.Count);
-        foreach (var candidate in _items) byId[candidate.Id] = candidate;
-
-        // EL ARCHIVO Y SUS CARPETAS. Ni una fila más: las de los demás archivos no se
-        // iluminan ni se les pinta la línea en azul, aunque el trazo pase por encima.
-        _highlightChain.Add(item.Id);
-        var node = item;
-        var guard = 0;
-        while (node.ParentId is { } parentId && guard++ < 64 && byId.TryGetValue(parentId, out var parent))
+        if (!_planOf.TryGetValue(_list.SelectedItems[0], out var target) || target.Index < 0)
         {
-            _highlightChain.Add(parent.Id);
-            node = parent;
+            if (before > 0 || hadRoute) _list.Invalidate();
+            return;
         }
 
-        // Repintar solo cuando de verdad cambia algo: esto se dispara con cada flechita.
-        if (before > 0 || _highlightChain.Count > 0) _list.Invalidate();
+        // LA RUTA ENTERA: el archivo, sus carpetas Y LA LÍNEA QUE LOS UNE. Se recorre la
+        // fila marcada hacia arriba por las cabeceras que la contienen (las de SU tramo,
+        // no las de otros tramos de la misma carpeta) y se marca, en cada fila por la que
+        // pasa, SOLO la línea vertical de ese nivel. Las filas de otros archivos no se
+        // iluminan: por ellas pasa el trazo azul y nada más.
+        _highlightChain.Add(target.Item.Id);
+        target.OnRoute = true;
+
+        var owner = target.Owner;
+        var guard = 0;
+        while (owner is not null && guard++ < 64 && owner.Index >= 0 && owner.Index <= target.Index)
+        {
+            _highlightChain.Add(owner.Item.Id);
+            owner.OnRoute = true;
+            var bit = 1 << Math.Clamp(owner.Depth + 1, 0, 30);
+            for (var index = owner.Index; index <= target.Index && index < _plan.Count; index++)
+                _plan[index].RouteMask |= bit;
+            // En la cabecera la línea arranca en la mitad de la fila (justo debajo de su
+            // nombre), no desde arriba.
+            owner.RouteStart |= bit;
+            owner = owner.Owner;
+        }
+
+        // Si lo marcado es una CARPETA, su propio tronco baja por todo su tramo: así se
+        // ve de un vistazo hasta dónde llega ese bloque.
+        if (target.Header && target.Expanded)
+        {
+            var bit = 1 << Math.Clamp(target.Depth + 1, 0, 30);
+            var last = target.Index;
+            for (var index = target.Index + 1; index < _plan.Count; index++)
+            {
+                if (_plan[index].Depth <= target.Depth) break;
+                last = index;
+            }
+            for (var index = target.Index; index <= last; index++) _plan[index].RouteMask |= bit;
+            target.RouteStart |= bit;
+        }
+
+        _list.Invalidate();
+    }
+
+    /// <summary>Cuántas filas forman la ruta marcada (para las autopruebas).</summary>
+    private int RouteRowCount() => _plan.Count(row => row.OnRoute);
+
+    /// <summary>Cuántas filas hay ahora mismo en la lista (para las autopruebas).</summary>
+    private int RouteRowTotal() => _plan.Count;
+
+    /// <summary>En qué fila está ese elemento (la primera suya), o -1.</summary>
+    private int RouteRowAt(Guid id) => _plan.FindIndex(row => row.Item.Id == id && !row.Header);
+
+    /// <summary>La fila de la cabecera que contiene a esa fila, o -1.</summary>
+    private int RouteOwnerRow(int row)
+        => row >= 0 && row < _plan.Count && _plan[row].Owner is { } owner ? owner.Index : -1;
+
+    private int RouteDepthAt(int row) => row >= 0 && row < _plan.Count ? _plan[row].Depth : 0;
+
+    /// <summary>¿La línea vertical de ese nivel va marcada en esa fila?</summary>
+    private bool RouteLevelMarked(int row, int level)
+        => row >= 0 && row < _plan.Count
+           && (_plan[row].RouteMask & (1 << Math.Clamp(level, 0, 30))) != 0;
+
+    /// <summary>¿En cuántos tramos está partida esa carpeta ahora mismo? (autopruebas)</summary>
+    private int BlockCount(Guid folderId) => _plan.Count(row => row.Header && row.Item.Id == folderId);
+
+    /// <summary>El tramo número <paramref name="ordinal"/> de esa carpeta (0 = el primero).</summary>
+    private RowPlan? BlockAt(Guid folderId, int ordinal)
+        => _plan.Where(row => row.Header && row.Item.Id == folderId).Skip(ordinal).FirstOrDefault();
+
+    /// <summary>Los archivos que hay dentro de ese tramo, por nombre (autopruebas).</summary>
+    private List<string> BlockFiles(Guid folderId, int ordinal)
+    {
+        var result = new List<string>();
+        var header = BlockAt(folderId, ordinal);
+        if (header is null || header.Index < 0) return result;
+        for (var index = header.Index + 1; index < _plan.Count; index++)
+        {
+            if (_plan[index].Depth <= header.Depth) break;
+            if (!_plan[index].Header) result.Add(_plan[index].Item.Name);
+        }
+        return result;
     }
 
     /// <summary>
@@ -1826,7 +1902,8 @@ public sealed partial class MainForm
         // seleccionado se pintan con un fondo a medio camino entre la fila normal y la fila
         // marcada, y con su propia banda (más estrecha) a la izquierda. Así la vista sube
         // sola desde el archivo hasta la raíz, que es lo que pedía el usuario.
-        var onChain = !selected && e.Item.Tag is TransferItem chainItem && _highlightChain.Contains(chainItem.Id);
+        var plan = _planOf.TryGetValue(e.Item, out var found) ? found : null;
+        var onChain = !selected && plan is { OnRoute: true };
         var stripes = e.ItemIndex % 2 == 0 ? _palette.Surface : _palette.SurfaceAlt;
         var background = selected
             ? _palette.Selection
@@ -1853,7 +1930,8 @@ public sealed partial class MainForm
                 // ÁRBOL: carpeta → subcarpeta → archivo. Cada nivel se sangra 18 px y las
                 // carpetas llevan su flecha para plegarse. Así se ve de un vistazo a qué
                 // carpeta pertenece cada archivo, sin repetir la ruta completa en cada fila.
-                var indent = Math.Clamp(item.Depth, 0, 12) * 18;
+                var depth = plan?.Depth ?? item.Depth;
+                var indent = Math.Clamp(depth, 0, 12) * 18;
                 var x = e.Bounds.Left + 8 + indent;
 
                 // LÍNEAS DE PUNTOS QUE LLEVAN A LA RAÍZ. Cada nivel de carpeta deja su línea
@@ -1863,10 +1941,7 @@ public sealed partial class MainForm
                 // TODA la línea se pinta en el color de acento (lo que pidió el usuario:
                 // ver de un vistazo la ruta completa del archivo marcado).
                 {
-                    var onPath = _highlightChain.Count > 0 && _highlightChain.Contains(item.Id);
                     using var plain = new Pen(_palette.Border) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot };
-                    // Sobre la fila marcada el azul de acento se confunde con el fondo de
-                    // la selección: ahí la línea se pinta en claro para que se siga viendo.
                     // LA RUTA MARCADA SE PINTA CONTINUA Y MÁS GRUESA. Con la misma línea de
                     // puntos que las demás, el resaltado apenas se notaba entre tantas filas:
                     // ahora el trazo de la rama del archivo seleccionado es una línea sólida
@@ -1875,26 +1950,29 @@ public sealed partial class MainForm
                     using var marked = new Pen(selected ? Blend(_palette.Accent, Color.White, 0.65)
                         : _palette.Accent, 2f)
                     { DashStyle = System.Drawing.Drawing2D.DashStyle.Solid };
-                    // La línea va en azul SOLO en las filas de la ruta (el archivo marcado
-                    // y sus carpetas). En las demás se queda gris, por mucho que el trazo
-                    // pase por encima: iluminar filas de otros archivos era justo lo que
-                    // no se quería.
-                    Pen GuideFor(int level) => onPath ? marked : plain;
 
-                    // Líneas de los niveles de los que CUELGA esta fila. Cada nivel elige su
-                    // pluma por separado: el trazo que lleva al archivo marcado va en azul
-                    // aunque la fila por la que pasa sea la de un hermano cualquiera.
-                    for (var level = 1; level <= item.Depth; level++)
+                    // CADA NIVEL ELIGE SU PLUMA POR SEPARADO. La ruta del archivo marcado se
+                    // apunta fila a fila (RouteMask), así que la línea vertical que une la
+                    // carpeta con su archivo va en azul TAMBIÉN en las filas de en medio
+                    // —que es justo lo que faltaba—, pero esas filas no se iluminan ni se
+                    // les pinta el codo: por ellas solo pasa el trazo.
+                    var mask = plan?.RouteMask ?? 0;
+                    bool Marked(int level) => (mask & (1 << Math.Clamp(level, 0, 30))) != 0;
+                    Pen GuideFor(int level) => Marked(level) ? marked : plain;
+
+                    for (var level = 1; level <= depth; level++)
                     {
                         var gx = e.Bounds.Left + 8 + (level - 1) * 18 + 8;
                         e.Graphics.DrawLine(GuideFor(level), gx, top, gx, top + height);
                     }
-                    if (item.Depth > 0)
+                    if (depth > 0)
                     {
-                        // Codo: del último nivel al icono de esta fila.
-                        var elbowX = e.Bounds.Left + 8 + (item.Depth - 1) * 18 + 8;
+                        // Codo: del último nivel al icono de esta fila. Va en azul SOLO si la
+                        // fila es de la ruta; en las de paso, el codo se queda gris.
+                        var elbowX = e.Bounds.Left + 8 + (depth - 1) * 18 + 8;
                         var middle = top + height / 2;
-                        e.Graphics.DrawLine(onPath ? marked : GuideFor(item.Depth), elbowX, middle, elbowX + 12, middle);
+                        var mine = plan is { OnRoute: true } ? marked : plain;
+                        e.Graphics.DrawLine(mine, elbowX, middle, elbowX + 12, middle);
                     }
 
                     // LA LÍNEA NO SE CORTA EN LA CARPETA. Una carpeta con contenido abre su
@@ -1902,17 +1980,19 @@ public sealed partial class MainForm
                     // sus archivos. Sin esto, la línea de puntos empezaba por debajo de la
                     // carpeta y la ruta del archivo marcado quedaba partida justo donde
                     // hacía falta seguirla.
-                    if (item.Kind == ItemKind.Folder && ChildCount(item) > 0 && item.IsExpanded)
+                    if (plan is { Header: true, Expanded: true })
                     {
-                        var ownX = e.Bounds.Left + 8 + item.Depth * 18 + 8;
-                        e.Graphics.DrawLine(GuideFor(item.Depth + 1), ownX, top + height / 2, ownX, top + height);
+                        var ownX = e.Bounds.Left + 8 + depth * 18 + 8;
+                        e.Graphics.DrawLine(GuideFor(depth + 1), ownX, top + height / 2, ownX, top + height);
                     }
                 }
 
-                var hasChildren = item.Kind == ItemKind.Folder && ChildCount(item) > 0;
+                var hasChildren = plan?.Header ?? (item.Kind == ItemKind.Folder && ChildCount(item) > 0);
                 if (hasChildren)
                 {
-                    TextRenderer.DrawText(e.Graphics, item.IsExpanded ? Icons.ChevronDown : Icons.ChevronRight,
+                    // La flechita dice cómo está ESTE tramo, no la carpeta entera: un
+                    // bloque puede estar abierto y el de «(continuación)» cerrado.
+                    TextRenderer.DrawText(e.Graphics, (plan?.Expanded ?? item.IsExpanded) ? Icons.ChevronDown : Icons.ChevronRight,
                         _chevronFont, new Rectangle(x, top, 14, height), _palette.Muted,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }

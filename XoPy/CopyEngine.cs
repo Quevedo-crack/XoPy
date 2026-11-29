@@ -29,6 +29,13 @@ public sealed class EngineOptions
     public CopyEngineKind Engine { get; set; } = CopyEngineKind.Native;
     public int RetryCount { get; set; } = 3;
     public int Parallelism { get; set; } = 2;
+    /// <summary>
+    /// El NÚMERO de archivos a la vez lo decide el motor mirando los discos: uno solo
+    /// dentro de un disco mecánico y varios entre discos rápidos o distintos. Es lo que
+    /// hace que una copia de muchos archivos vaya al máximo que dé el equipo en vez de
+    /// quedarse a un tercio de la velocidad del disco.
+    /// </summary>
+    public bool AutoParallelism { get; set; }
     public int BufferSize { get; set; } = 1024 * 1024;
     public long SpeedLimitBytesPerSecond { get; set; }
     public bool PreserveTimestamps { get; set; } = true;
@@ -523,6 +530,7 @@ public sealed class CopyEngine
             pair.Value.Dispose();
             _itemPauseEvents.TryRemove(pair.Key, out _);
         }
+        _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
         // COPIAR VARIOS ARCHIVOS A LA VEZ SOLO AYUDA ENTRE DISCOS DISTINTOS. Dentro del
@@ -535,12 +543,19 @@ public sealed class CopyEngine
         // el multihilo es justo lo que lo hace ir rápido. Se mira si la unidad tiene
         // «penalización por búsqueda» (lo que Windows usa para saber si es mecánica) y
         // solo en ese caso se baja a un hilo.
-        if (options.Parallelism > 1 && SameVolume(list, options.Destinations))
+        if (options.AutoParallelism)
+        {
+            var decided = AutoThreads(list, options.Destinations);
+            FileLog.Write($"Archivos a la vez (automático): {decided} "
+                          + $"(lo pedido era {options.Parallelism}).");
+            options.Parallelism = decided;
+        }
+        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations))
         {
             var mechanical = Storage.IsSpinningDisk(options.Destinations.FirstOrDefault());
             if (mechanical)
             {
-                FileLog.Write($"Multihilo desactivado para esta copia ({options.Parallelism} -> 1): "
+                FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): "
                               + "origen y destino están en la misma unidad MECÁNICA.");
                 options.Parallelism = 1;
             }
@@ -549,7 +564,7 @@ public sealed class CopyEngine
                 // En SSD se deja multihilo, pero sin pasarse: más de cuatro flujos a la vez
                 // en el mismo disco ya no da más velocidad y sí más tirones.
                 options.Parallelism = Math.Min(options.Parallelism, 4);
-                FileLog.Write($"Misma unidad pero NO es mecánica: se mantiene el multihilo ({options.Parallelism}).");
+                FileLog.Write($"Misma unidad pero NO es mecánica: se copian {options.Parallelism} archivos a la vez.");
             }
         }
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
@@ -619,7 +634,23 @@ public sealed class CopyEngine
             _skipIds[item.Id] = 1;
             marked++;
         }
-        return marked > 0;
+        if (marked > 0) return true;
+
+        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA. Pasa sobre todo con la copia EN PAUSA:
+        // los hilos terminan lo que tenían entre manos y se quedan esperando JUSTO ANTES
+        // de abrir el siguiente archivo, así que no hay ninguno «en curso» que saltar y el
+        // botón no hacía nada. Lo que el usuario quiere saltarse es el que viene ahora:
+        // se marca ese y, al reanudar, se cae solo sin llegar a abrirse.
+        if (!IsRunning) return false;
+        foreach (var item in _current)
+        {
+            if (item.Kind == ItemKind.Folder) continue;
+            if (item.State != ItemState.Pending) continue;
+            if (ShouldSkip(item)) continue;
+            _skipIds[item.Id] = 1;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Marca para saltar un archivo concreto (menú de la lista).</summary>
@@ -632,6 +663,33 @@ public sealed class CopyEngine
     public void Cancel()
     {
         try { _cts?.Cancel(); } catch { }
+    }
+
+    /// <summary>
+    /// CUÁNTOS ARCHIVOS A LA VEZ. El disco manda:
+    ///   · dentro del MISMO disco mecánico → uno solo (en paralelo el cabezal se pasa el
+    ///     rato buscando y la copia va más lenta);
+    ///   · dentro del mismo disco rápido (SSD/NVMe) → cuatro;
+    ///   · entre discos DISTINTOS, con alguno mecánico → dos;
+    ///   · entre discos rápidos distintos → hasta ocho.
+    /// Con muchos archivos pequeños esto es la diferencia entre 25 MB/s y la velocidad
+    /// real del disco: el tiempo se va en abrir y cerrar archivos, no en copiar bytes, y
+    /// eso solo se gana solapando varios.
+    /// </summary>
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations)
+    {
+        try
+        {
+            var destination = destinations.FirstOrDefault();
+            var destinationSpinning = Storage.IsSpinningDisk(destination);
+            if (SameVolume(list, destinations)) return destinationSpinning ? 1 : 4;
+
+            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
+            var sourceSpinning = Storage.IsSpinningDisk(source);
+            if (destinationSpinning || sourceSpinning) return 2;
+            return Math.Clamp(Environment.ProcessorCount, 4, 8);
+        }
+        catch { return 2; }
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
@@ -719,6 +777,21 @@ public sealed class CopyEngine
             Interlocked.Increment(ref _errors);
             FileLog.Write($"ERROR {item.SourcePath}: {ex}");
         }
+    }
+
+    /// <summary>
+    /// Carpetas de destino que ya se han creado en esta copia. Pedirle a Windows que cree
+    /// la misma carpeta diez mil veces (una por archivo) es ir al disco diez mil veces
+    /// para nada: con muchos archivos pequeños eso solo ya se notaba.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _madeDirectories =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private void EnsureDirectory(string directory)
+    {
+        if (_madeDirectories.ContainsKey(directory)) return;
+        Directory.CreateDirectory(directory);
+        _madeDirectories[directory] = true;
     }
 
     /// <summary>Indica si el origen del elemento sigue existiendo en disco.</summary>
@@ -931,7 +1004,7 @@ public sealed class CopyEngine
             var target = Path.Combine(destination, relative);
             var directory = Path.GetDirectoryName(target);
             if (string.IsNullOrEmpty(directory)) throw new IOException("Ruta de destino no válida: " + target);
-            Directory.CreateDirectory(directory);
+            EnsureDirectory(directory);
 
             item.TransferredBytes = 0;
             var resolved = ResolveTarget(source, target, options, token);
@@ -990,9 +1063,15 @@ public sealed class CopyEngine
                     var copy = new FileInfo(candidate);
                     if (copy.Length != original.Length) continue;
                     // Doble comprobación: además del tamaño, se comparan los bytes de los
-                    // archivos pequeños/medianos (< 64 MB). Con copias grandes se confía en
-                    // el tamaño para no duplicar el tiempo de lectura.
-                    if (original.Length <= 64L * 1024 * 1024 && !SameContent(source, candidate)) continue;
+                    // archivos PEQUEÑOS (hasta 16 MB), que acaban de escribirse y siguen en
+                    // la memoria de Windows, así que no cuesta casi nada. Con los grandes se
+                    // confía en el tamaño: releerlos enteros multiplicaba por tres el
+                    // trabajo del disco en cada «mover» y era una de las razones de que la
+                    // copia fuera a 25 MB/s. Y si ya se ha verificado por hash, no hay nada
+                    // que volver a comparar.
+                    var alreadyVerified = options.VerifyAfterCopy && !string.IsNullOrEmpty(item.HashTarget);
+                    if (!alreadyVerified && original.Length <= 16L * 1024 * 1024
+                        && !SameContent(source, candidate)) continue;
                     verifiedDone = true;
                     break;
                 }

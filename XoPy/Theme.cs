@@ -110,6 +110,8 @@ public static class Icons
     public const string Refresh = "\uE72C";
     public const string Expand = "\uE710";
     public const string SortAsc = "\uE8CB";   // flechas arriba/abajo: ordenar
+    /// <summary>Pila de listas: el botón que enseña todas las copias y salta de una a otra.</summary>
+    public const string Lists = "\uE8FD";
 
     /// <summary>
     /// Fuente de iconos: en Windows 11 se usa «Segoe Fluent Icons» (los mismos dibujos, pero

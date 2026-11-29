@@ -104,6 +104,19 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        if (settings.SettingsVersion < 8)
+        {
+            // LA COPIA TIENE QUE IR LO MÁS RÁPIDA POSIBLE. Copiar de uno en uno dejaba los
+            // discos rápidos a un tercio de su velocidad (25 MB/s en un disco que da 100).
+            // Ahora se copian VARIOS ARCHIVOS A LA VEZ y el número lo decide XoPy mirando
+            // los discos: uno solo dentro de un disco mecánico —donde el paralelo estorba—
+            // y hasta ocho entre discos rápidos distintos.
+            settings.MultiThreadCopy = true;
+            if (settings.Parallelism < 4) settings.Parallelism = 4;
+            settings.SettingsVersion = 8;
+            migrated = true;
+        }
+
         settings.Favorites ??= new List<string>();
         settings.ColumnWidths ??= new List<int>();
         // Siete columnas exactas: si el archivo viene de una versión con otro número, se
