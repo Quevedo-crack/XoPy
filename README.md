@@ -151,6 +151,24 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.5
+
+**Segundo repaso con la aplicación delante: las trece de la lista.**
+
+- **Guardar la lista de copia y volver a abrirla.** «Guardar esta lista de copia…» (Ctrl+S) deja un archivo `.xopyq` con los archivos **en el orden en que tú los has dejado** y con su carpeta de destino. Al abrirlo, la lista entra **en una lista nueva**, sin tocar la que tuvieras montada, y espera a que pulses Copiar. Lo que ya no exista se avisa y se salta.
+- **Mover un archivo ya no da el tirón hacia arriba.** La lista se iba un instante al principio y volvía. Era que se recolocaba el desplazamiento desde cero; ahora se mueve con la orden propia de Windows y se queda clavada donde estabas.
+- **La columna de la ruta se ve entera.** Se medían solo las primeras 400 filas para decidir el ancho, así que la ruta más larga se cortaba. Ahora se miran todas.
+- **Las carpetas van en dorado.** Tamaño, estado y progreso de carpetas y subcarpetas se pintan en dorado para distinguir de un vistazo lo que es una carpeta de lo que es un archivo. Si algo falla, manda el rojo.
+- **Comprobado que el multihilo es de verdad multihilo.** Hay una prueba automática que cuenta cuántos archivos se copian a la vez: con el rayo apagado, **uno y solo uno**; encendido, varios. Si alguna vez dejara de cumplirse, la compilación se para.
+- **Detener una copia la manda al Historial.** Ya no se queda ocupando sitio en Trabajos con la copia a medias: sale de ahí y queda apuntada como «Detenida · faltan N».
+- **…y desde el Historial vuelve a Trabajos.** Dos botones nuevos: «Devolver a Trabajos» (la prepara y la deja quieta) y «Devolver y reanudar» (la prepara y arranca). Lo que ya estaba copiado se salta solo. También vale con doble clic.
+- **Se acabaron las listas vacías de propina.** Al terminar una copia con otras en marcha se quedaba una lista en blanco que nadie había pedido. Ahora se salta a la que esté copiando o a la que tenga archivos esperando, y las vacías se barren.
+- **Lo que no se copia va a «Errores», no a «Finalizados».** Hay un tercer botón de vista: **En cola · Finalizados · Errores**. En «Finalizados» solo entra lo que se copió bien; lo fallido, lo saltado y lo cancelado va a «Errores».
+- **Copiar un archivo y cortarlo después ya no da el error 32.** El programa que tenía el archivo cogido **era el propio XoPy**, que lo había dejado abierto al comprobarlo. Arreglado. Y cuando el que lo tenga abierto sea otro programa, XoPy **te dice cuál es y con qué número**, en vez del «lo está usando otro proceso» de siempre.
+- **El pie ya no parpadea cuando hay un aviso esperando.** Mientras el cuadro de error espera tu respuesta no se copia nada, así que ahora pone **«Esperando tu respuesta»** y el tiempo se congela, en lugar de ir alternando «0 B/s · quedan 08:01» con el dato viejo.
+- **Al arrastrar y pedir «lista nueva con otro destino», XoPy pregunta qué hacer.** Después de elegir la carpeta ya no se queda la lista ahí parada: te ofrece **copiar ahora, mover ahora o dejarla preparada**.
+- **Los cuadros de aviso parten el texto por palabras.** Una ruta larga ya no se corta a mitad de palabra ni se sale del cuadro.
+
 ## Novedades de la versión 2.7.4
 
 **El repaso del usuario con la aplicación delante, pega por pega.**
