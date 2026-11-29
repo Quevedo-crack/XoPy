@@ -153,7 +153,23 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 
 ## Novedades de la versión 2.7.6
 
-**Segundo repaso con la aplicación delante: las trece de la lista.**
+**Segundo repaso con la aplicación delante: las trece pegas, una por una.**
+
+- **Una carpeta con muchísimos archivos ya no cuelga la ventana.** Al soltar una carpeta grande XoPy se quedaba en «(No responde)». Buscaba los hijos de cada elemento recorriendo la lista entera **una vez por archivo**: con veinte mil archivos eso son cientos de millones de comparaciones. Ahora se hace un índice una sola vez y lo que tardaba minutos tarda milisegundos.
+- **Toda copia arranca en vista compacta.** Le das a Copiar y la ventana se encoge sola a la barra de progreso, sin la lista por delante. No se guarda en Preferencias: es solo mientras dura esa copia.
+- **Al terminar, la ventana se quita de en medio.** Si era la última copia se va **a la bandeja**; si quedan otras en marcha **salta a la siguiente** que esté copiando. Lo mismo al detener. Ya no se queda una ventana grande en pantalla esperando a que la cierres.
+- **La columna «Archivo y ruta» se ve entera.** Y nunca más ancha que la ventana: si las columnas no caben, la primera cede lo que sobra en vez de sacar la barra de abajo.
+- **Reordenar ya no manda la lista al principio.** Movías un archivo y el listado pegaba el salto hacia arriba. Era el congelado del dibujo, que al soltarlo recolocaba el desplazamiento desde cero.
+- **Un archivo sube por encima de las carpetas sin atascarse.** Llegaba a una carpeta plegada y ahí se plantaba. Ahora el movimiento se calcula sobre lo que de verdad estás viendo, así que salta el bloque entero de una vez.
+- **Y las carpetas enteras se mueven igual que un archivo.** Carpeta, subcarpetas y archivos viajan juntos y en su sitio.
+- **El Historial, de arriba abajo.** Dos columnas nuevas: **qué** se copiaba y **de dónde** salía. Los anchos se reparten con lo que hay dentro, la ventana nace más ancha y la franja blanca de la cabecera se ha ido.
+- **Sin copia en marcha no hay lista de propina.** Al abrir XoPy ya no te espera una lista vacía que nadie ha pedido.
+- **Arrastrar sin lista activa pregunta primero a dónde.** Eliges la carpeta y después te ofrece **copiar ahora, mover ahora o dejarla preparada**.
+- **Se acabó la barra blanca al mover la ventana.** Las barras de desplazamiento que ya existían se repintan con el tema oscuro en cuanto se aplica, en lugar de esperar a que Windows se dé por enterado.
+
+## Novedades de la versión 2.7.5
+
+**Primer repaso con la aplicación delante.**
 
 - **Guardar la lista de copia y volver a abrirla.** «Guardar esta lista de copia…» (Ctrl+S) deja un archivo `.xopyq` con los archivos **en el orden en que tú los has dejado** y con su carpeta de destino. Al abrirlo, la lista entra **en una lista nueva**, sin tocar la que tuvieras montada, y espera a que pulses Copiar. Lo que ya no exista se avisa y se salta.
 - **Mover un archivo ya no da el tirón hacia arriba.** La lista se iba un instante al principio y volvía. Era que se recolocaba el desplazamiento desde cero; ahora se mueve con la orden propia de Windows y se queda clavada donde estabas.
