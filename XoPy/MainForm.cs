@@ -4085,6 +4085,13 @@ public sealed partial class MainForm : Form
         }
 
         var suelto = _items.FirstOrDefault(row => row.Name == "suelto.bin");
+        // Al fondo del todo primero: si el archivo ya nace arriba la prueba no prueba nada.
+        if (suelto is not null)
+        {
+            SelectRows(new[] { suelto.Id });
+            MoveSelectedToEdge(top: false);
+            Pump(120);
+        }
         var antesSuelto = PosicionDe("suelto.bin");
         var subidas = 0;
         if (suelto is not null)
@@ -4103,6 +4110,7 @@ public sealed partial class MainForm : Form
         var finalSuelto = PosicionDe("suelto.bin");
         report.Add($"archivo_sube_sobre_carpetas={antesSuelto}->{finalSuelto},pasos={subidas}");
         Check(suelto is not null, "no se encontró el archivo suelto de la prueba de mover");
+        Check(antesSuelto > 0, "el archivo suelto no se pudo llevar al fondo para la prueba de subir");
         Check(finalSuelto == 0,
             $"el archivo no consiguió subir por encima de las carpetas: se quedó en la posición {finalSuelto} de {_visualOrder.Count}");
 
