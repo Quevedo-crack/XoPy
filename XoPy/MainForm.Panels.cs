@@ -1443,6 +1443,7 @@ public sealed partial class MainForm
     // ---------------------------------------------------------------- hashes y columnas
 
     private bool _updatingColumns;
+    private bool _hadHorizontalBar;
     private bool _columnUpdatePending;
     private readonly System.Windows.Forms.Timer _resizeDebounce = new() { Interval = 90 };
     private Size _lastSizedClient = Size.Empty;
@@ -2486,6 +2487,12 @@ public sealed partial class MainForm
             // La columna del nombre se queda con lo que sobra… salvo que el usuario le haya
             // dado un ancho a mano: entonces manda el suyo y lo que sobre se deja en blanco
             // (la cabecera sobrante la pinta ListHeaderTail, así que no hay franja clara).
+            // ═══ LA RUTA, ENTERA ═══
+            // La columna del nombre se queda con lo que sobra y, si su dato más largo pide
+            // más, con lo que pida: «Archivo y ruta» se lee completa, que es justo lo que
+            // pidió el usuario. Si por eso hace falta desplazarse en horizontal, la barra
+            // de abajo sale en oscuro como el resto (ApplyDarkScrollbars se lo dice a
+            // Windows en cuanto se crea), así que ya no es la franja blanca de antes.
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
             else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
 
@@ -2533,11 +2540,18 @@ public sealed partial class MainForm
                 _list.Scrollable = !empty;
             }
 
+            // Si al cuadrar los anchos ha APARECIDO la barra de abajo, hay que decirle a
+            // Windows que la pinte con el tema oscuro: recién creada nace con los colores
+            // del sistema, y esa es la franja blanca al pie de la lista. Solo cuando
+            // cambia: repintar el marco en cada pasada haría parpadear la lista entera.
+            var hBar = NativeTheme.HasHorizontalScrollBar(_list);
+            if (hBar != _hadHorizontalBar)
+            {
+                _hadHorizontalBar = hBar;
+                if (hBar) ApplyDarkScrollbars();
+            }
+
             UpdateScrollCover();
-
-            // Con las columnas ajustadas al ancho no hace falta desplazarse en horizontal:
-            // su barra (blanca en el tema oscuro) aparecía como una línea al pie de la lista.
-
         }
         finally
         {

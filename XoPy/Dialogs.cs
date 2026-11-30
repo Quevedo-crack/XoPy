@@ -1456,8 +1456,10 @@ internal sealed class HistoryDialog : Form
         ForeColor = palette.Text;
         Font = new Font("Segoe UI", 9f);
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(880, 520);
-        MinimumSize = new Size(700, 420);
+        // La ventana nace con el ancho que piden las columnas de fábrica: el usuario no
+        // tiene que estirar nada ni recolocar columnas para leer el historial.
+        ClientSize = new Size(1280, 560);
+        MinimumSize = new Size(900, 420);
         ShowInTaskbar = false;
         KeyPreview = true;
 
@@ -1486,13 +1488,24 @@ internal sealed class HistoryDialog : Form
             Font = new Font("Segoe UI", 9.5f),
             Visible = false
         };
-        _list.Columns.Add("Fecha", 122);
-        _list.Columns.Add("Operación", 88);
-        _list.Columns.Add("Destino", 300); // se ajusta al ancho para no dejar hueco en la cabecera
-        _list.Columns.Add("Archivos", 88, HorizontalAlignment.Right);
-        _list.Columns.Add("Tamaño", 84, HorizontalAlignment.Right);
-        _list.Columns.Add("Velocidad", 92, HorizontalAlignment.Right);
-        _list.Columns.Add("Resultado", 100);
+        // ═══ LAS COLUMNAS DEL HISTORIAL ═══
+        // Antes solo decía la fecha, el destino y cuatro números: con tres copias al mismo
+        // disco era imposible saber cuál era cuál. Ahora dice QUÉ se copiaba y DE DÓNDE
+        // salía, que es lo que identifica una copia, y cuánto duró.
+        // La última columna sin título NO es un adorno: es la que se come el hueco que
+        // sobra a la derecha. Sin ella, esa franja no pertenece a ninguna columna y
+        // Windows la pinta con el color del sistema: la raya blanca de la captura.
+        _list.Columns.Add("Fecha", 116);
+        _list.Columns.Add("Operación", 80);
+        _list.Columns.Add("Qué se copiaba", 190);
+        _list.Columns.Add("Origen", 230);
+        _list.Columns.Add("Destino", 230);
+        _list.Columns.Add("Archivos", 74, HorizontalAlignment.Right);
+        _list.Columns.Add("Tamaño", 80, HorizontalAlignment.Right);
+        _list.Columns.Add("Velocidad", 86, HorizontalAlignment.Right);
+        _list.Columns.Add("Duración", 76, HorizontalAlignment.Right);
+        _list.Columns.Add("Resultado", 118);
+        _list.Columns.Add(string.Empty, 0);
         _list.DrawColumnHeader += (_, e) =>
         {
             using var background = new SolidBrush(palette.SurfaceAlt);
@@ -1519,8 +1532,8 @@ internal sealed class HistoryDialog : Form
         {
             if (e.Item is null) return;
             var entry = e.Item.Tag as HistoryEntry;
-            var color = e.ColumnIndex == 6 && entry is not null
-                ? (entry.Errors > 0 ? palette.Danger : palette.Success)
+            var color = e.ColumnIndex == 9 && entry is not null
+                ? (entry.Stopped ? palette.Warning : entry.Errors > 0 ? palette.Danger : palette.Success)
                 : e.ColumnIndex is 0 or 2 ? palette.Text : palette.Muted;
             var align = _list.Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right
                 ? TextFormatFlags.Right
@@ -1672,15 +1685,38 @@ internal sealed class HistoryDialog : Form
         };
     }
 
+    /// <summary>
+    /// REPARTE EL ANCHO Y NO DEJA NI UN HUECO. Las columnas de texto (qué, origen y
+    /// destino) se estiran con la ventana, y lo que sobre al final se lo come la columna
+    /// invisible del borde: esa franja es la que Windows pintaba de blanco.
+    /// </summary>
     private void FitDestinationColumn()
     {
-        const int fixedWidth = 122 + 88 + 88 + 84 + 92 + 100;
-        // El hueco de la barra vertical se reserva SOLO SI LA BARRA ESTÁ. Reservarlo siempre
-        // dejaba a la derecha de la cabecera un cuadrado del ancho de la barra que Windows
-        // pinta de blanco (y la cabecera es una ventana aparte: no se puede tapar pintando).
-        var reserve = NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth + 2 : 1;
-        var width = Math.Max(140, _list.ClientSize.Width - fixedWidth - reserve);
-        if (_list.Columns[2].Width != width) _list.Columns[2].Width = width;
+        if (_list.Columns.Count < 11) return;
+        var reserve = NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth + 2 : 0;
+        var available = _list.ClientSize.Width - reserve;
+        if (available <= 0) return;
+
+        // Lo que ocupan las columnas de ancho fijo (fecha, operación y todos los números).
+        var fijo = 116 + 80 + 74 + 80 + 86 + 76 + 118;
+        // …y lo que queda se reparte entre las tres de texto, con un mínimo decente para
+        // que nunca salgan en «…».
+        var flexible = Math.Max(3 * 150, available - fijo);
+        var queCabe = flexible * 30 / 100;
+        var origen = flexible * 35 / 100;
+        var destino = flexible - queCabe - origen;
+
+        void Set(int column, int width)
+        {
+            if (_list.Columns[column].Width != width) _list.Columns[column].Width = width;
+        }
+
+        Set(0, 116); Set(1, 80); Set(2, queCabe); Set(3, origen); Set(4, destino);
+        Set(5, 74); Set(6, 80); Set(7, 86); Set(8, 76); Set(9, 118);
+
+        var usado = 0;
+        for (var index = 0; index < 10; index++) usado += _list.Columns[index].Width;
+        Set(10, Math.Max(0, available - usado));
     }
 
     [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -1712,13 +1748,19 @@ internal sealed class HistoryDialog : Form
             {
                 entry.FinishedAt.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
                 entry.OperationText,
+                entry.WhatText,
+                entry.SourceText,
                 entry.Destination,
                 entry.FileCount.ToString(),
                 Format.Bytes(entry.Bytes),
                 Format.Speed(entry.BytesPerSecond),
-                entry.ResultText
+                Format.Duration(TimeSpan.FromSeconds(entry.Seconds)),
+                entry.ResultText,
+                string.Empty
             });
-            if (entry.Stopped) row.ToolTipText = "Copia detenida por ti. Se puede devolver a Trabajos y seguir donde se quedó.";
+            // En el globo va todo lo que no cabe en las columnas: la lista entera de
+            // orígenes, el destino completo y qué quedó sin copiar.
+            row.ToolTipText = entry.Tooltip;
             row.Tag = entry;
             _list.Items.Add(row);
         }

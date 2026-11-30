@@ -198,11 +198,72 @@ public sealed partial class MainForm
     /// Si todavía no hay nada en la lista ni destino, no hay nada que preguntar: los
     /// archivos entran y XoPy pide la carpeta una sola vez.
     /// </summary>
+    /// <summary>
+    /// ARRASTRAR SIN NINGUNA COPIA EN MARCHA. No hay nada que decidir sobre listas: se usa
+    /// la que esté delante si está vacía (así no se amontonan listas en blanco, que era lo
+    /// de la última captura) o se abre una nueva, y se pregunta lo único que importa: a
+    /// qué carpeta va y si se copia, se mueve o se deja preparada.
+    /// </summary>
+    private async Task DropIntoFreshList(IReadOnlyList<string> paths)
+    {
+        var lista = _activeList is { } actual && actual.Items.Count == 0 && !IsListRunning(actual)
+            ? actual
+            : NewSideList(string.Empty);
+        SwitchToList(lista);
+        DropEmptyLists();
+
+        // Primero la carpeta: es lo que el usuario tiene en la cabeza al soltar los archivos.
+        var hayDestino = PromptDestinationForList(lista, sayNothingIfCancelled: true)
+                         || !string.IsNullOrWhiteSpace(lista.Destination);
+
+        await AddPathsAsync(paths, lista, askDestination: false);
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+
+        if (!hayDestino)
+        {
+            SetStatus($"{Format.Files(paths.Count)} en «{lista.DisplayName}». Elige el destino y pulsa Copiar.");
+            return;
+        }
+
+        var queHacer = PromptDialog.Ask(this, _palette,
+            "¿Qué hago con esto?",
+            $"{Format.Files(paths.Count)} {Format.Plural(paths.Count, "listo", "listos")} para ir a esta carpeta.",
+            $"Destino: {lista.Destination}\n\n" +
+            "· Copiar: los archivos se quedan también donde estaban.\n" +
+            "· Mover: se quitan del origen en cuanto estén copiados.\n" +
+            "· Dejarla preparada: no se toca nada; la lista espera en Trabajos a que pulses Copiar.",
+            new[] { "Copiar", "Mover", "Dejarla preparada" });
+
+        if (queHacer is 0 or 1)
+        {
+            SetStatus($"«{lista.DisplayName}» → {lista.Destination}");
+            StartTransfer(queHacer == 0 ? OperationType.Copy : OperationType.Move);
+            return;
+        }
+        SetStatus($"«{lista.DisplayName}» preparada con {Format.Files(paths.Count)} → {lista.Destination}. Pulsa Copiar cuando quieras.");
+    }
+
     private async Task DropIntoCopier(IReadOnlyList<string> paths)
     {
         EnsureDefaultList();
         var current = _activeList;
         var currentDestination = current?.Destination?.Trim() ?? string.Empty;
+
+        // ═══ ¿HAY QUE PREGUNTAR SIQUIERA? ═══
+        // Solo si hay una copia VIVA —copiando o en pausa—, que es cuando de verdad existe
+        // la duda de «¿esto va con lo de ahora o aparte?». Si no hay ninguna, preguntar
+        // «¿a qué lista lo añado?» no tiene sentido: no hay ninguna lista que valga la
+        // pena conservar, solo la de relleno que XoPy deja preparada. En ese caso lo
+        // único que hace falta saber es A DÓNDE va, y después qué hacer con ello.
+        var viva = _lists.FirstOrDefault(list => IsListRunning(list) || EngineOf(list).IsPaused);
+        if (viva is null)
+        {
+            await DropIntoFreshList(paths);
+            return;
+        }
+
         var hasCurrent = current is not null && (current.Items.Count > 0 || currentDestination.Length > 0);
         if (!hasCurrent)
         {
@@ -730,16 +791,62 @@ public sealed partial class MainForm
         }
     }
 
-    private List<TransferItem> Children(TransferItem parent) => _items.Where(item => item.ParentId == parent.Id).ToList();
-
-    private IEnumerable<TransferItem> Descendants(TransferItem parent)
+    /// <summary>
+    /// QUIÉN CUELGA DE QUIÉN, DE UNA SOLA PASADA.
+    ///
+    /// Esta tabla es lo que quita el cuelgue de las carpetas grandes. Antes, para saber qué
+    /// había dentro de una carpeta se recorría la lista ENTERA buscando los hijos… y eso se
+    /// repetía en cada subcarpeta y en cada archivo. Con cuatro ficheros no se nota; con una
+    /// carpeta de 47 GB y decenas de miles de archivos son miles de millones de
+    /// comparaciones y Windows acaba poniendo «(No responde)» en el título, que es
+    /// exactamente la captura que mandó el usuario.
+    ///
+    /// Ahora se construye UNA tabla «padre → hijos» recorriendo la lista una vez y todo lo
+    /// demás se resuelve mirando en ella.
+    /// </summary>
+    private static Dictionary<Guid, List<TransferItem>> ChildIndex(List<TransferItem> source)
     {
-        foreach (var child in Children(parent))
+        var index = new Dictionary<Guid, List<TransferItem>>(source.Count);
+        foreach (var item in source)
         {
-            yield return child;
-            foreach (var grandChild in Descendants(child)) yield return grandChild;
+            if (item.ParentId is not { } parent) continue;
+            if (!index.TryGetValue(parent, out var brothers)) index[parent] = brothers = new List<TransferItem>();
+            brothers.Add(item);
+        }
+        return index;
+    }
+
+    /// <summary>
+    /// Todo lo que cuelga de un elemento usando una tabla ya construida. Va en bucle (no se
+    /// llama a sí misma): un árbol de carpetas muy hondo desbordaba la pila.
+    /// </summary>
+    private static IEnumerable<TransferItem> DescendantsWith(
+        Dictionary<Guid, List<TransferItem>> index, TransferItem parent)
+    {
+        if (index.Count == 0) yield break;
+        var pending = new Stack<TransferItem>();
+        pending.Push(parent);
+        var guard = 0;
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (guard++ > 2_000_000) yield break;   // cinturón: nunca un bucle infinito
+            if (!index.TryGetValue(current.Id, out var children)) continue;
+            // Al revés en la pila para que salgan en el orden en que están en la lista.
+            for (var i = children.Count - 1; i >= 0; i--) pending.Push(children[i]);
+            foreach (var child in children) yield return child;
         }
     }
+
+    private List<TransferItem> Children(TransferItem parent)
+    {
+        var result = new List<TransferItem>();
+        foreach (var item in _items) if (item.ParentId == parent.Id) result.Add(item);
+        return result;
+    }
+
+    private IEnumerable<TransferItem> Descendants(TransferItem parent)
+        => DescendantsWith(ChildIndex(_items), parent);
 
     /// <summary>
     /// Lo que cuelga de un elemento DENTRO DE SU LISTA. <see cref="Descendants"/> mira
@@ -753,13 +860,7 @@ public sealed partial class MainForm
     }
 
     private static IEnumerable<TransferItem> DescendantsIn(List<TransferItem> source, TransferItem parent)
-    {
-        foreach (var child in source.Where(item => item.ParentId == parent.Id).ToList())
-        {
-            yield return child;
-            foreach (var grandChild in DescendantsIn(source, child)) yield return grandChild;
-        }
-    }
+        => DescendantsWith(ChildIndex(source), parent);
 
     private IEnumerable<TransferItem> BlockOf(TransferItem item)
     {
@@ -794,11 +895,16 @@ public sealed partial class MainForm
                 additions.Add(id);
             }
 
+            // DÓNDE ENCAJA LO NUEVO. Se busca por tabla, no con IndexOf: buscar la posición
+            // recorriendo la lista una vez por cada archivo recién añadido era la otra
+            // cuadrática que dejaba la ventana colgada al soltar una carpeta grande.
+            var position = new Dictionary<Guid, int>(_visualOrder.Count);
+            for (var i = 0; i < _visualOrder.Count; i++) position[_visualOrder[i]] = i;
+
             var insertAt = -1;
             for (var previous = start - 1; previous >= 0; previous--)
             {
-                var visualIndex = _visualOrder.IndexOf(_items[previous].Id);
-                if (visualIndex < 0) continue;
+                if (!position.TryGetValue(_items[previous].Id, out var visualIndex)) continue;
                 insertAt = visualIndex + 1;
                 break;
             }
@@ -806,8 +912,7 @@ public sealed partial class MainForm
             {
                 for (var next = index; next < _items.Count; next++)
                 {
-                    var visualIndex = _visualOrder.IndexOf(_items[next].Id);
-                    if (visualIndex < 0) continue;
+                    if (!position.TryGetValue(_items[next].Id, out var visualIndex)) continue;
                     insertAt = visualIndex;
                     break;
                 }
@@ -830,10 +935,12 @@ public sealed partial class MainForm
         => _childCount.TryGetValue(item.Id, out var count) ? count : 0;
 
     /// <summary>Un elemento y todo su contenido.</summary>
-    private HashSet<Guid> BlockIds(TransferItem item)
+    private HashSet<Guid> BlockIds(TransferItem item) => BlockIds(item, ChildIndex(_items));
+
+    private static HashSet<Guid> BlockIds(TransferItem item, Dictionary<Guid, List<TransferItem>> index)
     {
         var ids = new HashSet<Guid> { item.Id };
-        foreach (var child in Descendants(item)) ids.Add(child.Id);
+        foreach (var child in DescendantsWith(index, item)) ids.Add(child.Id);
         return ids;
     }
 
@@ -1161,7 +1268,12 @@ public sealed partial class MainForm
         // hacía que la lista se fuera a otra parte (justo la queja del usuario).
         var topIndex = CurrentTopIndex();
 
-        _list.BeginUpdate();
+        // OJO: AQUÍ NO VA BeginUpdate/EndUpdate. La lista ya está congelada por FreezeList
+        // (WM_SETREDRAW), y EndUpdate vuelve a encender el dibujo y repinta EN ESE MISMO
+        // INSTANTE… cuando la lista acaba de vaciarse y aún está arriba del todo. Ese
+        // repintado de medio paso es el «salta al principio y vuelve» que el usuario sigue
+        // viendo al mover un archivo. Sin él, lo único que se pinta es el resultado final,
+        // ya con el desplazamiento devuelto a su sitio por RestoreScroll.
         try
         {
             _list.Items.Clear();
@@ -1198,7 +1310,7 @@ public sealed partial class MainForm
         }
         finally
         {
-            _list.EndUpdate();
+            // (el dibujo lo vuelve a encender FreezeList(false), una sola vez y al final)
         }
 
         RefreshFolders();
@@ -1805,41 +1917,97 @@ public sealed partial class MainForm
     /// Por eso un archivo que se cuela en medio de otra carpeta sigue copiándose a su
     /// destino de siempre, y la lista lo enseña con su propia cabecera de carpeta.
     /// </summary>
+    /// <summary>
+    /// SUBIR Y BAJAR, UNA FILA DE LAS QUE SE VEN, SEA LO QUE SEA ESA FILA.
+    ///
+    /// Antes esto solo sabía contar ARCHIVOS visibles, y de ahí salían las dos quejas:
+    ///   · un archivo que tenía por encima una carpeta (o una subcarpeta) plegada «dejaba
+    ///     de subir»: no había ningún archivo visible más arriba, así que el ↑ no hacía
+    ///     nada aunque en pantalla quedaran filas por encima;
+    ///   · y una CARPETA no se podía mover: sus archivos estaban plegados, no había fila
+    ///     de archivo del bloque y la operación se daba por imposible.
+    ///
+    /// Ahora se mira el plano de filas tal y como se ve —cabeceras incluidas—:
+    ///   · si lo de al lado es un archivo, se cruza ese archivo (un paso, como siempre, y
+    ///     por eso se puede dejar un archivo EN MITAD de otra carpeta);
+    ///   · si lo de al lado es una carpeta PLEGADA, se salta entera, que es lo que se ve;
+    ///   · si es una carpeta DESPLEGADA, su cabecera no ocupa turno: se sigue al archivo
+    ///     siguiente, porque la cabecera se vuelve a dibujar sola donde haga falta.
+    /// Lo que no cambia nunca es de dónde cuelga cada cosa ni a qué carpeta se copia.
+    /// </summary>
     private bool MoveBlock(TransferItem item, int delta)
     {
         if (delta == 0) return false;
 
-        // SUBIR Y BAJAR MUEVE UNA FILA DE LAS QUE SE VEN, VAYA DONDE VAYA. Un archivo
-        // puede cruzar por encima o por debajo de cualquier otro, aunque sea de otra
-        // carpeta: lo que NO cambia nunca es de dónde cuelga ni a dónde se copia. Una
-        // carpeta se lleva consigo todo su contenido.
-        // SOLO LAS FILAS CON SITIO PROPIO. Las cabeceras de carpeta se dibujan donde hagan
-        // falta (una por tramo), así que subir o bajar se cuenta por archivos: si no, un
-        // ↑ se «gastaba» saltando una cabecera y parecía que el archivo no se movía.
-        var rows = OrderedLeaves();
-        var block = BlockIds(item);
-        var here = delta < 0
-            ? rows.FindIndex(row => block.Contains(row.Id))
-            : rows.FindLastIndex(row => block.Contains(row.Id));
-        if (here < 0) return false;
+        var plan = BuildRowPlan();
+        if (plan.Count == 0) return false;
+        var index = ChildIndex(_items);
+        var block = BlockIds(item, index);
 
-        var step = delta < 0 ? -1 : 1;
-        var target = here + step;
-        while (target >= 0 && target < rows.Count && block.Contains(rows[target].Id)) target += step;
-        if (target < 0 || target >= rows.Count) return false;
+        // Dónde está AHORA el bloque que se mueve, en filas y en el orden de copia.
+        var first = plan.FindIndex(row => block.Contains(row.Item.Id));
+        var last = plan.FindLastIndex(row => block.Contains(row.Item.Id));
+        if (first < 0) return false;
 
-        if (delta < 0) return MoveBlockBefore(item, rows[target].Id);
+        var position = new Dictionary<Guid, int>(_visualOrder.Count);
+        for (var i = 0; i < _visualOrder.Count; i++) position[_visualOrder[i]] = i;
+        var mine = _visualOrder.Where(block.Contains).Select(id => position[id]).ToList();
+        var myFirst = mine.Count > 0 ? mine.Min() : int.MaxValue;
+        var myLast = mine.Count > 0 ? mine.Max() : -1;
 
-        // Hacia abajo: delante de la PRIMERA fila que se ve después de esa, para quedar
-        // detrás de ella y de todo lo que lleve dentro (esté plegada o no).
-        Guid? anchor = null;
-        for (var index = target + 1; index < rows.Count; index++)
+        if (delta < 0)
         {
-            if (block.Contains(rows[index].Id)) continue;
-            anchor = rows[index].Id;
-            break;
+            // ── HACIA ARRIBA ──
+            for (var probe = first - 1; probe >= 0; probe--)
+            {
+                var candidate = plan[probe];
+                // Cabecera desplegada justo encima = somos lo primero que lleva dentro:
+                // esa cabecera no es un escalón, se sigue mirando más arriba.
+                if (candidate.Header && candidate.Expanded) continue;
+
+                var vecino = BlockIds(candidate.Item, index);
+                Guid? anchor = null;
+                foreach (var id in _visualOrder)
+                {
+                    if (!vecino.Contains(id) || block.Contains(id)) continue;
+                    if (position[id] >= myFirst) break;
+                    anchor = id;
+                    break;
+                }
+                if (anchor is null) continue;
+                if (MoveBlockBefore(item, anchor)) return true;
+            }
+            return false;
         }
-        return MoveBlockBefore(item, anchor);
+
+        // ── HACIA ABAJO ──
+        for (var probe = last + 1; probe < plan.Count; probe++)
+        {
+            var candidate = plan[probe];
+            if (candidate.Header && candidate.Expanded) continue;
+
+            var vecino = BlockIds(candidate.Item, index);
+            // La última hoja de ese vecino que esté por DEBAJO de nosotros: el bloque se
+            // coloca justo detrás de ella (y por tanto detrás de todo lo que lleve dentro).
+            var tras = -1;
+            foreach (var id in _visualOrder)
+            {
+                if (!vecino.Contains(id) || block.Contains(id)) continue;
+                if (position[id] <= myLast) continue;
+                tras = Math.Max(tras, position[id]);
+            }
+            if (tras < 0) continue;
+
+            Guid? anchor = null;
+            for (var i = tras + 1; i < _visualOrder.Count; i++)
+            {
+                if (block.Contains(_visualOrder[i])) continue;
+                anchor = _visualOrder[i];
+                break;
+            }
+            if (MoveBlockBefore(item, anchor)) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -1893,8 +2061,9 @@ public sealed partial class MainForm
 
         var moving = _visualOrder.Where(block.Contains).ToList();
         if (moving.Count == 0) return false;
-        moving.Remove(item.Id);
-        moving.Insert(0, item.Id);
+        // En el orden de copia solo viven los ARCHIVOS: si lo que se mueve es una carpeta,
+        // su identificador no pinta nada ahí (colarlo creaba una fila fantasma).
+        if (moving.Remove(item.Id)) moving.Insert(0, item.Id);
 
         var rest = _visualOrder.Where(id => !block.Contains(id)).ToList();
         var at = rest.Count;
@@ -2563,16 +2732,22 @@ public sealed partial class MainForm
             // con otra), buscar sus hijos en la lista de delante devolvía cero y la copia
             // salía vacía: «le doy a copiar y no hace nada».
             var ownItems = ReferenceEquals(list, _activeList) || list is null ? _items : list.Items;
+            // LAS DOS TABLAS SE HACEN UNA VEZ, NO UNA POR CARPETA. Con una carpeta de
+            // decenas de miles de archivos, montarlas dentro del bucle era lo que dejaba
+            // la ventana en «(No responde)» al pulsar Copiar.
+            var childIndex = ChildIndex(ownItems);
+            var itemsById = new Dictionary<Guid, TransferItem>(ownItems.Count);
+            foreach (var candidate in ownItems) itemsById[candidate.Id] = candidate;
+
             var bases = new HashSet<Guid>(basis.Select(item => item.Id));
             foreach (var item in basis)
             {
                 if (item.Kind == ItemKind.Folder)
                 {
-                    leaves.AddRange(DescendantsIn(ownItems, item));
+                    leaves.AddRange(DescendantsWith(childIndex, item));
                     for (var folder = item.ParentId; folder is { } pid;)
                     {
-                        var parent = ownItems.FirstOrDefault(candidate => candidate.Id == pid);
-                        if (parent is null) break;
+                        if (!itemsById.TryGetValue(pid, out var parent)) break;
                         bases.Add(parent.Id);
                         folder = parent.ParentId;
                     }
@@ -2626,8 +2801,9 @@ public sealed partial class MainForm
             {
                 _sameFolderBlocked++;
                 var sobran = new HashSet<Guid>(yaEstan.Select(item => item.Id));
+                var dentroIndex = ChildIndex(ReferenceEquals(list, _activeList) || list is null ? _items : list.Items);
                 foreach (var quieto in yaEstan)
-                    foreach (var dentro in DescendantsOf(quieto, list)) sobran.Add(dentro.Id);
+                    foreach (var dentro in DescendantsWith(dentroIndex, quieto)) sobran.Add(dentro.Id);
 
                 var quedan = basis.Where(item => !sobran.Contains(item.Id)).ToList();
                 if (quedan.Count == 0)
@@ -3042,15 +3218,24 @@ public sealed partial class MainForm
             return;
         }
 
-        // La ventana se queda COMO LA HAYA DEJADO EL USUARIO. Antes se reducía sola al
-        // empezar a copiar; ahora que la vista reducida esconde de verdad la lista de
-        // archivos, hacerlo solo equivaldría a quitarle la lista de delante justo cuando
-        // más la mira. Ocultarla es una decisión suya (botón «Ocultar lista» o F9).
         // Si el arranque fue en la bandeja y el usuario acaba de lanzar una copia desde el
         // Explorador, la ventana debe aparecer para que vea el progreso.
         if (!Visible)
         {
             try { RestoreWindow(); } catch { }
+        }
+
+        // ═══ TODA COPIA EMPIEZA EN LA VENTANA PEQUEÑA ═══
+        // Pedido expreso y repetido del usuario: «cada vez que salga una copia que salga
+        // en la versión con la lista minimizada». Es la ventana de trabajo —progreso,
+        // velocidad y botones— sin el muro de nombres de archivo. La lista completa sigue
+        // a un clic: «Ver lista», F9, o el mismo botón de la barra.
+        // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no un
+        // cambio de gusto del usuario; cuando no haya copias, la ventana vuelve a ser la
+        // que él dejó.
+        if (_windowFollowsCopies && !_compactView && !_startupRequest.Screenshot)
+        {
+            try { ApplyCompactView(true, persist: false); } catch { }
         }
 
         // LA COPIA EMPIEZA CON LA LISTA CONTRAÍDA. Con una carpeta de tres mil archivos
@@ -4046,6 +4231,39 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus("Copia terminada y guardada en el Historial. La lista está lista para la siguiente.");
+        ParkWindowAfterCopy();
+    }
+
+    /// <summary>
+    /// QUÉ HACE LA VENTANA CUANDO UNA COPIA SE ACABA (termine sola o la pare el usuario).
+    ///
+    /// Lo que pidió el usuario, con sus palabras: «si hay una sola copia, que se cierre la
+    /// ventana y se vaya al lado del reloj; si hay varias y termina la que está, que pase
+    /// a la ventana de la otra». Y con una condición suya: solo si la ventana estaba a la
+    /// vista — si ya la tenía escondida en la bandeja, aquí no se toca nada.
+    /// </summary>
+    private void ParkWindowAfterCopy()
+    {
+        if (!_windowFollowsCopies || _exitRequested || _startupRequest.Screenshot) return;
+        // Escondida ya, o minimizada: el usuario no está mirando. Se deja como está.
+        if (!Visible || WindowState == FormWindowState.Minimized) return;
+
+        // ¿Queda alguna copia en marcha? Entonces la ventana se queda, enseñando ESA.
+        var siguen = _lists.Where(IsListRunning).ToList();
+        if (siguen.Count > 0)
+        {
+            var otra = siguen.FirstOrDefault(list => !ReferenceEquals(list, _activeList));
+            if (otra is not null)
+            {
+                SwitchToList(otra);
+                SetStatus($"Copia terminada. Ahora se ve «{otra.DisplayName}», que sigue copiando.");
+            }
+            return;
+        }
+
+        // No queda ninguna: la ventana se va al lado del reloj. Si no hay icono en la
+        // bandeja, MinimizeToTray deja la ventana donde está (no se pierde XoPy de vista).
+        MinimizeToTray(silent: true);
     }
 
     /// <summary>
@@ -5840,6 +6058,13 @@ public sealed partial class MainForm
             EnsureTrayIcon();
             // El usuario ha pedido ver la ventana: el «arranque oculto» ya no aplica.
             _startHidden = false;
+            // LA VENTANA PEQUEÑA ES COSA DE LAS COPIAS. Mientras se copia, XoPy la encoge
+            // solo; cuando ya no queda ninguna copia, al volver a abrirla se recupera la
+            // vista que el usuario tenía elegida (que es la que está guardada).
+            if (_windowFollowsCopies && !AnyEngineRunning && _compactView && _settings.ShowList)
+            {
+                try { ApplyCompactView(false, persist: false); } catch { }
+            }
             // Con la ventana delante sobra el icono junto al reloj: se retira en cuanto
             // la ventana termina de aparecer (un icono por programa, no dos).
             try { BeginInvoke(new Action(UpdateTrayPresence)); } catch { }

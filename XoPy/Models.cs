@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace XoPy;
@@ -176,6 +177,76 @@ public sealed class HistoryEntry
     public string ResultText => Stopped
         ? (Pending > 0 ? $"Detenida · faltan {Pending}" : "Detenida")
         : Errors == 0 ? "Correcto" : Format.Plural(Errors, "error", "errores");
+
+    /// <summary>Qué se estaba copiando: el nombre de la lista o el del primer origen.</summary>
+    [JsonIgnore]
+    public string WhatText
+    {
+        get
+        {
+            var primero = Sources.Count > 0 ? NameOf(Sources[0]) : string.Empty;
+            if (Sources.Count > 1) return $"{primero} y {Sources.Count - 1} más";
+            if (primero.Length > 0) return primero;
+            return string.IsNullOrWhiteSpace(Name) ? "—" : Name;
+        }
+    }
+
+    /// <summary>De dónde salía: la carpeta que contiene el primer origen.</summary>
+    [JsonIgnore]
+    public string SourceText
+    {
+        get
+        {
+            if (Sources.Count == 0) return "—";
+            try
+            {
+                var carpeta = Path.GetDirectoryName(Sources[0]);
+                if (!string.IsNullOrWhiteSpace(carpeta)) return carpeta;
+            }
+            catch { }
+            return Sources[0];
+        }
+    }
+
+    private static string NameOf(string path)
+    {
+        try
+        {
+            var limpio = path.TrimEnd('\\', '/');
+            var nombre = Path.GetFileName(limpio);
+            return string.IsNullOrWhiteSpace(nombre) ? limpio : nombre;
+        }
+        catch { return path; }
+    }
+
+    /// <summary>Todo lo que no cabe en las columnas, para el globo de ayuda de la fila.</summary>
+    [JsonIgnore]
+    public string Tooltip
+    {
+        get
+        {
+            var texto = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(Name)) texto.AppendLine($"Lista: {Name}");
+            texto.AppendLine($"{OperationText} · {FinishedAt:dd/MM/yyyy HH:mm} · {Format.Duration(TimeSpan.FromSeconds(Seconds))}");
+            if (Sources.Count > 0)
+            {
+                texto.AppendLine();
+                texto.AppendLine(Sources.Count == 1 ? "Origen:" : $"Orígenes ({Sources.Count}):");
+                foreach (var source in Sources.Take(12)) texto.AppendLine("   " + source);
+                if (Sources.Count > 12) texto.AppendLine($"   …y {Sources.Count - 12} más");
+            }
+            texto.AppendLine();
+            texto.AppendLine("Destino:");
+            texto.AppendLine("   " + Destination);
+            texto.AppendLine();
+            texto.Append($"{Format.Files(FileCount)} · {Format.Bytes(Bytes)} · {Format.Speed(BytesPerSecond)}");
+            if (Errors > 0) texto.Append($" · {Format.Plural(Errors, "error", "errores")}");
+            if (Stopped) texto.Append(Pending > 0
+                ? $"\nDetenida por ti: faltaban {Pending}. Se puede devolver a Trabajos y seguir donde se quedó."
+                : "\nDetenida por ti. Se puede devolver a Trabajos.");
+            return texto.ToString();
+        }
+    }
 
     [JsonIgnore]
     public string Summary => $"{FinishedAt:yyyy-MM-dd HH:mm}  ·  {OperationText}  ·  {Format.Files(FileCount)}  ·  {Format.Bytes(Bytes)}  ·  {Format.Speed(BytesPerSecond)}  ·  {ResultText}";
