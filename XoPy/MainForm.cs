@@ -3624,8 +3624,13 @@ public sealed partial class MainForm : Form
             var detenerEscondido = _stopButton is not null && _stopButton.IsOnOverflow;
             report.Add($"barra_pide={pideLaBarra},ancho_minimo={MinimumSize.Width},ancho={Width}," +
                        $"detener_escondido={detenerEscondido}");
-            Check(pideLaBarra <= 0 || MinimumSize.Width >= Math.Min(pideLaBarra, 1600),
-                $"la ventana nace más estrecha ({MinimumSize.Width}) de lo que pide la barra ({pideLaBarra})");
+            // El tope no es 1600: es LA PANTALLA. En el servidor de compilación mide 1024 px,
+            // así que la ventana no puede nacer más ancha de 984 por mucho que la barra
+            // pida 992. Lo que hay que comprobar es que se use todo lo que da la pantalla.
+            var topePantalla = Math.Max(640, Screen.FromControl(this).WorkingArea.Width - 40);
+            Check(pideLaBarra <= 0 || MinimumSize.Width >= Math.Min(pideLaBarra, topePantalla),
+                $"la ventana nace más estrecha ({MinimumSize.Width}) de lo que pide la barra "
+                + $"({pideLaBarra}) y de lo que da la pantalla ({topePantalla})");
             Check(!detenerEscondido, "«Detener» sale escondido en el desplegable con el ancho de salida");
 
             // La lista no puede quedarse congelada: si el contador se descuadra, se queda
@@ -4101,7 +4106,13 @@ public sealed partial class MainForm : Form
         var listaPaso = _activeList;
         WaitForQueueTask(AddPathsAsync(new[] { origenPaso }, askDestination: false), 60000);
         Pump(300);
-        ExpandAll(false);          // todas las carpetas plegadas, como en la captura
+        // La raíz ABIERTA y las subcarpetas PLEGADAS, que es la situación de la captura.
+        // Con ExpandAll(false) se plegaba también la raíz y no se veía ni una fila dentro.
+        ExpandAll(true);
+        var raizPaso = _items.FirstOrDefault(row => row.ParentId is null);
+        if (raizPaso is not null)
+            foreach (var sub in _items.Where(row => row.Kind == ItemKind.Folder && row.ParentId == raizPaso.Id).ToList())
+                SetFolderExpanded(sub, false);
         RebuildRows();
         Pump(200);
 
@@ -4373,6 +4384,20 @@ public sealed partial class MainForm : Form
             return item is null ? -1 : _visualOrder.IndexOf(item.Id);
         }
 
+        // ═══ SE MIDE LO QUE SE VE, NO EL ORDEN DE COPIA ═══
+        // Esta prueba medía la posición en _visualOrder, que es el orden de copia y lleva
+        // dentro los identificadores de las CARPETAS. Exigía llegar al puesto 0, o sea por
+        // delante del identificador de carpetaA… que no es una fila de la lista. Lo pedía
+        // porque en la 2.7.6 el movimiento se anclaba en carpetas, que era justo el fallo
+        // del salto de cinco filas. Ahora se mide la FILA, que es lo que el usuario ve.
+        int FilaVisible(string nombre)
+        {
+            for (var i = 0; i < _list.Items.Count; i++)
+                if (_list.Items[i].Tag is TransferItem fila
+                    && string.Equals(fila.Name, nombre, StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
+        }
+
         var suelto = _items.FirstOrDefault(row => row.Name == "suelto.bin");
         // Al fondo del todo primero: si el archivo ya nace arriba la prueba no prueba nada.
         if (suelto is not null)
@@ -4381,27 +4406,27 @@ public sealed partial class MainForm : Form
             MoveSelectedToEdge(top: false);
             Pump(120);
         }
-        var antesSuelto = PosicionDe("suelto.bin");
+        var antesSuelto = FilaVisible("suelto.bin");
         var subidas = 0;
         if (suelto is not null)
         {
             for (var intento = 0; intento < 12; intento++)
             {
-                var antes = PosicionDe("suelto.bin");
+                var antes = FilaVisible("suelto.bin");
                 SelectRows(new[] { suelto.Id });
                 MoveSelected(-1);
                 Pump(60);
-                var ahora = PosicionDe("suelto.bin");
+                var ahora = FilaVisible("suelto.bin");
                 if (ahora >= antes) break;
                 subidas++;
             }
         }
-        var finalSuelto = PosicionDe("suelto.bin");
-        report.Add($"archivo_sube_sobre_carpetas={antesSuelto}->{finalSuelto},pasos={subidas}");
+        var finalSuelto = FilaVisible("suelto.bin");
+        report.Add($"archivo_sube_sobre_carpetas=fila {antesSuelto}->{finalSuelto},pasos={subidas},filas={_list.Items.Count}");
         Check(suelto is not null, "no se encontró el archivo suelto de la prueba de mover");
         Check(antesSuelto > 0, "el archivo suelto no se pudo llevar al fondo para la prueba de subir");
         Check(finalSuelto == 0,
-            $"el archivo no consiguió subir por encima de las carpetas: se quedó en la posición {finalSuelto} de {_visualOrder.Count}");
+            $"el archivo no consiguió subir por encima de las carpetas: se quedó en la fila {finalSuelto} de {_list.Items.Count}");
 
         // Y ahora LA CARPETA ENTERA: carpetaB tiene que poder ponerse por encima de carpetaA.
         var carpetaB = _items.FirstOrDefault(row => row.Name == "carpetaB");
