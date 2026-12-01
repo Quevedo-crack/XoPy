@@ -99,7 +99,11 @@ public sealed class TransferItem
     [JsonIgnore]
     public string StateText => State switch
     {
-        ItemState.Pending => Kind == ItemKind.Folder ? "En cola" : "Pendiente",
+        // UN SOLO NOMBRE PARA UN SOLO ESTADO. Las carpetas ponían «En cola» y los archivos
+        // «Pendiente» para decir exactamente lo mismo —esperando turno—, y el usuario
+        // preguntó en qué se diferenciaban. En nada: ahora las dos cosas dicen «En cola»
+        // (las carpetas añaden «· N», que son los archivos que llevan dentro).
+        ItemState.Pending => "En cola",
         ItemState.Measuring => "Analizando…",
         ItemState.Running => Operation switch
         {
@@ -120,7 +124,7 @@ public sealed class TransferItem
         ItemState.Failed => "Error",
         ItemState.Skipped => "Omitido",
         ItemState.Cancelled => "Cancelado",
-        _ => "Pendiente"
+        _ => "En cola"
     };
 
     [JsonIgnore]
@@ -819,7 +823,13 @@ public enum ListStage
     /// <summary>Ya terminó: es una copia antigua.</summary>
     Terminada = 4,
     /// <summary>Terminó, pero con archivos que fallaron.</summary>
-    ConErrores = 5
+    ConErrores = 5,
+    /// <summary>
+    /// Empezada y parada: ni copiando, ni en pausa, ni terminada. Antes caía en «Pausada»
+    /// y la tarjeta ponía «En pausa / a medias», que no era verdad —nadie la había puesto
+    /// en pausa— y confundía con las copias realmente pausadas.
+    /// </summary>
+    AMedias = 6
 }
 
 public sealed class TransferList
@@ -860,14 +870,15 @@ public sealed class TransferList
         if (Items.Count == 0) return ListStage.Preparada;
         if (Items.Any(item => item.State == ItemState.Failed)) return ListStage.ConErrores;
         if (Items.All(item => item.State is ItemState.Completed or ItemState.Skipped)) return ListStage.Terminada;
-        if (Items.Any(item => item.State is ItemState.Completed or ItemState.Paused)) return ListStage.Pausada;
+        if (Items.Any(item => item.State is ItemState.Completed or ItemState.Paused)) return ListStage.AMedias;
         return ListStage.Preparada;
     }
 
     public static string StageText(ListStage stage) => stage switch
     {
         ListStage.Activa => "Copiando ahora",
-        ListStage.Pausada => "En pausa / a medias",
+        ListStage.Pausada => "En pausa",
+        ListStage.AMedias => "A medias",
         ListStage.EnEspera => "Esperando turno",
         ListStage.Terminada => "Terminada",
         ListStage.ConErrores => "Terminada con errores",
@@ -878,6 +889,7 @@ public sealed class TransferList
     {
         ListStage.Activa => "\u25B6",        // ▶
         ListStage.Pausada => "\u275A\u275A", // ❚❚
+        ListStage.AMedias => "\u25D0",        // ◐
         ListStage.EnEspera => "\u2026",       // …
         ListStage.Terminada => "\u2713",      // ✓
         ListStage.ConErrores => "!",

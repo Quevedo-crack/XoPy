@@ -20,7 +20,33 @@ public sealed partial class MainForm : Form
     private readonly AppSettings _settings;
     private readonly SettingsStore _store = new();
     private readonly Palette _palette;
-    private List<TransferItem> _items = new();
+    /// <summary>
+    /// Los archivos de la lista que se está viendo.
+    ///
+    /// ═══ POR QUÉ ESTO ES UN ATAJO Y NO UNA VARIABLE ═══
+    /// Antes era una variable suelta a la que se le copiaba «_items = list.Items» cada vez
+    /// que se cambiaba de lista. Y había un sitio —RefreshListSelector— donde se cambiaba
+    /// la lista activa SIN pasar por ahí: si la lista activa se había quedado fuera de
+    /// _lists, se hacía «_activeList = _lists[0]» y punto. A partir de ese instante XoPy
+    /// quedaba partido en dos: la rejilla enseñaba los archivos de la lista VIEJA y todo lo
+    /// demás (el panel TRABAJOS, los contadores, el destino, el botón Copiar) miraba la
+    /// NUEVA.
+    ///
+    /// Eso es exactamente la captura del usuario: la lista llena de «D:\Programas» con sus
+    /// 79 elementos y, al lado, «Lista de copia 1 · Preparada · Sin archivos añadidos», con
+    /// la pestaña diciendo «En cola (0)» y el pie «Nada pendiente». Y es la raíz de «sigues
+    /// teniendo problemas en gestionar múltiples listas... se va liando».
+    ///
+    /// Ahora no se puede desincronizar: no hay dos sitios donde apuntarlo, hay uno. Es el
+    /// mismo arreglo que ya se le hizo a _visualOrder.
+    /// </summary>
+    private List<TransferItem> _items => _activeList?.Items ?? _looseItems;
+
+    /// <summary>Red de seguridad para cuando todavía no hay ninguna lista (arranque).</summary>
+    private readonly List<TransferItem> _looseItems = new();
+
+    /// <summary>La cuenta de la última copia terminada: cuántos sí y cuántos no.</summary>
+    private string _lastSummary = string.Empty;
     private readonly Dictionary<Guid, ListViewItem> _rows = new();
     private readonly List<Task> _scanTasks = new();
     // UN MOTOR POR LISTA DE COPIA. Cada lista del panel TRABAJOS tiene el suyo, se crea
@@ -65,6 +91,8 @@ public sealed partial class MainForm : Form
     private Button _clearButton = null!;
     private Button _upButton = null!;
     private Button _downButton = null!;
+    private Button _topButton = null!;
+    private Button _bottomButton = null!;
     private ListView _list = null!;
     private Label _countLabel = null!;
     private Button _sortButton = null!;
@@ -282,7 +310,9 @@ public sealed partial class MainForm : Form
     {
         SuspendLayout();
         // Como SuperCopier: el título dice para qué sirve el programa.
-        Text = "XoPy — reemplazo del copiador de Windows";
+        // Solo el nombre: la coletilla «reemplazo del copiador de Windows» la pidió fuera
+        // el usuario. Mientras se copia, UpdateTitle pone aquí el porcentaje.
+        Text = "XoPy";
         Icon = Icons.AppIcon();
         BackColor = _palette.Canvas;
         ForeColor = _palette.Text;
@@ -845,9 +875,14 @@ public sealed partial class MainForm : Form
         _listsButton = BarDropDown("Listas", Icons.Lists, "Listas de copia: ver todas y cambiar de una a otra");
         _listsButton.ButtonClick += (_, _) => _listsButton.ShowDropDown();
         _listsButton.DropDownOpening += (_, _) => FillListsMenu(_listsButton.DropDownItems);
-        _copyButton = BarButton("Copiar", Icons.Copy, (_, _) => StartTransfer(OperationType.Copy), true, iconOnly: true);
-        _moveButton = BarButton("Mover", Icons.Move, (_, _) => StartTransfer(OperationType.Move), iconOnly: true);
-        _testButton = BarButton("Verificar", Icons.Verify, (_, _) => StartTransfer(OperationType.Test), iconOnly: true);
+        // ═══ LOS TRES BOTONES QUE NADIE SABÍA PARA QUÉ ERAN ═══
+        // Son LA acción del programa —copiar, mover y verificar la lista— pero estaban
+        // puestos «solo icono»: dos cuadraditos, unas tijeras y una marca de visto que no
+        // le dicen nada a nadie. El usuario preguntó si servían para algo. Sirven, y son lo
+        // más importante de la barra, así que a partir de ahora llevan su nombre escrito.
+        _copyButton = BarButton("Copiar", Icons.Copy, (_, _) => StartTransfer(OperationType.Copy), true);
+        _moveButton = BarButton("Mover", Icons.Move, (_, _) => StartTransfer(OperationType.Move));
+        _testButton = BarButton("Verificar", Icons.Verify, (_, _) => StartTransfer(OperationType.Test));
         _pauseButton = BarButton("Pausar", Icons.Pause, (_, _) => TogglePause());
         _skipButton = BarButton("Saltar", Icons.ChevronRight, (_, _) => SkipCurrent());
         _stopButton = BarButton("Detener", Icons.Stop, (_, _) => StopTransfer());
@@ -858,7 +893,7 @@ public sealed partial class MainForm : Form
         _multiThreadButton = BarButton(MultiThreadLabel(), Icons.Lightning,
             (_, _) => ToggleMultiThread());
         _multiThreadButton.AutoSize = false;
-        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, "16", "NO"), 36);
+        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, IconLabelPadding, "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.
@@ -992,7 +1027,15 @@ public sealed partial class MainForm : Form
     /// número— y el botón no debe bailar. Ya no pone «Multihilo»: el rayo y la cifra lo
     /// dicen todo, que es lo que pidió el usuario.
     /// </summary>
-    private const int MultiThreadButtonWidth = 72;
+    private const int MultiThreadButtonWidth = 54;
+
+    /// <summary>
+    /// Holgura de un botón que es SOLO icono y dos caracteres (el del rayo). Los botones
+    /// con texto largo necesitan 46 px de aire; este no, y con ellos quedaba el doble de
+    /// ancho de lo que pide su contenido. 18 px de icono + 4 de separación + 6+6 de
+    /// relleno = 34.
+    /// </summary>
+    private const int IconLabelPadding = 34;
 
     /// <summary>Ancho fijo del botón que oculta y muestra la lista.</summary>
     private const int ListToggleButtonWidth = 124;
@@ -1004,13 +1047,16 @@ public sealed partial class MainForm : Form
     /// de antes cortaban el texto en cuanto se agrandaba la letra del sistema.
     /// </summary>
     private static int BarLabelWidth(int minimum, params string[] labels)
+        => BarLabelWidth(minimum, 46, labels);
+
+    private static int BarLabelWidth(int minimum, int padding, params string[] labels)
     {
         var width = minimum;
         try
         {
             using var font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
             foreach (var label in labels)
-                width = Math.Max(width, TextRenderer.MeasureText(label, font).Width + 46);
+                width = Math.Max(width, TextRenderer.MeasureText(label, font).Width + padding);
         }
         catch { }
         return width;
@@ -1186,7 +1232,9 @@ public sealed partial class MainForm : Form
             RowCount = 1
         };
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 258));
+        // 290, no 258: con 258 la tarjeta de cada lista no tenía sitio para el nombre y el
+        // estado a la vez, y los dos salían cortados en la captura del usuario.
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
         content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _tabsHost = new Panel { Dock = DockStyle.Fill, BackColor = _palette.Surface, Padding = new Padding(0) };
@@ -1447,15 +1495,23 @@ public sealed partial class MainForm : Form
                 ListStage.Terminada => Icons.Check,
                 ListStage.ConErrores => Icons.Warning,
                 ListStage.EnEspera => Icons.Clock,
+                ListStage.AMedias => Icons.Pause,
                 _ => Icons.Copy
             };
         using (var image = Icons.Glyph(glyph, StageColor(line.Stage), 16))
             graphics.DrawImage(image, left, card.Y + 7, 16, 16);
 
+        // ═══ EL NOMBRE DE LA LISTA, PRIMERO ═══
+        // El estado se llevaba todo el ancho que pedía y al nombre le quedaba un pellizco:
+        // en la captura del usuario ponía «Lista d…» y no había forma de saber cuál era
+        // cuál. Ahora el nombre se queda con al menos el 55 % de la tarjeta y es el estado
+        // el que se recorta si no cabe (su color y su icono ya lo dicen de todas formas).
         var stateText = TransferList.StageText(line.Stage);
-        var stateWidth = TextRenderer.MeasureText(graphics, stateText, small).Width + 2;
+        var stateWanted = TextRenderer.MeasureText(graphics, stateText, small).Width + 2;
+        var titleRoom = Math.Max(10, width - 21);
+        var stateWidth = Math.Min(stateWanted, Math.Max(0, titleRoom - (int)(titleRoom * 0.55)));
         TextRenderer.DrawText(graphics, line.Title, active ? bold : _jobsList.Font,
-            new Rectangle(left + 21, card.Y + 5, Math.Max(10, width - 21 - stateWidth), 20), text,
+            new Rectangle(left + 21, card.Y + 5, Math.Max(10, titleRoom - stateWidth), 20), text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         TextRenderer.DrawText(graphics, stateText, small,
             new Rectangle(left + width - stateWidth, card.Y + 6, stateWidth, 18), StageColor(line.Stage),
@@ -1836,10 +1892,20 @@ public sealed partial class MainForm : Form
         viewRow.Controls.Add(_viewDoneButton);
         viewRow.Controls.Add(_viewErrorButton);
 
-        _upButton = Ui.IconButton(Icons.Up, _palette, "Subir el elemento seleccionado (Alt+↑)");
+        _upButton = Ui.IconButton(Icons.Up, _palette, "Subir el elemento seleccionado una fila (Alt+↑)");
         _upButton.Click += (_, _) => MoveSelected(-1);
-        _downButton = Ui.IconButton(Icons.Down, _palette, "Bajar el elemento seleccionado (Alt+↓)");
+        _downButton = Ui.IconButton(Icons.Down, _palette, "Bajar el elemento seleccionado una fila (Alt+↓)");
         _downButton.Click += (_, _) => MoveSelected(1);
+        // ═══ DE UN SALTO AL PRINCIPIO O AL FINAL ═══
+        // Con una lista de ochocientos archivos, pulsar ↑ ochocientas veces no es forma de
+        // trabajar. La orden ya existía en el menú; ahora está donde se usa, al lado de las
+        // flechas de subir y bajar, que es lo que pidió el usuario.
+        _topButton = Ui.ImageButton(Icons.EdgeArrow(top: true, _palette.Text),
+            _palette, "Llevar lo seleccionado al PRINCIPIO de la lista (Alt+Inicio)");
+        _topButton.Click += (_, _) => MoveSelectedToEdge(top: true);
+        _bottomButton = Ui.ImageButton(Icons.EdgeArrow(top: false, _palette.Text),
+            _palette, "Llevar lo seleccionado al FINAL de la lista (Alt+Fin)");
+        _bottomButton.Click += (_, _) => MoveSelectedToEdge(top: false);
         _removeButton = Ui.IconButton(Icons.Remove, _palette, "Quitar los elementos seleccionados de la lista (Supr)\nNo borra nada del disco.");
         _removeButton.Click += (_, _) => RemoveSelected();
         // Icono y texto distintos de «Quitar» y de «Eliminar del disco»: esto solo vacía la lista.
@@ -1874,8 +1940,10 @@ public sealed partial class MainForm : Form
         tools.Controls.Add(_collapseButton);
         tools.Controls.Add(_clearButton);
         tools.Controls.Add(_removeButton);
+        tools.Controls.Add(_bottomButton);
         tools.Controls.Add(_downButton);
         tools.Controls.Add(_upButton);
+        tools.Controls.Add(_topButton);
         tools.Controls.Add(_sortButton);
 
         header.Controls.Add(viewRow, 0, 0);
@@ -2693,7 +2761,9 @@ public sealed partial class MainForm : Form
 
         var watchdog = new Thread(() =>
         {
-            Thread.Sleep(420000);
+            // 700 s, no 420: con el cuarto lote de arreglos (2.7.7) y una copia de 3 MiB
+            // dentro, el reloj de seguridad saltaba antes de que terminaran las pruebas.
+            Thread.Sleep(700000);
             if (finished) return;
             try
             {
@@ -3554,8 +3624,13 @@ public sealed partial class MainForm : Form
             var detenerEscondido = _stopButton is not null && _stopButton.IsOnOverflow;
             report.Add($"barra_pide={pideLaBarra},ancho_minimo={MinimumSize.Width},ancho={Width}," +
                        $"detener_escondido={detenerEscondido}");
-            Check(pideLaBarra <= 0 || MinimumSize.Width >= Math.Min(pideLaBarra, 1600),
-                $"la ventana nace más estrecha ({MinimumSize.Width}) de lo que pide la barra ({pideLaBarra})");
+            // El tope no es 1600: es LA PANTALLA. En el servidor de compilación mide 1024 px,
+            // así que la ventana no puede nacer más ancha de 984 por mucho que la barra
+            // pida 992. Lo que hay que comprobar es que se use todo lo que da la pantalla.
+            var topePantalla = Math.Max(640, Screen.FromControl(this).WorkingArea.Width - 40);
+            Check(pideLaBarra <= 0 || MinimumSize.Width >= Math.Min(pideLaBarra, topePantalla),
+                $"la ventana nace más estrecha ({MinimumSize.Width}) de lo que pide la barra "
+                + $"({pideLaBarra}) y de lo que da la pantalla ({topePantalla})");
             Check(!detenerEscondido, "«Detener» sale escondido en el desplegable con el ancho de salida");
 
             // La lista no puede quedarse congelada: si el contador se descuadra, se queda
@@ -3736,6 +3811,7 @@ public sealed partial class MainForm : Form
             RunListFixes2740(folder, report, Check, Pump, WaitUntil);
             RunListFixes2750(folder, report, Check, Pump, WaitUntil);
             RunListFixes2760(folder, report, Check, Pump, WaitUntil);
+            RunListFixes2770(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -3984,6 +4060,230 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
+    /// Lote de arreglos 2.7.7: el tercer repaso del usuario con la aplicación delante.
+    ///
+    ///   1. Un toque en la flecha de subir mueve UNA fila, no cinco.
+    ///   2. La rejilla y el panel TRABAJOS enseñan SIEMPRE la misma lista.
+    ///   3. Ordenar por tamaño ordena de verdad, también las carpetas sin abrir.
+    ///   4. Los botones de «al principio» y «al final» hacen su trabajo.
+    ///   5. «En cola» y «Pendiente» ya no son dos nombres para lo mismo.
+    ///   6. Mandar dos veces lo mismo al mismo sitio no monta dos listas iguales.
+    ///   7. Al terminar se dice qué se copió y qué no.
+    ///   8. La copia solapada (leer y escribir a la vez) entrega los bytes intactos.
+    /// </summary>
+    private void RunListFixes2770(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2770");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+        _windowFollowsCopies = false;
+
+        // ══════════ nº 1: UN TOQUE, UNA FILA ══════════
+        // La captura del usuario: un archivo al final de la lista, encima de él un montón
+        // de carpetas plegadas, un solo toque en la flecha… y el archivo aparecía cinco
+        // filas más arriba, en medio de las carpetas. El ancla que se elegía era la CARPETA,
+        // y una carpeta con contenido no ocupa fila propia: su cabecera se dibuja delante
+        // de su primer archivo, esté donde esté la carpeta en el orden de copia.
+        var origenPaso = Path.Combine(raiz, "paso");
+        foreach (var nombre in new[] { "MEMCARD", "SOUND", "SUBTITLES", "Support", "TRACKS" })
+        {
+            Directory.CreateDirectory(Path.Combine(origenPaso, nombre));
+            for (var i = 1; i <= 3; i++)
+                File.WriteAllBytes(Path.Combine(origenPaso, nombre, $"{nombre}{i}.bin"), new byte[256]);
+        }
+        // Dos carpetas VACÍAS, como las del juego de la captura: esas sí son una fila.
+        Directory.CreateDirectory(Path.Combine(origenPaso, "MOVIES"));
+        Directory.CreateDirectory(Path.Combine(origenPaso, "NIS"));
+        var sueltoRuta = Path.Combine(origenPaso, "00000000.256");
+        File.WriteAllBytes(sueltoRuta, new byte[1024]);
+
+        AddNewList(Path.Combine(raiz, "destinoPaso"));
+        var listaPaso = _activeList;
+        WaitForQueueTask(AddPathsAsync(new[] { origenPaso }, askDestination: false), 60000);
+        Pump(300);
+        // La raíz ABIERTA y las subcarpetas PLEGADAS, que es la situación de la captura.
+        // Con ExpandAll(false) se plegaba también la raíz y no se veía ni una fila dentro.
+        ExpandAll(true);
+        var raizPaso = _items.FirstOrDefault(row => row.ParentId is null);
+        if (raizPaso is not null)
+            foreach (var sub in _items.Where(row => row.Kind == ItemKind.Folder && row.ParentId == raizPaso.Id).ToList())
+                SetFolderExpanded(sub, false);
+        RebuildRows();
+        Pump(200);
+
+        int FilaDe(string nombre)
+        {
+            for (var i = 0; i < _list.Items.Count; i++)
+                if (_list.Items[i].Tag is TransferItem row
+                    && string.Equals(row.Name, nombre, StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
+        }
+
+        var suelto = _items.FirstOrDefault(row => row.Name == "00000000.256");
+        if (suelto is not null)
+        {
+            SelectRows(new[] { suelto.Id });
+            MoveSelectedToEdge(top: false);     // al fondo del todo, como en la captura
+            Pump(150);
+        }
+
+        var saltos = new List<int>();
+        var antes = FilaDe("00000000.256");
+        for (var toque = 0; toque < 4 && antes > 0; toque++)
+        {
+            SelectRows(new[] { suelto!.Id });
+            MoveSelected(-1);
+            Pump(120);
+            var ahora = FilaDe("00000000.256");
+            saltos.Add(antes - ahora);
+            antes = ahora;
+        }
+        var mayorSalto = saltos.Count == 0 ? 0 : saltos.Max();
+        report.Add($"un_toque_una_fila=saltos:{string.Join(",", saltos)},mayor={mayorSalto}");
+        Check(saltos.Count > 0, "no se pudo probar el movimiento fila a fila");
+        Check(mayorSalto <= 1,
+            $"un solo toque movió el archivo {mayorSalto} filas de golpe (tienen que ser una, o cero al llegar arriba)");
+        Check(saltos.Any(salto => salto == 1), "la flecha de subir no movió el archivo ni una sola fila");
+
+        // ══════════ nº 4: AL PRINCIPIO Y AL FINAL, DE UN GOLPE ══════════
+        SelectRows(new[] { suelto!.Id });
+        MoveSelectedToEdge(top: true);
+        Pump(150);
+        var arriba = FilaDe("00000000.256");
+        SelectRows(new[] { suelto.Id });
+        MoveSelectedToEdge(top: false);
+        Pump(150);
+        var abajo = FilaDe("00000000.256");
+        report.Add($"extremos_de_la_lista=arriba:{arriba},abajo:{abajo},filas:{_list.Items.Count}");
+        // Fila 0 es la cabecera de la carpeta raíz, que no es un sitio: el primer hueco
+        // de verdad para un archivo es el 1.
+        Check(arriba >= 0 && arriba <= 1, $"«al principio» dejó el archivo en la fila {arriba}");
+        Check(abajo >= _list.Items.Count - 1, $"«al final» dejó el archivo en la fila {abajo} de {_list.Items.Count}");
+
+        // ══════════ nº 5: UN SOLO NOMBRE PARA UN SOLO ESTADO ══════════
+        var estados = _items.Where(row => row.State == ItemState.Pending)
+            .Select(row => row.StateText).Distinct().ToList();
+        report.Add($"estado_unico={string.Join("/", estados)}");
+        Check(!estados.Contains("Pendiente"),
+            "sigue habiendo archivos que dicen «Pendiente» y carpetas que dicen «En cola» para lo mismo");
+
+        // ══════════ nº 3: ORDENAR POR TAMAÑO ══════════
+        // Lo que fallaba: el tamaño de una carpeta se sumaba recorriendo la lista entera una
+        // vez por hijo (lentísimo) y, si la carpeta no tenía hijos cargados, valía CERO, así
+        // que todas empataban y la lista parecía no moverse.
+        var origenTam = Path.Combine(raiz, "tamanos");
+        Directory.CreateDirectory(Path.Combine(origenTam, "pequena"));
+        Directory.CreateDirectory(Path.Combine(origenTam, "mediana"));
+        Directory.CreateDirectory(Path.Combine(origenTam, "grande"));
+        File.WriteAllBytes(Path.Combine(origenTam, "pequena", "a.bin"), new byte[4 * 1024]);
+        File.WriteAllBytes(Path.Combine(origenTam, "mediana", "b.bin"), new byte[64 * 1024]);
+        File.WriteAllBytes(Path.Combine(origenTam, "grande", "c.bin"), new byte[512 * 1024]);
+
+        AddNewList(Path.Combine(raiz, "destinoTam"));
+        var listaTam = _activeList;
+        WaitForQueueTask(AddPathsAsync(new[]
+        {
+            Path.Combine(origenTam, "pequena"),
+            Path.Combine(origenTam, "mediana"),
+            Path.Combine(origenTam, "grande")
+        }, askDestination: false), 60000);
+        Pump(300);
+
+        var relojOrden = Stopwatch.StartNew();
+        SortQueue(QueueSortField.Size, invert: true);     // de mayor a menor
+        relojOrden.Stop();
+        Pump(200);
+        var porTamano = RootItems().Select(row => row.Name).ToList();
+        report.Add($"orden_por_tamano={string.Join(">", porTamano)},ms={relojOrden.ElapsedMilliseconds}");
+        Check(porTamano.Count >= 3, "faltan carpetas en la prueba de ordenar por tamaño");
+        Check(porTamano.Count >= 3 && porTamano[0] == "grande" && porTamano[^1] == "pequena",
+            $"ordenar de mayor a menor dejó esto: {string.Join(" > ", porTamano)}");
+
+        SortQueue(QueueSortField.Size);                   // y de menor a mayor
+        Pump(200);
+        var alReves = RootItems().Select(row => row.Name).ToList();
+        report.Add($"orden_por_tamano_inverso={string.Join("<", alReves)}");
+        Check(alReves.Count >= 3 && alReves[0] == "pequena" && alReves[^1] == "grande",
+            $"ordenar de menor a mayor dejó esto: {string.Join(" < ", alReves)}");
+
+        // ══════════ nº 2: LA REJILLA Y TRABAJOS, SIEMPRE LA MISMA LISTA ══════════
+        // El fallo de la captura: la rejilla llena de archivos y, al lado, la tarjeta de la
+        // lista activa diciendo «Sin archivos añadidos» y la pestaña «En cola (0)». Pasaba
+        // porque había un sitio que cambiaba de lista activa sin cambiar los archivos que
+        // se enseñan. Aquí se fuerza ese mismo camino.
+        var mismaAntes = ReferenceEquals(_items, _activeList?.Items);
+        RefreshListSelector();
+        Pump(80);
+        var mismaDespues = ReferenceEquals(_items, _activeList?.Items);
+        if (listaPaso is not null && _lists.Contains(listaPaso)) SwitchToList(listaPaso);
+        Pump(80);
+        var mismaAlCambiar = ReferenceEquals(_items, _activeList?.Items);
+        var cuentaCuadra = _activeList is not null && _items.Count == _activeList.Items.Count;
+        report.Add($"rejilla_y_trabajos={mismaAntes}/{mismaDespues}/{mismaAlCambiar},cuenta={cuentaCuadra}");
+        Check(mismaAntes && mismaDespues && mismaAlCambiar,
+            "la rejilla y el panel TRABAJOS han vuelto a enseñar listas distintas");
+        Check(cuentaCuadra, "la rejilla y la lista activa no tienen el mismo número de archivos");
+
+        // ══════════ nº 6: NADA DE LISTAS GEMELAS ══════════
+        var gemela = TwinList(new[] { origenPaso }, listaPaso?.Destination ?? string.Empty);
+        var distinta = TwinList(new[] { origenPaso }, Path.Combine(raiz, "otroDestinoDistinto"));
+        report.Add($"lista_gemela=detectada:{gemela is not null},otro_destino:{distinta is not null}");
+        Check(gemela is not null, "no se reconoció que eso mismo ya estaba en otra lista a medias");
+        Check(distinta is null, "mandar lo mismo a OTRA carpeta no puede contar como lista repetida");
+
+        // ══════════ nº 8: LEER Y ESCRIBIR A LA VEZ, SIN PERDER UN BYTE ══════════
+        // La copia pasó a solapar lectura y escritura con dos búferes que se turnan. Lo que
+        // no puede cambiar es el resultado: mismo tamaño y mismo contenido, byte a byte.
+        var origenBytes = Path.Combine(raiz, "bytes");
+        var destinoBytes = Path.Combine(raiz, "bytesDestino");
+        Directory.CreateDirectory(origenBytes);
+        var azar = new Random(20770);
+        var patron = new byte[3 * 1024 * 1024 + 7777];   // ni redondo ni múltiplo del búfer
+        azar.NextBytes(patron);
+        File.WriteAllBytes(Path.Combine(origenBytes, "grande.bin"), patron);
+        File.WriteAllBytes(Path.Combine(origenBytes, "vacio.bin"), Array.Empty<byte>());
+        File.WriteAllBytes(Path.Combine(origenBytes, "corto.bin"), new byte[] { 1, 2, 3 });
+
+        AddNewList(destinoBytes);
+        var listaBytes = _activeList;
+        WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenBytes), askDestination: false), 60000);
+        Pump(250);
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => !ViewEngine.IsRunning && ListFinished(listaBytes!), 180000);
+        Pump(400);
+
+        var copiaGrande = Path.Combine(destinoBytes, "grande.bin");
+        var iguales = File.Exists(copiaGrande)
+                      && new FileInfo(copiaGrande).Length == patron.Length
+                      && File.ReadAllBytes(copiaGrande).AsSpan().SequenceEqual(patron);
+        var vacioOk = File.Exists(Path.Combine(destinoBytes, "vacio.bin"))
+                      && new FileInfo(Path.Combine(destinoBytes, "vacio.bin")).Length == 0;
+        var cortoOk = File.Exists(Path.Combine(destinoBytes, "corto.bin"))
+                      && new FileInfo(Path.Combine(destinoBytes, "corto.bin")).Length == 3;
+        report.Add($"copia_solapada=grande:{iguales},vacio:{vacioOk},corto:{cortoOk}");
+        Check(iguales, "la copia con lectura y escritura solapadas NO entregó el archivo idéntico");
+        Check(vacioOk, "un archivo de 0 bytes no llegó al destino");
+        Check(cortoOk, "un archivo de 3 bytes no llegó al destino");
+
+        // ══════════ nº 7: AL TERMINAR, LA CUENTA CLARA ══════════
+        report.Add($"resumen_final={_lastSummary}");
+        Check(_lastSummary.Contains("Copiados", StringComparison.OrdinalIgnoreCase),
+            $"al terminar no se dijo cuántos archivos se copiaron (se dijo «{_lastSummary}»)");
+        Check(_lastSummary.Contains("3 archivos", StringComparison.OrdinalIgnoreCase)
+              || _lastSummary.Contains("3 ", StringComparison.Ordinal),
+            $"la cuenta final no cuadra con los 3 archivos de la prueba: «{_lastSummary}»");
+
+        foreach (var lista in new[] { listaPaso, listaTam, listaBytes })
+            if (lista is not null && _lists.Contains(lista)) DeleteLists(new[] { lista }, ask: false);
+        Pump(150);
+    }
+
+    /// <summary>
     /// Lote de arreglos 2.7.6: el segundo repaso del usuario con la aplicación delante.
     ///
     ///   1. Una carpeta con muchísimos archivos no cuelga la ventana.
@@ -4084,6 +4384,20 @@ public sealed partial class MainForm : Form
             return item is null ? -1 : _visualOrder.IndexOf(item.Id);
         }
 
+        // ═══ SE MIDE LO QUE SE VE, NO EL ORDEN DE COPIA ═══
+        // Esta prueba medía la posición en _visualOrder, que es el orden de copia y lleva
+        // dentro los identificadores de las CARPETAS. Exigía llegar al puesto 0, o sea por
+        // delante del identificador de carpetaA… que no es una fila de la lista. Lo pedía
+        // porque en la 2.7.6 el movimiento se anclaba en carpetas, que era justo el fallo
+        // del salto de cinco filas. Ahora se mide la FILA, que es lo que el usuario ve.
+        int FilaVisible(string nombre)
+        {
+            for (var i = 0; i < _list.Items.Count; i++)
+                if (_list.Items[i].Tag is TransferItem fila
+                    && string.Equals(fila.Name, nombre, StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
+        }
+
         var suelto = _items.FirstOrDefault(row => row.Name == "suelto.bin");
         // Al fondo del todo primero: si el archivo ya nace arriba la prueba no prueba nada.
         if (suelto is not null)
@@ -4092,27 +4406,27 @@ public sealed partial class MainForm : Form
             MoveSelectedToEdge(top: false);
             Pump(120);
         }
-        var antesSuelto = PosicionDe("suelto.bin");
+        var antesSuelto = FilaVisible("suelto.bin");
         var subidas = 0;
         if (suelto is not null)
         {
             for (var intento = 0; intento < 12; intento++)
             {
-                var antes = PosicionDe("suelto.bin");
+                var antes = FilaVisible("suelto.bin");
                 SelectRows(new[] { suelto.Id });
                 MoveSelected(-1);
                 Pump(60);
-                var ahora = PosicionDe("suelto.bin");
+                var ahora = FilaVisible("suelto.bin");
                 if (ahora >= antes) break;
                 subidas++;
             }
         }
-        var finalSuelto = PosicionDe("suelto.bin");
-        report.Add($"archivo_sube_sobre_carpetas={antesSuelto}->{finalSuelto},pasos={subidas}");
+        var finalSuelto = FilaVisible("suelto.bin");
+        report.Add($"archivo_sube_sobre_carpetas=fila {antesSuelto}->{finalSuelto},pasos={subidas},filas={_list.Items.Count}");
         Check(suelto is not null, "no se encontró el archivo suelto de la prueba de mover");
         Check(antesSuelto > 0, "el archivo suelto no se pudo llevar al fondo para la prueba de subir");
         Check(finalSuelto == 0,
-            $"el archivo no consiguió subir por encima de las carpetas: se quedó en la posición {finalSuelto} de {_visualOrder.Count}");
+            $"el archivo no consiguió subir por encima de las carpetas: se quedó en la fila {finalSuelto} de {_list.Items.Count}");
 
         // Y ahora LA CARPETA ENTERA: carpetaB tiene que poder ponerse por encima de carpetaA.
         var carpetaB = _items.FirstOrDefault(row => row.Name == "carpetaB");
@@ -5211,10 +5525,11 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// Texto del icono del área de notificación. Se muestra «(reemplazo del copiador de
-    /// Windows)», igual que SuperCopier, para que se sepa de un vistazo qué hace XoPy.
+    /// Texto del icono del área de notificación: SOLO EL NOMBRE. Antes ponía «(reemplazo
+    /// del copiador de Windows)» y el usuario lo pidió fuera: XoPy sustituye al copiador,
+    /// pero no hace falta que lo vaya diciendo al pasar el ratón por el reloj.
     /// </summary>
-    internal const string TrayBaseText = "XoPy (reemplazo del copiador de Windows)";
+    internal const string TrayBaseText = "XoPy";
 
     private void BuildTray()
     {
@@ -5229,7 +5544,6 @@ public sealed partial class MainForm : Form
 
         _baseIcon ??= Icons.AppIcon();
         _tray.Icon = _baseIcon;
-        // Igual que SuperCopier: el icono junto al reloj dice para qué sirve el programa.
         // NotifyIcon.Text admite como mucho 63 caracteres.
         _tray.Text = TrayBaseText;
         _tray.Visible = true;
@@ -5691,7 +6005,6 @@ public sealed partial class MainForm : Form
             };
             _lists.Add(list);
             _activeList = list;
-            _items = list.Items;
             RefreshListSelector();
         }
         catch (Exception ex)
@@ -5846,7 +6159,6 @@ public sealed partial class MainForm : Form
     private void SwitchToListCore(TransferList list)
     {
         _activeList = list;
-        _items = list.Items;
         // EL ORDEN NO SE BORRA AL CAMBIAR DE LISTA. Cada lista guarda el suyo
         // (TransferList.VisualOrder): antes esto lo vaciaba, así que ordenar por tamaño,
         // irse a otra lista y volver dejaba la lista en el orden de siempre… y el motor
@@ -5885,9 +6197,17 @@ public sealed partial class MainForm : Form
         _refreshingSelector = true;
         try
         {
+            // Si la lista activa ya no existe se pasa a la primera. Esto antes dejaba
+            // _items apuntando a la lista muerta; ya no puede pasar (_items es un atajo a
+            // _activeList.Items), pero además se avisa al registro: llegar aquí significa
+            // que alguien cerró una lista sin pasar por SwitchToList.
             if (_activeList is null || !_lists.Contains(_activeList))
             {
-                if (_lists.Count > 0) _activeList = _lists[0];
+                if (_lists.Count > 0)
+                {
+                    _activeList = _lists[0];
+                    FileLog.Write("La lista activa ya no estaba en Trabajos: se pasa a «" + _activeList.DisplayName + "».");
+                }
             }
             UpdateJobs();
         }

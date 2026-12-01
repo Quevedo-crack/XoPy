@@ -151,6 +151,24 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.7
+
+**Tercer repaso con la aplicación delante: las trece pegas de la lista.**
+
+- **Un toque en la flecha de subir mueve UNA fila.** Movías un archivo que estaba debajo de varias carpetas plegadas y pegaba un salto de cinco filas, colándose en medio. El motivo: el sitio al que se mandaba se calculaba con respecto a **una carpeta**, y una carpeta con contenido no ocupa una fila propia —su cabecera se dibuja delante de su primer archivo—, así que «ponerse antes de la carpeta» no significaba «ponerse encima de esa fila». Ahora el salto se calcula siempre contra una fila de verdad.
+- **Dos botones nuevos: al principio y al final.** Al lado de las flechas de subir y bajar. Con una lista de ochocientos archivos, pulsar ↑ ochocientas veces no era forma de trabajar.
+- **La lista y el panel TRABAJOS enseñan siempre lo mismo.** Este era el fallo gordo detrás de «se va liando con varias listas»: había un camino que cambiaba de lista activa **sin cambiar los archivos que se enseñan**, y XoPy quedaba partido en dos —la rejilla llena de archivos y, al lado, la tarjeta diciendo «Sin archivos añadidos» y la pestaña «En cola (0)»—. Ya no puede pasar: la rejilla no es una copia de la lista, **es** la lista.
+- **Mandar dos veces lo mismo al mismo sitio no monta dos listas gemelas.** Si eso ya está a medias en otra lista, se sigue en esa. A otra carpeta distinta sí se crea otra, claro.
+- **Los archivos grandes se copian mucho más rápido.** El bucle leía 4 MiB, esperaba, escribía 4 MiB, esperaba… con un disco siempre parado. Ahora hay dos búferes que se turnan: mientras un trozo sale hacia el destino, el siguiente ya se está leyendo del origen. Los dos discos trabajan a la vez.
+- **Copiar, Mover y Verificar llevan su nombre escrito.** Eran tres iconos sueltos —dos cuadraditos, unas tijeras y un visto— y nadie sabía qué hacían, siendo la acción principal del programa.
+- **Ordenar por tamaño ordena de verdad.** Una carpeta que no se hubiera abierto valía cero, así que todas empataban y la lista parecía no moverse. Y el cálculo recorría la lista entera una vez por archivo: con una carpeta grande, la ventana se colgaba.
+- **«Cancelar» por falta de espacio cancela del todo.** Salía el cartel de «no cabe», dabas a Cancelar… y volvía a salir, hasta tres veces. Cancelar solo cortaba ese intento y la lista seguía apuntada para empezar.
+- **Al terminar, la cuenta clara.** «Copiados 812 archivos · 4,3 GB · sin copiar 6 · CON ERROR 2. Están en la pestaña Errores», y en el registro cada archivo que no llegó, con su nombre y su motivo.
+- **«En cola» y «Pendiente» eran el mismo estado con dos nombres.** Ahora las dos cosas dicen «En cola».
+- **Las tarjetas de TRABAJOS se leen.** El estado se llevaba todo el ancho y el nombre salía como «Lista d…». Ahora manda el nombre, la columna es más ancha y una copia parada dice «A medias», no «En pausa» (nadie la había pausado).
+- **El botón del rayo ocupa lo que necesita** y no el doble.
+- **La franja blanca del Historial, fuera.** Y XoPy ya no va diciendo «reemplazo del copiador de Windows» en la bandeja ni en la barra de título: lo hace, pero no hace falta anunciarlo.
+
 ## Novedades de la versión 2.7.6
 
 **Segundo repaso con la aplicación delante: las trece pegas, una por una.**

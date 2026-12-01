@@ -155,6 +155,41 @@ public static class Icons
         return bitmap;
     }
 
+    /// <summary>
+    /// Flecha contra un tope: «llevar al principio» (arriba) y «llevar al final» (abajo).
+    /// Se dibuja a mano con líneas en vez de sacarla de la fuente de iconos: en «Segoe MDL2
+    /// Assets» no hay un glifo para esto y lo que salía era el cuadradito de carácter
+    /// desconocido.
+    /// </summary>
+    public static Image EdgeArrow(bool top, Color color, int size = 16)
+    {
+        var bitmap = new Bitmap(size, size);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.Clear(Color.Transparent);
+        using var pen = new Pen(color, Math.Max(1.4f, size / 11f))
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+
+        var middle = size / 2f;
+        var margin = size * 0.18f;
+        // El tope: la raya contra la que choca la flecha (arriba del todo o abajo del todo).
+        var bar = top ? margin : size - margin;
+        graphics.DrawLine(pen, margin, bar, size - margin, bar);
+
+        // El palo y la punta de la flecha, mirando hacia el tope.
+        var near = top ? margin + size * 0.22f : size - margin - size * 0.22f;
+        var far = top ? size - margin : margin;
+        graphics.DrawLine(pen, middle, near, middle, far);
+        var wing = size * 0.24f;
+        graphics.DrawLine(pen, middle - wing, near + (top ? wing : -wing), middle, near);
+        graphics.DrawLine(pen, middle + wing, near + (top ? wing : -wing), middle, near);
+        return bitmap;
+    }
+
     public static Icon AppIcon()
     {
         try
@@ -440,11 +475,15 @@ public static class Ui
     }
 
     public static Button IconButton(string glyph, Palette palette, string tooltip = "")
+        => ImageButton(Icons.Glyph(glyph, palette.Text, 16), palette, tooltip);
+
+    /// <summary>Igual que IconButton pero con un dibujo propio en vez de un glifo.</summary>
+    public static Button ImageButton(Image image, Palette palette, string tooltip = "")
     {
         var button = new Button
         {
             Text = string.Empty,
-            Image = Icons.Glyph(glyph, palette.Text, 16),
+            Image = image,
             FlatStyle = FlatStyle.Flat,
             Size = new Size(32, 32),
             BackColor = palette.Raised,
