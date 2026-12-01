@@ -117,7 +117,17 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        if (settings.SettingsVersion < 9)
+        {
+            // 2.7.8: al terminar una copia suena un aviso. Antes la opción existía pero
+            // venía apagada, así que no sonaba nunca y el usuario no sabía que estaba ahí.
+            settings.PlaySoundWhenDone = true;
+            settings.SettingsVersion = 9;
+            migrated = true;
+        }
+
         settings.Favorites ??= new List<string>();
+        settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();
         // Siete columnas exactas: si el archivo viene de una versión con otro número, se
         // ajusta en vez de reventar al leerlo.

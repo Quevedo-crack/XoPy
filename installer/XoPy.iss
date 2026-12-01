@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=2.7.7
-AppVerName=XoPy 2.7.7
+AppVersion=2.7.8
+AppVerName=XoPy 2.7.8
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 2.7.7
+UninstallDisplayName=XoPy 2.7.8
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,7 +37,7 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=2.7.7.0
+VersionInfoVersion=2.7.8.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -288,6 +288,8 @@ var
   DataDir: String;
   DllPath: String;
   TempOld: String;
+  SendToDir: String;
+  FindRec: TFindRec;
 begin
   if CurUninstallStep = usUninstall then
   begin
@@ -367,6 +369,20 @@ begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', CLSID_XoPy);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy');
     RegDeleteKeyIfEmpty(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
+    // «Enviar a → XoPy»: se borra a mano además de con [UninstallDelete], porque el
+    // acceso lo crea el programa al arrancar y puede llamarse de otra manera.
+    SendToDir := ExpandConstant('{sendto}');
+    if FindFirst(SendToDir + '\*.lnk', FindRec) then
+    begin
+      try
+        repeat
+          if Pos('xopy', LowerCase(FindRec.Name)) > 0 then
+            DeleteFile(SendToDir + '\' + FindRec.Name);
+        until not FindNext(FindRec);
+      finally
+        FindClose(FindRec);
+      end;
+    end;
     // NO se lanza explorer.exe: abriría una ventana nueva («Este equipo») al desinstalar.
     // Para refrescar el menú contextual basta con notificar el cambio al shell.
     SHChangeNotify($8000000, 0, 0, 0);
@@ -375,3 +391,8 @@ end;
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+; EL ACCESO DE «ENVIAR A» SE VA CON EL PROGRAMA. Lo crea XoPy al arrancar (en
+; %APPDATA%\Microsoft\Windows\SendTo) y hasta ahora se quedaba ahí después de
+; desinstalar: el usuario seguía viendo «XoPy» en «Enviar a» sin tener XoPy.
+Type: files; Name: "{sendto}\XoPy.lnk"
+Type: files; Name: "{sendto}\*XoPy*.lnk"

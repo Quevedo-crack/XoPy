@@ -161,6 +161,14 @@ public sealed class HistoryEntry
     /// <summary>La copia no terminó: la paró el usuario con «Detener».</summary>
     public bool Stopped { get; set; }
 
+    /// <summary>
+    /// Archivos OMITIDOS a propósito: los que ya estaban en el destino y se mandó saltar.
+    /// Se guarda aparte de <see cref="Errors"/> porque omitir no es fallar: el usuario se
+    /// quejó de que el historial le contaba como errores los archivos que él mismo había
+    /// mandado saltar.
+    /// </summary>
+    public int Skipped { get; set; }
+
     /// <summary>¿Se puede devolver a TRABAJOS? Solo si quedó apuntado de dónde salía.</summary>
     [JsonIgnore]
     public bool CanRestore => Sources.Count > 0;
@@ -177,10 +185,26 @@ public sealed class HistoryEntry
         _ => "Copiar"
     };
 
+    /// <summary>
+    /// EL RESULTADO DE VERDAD, con las tres cifras separadas: lo que se copió, lo que se
+    /// omitió y los errores reales. Antes ponía «Correcto» o «7 errores» y ya está, así
+    /// que una copia con 200 archivos saltados a propósito salía como si hubiera fallado.
+    /// </summary>
     [JsonIgnore]
-    public string ResultText => Stopped
-        ? (Pending > 0 ? $"Detenida · faltan {Pending}" : "Detenida")
-        : Errors == 0 ? "Correcto" : Format.Plural(Errors, "error", "errores");
+    public string ResultText
+    {
+        get
+        {
+            var partes = new List<string>();
+            if (Stopped) partes.Add("Detenida");
+            else if (Errors == 0 && Pending == 0) partes.Add("Correcto");
+            if (Errors > 0) partes.Add(Format.Plural(Errors, "error", "errores"));
+            if (Skipped > 0) partes.Add($"{Skipped} omitidos");
+            var faltan = Math.Max(0, Pending - Skipped);
+            if (faltan > 0) partes.Add($"faltan {faltan}");
+            return partes.Count == 0 ? "Correcto" : string.Join(" · ", partes);
+        }
+    }
 
     /// <summary>Qué se estaba copiando: el nombre de la lista o el del primer origen.</summary>
     [JsonIgnore]
@@ -245,6 +269,7 @@ public sealed class HistoryEntry
             texto.AppendLine();
             texto.Append($"{Format.Files(FileCount)} · {Format.Bytes(Bytes)} · {Format.Speed(BytesPerSecond)}");
             if (Errors > 0) texto.Append($" · {Format.Plural(Errors, "error", "errores")}");
+            if (Skipped > 0) texto.Append($" · {Skipped} omitidos (ya estaban o los mandaste saltar)");
             if (Stopped) texto.Append(Pending > 0
                 ? $"\nDetenida por ti: faltaban {Pending}. Se puede devolver a Trabajos y seguir donde se quedó."
                 : "\nDetenida por ti. Se puede devolver a Trabajos.");
@@ -295,7 +320,17 @@ public sealed class AppSettings
     public bool TrayHintShown { get; set; }
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
-    public bool PlaySoundWhenDone { get; set; }
+    /// <summary>
+    /// Un sonido al terminar la copia. ENCENDIDO de fábrica: el usuario lo echó en falta
+    /// («ahora cuando termina de copiar no hace ningún sonido»). Se apaga en Preferencias.
+    /// </summary>
+    public bool PlaySoundWhenDone { get; set; } = true;
+
+    /// <summary>
+    /// Archivo .wav que suena al terminar. Vacío = el sonido del sistema (el mismo que usa
+    /// Windows para los avisos). Se elige en Preferencias.
+    /// </summary>
+    public string FinishSoundFile { get; set; } = string.Empty;
     public bool OpenDestinationWhenDone { get; set; }
     // Falso por defecto: la ventana no debe desaparecer sola al terminar una copia (el
     // usuario la percibía como «se cierra y se vuelve a abrir»). Se activa en Preferencias.

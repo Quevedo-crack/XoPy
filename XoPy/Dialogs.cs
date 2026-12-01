@@ -310,6 +310,9 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _askWhenPasting;
     private readonly CheckBox _showFullPath;
     private readonly CheckBox _sound;
+    /// <summary>Ruta del .wav elegido para el aviso de fin (vacío = el del sistema).</summary>
+    private string _finishSound = string.Empty;
+    private readonly Label _soundLabel = new();
     private readonly CheckBox _openDestination;
     private readonly CheckBox _closeWhenDone;
     private readonly CheckBox _shutdown;
@@ -453,6 +456,7 @@ internal sealed class OptionsDialog : Form
         _showFullPath = Check("Mostrar la ruta completa de cada archivo en la lista", settings.ShowFullPath);
 
         _sound = Check("Reproducir un sonido al terminar", settings.PlaySoundWhenDone);
+        _finishSound = settings.FinishSoundFile ?? string.Empty;
         _openDestination = Check("Abrir la carpeta de destino al terminar", settings.OpenDestinationWhenDone);
         _closeWhenDone = Check("Cerrar XoPy al terminar", settings.CloseWhenDone);
         _shutdown = Check("Apagar el equipo al terminar", settings.ShutdownWhenDone);
@@ -613,6 +617,53 @@ internal sealed class OptionsDialog : Form
         right.Controls.Add(SectionTitle("Al finalizar"));
         right.Controls.Add(Stack(_notifyDone));
         right.Controls.Add(Stack(_sound));
+        // ═══ Y SE PUEDE CAMBIAR EL SONIDO ═══
+        // Pedido del usuario: avisar al terminar y poder poner el sonido que él quiera.
+        _soundLabel.AutoSize = true;
+        _soundLabel.ForeColor = _palette.Muted;
+        _soundLabel.BackColor = Color.Transparent;
+        _soundLabel.Margin = new Padding(22, 6, 0, 0);
+        _soundLabel.Text = SoundCaption();
+        var elegirSonido = Ui.DialogButton("Elegir sonido…", _palette);
+        elegirSonido.Width = 130;
+        elegirSonido.Click += (_, _) =>
+        {
+            using var dialogo = new OpenFileDialog
+            {
+                Title = "Elige el sonido que sonará al terminar la copia",
+                Filter = "Sonidos de Windows (*.wav)|*.wav|Todos los archivos (*.*)|*.*",
+                InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media")
+            };
+            if (dialogo.ShowDialog(this) != DialogResult.OK) return;
+            _finishSound = dialogo.FileName;
+            _soundLabel.Text = SoundCaption();
+            _sound.Checked = true;
+            ProbarSonido();
+        };
+        var sonidoSistema = Ui.DialogButton("El del sistema", _palette);
+        sonidoSistema.Width = 120;
+        sonidoSistema.Click += (_, _) =>
+        {
+            _finishSound = string.Empty;
+            _soundLabel.Text = SoundCaption();
+        };
+        var probar = Ui.DialogButton("Probar", _palette);
+        probar.Width = 90;
+        probar.Click += (_, _) => ProbarSonido();
+        var fila = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = new Padding(22, 2, 0, 6)
+        };
+        fila.Controls.Add(elegirSonido);
+        fila.Controls.Add(sonidoSistema);
+        fila.Controls.Add(probar);
+        right.Controls.Add(_soundLabel);
+        right.Controls.Add(fila);
         right.Controls.Add(Stack(_openDestination));
         right.Controls.Add(Spacer(12));
         right.Controls.Add(SectionTitle("Comportamiento"));
@@ -792,6 +843,30 @@ internal sealed class OptionsDialog : Form
     {
         control.Margin = new Padding(22, 2, 0, 4);
         return control;
+    }
+
+    /// <summary>Qué sonido está elegido, en una línea.</summary>
+    private string SoundCaption() => string.IsNullOrWhiteSpace(_finishSound)
+        ? "Sonido: el aviso de Windows"
+        : "Sonido: " + Path.GetFileName(_finishSound);
+
+    private void ProbarSonido()
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_finishSound) && File.Exists(_finishSound))
+            {
+                using var player = new System.Media.SoundPlayer(_finishSound);
+                player.Play();
+                return;
+            }
+            System.Media.SystemSounds.Asterisk.Play();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo reproducir ese sonido:\n" + ex.Message,
+                "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private static FlowLayoutPanel Stack(params Control[] controls)
@@ -1272,6 +1347,7 @@ internal sealed class OptionsDialog : Form
         Result.AskWhenPasting = _askWhenPasting.Checked;
         Result.ShowFullPath = _showFullPath.Checked;
         Result.PlaySoundWhenDone = _sound.Checked;
+        Result.FinishSoundFile = _finishSound;
         Result.OpenDestinationWhenDone = _openDestination.Checked;
         Result.CloseWhenDone = _closeWhenDone.Checked;
         Result.ShutdownWhenDone = _shutdown.Checked;
@@ -1334,6 +1410,7 @@ internal sealed class OptionsDialog : Form
         target.AskWhenPasting = Result.AskWhenPasting;
         target.ShowFullPath = Result.ShowFullPath;
         target.PlaySoundWhenDone = Result.PlaySoundWhenDone;
+        target.FinishSoundFile = Result.FinishSoundFile;
         target.OpenDestinationWhenDone = Result.OpenDestinationWhenDone;
         target.CloseWhenDone = Result.CloseWhenDone;
         target.ShutdownWhenDone = Result.ShutdownWhenDone;
@@ -1385,6 +1462,7 @@ internal sealed class OptionsDialog : Form
         ShowFullPath = source.ShowFullPath,
         ShowList = source.ShowList,
         PlaySoundWhenDone = source.PlaySoundWhenDone,
+        FinishSoundFile = source.FinishSoundFile,
         OpenDestinationWhenDone = source.OpenDestinationWhenDone,
         CloseWhenDone = source.CloseWhenDone,
         ShutdownWhenDone = source.ShutdownWhenDone,
