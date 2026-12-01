@@ -151,6 +151,23 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.8
+
+**Cuarto repaso con la aplicación delante: catorce pegas, y la gorda es la de siempre —137.399 archivos.**
+
+- **Las listas enormes ya no cuelgan la ventana.** «XoPy — en pausa · 1,5 % (No responde)». El repaso de la lista se da tres veces por segundo y recalculaba el texto de **todas** las filas: con 137.000 archivos eran casi un millón de textos por segundo en el mismo hilo que atiende los clics y reparte el trabajo de la copia. Ahora solo se repasa **lo que se ve en pantalla** (treinta filas), las filas se crean de una tacada y el espacio libre del disco se consulta una vez por segundo, no por archivo.
+- **Saltarse los archivos repetidos es instantáneo.** Quitar cada fila de la lista obligaba a Windows a buscarla una por una: con miles de saltos, la espera era eterna. Y encima los saltados se iban a la carpeta de errores. Ahora se quitan por bloques (o se repinta la lista entera de golpe si son muchos).
+- **Omitir no es fallar.** La pestaña «Errores» pasa a llamarse **«Sin copiar»** —ahí está todo lo que no llegó al destino: lo omitido, lo cancelado y lo que falló— y solo se pinta de rojo si hay errores de verdad. El historial lo cuenta igual: «Detenida · 2 errores · 1.500 omitidos · faltan 30».
+- **Copiar, Mover y Verificar vuelven a ser solo iconos.** Con su explicación al pasar el ratón por encima.
+- **El número del rayo es el de la configuración.** Ponía «1» y copiaba cuatro archivos a la vez.
+- **Con la copia en pausa, la tarjeta de TRABAJOS dice «En pausa»**, no «Copiando ahora».
+- **«Enviar a → XoPy» desaparece al desinstalar.** El acceso directo se quedaba en la carpeta SendTo. El desinstalador lo borra ahora, y `herramientas\RESCATAR-XoPy.bat` también.
+- **Ni una lista vacía de adorno.** La lista en blanco se cerraba sola solo si no era la que estabas mirando; ahora se va igual, siempre que quede otra con archivos.
+- **La ventana no se encoge si ya estaba abierta.** Al empezar una copia, XoPy se pone en su tamaño reducido **solo si no estaba a la vista**; si ya la tenías abierta, se queda como la tenías.
+- **Guardar la lista de copia y volver a abrirla**, desde la propia cabecera de TRABAJOS: dos botones, uno guarda el `.xopyq` y el otro lo abre en una lista nueva.
+- **Aviso sonoro al terminar, encendido de fábrica** y con sonido a elegir en Preferencias (se puede probar antes de aceptar).
+- **La pestaña vuelve a «En cola» al abrir otra lista o al añadir archivos.** Si una copia acababa de terminar, XoPy dejaba delante «Finalizados»; añadías archivos a otra lista y parecía que no se hubiera añadido nada.
+
 ## Novedades de la versión 2.7.7
 
 **Tercer repaso con la aplicación delante: las trece pegas de la lista.**
