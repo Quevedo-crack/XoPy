@@ -1618,7 +1618,22 @@ public sealed class CopyEngine
         await using var output = new FileStream(destination, append ? FileMode.Append : FileMode.Create, FileAccess.Write,
             FileShare.Read | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        // ═══ LEER Y ESCRIBIR A LA VEZ, NO POR TURNOS ═══
+        // Aquí estaba la lentitud que el usuario midió en los archivos grandes: «cuatro
+        // veces más lento que el copiador de Windows». El bucle hacía
+        //
+        //      leer 4 MiB → esperar → escribir 4 MiB → esperar → leer 4 MiB → …
+        //
+        // o sea que mientras leía, el disco de destino estaba parado, y mientras escribía,
+        // el de origen. La mitad del tiempo había un disco cruzado de brazos. El copiador
+        // de Windows no trabaja así: solapa las dos cosas.
+        //
+        // Ahora hay DOS búferes que se van turnando: en cuanto un trozo sale hacia el
+        // destino, el siguiente ya se está leyendo del origen al otro búfer. Los dos discos
+        // trabajan a la vez y, en archivos grandes, el tiempo total se acerca al del más
+        // lento de los dos en lugar de ser la suma de ambos.
+        var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
         try
         {
             var throttle = Stopwatch.StartNew();
@@ -1628,7 +1643,12 @@ public sealed class CopyEngine
             // principio, al reanudar tocaba «esperar» todo el tiempo pausado y avanzaba lentísimo.
             var baseline = offset;
             var paused = false;
-            while (true)
+
+            var current = bufferA;
+            var spare = bufferB;
+            var read = await input.ReadAsync(current.AsMemory(0, size), token).ConfigureAwait(false);
+
+            while (read > 0)
             {
                 token.ThrowIfCancellationRequested();
                 var pauseNow = _paused || IsItemPaused(item);
@@ -1645,22 +1665,42 @@ public sealed class CopyEngine
                     throw new SkipRequestedException();
                 }
 
-                var read = await input.ReadAsync(buffer.AsMemory(0, size), token).ConfigureAwait(false);
-                if (read == 0) break;
-                await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                // Se lanza la escritura de lo que ya está leído y, SIN ESPERARLA, la
+                // lectura del trozo siguiente en el otro búfer. Se usan tareas normales
+                // (AsTask) y no ValueTask: si una de las dos falla hay que poder esperar a
+                // la otra antes de soltar los archivos, y una ValueTask abandonada no se
+                // puede volver a mirar.
+                var writing = output.WriteAsync(current.AsMemory(0, read), token).AsTask();
+                var reading = input.ReadAsync(spare.AsMemory(0, size), token).AsTask();
+
+                try
+                {
+                    await writing.ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Que la lectura en vuelo termine antes de cerrar nada: si no, se
+                    // cierra el archivo con una operación a medias encima.
+                    try { await reading.ConfigureAwait(false); } catch { }
+                    throw;
+                }
 
                 copied += read;
                 item.TransferredBytes = copied;
                 item.CurrentFile = source;
                 Interlocked.Add(ref _doneBytes, read);
                 await ThrottleAsync(copied - baseline, throttle, options, token).ConfigureAwait(false);
+
+                read = await reading.ConfigureAwait(false);
+                (current, spare) = (spare, current);
             }
 
             await output.FlushAsync(token).ConfigureAwait(false);
         }
         finally
         {
-            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+            System.Buffers.ArrayPool<byte>.Shared.Return(bufferA);
+            System.Buffers.ArrayPool<byte>.Shared.Return(bufferB);
         }
     }
 

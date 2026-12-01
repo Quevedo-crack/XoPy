@@ -245,6 +245,45 @@ public sealed partial class MainForm
         SetStatus($"«{lista.DisplayName}» preparada con {Format.Files(paths.Count)} → {lista.Destination}. Pulsa Copiar cuando quieras.");
     }
 
+    /// <summary>
+    /// ¿Esto mismo ya está esperando en otra lista? Devuelve esa lista, o null.
+    ///
+    /// Es la captura de las DOS LISTAS IGUALES: el mismo «Need for Speed», el mismo
+    /// destino, los mismos 1.005 archivos y las dos a medias. Pasaba al mandar otra vez a
+    /// copiar algo que ya estaba en Trabajos sin terminar: XoPy montaba una lista gemela y
+    /// a partir de ahí las dos se pisaban. Dos copias idénticas al mismo sitio no sirven
+    /// para nada, así que ahora se reconoce la que ya había y se sigue en ella.
+    ///
+    /// Si el destino es OTRO no son gemelas: copiar lo mismo a dos sitios distintos es una
+    /// cosa que el usuario hace a propósito y tiene que seguir funcionando.
+    /// </summary>
+    private TransferList? TwinList(IReadOnlyList<string> paths, string destination)
+    {
+        if (paths.Count == 0 || string.IsNullOrWhiteSpace(destination)) return null;
+
+        static string Key(string path)
+        {
+            try { return Path.GetFullPath(path).TrimEnd('\\', '/').ToLowerInvariant(); }
+            catch { return path.Trim().ToLowerInvariant(); }
+        }
+
+        var wanted = paths.Select(Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var list in _lists)
+        {
+            if (ReferenceEquals(list, _activeList) && list.Items.Count == 0) continue;
+            if (list.Items.Count == 0 || ListFinished(list)) continue;
+            if (!string.Equals(list.Destination?.Trim() ?? string.Empty, destination.Trim(),
+                    StringComparison.OrdinalIgnoreCase)) continue;
+
+            var roots = list.Items
+                .Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
+                .Select(item => Key(item.SourcePath))
+                .ToHashSet(StringComparer.Ordinal);
+            if (roots.Count > 0 && roots.SetEquals(wanted)) return list;
+        }
+        return null;
+    }
+
     private async Task DropIntoCopier(IReadOnlyList<string> paths)
     {
         EnsureDefaultList();
@@ -260,6 +299,16 @@ public sealed partial class MainForm
         var viva = _lists.FirstOrDefault(list => IsListRunning(list) || EngineOf(list).IsPaused);
         if (viva is null)
         {
+            // ¿Es esto lo mismo que ya está a medias en otra lista? Entonces se sigue allí
+            // en vez de montar una gemela (la captura de las dos listas idénticas).
+            if (TwinList(paths, currentDestination) is { } repetida)
+            {
+                SwitchToList(repetida);
+                SetStatus($"Eso ya estaba en «{repetida.DisplayName}», a medias. Se sigue en esa lista.");
+                UpdateJobs();
+                UpdateButtons();
+                return;
+            }
             await DropIntoFreshList(paths);
             return;
         }
@@ -1855,10 +1904,16 @@ public sealed partial class MainForm
         var selected = SelectedItems();
         if (selected.Count == 0) { SetStatus("Selecciona un elemento para cambiar su orden."); return; }
 
+        // El sitio de cada elemento SE MIRA EN UNA TABLA. Con IndexOf se recorría la lista
+        // entera una vez por elemento marcado: con Ctrl+A sobre una carpeta de veinte mil
+        // archivos eran cuatrocientos millones de comparaciones y la ventana se colgaba.
         var visual = VisualItems();
+        var dondeEsta = new Dictionary<Guid, int>(visual.Count);
+        for (var i = 0; i < visual.Count; i++) dondeEsta[visual[i].Id] = i;
+        int Sitio(TransferItem item) => dondeEsta.TryGetValue(item.Id, out var at) ? at : int.MaxValue;
         var ordered = delta < 0
-            ? selected.OrderBy(item => visual.IndexOf(item)).ToList()
-            : selected.OrderByDescending(item => visual.IndexOf(item)).ToList();
+            ? selected.OrderBy(Sitio).ToList()
+            : selected.OrderByDescending(Sitio).ToList();
 
         var moved = 0;
         foreach (var item in ordered)
@@ -1944,6 +1999,24 @@ public sealed partial class MainForm
         var index = ChildIndex(_items);
         var block = BlockIds(item, index);
 
+        // ═══ UN TOQUE, UNA FILA ═══
+        // Aquí estaba el fallo que el usuario enseñó en la captura: daba UN toque a la
+        // flecha de subir y el archivo pegaba un salto de cinco filas, colándose en medio
+        // de las carpetas.
+        //
+        // El motivo: el ancla que se elegía podía ser UNA CARPETA, y una carpeta con
+        // contenido NO OCUPA UNA FILA PROPIA. Su cabecera se dibuja delante del primer
+        // archivo suyo, esté donde esté la carpeta en el orden de copia. Así que
+        // «ponerse justo antes de la carpeta TRACKS» no significa «ponerse justo encima de
+        // la fila de TRACKS»: significa caer en el sitio que ocupe ese identificador en el
+        // orden de copia, que con carpetas recién añadidas está al principio de todo.
+        //
+        // Un ancla solo vale, por tanto, si DE VERDAD se dibuja: los archivos y las
+        // carpetas vacías (que sí son una fila). Lo demás no es un escalón.
+        var byId = new Dictionary<Guid, TransferItem>(_items.Count);
+        foreach (var row in _items) byId[row.Id] = row;
+        bool EsUnaFila(Guid id) => byId.TryGetValue(id, out var candidate) && ChildCount(candidate) == 0;
+
         // Dónde está AHORA el bloque que se mueve, en filas y en el orden de copia.
         var first = plan.FindIndex(row => block.Contains(row.Item.Id));
         var last = plan.FindLastIndex(row => block.Contains(row.Item.Id));
@@ -1966,10 +2039,12 @@ public sealed partial class MainForm
                 if (candidate.Header && candidate.Expanded) continue;
 
                 var vecino = BlockIds(candidate.Item, index);
+                // La PRIMERA FILA de verdad del vecino: delante de ella es donde hay que
+                // ponerse para quedar exactamente una fila más arriba.
                 Guid? anchor = null;
                 foreach (var id in _visualOrder)
                 {
-                    if (!vecino.Contains(id) || block.Contains(id)) continue;
+                    if (!vecino.Contains(id) || block.Contains(id) || !EsUnaFila(id)) continue;
                     if (position[id] >= myFirst) break;
                     anchor = id;
                     break;
@@ -1992,16 +2067,18 @@ public sealed partial class MainForm
             var tras = -1;
             foreach (var id in _visualOrder)
             {
-                if (!vecino.Contains(id) || block.Contains(id)) continue;
+                if (!vecino.Contains(id) || block.Contains(id) || !EsUnaFila(id)) continue;
                 if (position[id] <= myLast) continue;
                 tras = Math.Max(tras, position[id]);
             }
             if (tras < 0) continue;
 
+            // Y la siguiente fila de verdad detrás de él: igual que arriba, un
+            // identificador de carpeta como ancla manda el bloque a cualquier parte.
             Guid? anchor = null;
             for (var i = tras + 1; i < _visualOrder.Count; i++)
             {
-                if (block.Contains(_visualOrder[i])) continue;
+                if (block.Contains(_visualOrder[i]) || !EsUnaFila(_visualOrder[i])) continue;
                 anchor = _visualOrder[i];
                 break;
             }
@@ -3692,6 +3769,25 @@ public sealed partial class MainForm
                 1 => FreeSpaceMode.FitOnly,
                 _ => FreeSpaceMode.Cancel
             };
+
+            // ═══ «CANCELAR» CANCELA TODO, NO SOLO ESTE INTENTO ═══
+            // El usuario contó que al copiar un archivo que no cabía tuvo que darle a
+            // Cancelar TRES VECES porque el cartel volvía a salir. Volvía a salir porque
+            // cancelar solo cortaba ESA arrancada: la lista seguía apuntada para empezar
+            // (Queued) y podía quedar un «y después haz esto otro» (followUp) pendiente,
+            // así que XoPy lo intentaba otra vez y volvía a encontrarse sin espacio.
+            // Ahora cancelar borra los dos apuntes: una vez y se acabó.
+            if (_freeSpaceMode == FreeSpaceMode.Cancel)
+            {
+                if (_activeList is not null)
+                {
+                    _activeList.Queued = false;
+                    _followUps.Remove(_activeList.Id);
+                }
+                UpdateJobs();
+                UpdateButtons();
+                SetStatus("Cancelado: no hay sitio en el destino. Libera espacio o elige otra carpeta.");
+            }
             return _freeSpaceMode != FreeSpaceMode.Cancel;
         }
         catch
@@ -4006,13 +4102,41 @@ public sealed partial class MainForm
         });
         _history = _store.LoadHistory();
 
-        SetStatus(failed > 0
-            ? $"Terminado con {Format.Plural(failed, "error", "errores")}. Revisa la lista y el registro."
-            : cancelled > 0
-                ? "Transferencia cancelada."
-                : skipped > 0
-                    ? "Transferencia completada con archivos omitidos."
-                    : "Transferencia completada correctamente.");
+        // ═══ AL TERMINAR, LA CUENTA CLARA: QUÉ SE COPIÓ Y QUÉ NO ═══
+        // El usuario lo pidió así de claro: «que al final diga qué fue lo que se copió y
+        // qué fue lo que no». Antes la barra ponía «Terminado con 3 errores» y había que
+        // ir a buscar cuáles. Ahora se dicen las cuatro cifras de un tirón.
+        var resumen = new StringBuilder();
+        resumen.Append(ranOperation switch
+        {
+            OperationType.Move => "Movidos ",
+            OperationType.Test => "Verificados ",
+            _ => "Copiados "
+        });
+        resumen.Append(Format.Files(completed));
+        if (_sessionBytes > 0) resumen.Append(" · ").Append(Format.Bytes(_sessionBytes));
+        if (skipped > 0) resumen.Append("  ·  sin copiar ").Append(Format.Files(skipped)).Append(" (ya estaban o se omitieron)");
+        if (failed > 0) resumen.Append("  ·  CON ERROR ").Append(Format.Files(failed));
+        if (cancelled > 0) resumen.Append("  ·  cancelados ").Append(Format.Files(cancelled));
+        if (failed > 0 || cancelled > 0) resumen.Append(".  Están en la pestaña «Errores».");
+        else if (skipped > 0) resumen.Append('.');
+        _lastSummary = resumen.ToString();
+        SetStatus(_lastSummary);
+
+        // Y lo mismo, con nombres y uno por línea, en el registro: ahí queda por escrito
+        // cuál es cada archivo que no llegó a su destino.
+        if (failed > 0 || cancelled > 0 || skipped > 0)
+        {
+            var sinHacer = ownItems
+                .Where(row => row.Kind != ItemKind.Folder
+                              && row.State is ItemState.Failed or ItemState.Cancelled or ItemState.Skipped)
+                .ToList();
+            FileLog.Write($"Resumen: {resumen}");
+            foreach (var row in sinHacer.Take(500))
+                FileLog.Write($"  · {row.StateText}: {row.SourcePath}"
+                              + (string.IsNullOrWhiteSpace(row.Error) ? string.Empty : "  —  " + row.Error));
+            if (sinHacer.Count > 500) FileLog.Write($"  · …y {sinHacer.Count - 500} más.");
+        }
 
         // Si quedan copias esperando turno, el icono NO vuelve al de XoPy todavía: enseña
         // el 100 % de la que acaba de terminar con la chapa de las que siguen. El icono
@@ -4450,7 +4574,7 @@ public sealed partial class MainForm
     {
         var show = _jobsVisible && !_compactView;
         if (_contentGrid is not null && _contentGrid.ColumnStyles.Count > 0)
-            _contentGrid.ColumnStyles[0].Width = show ? 258 : 0;
+            _contentGrid.ColumnStyles[0].Width = show ? 290 : 0;
         if (_jobsPanel is not null) _jobsPanel.Visible = show;
         // Al plegar la columna de listas, la lista de archivos se ensancha 228 px de golpe.
         // Si no se reparten otra vez las columnas, esos 228 px quedan a la derecha de la
@@ -4536,7 +4660,7 @@ public sealed partial class MainForm
             // en vez de fingir que no pasa nada.
             Text = AnyEngineRunning
                 ? "XoPy — copiando otra lista"
-                : "XoPy — reemplazo del copiador de Windows";
+                : "XoPy";
             return;
         }
         var percent = EnginePercent();
@@ -4825,6 +4949,8 @@ public sealed partial class MainForm
         _clearButton.Enabled = hasItems;
         _upButton.Enabled = hasItems;
         _downButton.Enabled = hasItems;
+        _topButton.Enabled = hasItems;
+        _bottomButton.Enabled = hasItems;
         // El destino solo se bloquea en la lista que se está copiando; en las demás se puede
         // elegir destino mientras tanto.
         _destination.ReadOnly = viewingRunning;
@@ -5439,7 +5565,7 @@ public sealed partial class MainForm
     {
         var version = typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "2.1.0";
         MessageBox.Show(this,
-            $"XoPy {version}\n(reemplazo del copiador de Windows)\n\n" +
+            $"XoPy {version}\n\n" +
             "Gestor de copias gratuito para Windows, inspirado en la interfaz de TeraCopy.\n\n" +
             "· Copia, mueve, elimina y verifica archivos o carpetas completas\n" +
             "· Cola jerárquica: expande carpetas, reordena y quita elementos\n" +
@@ -5656,18 +5782,37 @@ public sealed partial class MainForm
         if (_items.Count < 2) { SetStatus("La lista está vacía."); return; }
         // Ordenar durante la copia o en pausa es válido: afecta a los pendientes.
 
-        // Las carpetas se comparan por el tamaño REAL de todo su contenido (incluidas las
-        // subcarpetas), no por el campo SizeBytes de la cabecera, y los archivos por su
-        // propio tamaño. Al ordenar por tamaño se ordena también dentro de cada carpeta.
-        long TotalSize(TransferItem item)
+        // ═══ EL TAMAÑO DE UNA CARPETA ES EL DE TODO LO QUE LLEVA DENTRO ═══
+        // Esto tenía dos fallos, y los dos los notó el usuario como «ordenar por tamaño a
+        // veces no hace nada»:
+        //
+        //   1. Se calculaba a lo bruto: por cada elemento se recorría la lista entera
+        //      buscando sus hijos, y por cada hijo otra vez, y así hacia dentro. Con una
+        //      carpeta de veinte mil archivos eran miles de millones de comparaciones y la
+        //      ventana se quedaba colgada. Ahora se hace UNA pasada de abajo arriba: cada
+        //      hijo le suma su tamaño al padre y listo.
+        //
+        //   2. Una carpeta que todavía no se había abierto (sin hijos en la lista) valía
+        //      CERO, así que todas esas carpetas empataban a cero y la lista parecía no
+        //      moverse. Ahora, si no hay hijos que sumar, vale lo que diga su propio
+        //      tamaño medido.
+        var sizes = new Dictionary<Guid, long>(_items.Count);
+        foreach (var row in _items) sizes[row.Id] = Math.Max(0, row.SizeBytes);
+        // De la última fila a la primera: cuando se llega a un padre, sus hijos ya han
+        // sumado. Los hijos siempre van detrás del padre en _items (así los deja el
+        // análisis y así los deja este mismo método al reconstruir).
+        var propio = new Dictionary<Guid, long>(sizes);
+        var sumado = new Dictionary<Guid, long>(_items.Count);
+        for (var i = _items.Count - 1; i >= 0; i--)
         {
-            if (item.Kind == ItemKind.File || item.Kind == ItemKind.DirectoryEntry) return Math.Max(0, item.SizeBytes);
-            var sum = 0L;
-            foreach (var child in Children(item)) sum += TotalSize(child);
-            return sum;
+            var row = _items[i];
+            var total = sumado.TryGetValue(row.Id, out var dentro) && dentro > 0
+                ? dentro
+                : propio.TryGetValue(row.Id, out var mio) ? mio : 0;
+            sizes[row.Id] = total;
+            if (row.ParentId is not { } padre) continue;
+            sumado[padre] = (sumado.TryGetValue(padre, out var previo) ? previo : 0) + total;
         }
-
-        var sizes = _items.ToDictionary(item => item.Id, TotalSize);
 
         Comparison<TransferItem> comparison = field switch
         {

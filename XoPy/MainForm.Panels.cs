@@ -1769,6 +1769,7 @@ public sealed partial class MainForm
     {
         ListStage.Activa => _palette.Accent,
         ListStage.Pausada => _palette.Warning,
+        ListStage.AMedias => _palette.Warning,
         ListStage.EnEspera => _palette.Muted,
         ListStage.Terminada => _palette.Success,
         ListStage.ConErrores => _palette.Danger,

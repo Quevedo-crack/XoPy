@@ -1425,12 +1425,20 @@ internal sealed class HistoryDialog : Form
         base.OnShown(e);
         Ui.PaintAll(this, _palette!);
         Ui.DarkScrollbars(this, _palette!);
+        // ═══ LA FRANJA BLANCA DE LA CABECERA ═══
+        // A la derecha de la última columna, la cabecera de un ListView la pinta Windows
+        // con SUS colores: sobre el fondo oscuro salía el rectángulo blanco de la captura.
+        // La lista principal ya lo tapaba desde hace versiones con este mismo ayudante; al
+        // historial se le había olvidado ponérselo.
+        _headerTail ??= new ListHeaderTail(_list, _palette.SurfaceAlt, _palette.Border);
+        _headerTail.Repaint();
     }
 
     private readonly List<HistoryEntry> _entries;
     private readonly ListView _list;
     private readonly Label _empty;
     private readonly Palette _palette;
+    private ListHeaderTail? _headerTail;
     private readonly Font _headerFont = new("Segoe UI", 9f, FontStyle.Bold);
 
     public bool Modified { get; private set; }
@@ -1724,7 +1732,12 @@ internal sealed class HistoryDialog : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _headerFont.Dispose();
+        if (disposing)
+        {
+            _headerFont.Dispose();
+            _headerTail?.Dispose();
+            _headerTail = null;
+        }
         base.Dispose(disposing);
     }
 
