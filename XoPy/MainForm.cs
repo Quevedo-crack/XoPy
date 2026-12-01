@@ -6388,6 +6388,18 @@ public sealed partial class MainForm : Form
         if (!string.Equals(_destination.Text, listDestination, StringComparison.Ordinal))
             _destination.Text = listDestination;
         list.UpdatedAt = DateTime.Now;
+        // ═══ AL ABRIR OTRA LISTA, LA PESTAÑA VUELVE A «EN COLA» ═══
+        // Cuando una copia termina, XoPy deja delante «Finalizados» o «Sin copiar». Si
+        // después te pasas a otra lista (o abres una nueva) con archivos esperando, esa
+        // lista se veía VACÍA: la pestaña de delante no tenía nada suyo que enseñar y
+        // parecía que los archivos se habían perdido. Si en la pestaña actual no hay nada
+        // de esta lista, se vuelve a «En cola», que es lo que se quiere ver.
+        if (_queueView != QueueView.Queued &&
+            !list.Items.Any(entry => entry.Kind != ItemKind.Folder && ViewOf(entry) == _queueView))
+        {
+            _queueView = QueueView.Queued;
+            UpdateQueueViewButtons();
+        }
         RefreshListSelector();
         UpdateTargetTab();
         UpdateButtons();

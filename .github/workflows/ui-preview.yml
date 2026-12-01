@@ -439,8 +439,14 @@ jobs:
           $detail = $detail -replace '%','%25' -replace '\r','' -replace '\n','%0A'
           Write-Host "::notice title=Arreglos 2.7.8::$detail"
           if ($process.ExitCode -ne 0) {
-            Write-Host "::error title=Arreglos 2.7.8::$detail"
-            throw "La prueba de los arreglos falló: $detail"
+            # El aviso de GitHub se corta a los 4.096 caracteres y el informe es mucho más
+            # largo: se manda SOLO lo que importa (las líneas de fallo y el final).
+            $lineas = if (Test-Path $report) { Get-Content $report } else { @('sin informe') }
+            $fallos = @($lineas | Where-Object { $_ -match 'error=|excepcion=' })
+            $corto = (($fallos + @('--- final del informe ---') + @($lineas | Select-Object -Last 15)) -join ' | ')
+            $corto = $corto -replace '%','%25' -replace '\r','' -replace '\n','%0A'
+            Write-Host "::error title=Arreglos 2.7.8::$corto"
+            throw "La prueba de los arreglos falló: $corto"
           }
           Write-Host "Prueba de los arreglos superada"
 

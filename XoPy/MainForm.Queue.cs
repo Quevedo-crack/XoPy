@@ -529,6 +529,15 @@ public sealed partial class MainForm
 
             if (files.Count > 0 || scans.Count > 0)
             {
+                // LO QUE ACABAS DE AÑADIR SE VE. Si la pestaña de delante era «Finalizados»
+                // o «Sin copiar» (ahí deja XoPy la vista al acabar una copia), los archivos
+                // recién añadidos caían en «En cola», que no se estaba mirando, y la lista
+                // parecía seguir vacía.
+                if (_queueView != QueueView.Queued)
+                {
+                    _queueView = QueueView.Queued;
+                    UpdateQueueViewButtons();
+                }
                 RebuildRows();
                 UpdateFooter();
                 UpdateButtons();
