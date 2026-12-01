@@ -1940,14 +1940,17 @@ public sealed partial class MainForm
         var selected = SelectedItems();
         if (selected.Count == 0) { SetStatus("Selecciona un elemento para cambiar su orden."); return; }
 
-        // Solo cuentan las filas que ocupan sitio de verdad (los archivos): las cabeceras
-        // de carpeta aparecen solas donde hagan falta y no son un destino válido.
-        var rows = OrderedLeaves();
         var block = new HashSet<Guid>();
         foreach (var item in selected) block.UnionWith(BlockIds(item));
 
-        // Al principio: delante de la primera fila que no se mueve. Al final: sin ancla.
-        Guid? anchor = top ? rows.FirstOrDefault(row => !block.Contains(row.Id))?.Id : null;
+        // «Al principio» es AL PRINCIPIO DE TODO, delante del primer elemento del orden de
+        // copia —carpetas incluidas—, no delante del primer archivo que se vea. Con las
+        // subcarpetas plegadas solo hay archivos sueltos a la vista, así que mirando solo
+        // los visibles el archivo se plantaba detrás de las carpetas plegadas en vez de
+        // encima del todo. Al final: sin ancla, que es el fondo de la lista.
+        Guid? anchor = top
+            ? VisualItems().FirstOrDefault(row => !block.Contains(row.Id))?.Id
+            : null;
         var order = InVisualOrder(selected);
 
         var moved = 0;
