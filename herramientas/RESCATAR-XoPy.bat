@@ -22,22 +22,29 @@ echo.
 echo === RESCATE DE XoPy ===
 echo.
 
-echo [1/4] Cerrando XoPy...
+echo [1/5] Cerrando XoPy...
 taskkill /IM XoPy.exe /F >nul 2>&1
 if errorlevel 1 (echo       no habia ningun XoPy abierto.) else (echo       cerrado.)
 
-echo [2/4] Quitando la extension del menu contextual...
+echo [2/5] Quitando la extension del menu contextual...
 reg delete "HKCU\Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste" /f >nul 2>&1
 reg delete "HKCU\Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste" /f >nul 2>&1
 reg delete "HKCU\Software\Classes\CLSID\{3B1E92A7-7AD6-4E71-A218-75449CE13061}" /f >nul 2>&1
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved" /v "{3B1E92A7-7AD6-4E71-A218-75449CE13061}" /f >nul 2>&1
 echo       hecho.
 
-echo [3/4] Quitando el arranque automatico...
+echo [3/5] Quitando el arranque automatico...
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v XoPy /f >nul 2>&1
 echo       hecho.
 
-echo [4/4] Reiniciando el Explorador de Windows...
+echo [4/5] Quitando XoPy de "Enviar a"...
+rem Lo crea XoPy al arrancar con la integracion encendida. Si desinstalaste el
+rem programa y la entrada sigue en el menu "Enviar a", esto la borra.
+del /f /q "%APPDATA%\Microsoft\Windows\SendTo\XoPy.lnk" >nul 2>&1
+del /f /q "%APPDATA%\Microsoft\Windows\SendTo\*XoPy*.lnk" >nul 2>&1
+echo       hecho.
+
+echo [5/5] Reiniciando el Explorador de Windows...
 taskkill /IM explorer.exe /F >nul 2>&1
 timeout /t 2 /nobreak >nul
 start "" explorer.exe

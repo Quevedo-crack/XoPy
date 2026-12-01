@@ -1213,7 +1213,7 @@ public sealed partial class MainForm
     /// EN QUÉ PESTAÑA CAE CADA ARCHIVO. Son tres, no dos:
     ///   · «En cola»      → lo que falta: pendiente, midiéndose, copiándose o en pausa.
     ///   · «Finalizados»  → SOLO lo que se copió de verdad y entero.
-    ///   · «Errores»      → lo que, por lo que sea, NO se copió: fallos, cancelados y
+    ///   · «Sin copiar»   → lo que, por lo que sea, NO se copió: fallos, cancelados y
     ///                      saltados (incluido lo que ya estaba en el destino).
     /// Antes lo saltado se colaba en «Finalizados» y parecía copiado; eso es justo lo que
     /// el usuario no quería: «que no vaya a finalizados».
@@ -1245,13 +1245,37 @@ public sealed partial class MainForm
     private void UpdateQueueViewButtons()
     {
         if (_viewQueueButton is null || _viewDoneButton is null || _viewErrorButton is null) return;
-        var files = _items.Where(item => item.Kind != ItemKind.Folder).ToList();
-        var done = files.Count(item => ViewOf(item) == QueueView.Finished);
-        var failed = files.Count(item => ViewOf(item) == QueueView.Errors);
-        var pending = files.Count - done - failed;
+        // Una sola pasada (esto se llama en cada repintado y con 137.000 archivos las tres
+        // vueltas de LINQ se notaban).
+        var totalFiles = 0;
+        var done = 0;
+        var sinCopiar = 0;
+        var conError = 0;
+        foreach (var item in _items)
+        {
+            if (item.Kind == ItemKind.Folder) continue;
+            totalFiles++;
+            var view = ViewOf(item);
+            if (view == QueueView.Finished) done++;
+            else if (view == QueueView.Errors)
+            {
+                sinCopiar++;
+                if (item.State is ItemState.Failed) conError++;
+            }
+        }
+        var pending = totalFiles - done - sinCopiar;
         _viewQueueButton.Text = $"En cola ({pending})";
         _viewDoneButton.Text = $"Finalizados ({done})";
-        _viewErrorButton.Text = $"Errores ({failed})";
+        // ═══ OMITIR NO ES FALLAR ═══
+        // El usuario mandó saltarse los archivos repetidos y XoPy se los apuntó como
+        // errores y los metió en una pestaña que se llamaba «Errores». Saltar un archivo
+        // porque tú lo has pedido no es un fallo. La pestaña pasa a llamarse «Sin copiar»
+        // —ahí está TODO lo que no llegó al destino: lo omitido, lo cancelado y lo que
+        // falló— y solo se pinta de rojo si de verdad hay algún error dentro.
+        var failed = sinCopiar;
+        _viewErrorButton.Text = conError > 0
+            ? $"Sin copiar ({sinCopiar}) · {conError} con error"
+            : $"Sin copiar ({sinCopiar})";
         // La pestaña de errores solo se enseña cuando hay alguno: con la lista limpia no
         // tiene sentido ofrecer una pestaña que siempre está vacía.
         _viewErrorButton.Visible = failed > 0 || _queueView == QueueView.Errors;
@@ -1264,9 +1288,11 @@ public sealed partial class MainForm
         {
             // Los errores llevan su propio color cuando están delante: enseñar «Errores (7)»
             // en el azul de siempre no decía que ahí hay algo que mirar.
-            var fondo = ReferenceEquals(button, _viewErrorButton) ? _palette.Danger : _palette.Accent;
+            // Rojo solo si hay errores DE VERDAD; si solo hay omitidos, color normal.
+            var esLaDeSinCopiar = ReferenceEquals(button, _viewErrorButton);
+            var fondo = esLaDeSinCopiar && conError > 0 ? _palette.Danger : _palette.Accent;
             button.BackColor = active ? fondo : _palette.Raised;
-            button.ForeColor = active ? Color.White : ReferenceEquals(button, _viewErrorButton) && failed > 0
+            button.ForeColor = active ? Color.White : esLaDeSinCopiar && conError > 0
                 ? _palette.Danger
                 : _palette.Muted;
             button.FlatAppearance.BorderColor = active ? fondo : _palette.Border;
@@ -1334,6 +1360,8 @@ public sealed partial class MainForm
             var ordered = BuildRowPlan();
             _plan.Clear();
             _planOf.Clear();
+            var nuevas = new List<ListViewItem>(ordered.Count);
+            var marcadas = new List<ListViewItem>();
             foreach (var entry in ordered)
             {
                 var item = entry.Item;
@@ -1353,16 +1381,28 @@ public sealed partial class MainForm
                 entry.Index = _plan.Count;
                 _plan.Add(entry);
                 _planOf[row] = entry;
-                _list.Items.Add(row);
-                if (selectedIds.Contains(item.Id)) row.Selected = true;
+                nuevas.Add(row);
+                if (selectedIds.Contains(item.Id)) marcadas.Add(row);
             }
+            // DE GOLPE, NO DE UNA EN UNA. Meter las filas una a una son tantas llamadas a
+            // Windows como filas; con 137.000 eso solo ya eran varios segundos con la
+            // ventana muerta. AddRange las mete en un único viaje.
+            _list.Items.AddRange(nuevas.ToArray());
+            // La selección se devuelve DESPUÉS de añadirlas: una fila que todavía no está
+            // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
+            // seleccionado en cada repintado (y con ello el mover con las flechas).
+            foreach (var row in marcadas) row.Selected = true;
+            // AddRange vuelve a encender el dibujo al salir (lleva su propio
+            // BeginUpdate/EndUpdate). Si la lista estaba congelada hay que volver a
+            // apagarlo, o se ve el medio paso que tanto costó quitar.
+            RefreezeList();
         }
         finally
         {
             // (el dibujo lo vuelve a encender FreezeList(false), una sola vez y al final)
         }
 
-        RefreshFolders();
+        RefreshFolders(true);
         // Se apunta aquí cuántos hay terminados: si no, SyncRows creería que la vista ha
         // cambiado y volvería a llamar a RebuildRows (trabajo doble en cada repaso).
         _finishedCount = _items.Count(item => item.Kind != ItemKind.Folder && IsFinished(item));
@@ -1477,13 +1517,29 @@ public sealed partial class MainForm
             remove.Add(row);
         }
 
+        // ═══ MUCHAS FILAS DE GOLPE: SE REHACE, NO SE QUITAN UNA A UNA ═══
+        // Quitar una fila obliga a Windows a buscarla por su posición, así que quitar mil
+        // de una lista de ciento treinta mil son ciento treinta MILLONES de pasos. Esto es
+        // lo que hacía que saltarse unos cuantos miles de archivos repetidos tardara una
+        // eternidad «sin copiar nada». A partir de doscientas, sale mucho más barato
+        // rehacer la lista entera —y eso ya va con freno: como mucho una vez por segundo—.
+        if (remove.Count > 200)
+        {
+            _repaintPending = true;
+            return;
+        }
+
         _list.BeginUpdate();
         try
         {
-            foreach (var row in remove)
+            // De atrás hacia delante y por posición: así no hay que buscar ninguna fila.
+            var fuera = new HashSet<ListViewItem>(remove);
+            for (var index = _list.Items.Count - 1; index >= 0; index--)
             {
+                var row = _list.Items[index];
+                if (!fuera.Contains(row)) continue;
                 if (row.Tag is TransferItem item) _rows.Remove(item.Id);
-                _list.Items.Remove(row);
+                _list.Items.RemoveAt(index);
             }
 
             // Al retirar los archivos ya copiados puede quedarse una cabecera de carpeta sin
@@ -1583,8 +1639,28 @@ public sealed partial class MainForm
             if (dirty.Count == 0 || dirty[^1] != row) dirty.Add(row);
         }
 
-        foreach (ListViewItem row in _list.Items)
+        // ═══════════ SOLO SE REPASA LO QUE SE VE ═══════════
+        // Esto es lo que dejaba a XoPy «No responde» con una carpeta grande. El repaso se
+        // da TRES VECES POR SEGUNDO, y repasaba TODAS las filas: con 137.000 archivos eran
+        // casi un millón de textos recalculados por segundo en el hilo de la ventana, que
+        // es el mismo que tiene que atender los clics… y el que reparte el trabajo de la
+        // copia. De ahí lo de «se bloquea» y lo de «copia cuatro veces más lento que
+        // Windows».
+        // De una lista de 137.000 filas el usuario ve treinta. Las demás no hace falta
+        // tocarlas: cuando desplaza la lista, el siguiente repaso (un tercio de segundo
+        // después) pone al día las que hayan entrado en pantalla.
+        var desde = 0;
+        var hasta = _list.Items.Count - 1;
+        if (_list.Items.Count > 200)
         {
+            var alto = Math.Max(1, _list.Items[0].Bounds.Height);
+            var caben = Math.Max(10, _list.ClientSize.Height / alto);
+            desde = Math.Clamp(CurrentTopIndex() - 10, 0, Math.Max(0, _list.Items.Count - 1));
+            hasta = Math.Clamp(desde + caben + 20, 0, _list.Items.Count - 1);
+        }
+        for (var indice = desde; indice <= hasta; indice++)
+        {
+            var row = _list.Items[indice];
             if (row.Tag is not TransferItem item) continue;
             var state = item.StateText;
             if (item.Kind == ItemKind.Folder && item.State is ItemState.Pending or ItemState.Measuring)
@@ -1605,11 +1681,11 @@ public sealed partial class MainForm
             // Aunque no cambie ningún texto, la barra de la fila en curso avanza: se
             // refresca solo esa fila, no la lista entera.
             if (!ViewEngine.IsRunning) return;
-            foreach (ListViewItem row in _list.Items)
+            for (var indice = desde; indice <= hasta; indice++)
             {
-                if (row.Tag is TransferItem running && running.State == ItemState.Running)
+                if (_list.Items[indice].Tag is TransferItem running && running.State == ItemState.Running)
                 {
-                    try { _list.Invalidate(row.Bounds); } catch { }
+                    try { _list.Invalidate(_list.Items[indice].Bounds); } catch { }
                 }
             }
             return;
@@ -1736,8 +1812,28 @@ public sealed partial class MainForm
     /// millones de comparaciones por segundo comiéndose el procesador… que es justo el que
     /// hace falta para copiar. Era una de las razones de que la copia fuera a 25 MB/s.
     /// </summary>
-    private void RefreshFolders()
+    /// <summary>Cuándo se repasaron por última vez los totales de las carpetas.</summary>
+    private long _lastFolderRefresh;
+
+    private void RefreshFolders() => RefreshFolders(false);
+
+    /// <summary>
+    /// <paramref name="forzar"/> salta el freno del reloj: lo usan los repintados completos,
+    /// donde los totales de las carpetas tienen que estar al día sí o sí.
+    /// </summary>
+    private void RefreshFolders(bool forzar)
     {
+        // CON FRENO. Esto recorre la lista entera dos veces y ordena las carpetas: con
+        // 137.000 archivos son decenas de milisegundos, y se llamaba tres veces por
+        // segundo desde el repaso del reloj. Mientras se copia basta con dos repasos por
+        // segundo; el resto del tiempo (listas quietas) se nota cero.
+        if (!forzar && _items.Count > 2000)
+        {
+            var ahora = Environment.TickCount64;
+            if (ahora - _lastFolderRefresh < 500) return;
+            _lastFolderRefresh = ahora;
+        }
+
         var kids = new Dictionary<Guid, List<TransferItem>>();
         foreach (var item in _items)
         {
@@ -3298,24 +3394,24 @@ public sealed partial class MainForm
             return;
         }
 
-        // Si el arranque fue en la bandeja y el usuario acaba de lanzar una copia desde el
-        // Explorador, la ventana debe aparecer para que vea el progreso.
-        if (!Visible)
+        // ═══ LA VENTANA QUE YA ESTÁ ABIERTA NO SE TOCA ═══
+        // Regla nueva, en palabras del usuario: «si voy a hacer una copia y la ventana del
+        // copiador está abierta, no necesitas cambiar el tamaño, mantenlo como está; pero
+        // si no está abierta, ábrela en el tamaño más pequeño posible».
+        // Tiene todo el sentido: si la tenía delante es porque estaba mirando la lista, y
+        // encogérsela de golpe era quitarle de la vista justo lo que acababa de preparar.
+        // Si estaba escondida (bandeja o minimizada), aparece en la ventana de trabajo:
+        // progreso, velocidad y botones, sin el muro de nombres.
+        var estabaALaVista = Visible && WindowState != FormWindowState.Minimized;
+        if (!estabaALaVista)
         {
             try { RestoreWindow(); } catch { }
-        }
-
-        // ═══ TODA COPIA EMPIEZA EN LA VENTANA PEQUEÑA ═══
-        // Pedido expreso y repetido del usuario: «cada vez que salga una copia que salga
-        // en la versión con la lista minimizada». Es la ventana de trabajo —progreso,
-        // velocidad y botones— sin el muro de nombres de archivo. La lista completa sigue
-        // a un clic: «Ver lista», F9, o el mismo botón de la barra.
-        // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no un
-        // cambio de gusto del usuario; cuando no haya copias, la ventana vuelve a ser la
-        // que él dejó.
-        if (_windowFollowsCopies && !_compactView && !_startupRequest.Screenshot)
-        {
-            try { ApplyCompactView(true, persist: false); } catch { }
+            // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no
+            // un cambio de gusto; cuando no haya copias, la ventana vuelve a ser la suya.
+            if (_windowFollowsCopies && !_compactView && !_startupRequest.Screenshot)
+            {
+                try { ApplyCompactView(true, persist: false); } catch { }
+            }
         }
 
         // LA COPIA EMPIEZA CON LA LISTA CONTRAÍDA. Con una carpeta de tres mil archivos
@@ -3403,16 +3499,33 @@ public sealed partial class MainForm
         // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
         // como un borrón. Pedido expreso del usuario.
         if (!_settings.MultiThreadCopy) return "NO";
-        // Con una copia en marcha se enseña lo que el motor está haciendo DE VERDAD (en un
-        // disco mecánico baja solo a 1, por ejemplo); parada, lo que se usará.
-        var engine = ViewEngine;
-        var threads = engine.IsRunning ? engine.Parallelism : _settings.Parallelism;
-        return Math.Max(1, threads).ToString();
+        // ═══ EL BOTÓN DICE LO QUE DICE LA CONFIGURACIÓN ═══
+        // Antes enseñaba lo que estaba haciendo el motor de la lista que se está mirando.
+        // Resultado: ponía «1» mientras se copiaban cuatro archivos a la vez (eran cuatro
+        // listas, cada una con su motor de un hilo) y el usuario no entendía nada. El
+        // número del botón es ahora SIEMPRE el de Preferencias; lo que esté haciendo el
+        // motor en este instante se cuenta en el globo del ratón.
+        return Math.Max(1, _settings.Parallelism).ToString();
     }
 
-    private string MultiThreadTooltip() => _settings.MultiThreadCopy
-        ? $"Varios archivos a la vez: hasta {_settings.Parallelism}. XoPy ajusta solo la cifra según los discos (en uno mecánico copia de uno en uno, porque en paralelo tarda más). Pulsa para dejarlo en uno."
-        : "Un archivo cada vez. Pulsa para copiar varios a la vez: con discos rápidos o entre dos discos distintos va bastante más rápido.";
+    private string MultiThreadTooltip()
+    {
+        if (!_settings.MultiThreadCopy)
+            return "Un archivo cada vez. Pulsa para copiar varios a la vez: con discos rápidos o entre dos discos distintos va bastante más rápido.";
+        var texto = $"Varios archivos a la vez: {_settings.Parallelism}, los que dice Preferencias.";
+        // Lo que está pasando AHORA, que puede no coincidir: XoPy baja a uno en los discos
+        // mecánicos, y con varias listas a la vez cada una lleva su propia cuenta.
+        var enMarcha = RunningLists();
+        if (enMarcha.Count > 0)
+        {
+            var ahora = enMarcha.Sum(list => Math.Max(1, EngineOf(list).Parallelism));
+            texto += enMarcha.Count > 1
+                ? $"\nAhora mismo hay {enMarcha.Count} listas copiando y, entre todas, {ahora} archivo(s) a la vez."
+                : $"\nAhora mismo esta copia lleva {ahora} archivo(s) a la vez"
+                  + (ahora < _settings.Parallelism ? " (XoPy ha bajado la cifra: origen y destino están en el mismo disco mecánico)." : ".");
+        }
+        return texto + "\nPulsa para dejarlo en uno.";
+    }
 
     /// <summary>
     /// Activa o desactiva el multihilo con un solo clic y refleja el cambio. Si hay una
@@ -3612,6 +3725,11 @@ public sealed partial class MainForm
         UpdateButtons();
         SetStatus(paused ? "Transferencia en pausa." : "Transferencia en curso…");
         UpdateFooter();
+        // Y LA TARJETA TAMBIÉN. La tarjeta de TRABAJOS seguía diciendo «Copiando ahora»
+        // con la copia en pausa y el título de la ventana diciendo «en pausa»: el repaso
+        // del reloj solo refrescaba las tarjetas de OTRAS listas, nunca la de la que se
+        // está mirando, que es justo la que se acaba de pausar.
+        UpdateJobs();
     }
 
     private void SkipCurrent()
@@ -3747,6 +3865,34 @@ public sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// Lo que se contestó al cartel de «no cabe», por unidad de destino. Vale mientras
+    /// haya copias en marcha o esperando turno; después se olvida (lo limpia
+    /// <see cref="ForgetFreeSpaceAnswers"/>).
+    /// </summary>
+    private readonly Dictionary<string, FreeSpaceMode> _freeSpaceAnswers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>La unidad de una carpeta («E:\»), o vacío si no se puede saber.</summary>
+    private static string UnidadDe(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            return Path.GetPathRoot(Path.GetFullPath(path)) ?? string.Empty;
+        }
+        catch { return string.Empty; }
+    }
+
+    /// <summary>
+    /// Olvida las respuestas del cartel de espacio. Se llama cuando ya no queda ninguna
+    /// copia en marcha ni esperando: la próxima vez que falte sitio se vuelve a preguntar.
+    /// </summary>
+    private void ForgetFreeSpaceAnswers()
+    {
+        if (AnyEngineRunning || _lists.Any(list => list.Queued)) return;
+        _freeSpaceAnswers.Clear();
+    }
+
     private bool ConfirmFreeSpace(string destination, long requiredBytes)
     {
         try
@@ -3757,13 +3903,36 @@ public sealed partial class MainForm
             if (!drive.IsReady || requiredBytes <= 0) return true;
             if (drive.AvailableFreeSpace >= requiredBytes) return true;
 
+            // ═══ LA MISMA RESPUESTA NO SE PREGUNTA DOS VECES ═══
+            // El usuario contó que tenía que contestar al cartel una y otra vez. No era el
+            // cartel: eran las listas. Cada lista que arranca hacia esa unidad hacía su
+            // propia pregunta, y con dos o tres listas apuntadas al mismo disco salía dos o
+            // tres veces seguidas. Lo que se conteste vale para TODO lo que vaya a esa
+            // unidad en esta tanda; cuando no quede ninguna copia en marcha se olvida.
+            if (_freeSpaceAnswers.TryGetValue(root, out var yaRespondido))
+            {
+                _freeSpaceMode = yaRespondido;
+                return yaRespondido != FreeSpaceMode.Cancel;
+            }
+
             var message = $"En el destino quedan {Format.Bytes(drive.AvailableFreeSpace)} libres y necesitas {Format.Bytes(requiredBytes)}.\n\n" +
                           "Elige cómo continuar:";
             // Antes solo había Sí/No. Ahora se ofrecen las salidas reales, como TeraCopy:
             // continuar (fallarán los archivos que no quepan), copiar solo lo que quepa o
-            // cancelar para liberar espacio.
-            var choice = PromptDialog.Ask(this, _palette, "Espacio insuficiente", message,
-                $"Faltan {Format.Bytes(requiredBytes - drive.AvailableFreeSpace)}.",
+            // cancelar para liberar espacio. Y SE EXPLICA EN QUÉ SE DIFERENCIAN, porque el
+            // usuario preguntó justamente eso: los dos botones sonaban igual.
+            var detalle =
+                $"Faltan {Format.Bytes(requiredBytes - drive.AvailableFreeSpace)}.\n\n" +
+                "CONTINUAR DE TODOS MODOS\n" +
+                "Se copia en el orden de la lista hasta que la unidad se llene. Lo que entre, entra;\n" +
+                "a partir de ahí cada archivo dará error de disco lleno y quedará marcado en rojo.\n" +
+                "Úsalo si vas a hacer sitio mientras copia o si solo te importan los primeros.\n\n" +
+                "COPIAR SOLO LO QUE QUEPA\n" +
+                "XoPy aparta AHORA los archivos que no caben y copia el resto. No da ni un error:\n" +
+                "los apartados se quedan en la pestaña «Sin copiar» y los puedes mandar luego a\n" +
+                "otro disco. Normalmente es la que quieres.\n\n" +
+                "Lo que elijas vale para todas las listas que vayan a esta unidad.";
+            var choice = PromptDialog.Ask(this, _palette, "Espacio insuficiente", message, detalle,
                 new[] { "Continuar de todos modos", "Copiar solo lo que quepa", "Cancelar" });
             // 0 = continuar · 1 = solo lo que quepa · 2 (o cerrar) = cancelar.
             _freeSpaceMode = choice switch
@@ -3772,6 +3941,8 @@ public sealed partial class MainForm
                 1 => FreeSpaceMode.FitOnly,
                 _ => FreeSpaceMode.Cancel
             };
+
+            _freeSpaceAnswers[root] = _freeSpaceMode;
 
             // ═══ «CANCELAR» CANCELA TODO, NO SOLO ESTE INTENTO ═══
             // El usuario contó que al copiar un archivo que no cabía tuvo que darle a
@@ -3786,6 +3957,20 @@ public sealed partial class MainForm
                 {
                     _activeList.Queued = false;
                     _followUps.Remove(_activeList.Id);
+                }
+                // Y las demás listas que esperaban turno PARA ESA MISMA UNIDAD: si no, la
+                // siguiente arrancaba sola y el cartel volvía a salir. Eso era lo de «tengo
+                // que darle a Cancelar tres veces».
+                foreach (var otra in _lists.Where(list => list.Queued))
+                {
+                    try
+                    {
+                        if (string.IsNullOrWhiteSpace(UnidadDe(otra.Destination))) continue;
+                        if (!string.Equals(UnidadDe(otra.Destination), root, StringComparison.OrdinalIgnoreCase)) continue;
+                        otra.Queued = false;
+                        _followUps.Remove(otra.Id);
+                    }
+                    catch { }
                 }
                 UpdateJobs();
                 UpdateButtons();
@@ -3938,6 +4123,16 @@ public sealed partial class MainForm
         catch { _listFrozen = 0; }
     }
 
+    /// <summary>
+    /// Vuelve a apagar el dibujo de la lista si estaba apagado. Hace falta después de
+    /// cualquier llamada que encienda el repintado por su cuenta (AddRange, EndUpdate…).
+    /// </summary>
+    private void RefreezeList()
+    {
+        if (_list is null || _listFrozen == 0 || !_list.IsHandleCreated) return;
+        try { SendMessage(_list.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero); } catch { }
+    }
+
     /// <summary>Controles a los que se les ha quitado el repintado (para devolvérselo).</summary>
     private readonly List<Control> _frozenControls = new();
     private int _contentFrozen;
@@ -4004,6 +4199,39 @@ public sealed partial class MainForm
         {
             foreach (var nested in PaintableControls(child)) yield return nested;
         }
+    }
+
+    /// <summary>
+    /// EL AVISO DE «YA ESTÁ». Suena al terminar una copia. De fábrica es el sonido de
+    /// aviso de Windows (y el de error si algo falló), pero se puede poner cualquier .wav
+    /// desde Preferencias: «agrega la opción de que salga un sonido al terminar de copiar
+    /// y también la opción de cambiar el sonido que tenga».
+    /// </summary>
+    private void PlayFinishSound(bool conErrores)
+    {
+        try
+        {
+            var propio = _settings.FinishSoundFile;
+            if (!string.IsNullOrWhiteSpace(propio) && File.Exists(propio))
+            {
+                // En segundo plano: Play() ya no bloquea, pero cargar un wav grande desde
+                // un disco dormido sí, y esto corre en el hilo de la ventana.
+                var ruta = propio;
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        using var player = new System.Media.SoundPlayer(ruta);
+                        player.PlaySync();
+                    }
+                    catch (Exception ex) { FileLog.Write("No se pudo reproducir el sonido elegido: " + ex.Message); }
+                });
+                return;
+            }
+            if (conErrores) SystemSounds.Hand.Play();
+            else SystemSounds.Asterisk.Play();
+        }
+        catch { }
     }
 
     private ErrorChoice AskError(ErrorPrompt prompt)
@@ -4101,7 +4329,8 @@ public sealed partial class MainForm
                 .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
-            Stopped = laParoElUsuario
+            Stopped = laParoElUsuario,
+            Skipped = skipped
         });
         _history = _store.LoadHistory();
 
@@ -4121,7 +4350,7 @@ public sealed partial class MainForm
         if (skipped > 0) resumen.Append("  ·  sin copiar ").Append(Format.Files(skipped)).Append(" (ya estaban o se omitieron)");
         if (failed > 0) resumen.Append("  ·  CON ERROR ").Append(Format.Files(failed));
         if (cancelled > 0) resumen.Append("  ·  cancelados ").Append(Format.Files(cancelled));
-        if (failed > 0 || cancelled > 0) resumen.Append(".  Están en la pestaña «Errores».");
+        if (failed > 0 || cancelled > 0 || skipped > 0) resumen.Append(".  Están en la pestaña «Sin copiar».");
         else if (skipped > 0) resumen.Append('.');
         _lastSummary = resumen.ToString();
         SetStatus(_lastSummary);
@@ -4179,17 +4408,10 @@ public sealed partial class MainForm
         UpdateButtons();
         UpdateJobs();
         RefreshLog();
+        ForgetFreeSpaceAnswers();
         if (IsHandleCreated && !other) Taskbar.Clear(Handle);
 
-        if (_settings.PlaySoundWhenDone)
-        {
-            try
-            {
-                if (failed > 0) SystemSounds.Hand.Play();
-                else SystemSounds.Asterisk.Play();
-            }
-            catch { }
-        }
+        if (_settings.PlaySoundWhenDone) PlayFinishSound(failed > 0);
 
         if (failed == 0 && cancelled == 0) RunCompletionTask(failed);
 
@@ -4402,20 +4624,34 @@ public sealed partial class MainForm
     private int DropEmptyLists()
     {
         if (_lists.Count <= 1) return 0;
+        // ═══ LA LISTA VACÍA TAMBIÉN SE VA AUNQUE SEA LA QUE ESTÁS MIRANDO ═══
+        // Lo que veía el usuario: terminaba una copia, soltaba otra carpeta, XoPy le
+        // montaba una lista nueva… y la vacía de antes se quedaba ahí para siempre,
+        // porque era «la activa» y estaba a salvo. Ahora solo se salva si no hay ninguna
+        // otra lista con archivos a la que pasarse.
+        var conArchivos = _lists.Any(list => list.Items.Count > 0);
         var sobran = _lists
             .Where(list => list.Items.Count == 0
                            && !IsListRunning(list)
                            && !list.Queued
-                           && !ReferenceEquals(list, _activeList))
+                           && (conArchivos || !ReferenceEquals(list, _activeList)))
             .ToList();
         // Nunca se quita la última: si todo está vacío, una tiene que quedar.
         while (sobran.Count > 0 && _lists.Count - sobran.Count < 1) sobran.RemoveAt(sobran.Count - 1);
         if (sobran.Count == 0) return 0;
+        var tocabaLaActiva = sobran.Any(list => ReferenceEquals(list, _activeList));
         foreach (var list in sobran)
         {
             _lists.Remove(list);
             _engines.Remove(list.Id);
             _followUps.Remove(list.Id);
+        }
+        // Si la que se ha ido era la lista abierta, hay que abrir otra: lo primero, una
+        // que tenga archivos; si no, la que quede.
+        if (tocabaLaActiva)
+        {
+            var siguiente = _lists.FirstOrDefault(list => list.Items.Count > 0) ?? _lists.FirstOrDefault();
+            if (siguiente is not null) SwitchToListCore(siguiente);
         }
         UpdateJobs();
         return sobran.Count;
@@ -4616,9 +4852,11 @@ public sealed partial class MainForm
             if (!_compactView) SyncRows();
             UpdateTrayState();
             UpdateTitle();
-            // Si se está mirando otra lista, la columna de trabajos es lo único que enseña
-            // el avance de la copia: se refresca para que no se quede congelada.
-            if (RunningLists().Any(list => !ReferenceEquals(list, _activeList))) UpdateJobs();
+            // Las tarjetas de TRABAJOS, SIEMPRE. Antes solo se refrescaban si la copia era
+            // de OTRA lista, así que la tarjeta de la lista que estabas mirando se quedaba
+            // congelada con el estado de hace un rato. UpdateJobs se sale solo si no ha
+            // cambiado nada, así que no cuesta nada llamarlo en cada repaso.
+            UpdateJobs();
         }
 
         UpdateFooter();
@@ -4968,7 +5206,37 @@ public sealed partial class MainForm
     {
         if (_progress is null) return;
 
-        var leaves = _items.Where(item => item.Kind != ItemKind.Folder).ToList();
+        // ═══ UNA SOLA PASADA POR LA LISTA ═══
+        // Esto se hace tres veces por segundo. Antes empezaba sacando una copia de los
+        // archivos (una lista nueva de 137.000 elementos) y luego la recorría cinco veces
+        // más para contar, sumar y buscar. Ahora se cuenta todo de una vez y no se copia
+        // nada: es la otra mitad del «se queda No responde con carpetas grandes».
+        var leafCount = 0;
+        var doneFiles = 0;
+        long leafBytes = 0;
+        long leafDone = 0;
+        var anyFailed = false;
+        var allDone = true;
+        var pending = 0;
+        long pendingBytes = 0;
+        TransferItem? runningLeaf = null;
+        foreach (var item in _items)
+        {
+            if (item.State == ItemState.Failed) anyFailed = true;
+            if (item.Kind == ItemKind.Folder) continue;
+            leafCount++;
+            leafBytes += Math.Max(0, item.SizeBytes);
+            leafDone += Math.Clamp(item.TransferredBytes, 0, Math.Max(item.SizeBytes, item.TransferredBytes));
+            if (item.State is ItemState.Completed or ItemState.Skipped) doneFiles++;
+            else allDone = false;
+            if (!IsFinished(item) && item.State != ItemState.Failed)
+            {
+                pending++;
+                pendingBytes += Math.Max(0, item.SizeBytes - Math.Max(0, item.TransferredBytes));
+            }
+            if (runningLeaf is null && item.State is ItemState.Running or ItemState.Verifying) runningLeaf = item;
+        }
+
         long total;
         long done;
         double percent;
@@ -4983,16 +5251,16 @@ public sealed partial class MainForm
         }
         else
         {
-            total = leaves.Sum(item => Math.Max(0, item.SizeBytes));
-            done = leaves.Sum(item => Math.Clamp(item.TransferredBytes, 0, Math.Max(item.SizeBytes, item.TransferredBytes)));
+            total = leafBytes;
+            done = leafDone;
             percent = total > 0 ? Math.Clamp(done * 100d / total, 0, 100) : 0;
-            if (leaves.Count > 0 && leaves.All(item => item.State is ItemState.Completed or ItemState.Skipped)) percent = 100;
+            if (leafCount > 0 && allDone) percent = 100;
         }
 
         _lastPercent = percent;
-        UpdateCountLabel(leaves.Count, total);
+        UpdateCountLabel(leafCount, total);
         _progress.Value = percent;
-        _progress.FillColor = _items.Any(item => item.State == ItemState.Failed) && !ViewEngine.IsRunning
+        _progress.FillColor = anyFailed && !ViewEngine.IsRunning
             ? _palette.Warning
             : _palette.Accent;
         // Sin esto, en reposo la barra se quedaba en blanco aunque hubiera porcentaje.
@@ -5000,7 +5268,7 @@ public sealed partial class MainForm
 
         // El número de archivos de la vista está en la cabecera de la lista: aquí solo el
         // avance en bytes, que es lo único que no se dice en ninguna otra parte.
-        _summaryLabel.Text = leaves.Count == 0
+        _summaryLabel.Text = leafCount == 0
             ? "Sin archivos en la lista"
             : $"{Format.Bytes(done)} de {Format.Bytes(total)} · {percent:0.0} %";
 
@@ -5033,14 +5301,10 @@ public sealed partial class MainForm
             _speedLabel.Text = string.Empty;
         }
 
-        var runningLeaf = leaves.FirstOrDefault(item => item.State is ItemState.Running or ItemState.Verifying);
         if (ViewEngine.IsRunning)
         {
             // El archivo en curso YA está en la primera línea de la cabecera. Aquí se dice
             // lo que queda, que es el dato que faltaba y no se repite en ninguna otra parte.
-            var pending = leaves.Count(item => !IsFinished(item) && item.State != ItemState.Failed);
-            var pendingBytes = leaves.Where(item => !IsFinished(item) && item.State != ItemState.Failed)
-                .Sum(item => Math.Max(0, item.SizeBytes - Math.Max(0, item.TransferredBytes)));
             _currentLabel.Text = ViewEngine.IsPaused
                 ? $"En pausa · quedan {Format.Files(pending)} · {Format.Bytes(pendingBytes)}"
                 : $"Quedan {Format.Files(pending)} · {Format.Bytes(pendingBytes)}";
@@ -5061,7 +5325,7 @@ public sealed partial class MainForm
         if (_statusLabel is not null && ViewEngine.IsRunning && !string.IsNullOrWhiteSpace(_currentStatus))
             _statusLabel.Text = _currentStatus;
 
-        UpdateTransferHeader(leaves, runningLeaf, done, total, percent);
+        UpdateTransferHeader(leafCount, doneFiles, runningLeaf, done, total, percent);
         if (ViewEngine.IsRunning) _footerGraph?.Add(ViewEngine.SpeedBytesPerSecond);
         UpdateStatusTab(percent, done, total, runningLeaf?.RelativePath ?? string.Empty);
     }

@@ -750,7 +750,12 @@ public sealed partial class MainForm
         return grid;
     }
 
-    private void UpdateTransferHeader(List<TransferItem> leaves, TransferItem? runningLeaf, long done, long total, double percent)
+    /// <summary>
+    /// <paramref name="leafCount"/> y <paramref name="doneFiles"/> vienen ya contados: antes
+    /// se le pasaba la lista entera de archivos y volvía a recorrerla para sacar esas dos
+    /// cifras, tres veces por segundo.
+    /// </summary>
+    private void UpdateTransferHeader(int leafCount, int doneFiles, TransferItem? runningLeaf, long done, long total, double percent)
     {
         if (_hdrCopyState is null) return;
 
@@ -792,7 +797,7 @@ public sealed partial class MainForm
             ? (running ? "Preparando la transferencia…" : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first
                 ? first : "—")
             : current;
-        if (leaves.Count == 0)
+        if (leafCount == 0)
         {
             _hdrCopyInfo.Text = string.Empty;
         }
@@ -847,28 +852,27 @@ public sealed partial class MainForm
         // CUÁNTOS ARCHIVOS VAN. Va en la línea «Total», que se ve en los dos modos: en la
         // ventana reducida la lista está escondida y el pie no existe, así que este era el
         // único sitio donde mirar cuánto queda por copiar.
-        var doneFiles = leaves.Count(item => item.State is ItemState.Completed or ItemState.Skipped);
-        var leftFiles = Math.Max(0, leaves.Count - doneFiles);
+        var leftFiles = Math.Max(0, leafCount - doneFiles);
         var leftBytes = Math.Max(0, total - done);
         // CUÁNTOS VAN Y CUÁNTOS FALTAN, EN ARCHIVOS Y EN TAMAÑO, MÁS LA VELOCIDAD Y EL
         // TIEMPO QUE QUEDA. Todo eso en una sola línea no cabe en la ventana reducida, así
         // que se preparan tres versiones del mismo dato —larga, media y corta— y se usa la
         // más completa que QUEPA de verdad en el hueco que hay (ver AjustarAlAncho).
         string largo, medio, corto;
-        if (leaves.Count == 0 && total == 0)
+        if (leafCount == 0 && total == 0)
         {
             largo = medio = corto = string.Empty;
         }
         else
         {
-            var files = leaves.Count > 0;
-            largo = (files ? $"{doneFiles} de {Format.Files(leaves.Count)} · faltan {leftFiles}" : string.Empty)
+            var files = leafCount > 0;
+            largo = (files ? $"{doneFiles} de {Format.Files(leafCount)} · faltan {leftFiles}" : string.Empty)
                     + (files && total > 0 ? "  ·  " : string.Empty)
                     + (total > 0 ? $"{Format.Bytes(done)} de {Format.Bytes(total)} · faltan {Format.Bytes(leftBytes)}" : string.Empty);
-            medio = (files ? $"{doneFiles}/{leaves.Count} · faltan {leftFiles}" : string.Empty)
+            medio = (files ? $"{doneFiles}/{leafCount} · faltan {leftFiles}" : string.Empty)
                     + (files && total > 0 ? "  ·  " : string.Empty)
                     + (total > 0 ? $"{Format.Bytes(done)}/{Format.Bytes(total)} · faltan {Format.Bytes(leftBytes)}" : string.Empty);
-            corto = (files ? $"{doneFiles}/{leaves.Count}" : string.Empty)
+            corto = (files ? $"{doneFiles}/{leafCount}" : string.Empty)
                     + (files && total > 0 ? " · " : string.Empty)
                     + (total > 0 ? $"{Format.Bytes(done)}/{Format.Bytes(total)}" : string.Empty);
         }
@@ -906,7 +910,7 @@ public sealed partial class MainForm
         // SEGUNDA LÍNEA = EL TOTAL de la copia, con su barra justo debajo.
         _hdrCopyBar.Value = percent;
         _hdrCopyBar.FillColor = _items.Any(item => item.State == ItemState.Failed) && !running ? _palette.Warning : _palette.Accent;
-        _hdrTargetPercent.Text = leaves.Count == 0 ? "—" : $"{percent:0.0} %";
+        _hdrTargetPercent.Text = leafCount == 0 ? "—" : $"{percent:0.0} %";
     }
 
     /// <summary>
@@ -1628,10 +1632,22 @@ public sealed partial class MainForm
             var engine = EngineOf(list);
             var paused = running && engine.IsPaused;
             var stage = list.Stage(running, paused);
-            var files = list.Items.Count(item => item.Kind != ItemKind.Folder);
-            var done = list.Items.Count(item => item.Kind != ItemKind.Folder
-                && item.State is ItemState.Completed or ItemState.Skipped);
-            var bytes = list.Items.Where(item => item.Kind != ItemKind.Folder).Sum(item => Math.Max(0, item.SizeBytes));
+            // UNA SOLA PASADA. Esto se llama en cada repaso del reloj (tres por segundo) y
+            // antes recorría los archivos de cada lista CUATRO veces —contar, contar
+            // hechos, sumar bytes y, más abajo, reunir los orígenes—. Con 137.000 archivos
+            // era medio millón de vueltas por segundo para enseñar dos cifras.
+            var files = 0;
+            var done = 0;
+            long bytes = 0;
+            var sources = new List<string>();
+            foreach (var item in list.Items)
+            {
+                if (item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath)) sources.Add(item.SourcePath);
+                if (item.Kind == ItemKind.Folder) continue;
+                files++;
+                if (item.State is ItemState.Completed or ItemState.Skipped) done++;
+                bytes += Math.Max(0, item.SizeBytes);
+            }
 
             // Porcentaje: el del motor mientras copia, y el de archivos terminados cuando no.
             var percent = running && engine.TotalBytes > 0
@@ -1639,8 +1655,6 @@ public sealed partial class MainForm
                 : files > 0 ? Math.Clamp(done * 100d / files, 0, 100) : 0;
 
             // De dónde sale: la carpeta común si todo viene del mismo sitio.
-            var sources = list.Items.Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
-                .Select(item => item.SourcePath).ToList();
             string source;
             if (sources.Count == 0) source = "Sin archivos añadidos";
             else if (sources.Count == 1)

@@ -875,14 +875,13 @@ public sealed partial class MainForm : Form
         _listsButton = BarDropDown("Listas", Icons.Lists, "Listas de copia: ver todas y cambiar de una a otra");
         _listsButton.ButtonClick += (_, _) => _listsButton.ShowDropDown();
         _listsButton.DropDownOpening += (_, _) => FillListsMenu(_listsButton.DropDownItems);
-        // ═══ LOS TRES BOTONES QUE NADIE SABÍA PARA QUÉ ERAN ═══
-        // Son LA acción del programa —copiar, mover y verificar la lista— pero estaban
-        // puestos «solo icono»: dos cuadraditos, unas tijeras y una marca de visto que no
-        // le dicen nada a nadie. El usuario preguntó si servían para algo. Sirven, y son lo
-        // más importante de la barra, así que a partir de ahora llevan su nombre escrito.
-        _copyButton = BarButton("Copiar", Icons.Copy, (_, _) => StartTransfer(OperationType.Copy), true);
-        _moveButton = BarButton("Mover", Icons.Move, (_, _) => StartTransfer(OperationType.Move));
-        _testButton = BarButton("Verificar", Icons.Verify, (_, _) => StartTransfer(OperationType.Test));
+        // ═══ LOS TRES BOTONES DE LA TRANSFERENCIA: SOLO EL ICONO ═══
+        // En la 2.7.7 se les puso el nombre escrito porque el usuario preguntó para qué
+        // servían. Visto el resultado prefiere los iconos de antes, así que vuelven a ser
+        // solo icono: lo que hacen se explica en el globo del ratón, con todas las letras.
+        _copyButton = BarButton("Copiar", Icons.Copy, (_, _) => StartTransfer(OperationType.Copy), true, iconOnly: true);
+        _moveButton = BarButton("Mover", Icons.Move, (_, _) => StartTransfer(OperationType.Move), iconOnly: true);
+        _testButton = BarButton("Verificar", Icons.Verify, (_, _) => StartTransfer(OperationType.Test), iconOnly: true);
         _pauseButton = BarButton("Pausar", Icons.Pause, (_, _) => TogglePause());
         _skipButton = BarButton("Saltar", Icons.ChevronRight, (_, _) => SkipCurrent());
         _stopButton = BarButton("Detener", Icons.Stop, (_, _) => StopTransfer());
@@ -893,6 +892,11 @@ public sealed partial class MainForm : Form
         _multiThreadButton = BarButton(MultiThreadLabel(), Icons.Lightning,
             (_, _) => ToggleMultiThread());
         _multiThreadButton.AutoSize = false;
+        // Lo justo para el rayo y dos cifras, ni un pixel más: el usuario lo ha pedido dos
+        // veces. El rayo mide 18 px, los números van a 8,75 pt («16» ocupa 16 px) y el
+        // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
+        // relleno recortado a la mitad y se mide con la letra de verdad.
+        _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
         _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, IconLabelPadding, "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
@@ -1027,7 +1031,7 @@ public sealed partial class MainForm : Form
     /// número— y el botón no debe bailar. Ya no pone «Multihilo»: el rayo y la cifra lo
     /// dicen todo, que es lo que pidió el usuario.
     /// </summary>
-    private const int MultiThreadButtonWidth = 54;
+    private const int MultiThreadButtonWidth = 44;
 
     /// <summary>
     /// Holgura de un botón que es SOLO icono y dos caracteres (el del rayo). Los botones
@@ -1035,7 +1039,7 @@ public sealed partial class MainForm : Form
     /// ancho de lo que pide su contenido. 18 px de icono + 4 de separación + 6+6 de
     /// relleno = 34.
     /// </summary>
-    private const int IconLabelPadding = 34;
+    private const int IconLabelPadding = 24;
 
     /// <summary>Ancho fijo del botón que oculta y muestra la lista.</summary>
     private const int ListToggleButtonWidth = 124;
@@ -1123,9 +1127,14 @@ public sealed partial class MainForm : Form
     {
         "Añadir" => "Añadir archivos a la cola (Ctrl+O)",
         "Carpeta" => "Añadir una carpeta completa (Ctrl+Mayús+O)",
-        "Copiar" => "Copiar los elementos seleccionados (F5)",
-        "Mover" => "Mover los elementos seleccionados (Ctrl+F5)",
-        "Verificar" => "Comprobar la copia comparando hashes (F6)",
+        // Los tres botones de la transferencia se explican enteros: son solo icono y el
+        // globo es el único sitio donde se puede decir qué hacen.
+        "Copiar" => "COPIAR  (F5)\nEmpieza a copiar esta lista a la carpeta de destino.\n"
+                    + "Los archivos se quedan también en su sitio de origen.",
+        "Mover" => "MOVER  (Ctrl+F5)\nCopia esta lista al destino y, cuando cada archivo ha llegado bien,\n"
+                   + "borra el original. Es cortar y pegar.",
+        "Verificar" => "VERIFICAR  (F6)\nNo copia nada: comprueba que lo que ya está en el destino es idéntico\n"
+                       + "al origen, comparando el contenido archivo por archivo.",
         "Eliminar" => "Eliminar los archivos del disco (no es lo mismo que quitarlos de la lista)",
         "Saltar" => "Saltar el archivo que se está copiando",
         _ => text
@@ -1313,6 +1322,25 @@ public sealed partial class MainForm : Form
         // para limpiar varias listas seguidas sin tener que contestar una y otra vez.
         closeListButton.Click += (_, _) => DeleteList(_activeList, ask: ModifierKeys != Keys.Shift);
 
+        // ═══ GUARDAR Y ABRIR LISTAS, DONDE SE VEN LAS LISTAS ═══
+        // Las dos cosas existían desde hace versiones, pero vivían en el menú «Archivo» y
+        // el usuario nunca las encontró («no está la opción de guardar la lista de copia
+        // como un archivo externo»). Ahora están aquí, al lado de las listas, que es donde
+        // se te ocurre que quieres conservar una.
+        var saveListButton = Ui.IconButton(Icons.Save, _palette,
+            "Guardar esta lista de copia en un archivo (.xopyq)\n"
+            + "para volver a abrirla otro día o en otro equipo.  (Ctrl+S)");
+        saveListButton.Size = new Size(22, 22);
+        saveListButton.Margin = new Padding(2, 2, 0, 0);
+        saveListButton.Click += (_, _) => SaveQueueFile();
+
+        var openListButton = Ui.IconButton(Icons.Open, _palette,
+            "Abrir una lista de copia guardada (.xopyq).\n"
+            + "Se abre en una lista nueva, sin tocar la que tengas delante.");
+        openListButton.Size = new Size(22, 22);
+        openListButton.Margin = new Padding(2, 2, 0, 0);
+        openListButton.Click += (_, _) => _ = LoadListFileAsync();
+
         _jobsToggleButton = Ui.IconButton("\u00AB", _palette, "Ocultar la columna de listas (F8)");
         _jobsToggleButton.Image = null;
         _jobsToggleButton.Text = "\u00AB";
@@ -1322,6 +1350,8 @@ public sealed partial class MainForm : Form
         headerRow.Controls.Add(title);
         headerRow.Controls.Add(newListButton);
         headerRow.Controls.Add(closeListButton);
+        headerRow.Controls.Add(saveListButton);
+        headerRow.Controls.Add(openListButton);
         headerRow.Controls.Add(_jobsToggleButton);
 
         _jobsList = new JobsListBox
@@ -1867,7 +1897,7 @@ public sealed partial class MainForm : Form
         // cancelados y saltados— se va a «Errores», que es donde el usuario quiere buscarlo.
         _viewQueueButton = ViewTab("En cola", () => SetQueueView(QueueView.Queued));
         _viewDoneButton = ViewTab("Finalizados", () => SetQueueView(QueueView.Finished));
-        _viewErrorButton = ViewTab("Errores", () => SetQueueView(QueueView.Errors));
+        _viewErrorButton = ViewTab("Sin copiar", () => SetQueueView(QueueView.Errors));
         _viewErrorButton.Visible = false;
 
         // Etiqueta de UNA línea: el Label normal partía «4 archivo(s) · 22.0 KB» en dos
@@ -3205,7 +3235,7 @@ public sealed partial class MainForm : Form
             if (hoja is not null)
             {
                 hoja.DestinationPath = Path.Combine(destinoPrueba, "grupo", hoja.Name);
-                UpdateTransferHeader(new List<TransferItem> { hoja }, hoja, 0, hoja.SizeBytes, 0);
+                UpdateTransferHeader(1, 0, hoja, 0, hoja.SizeBytes, 0);
                 report.Add("cabecera_arriba=" + _hdrTargetPath.Text);
                 report.Add("cabecera_abajo=" + _hdrCopyPath.Text);
                 Check(string.Equals(_hdrTargetPath.Text, hoja.SourcePath, StringComparison.OrdinalIgnoreCase),
@@ -3812,6 +3842,7 @@ public sealed partial class MainForm : Form
             RunListFixes2750(folder, report, Check, Pump, WaitUntil);
             RunListFixes2760(folder, report, Check, Pump, WaitUntil);
             RunListFixes2770(folder, report, Check, Pump, WaitUntil);
+            RunListFixes2780(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -4057,6 +4088,192 @@ public sealed partial class MainForm : Form
             $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
         Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
             "una de las listas cerradas sigue en TRABAJOS");
+    }
+
+    /// <summary>
+    /// Lote de arreglos 2.7.8: el cuarto repaso del usuario con la aplicación delante.
+    ///
+    ///   1. La ventana no se queda «No responde» con una lista enorme.
+    ///   2. Saltarse miles de archivos repetidos es instantáneo, no una espera eterna.
+    ///   3. Lo omitido no cuenta como error: pestaña «Sin copiar» y historial honrado.
+    ///   4. El botón del rayo dice lo que dice la configuración.
+    ///   5. La tarjeta de TRABAJOS se entera de que la copia está en pausa.
+    ///   6. Pegar lo mismo en el mismo sitio no monta una lista gemela.
+    ///   7. No se queda ninguna lista vacía de adorno.
+    ///   8. El aviso sonoro al terminar viene encendido de fábrica.
+    /// </summary>
+    private void RunListFixes2780(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2780");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+        _windowFollowsCopies = false;
+
+        // ══════════ nº 1: UNA LISTA GRANDE NO PUEDE COLGAR LA VENTANA ══════════
+        // La captura decía «XoPy — en pausa · 1,5 % (No responde)» con 137.399 archivos.
+        // El culpable era el repaso del reloj: tres veces por segundo recalculaba el texto
+        // de TODAS las filas, aunque solo se vieran treinta. Aquí se mide: con 4.000 filas,
+        // veinte repasos seguidos tienen que irse en un suspiro.
+        var origenMuchos = Path.Combine(raiz, "muchos");
+        Directory.CreateDirectory(origenMuchos);
+        for (var i = 0; i < 4000; i++)
+            File.WriteAllBytes(Path.Combine(origenMuchos, $"f{i:0000}.bin"), new byte[64]);
+
+        AddNewList(Path.Combine(raiz, "destinoMuchos"));
+        var listaMuchos = _activeList;
+        WaitForQueueTask(AddPathsAsync(new[] { origenMuchos }, askDestination: false), 120000);
+        Pump(400);
+        ExpandAll(true);
+        RebuildRows();
+        Pump(200);
+        var filasPintadas = _list.Items.Count;
+
+        var reloj = System.Diagnostics.Stopwatch.StartNew();
+        for (var vuelta = 0; vuelta < 20; vuelta++) SyncRows();
+        reloj.Stop();
+        var msRepaso = reloj.ElapsedMilliseconds;
+        report.Add($"repaso_lista_grande=filas:{filasPintadas},20 repasos:{msRepaso} ms");
+        Check(filasPintadas > 3000, $"la prueba no llegó a pintar las 4.000 filas (solo {filasPintadas})");
+        // Antes esto se iba a varios segundos; con el arreglo son milisegundos. El margen
+        // es generoso a propósito: el servidor de compilación va mucho más lento que un PC.
+        Check(msRepaso < 2500, $"veinte repasos de una lista de {filasPintadas} filas tardaron {msRepaso} ms: la ventana se va a quedar «No responde»");
+
+        // ══════════ nº 2: QUITAR MUCHAS FILAS DE GOLPE NO SE EMPANTANA ══════════
+        // Al saltarse miles de archivos repetidos, cada uno sacaba su fila de la lista y
+        // Windows tenía que buscarla por su posición: cuadrático. Aquí se marcan 1.500
+        // como omitidos y se mide lo que cuesta ponerse al día.
+        var marcados = 0;
+        foreach (var hoja in _items.Where(item => item.Kind != ItemKind.Folder).Take(1500))
+        {
+            hoja.State = ItemState.Skipped;
+            marcados++;
+        }
+        reloj.Restart();
+        _finishedCount = -1;
+        SyncRows();
+        Pump(1200);        // el repintado completo va con freno de un segundo
+        SyncRows();
+        reloj.Stop();
+        var msSaltar = reloj.ElapsedMilliseconds;
+        report.Add($"saltar_muchos=marcados:{marcados},ms:{msSaltar},filas:{_list.Items.Count}");
+        Check(msSaltar < 6000, $"ponerse al día tras saltar {marcados} archivos tardó {msSaltar} ms");
+
+        // ══════════ nº 3: OMITIR NO ES FALLAR ══════════
+        UpdateQueueViewButtons();
+        Pump(100);
+        var textoSinCopiar = _viewErrorButton.Text;
+        report.Add($"pestana_sin_copiar={textoSinCopiar}");
+        Check(textoSinCopiar.StartsWith("Sin copiar", StringComparison.OrdinalIgnoreCase),
+            $"la pestaña de lo no copiado sigue llamándose «{textoSinCopiar}»");
+        Check(!textoSinCopiar.Contains("con error", StringComparison.OrdinalIgnoreCase),
+            "los archivos omitidos a propósito se están contando como errores");
+
+        // Y el historial dice la verdad: omitidos aparte de los errores.
+        var entrada = new HistoryEntry
+        {
+            FileCount = 10,
+            Errors = 0,
+            Skipped = 7,
+            Pending = 7,
+            Destination = Path.Combine(raiz, "destinoMuchos")
+        };
+        report.Add($"historial_omitidos={entrada.ResultText}");
+        Check(entrada.ResultText.Contains("omitidos", StringComparison.OrdinalIgnoreCase),
+            $"el historial no dice cuántos archivos se omitieron: «{entrada.ResultText}»");
+        Check(!entrada.ResultText.Contains("error", StringComparison.OrdinalIgnoreCase),
+            $"el historial llama errores a los archivos omitidos: «{entrada.ResultText}»");
+
+        if (listaMuchos is not null && _lists.Contains(listaMuchos)) DeleteLists(new[] { listaMuchos }, ask: false);
+        Pump(150);
+
+        // ══════════ nº 4: EL RAYO DICE LO QUE DICE LA CONFIGURACIÓN ══════════
+        var hilosAntes = _settings.Parallelism;
+        var multiAntes = _settings.MultiThreadCopy;
+        _settings.MultiThreadCopy = true;
+        _settings.Parallelism = 6;
+        UpdateMultiThreadButton();
+        var rayo = MultiThreadLabel();
+        report.Add($"rayo_coincide={rayo},configurado:{_settings.Parallelism}");
+        Check(rayo == "6", $"el botón del rayo dice «{rayo}» y en la configuración hay 6");
+        _settings.Parallelism = hilosAntes;
+        _settings.MultiThreadCopy = multiAntes;
+        UpdateMultiThreadButton();
+
+        // ══════════ nº 5: LA TARJETA SE ENTERA DE LA PAUSA ══════════
+        var origenPausa = Path.Combine(raiz, "pausa");
+        Directory.CreateDirectory(origenPausa);
+        for (var i = 0; i < 60; i++)
+            File.WriteAllBytes(Path.Combine(origenPausa, $"p{i:000}.bin"), new byte[256 * 1024]);
+        var destinoPausa = Path.Combine(raiz, "destinoPausa");
+        AddNewList(destinoPausa);
+        var listaPausa = _activeList;
+        WaitForQueueTask(AddPathsAsync(new[] { origenPausa }, askDestination: false), 60000);
+        Pump(250);
+        _settings.SpeedLimitMiB = 2;        // para que dé tiempo a pausarla
+        StartTransfer(OperationType.Copy);
+        WaitUntil(() => ViewEngine.IsRunning, 30000);
+        Pump(400);
+        TogglePause();
+        Pump(400);
+        var tarjeta = _jobsList.Items.Cast<object>().OfType<JobLine>()
+            .FirstOrDefault(line => ReferenceEquals(line.List, listaPausa));
+        var textoTarjeta = tarjeta is null ? "(sin tarjeta)" : TransferList.StageText(tarjeta.Stage);
+        report.Add($"tarjeta_en_pausa={textoTarjeta}");
+        Check(tarjeta is not null, "la lista que se está copiando no tiene tarjeta en TRABAJOS");
+        Check(textoTarjeta != "Copiando ahora",
+            "la tarjeta sigue diciendo «Copiando ahora» con la copia en pausa");
+        TogglePause();
+        _settings.SpeedLimitMiB = 0;
+        StopTransfer();
+        WaitUntil(() => !ViewEngine.IsRunning, 60000);
+        Pump(400);
+        if (listaPausa is not null && _lists.Contains(listaPausa)) DeleteLists(new[] { listaPausa }, ask: false);
+        Pump(150);
+
+        // ══════════ nº 6: NADA DE LISTAS GEMELAS AL PEGAR ══════════
+        var origenGemela = Path.Combine(raiz, "gemela");
+        Directory.CreateDirectory(origenGemela);
+        for (var i = 0; i < 5; i++)
+            File.WriteAllBytes(Path.Combine(origenGemela, $"g{i}.bin"), new byte[512]);
+        var destinoGemela = Path.Combine(raiz, "destinoGemela");
+        AddNewList(destinoGemela);
+        var listaGemela = _activeList;
+        WaitForQueueTask(AddPathsAsync(new[] { origenGemela }, askDestination: false), 60000);
+        Pump(250);
+        var listasAntes = _lists.Count;
+        var decision = AutoListDecision(destinoGemela, new[] { origenGemela });
+        var esLaMisma = decision is not null && ReferenceEquals(decision.Value.List, listaGemela);
+        var otraCarpeta = AutoListDecision(Path.Combine(raiz, "otroSitio"), new[] { origenGemela });
+        var esOtra = otraCarpeta is not null && !ReferenceEquals(otraCarpeta.Value.List, listaGemela);
+        report.Add($"sin_listas_gemelas=misma:{esLaMisma},otra:{esOtra},listas:{listasAntes}");
+        Check(esLaMisma, "pegar lo mismo en la misma carpeta vuelve a montar una lista gemela");
+        Check(esOtra, "copiar lo mismo a OTRA carpeta ya no crea su propia lista");
+
+        // ══════════ nº 7: NI UNA LISTA VACÍA DE ADORNO ══════════
+        // La captura: «Lista de copia · Preparada · Sin archivos añadidos» ocupando sitio
+        // al lado de la lista buena. Ahora se va aunque sea la que estás mirando.
+        AddNewList(Path.Combine(raiz, "destinoVacia"));
+        var listaVacia = _activeList;
+        Pump(150);
+        var quitadas = DropEmptyLists();
+        Pump(150);
+        var quedaLaVacia = listaVacia is not null && _lists.Contains(listaVacia);
+        report.Add($"sin_listas_vacias=quitadas:{quitadas},queda_la_vacia:{quedaLaVacia},listas:{_lists.Count}");
+        Check(!quedaLaVacia, "la lista de copia vacía se queda en TRABAJOS aunque haya otra con archivos");
+
+        foreach (var lista in new[] { listaGemela })
+            if (lista is not null && _lists.Contains(lista)) DeleteLists(new[] { lista }, ask: false);
+        Pump(150);
+
+        // ══════════ nº 8: EL AVISO AL TERMINAR VIENE ENCENDIDO ══════════
+        var deFabrica = new AppSettings();
+        report.Add($"sonido_de_fabrica={deFabrica.PlaySoundWhenDone},archivo:{(string.IsNullOrEmpty(deFabrica.FinishSoundFile) ? "el del sistema" : deFabrica.FinishSoundFile)}");
+        Check(deFabrica.PlaySoundWhenDone, "el aviso sonoro al terminar sigue viniendo apagado de fábrica");
     }
 
     /// <summary>
@@ -6235,9 +6452,23 @@ public sealed partial class MainForm : Form
     ///   · destino distinto            → lista NUEVA, para no mezclar dos destinos
     /// Quien prefiera que pregunte lo marca en Preferencias («Preguntar al pegar…»).
     /// </summary>
-    private (TransferList List, bool ChangeDestination)? AutoListDecision(string detectedDestination)
+    /// <summary>
+    /// <paramref name="paths"/> es lo que se está añadiendo. Sirve para reconocer que eso
+    /// mismo ya está a medias en otra lista hacia la misma carpeta y seguir allí en vez de
+    /// montar una lista gemela (lo de las dos tarjetas idénticas de la captura).
+    /// </summary>
+    private (TransferList List, bool ChangeDestination)? AutoListDecision(string detectedDestination,
+        IReadOnlyList<string>? paths = null)
     {
         EnsureDefaultList();
+
+        // ¿ESTO MISMO YA ESTÁ A MEDIAS EN OTRA LISTA? Entonces se sigue en esa. Esta
+        // comprobación estaba solo en el arrastre; pegar o mandar desde el Explorador
+        // seguía creando una lista gemela y de ahí venía la mitad del lío con varias
+        // listas. A otra carpeta distinta sí se crea otra, claro.
+        if (paths is { Count: > 0 } && TwinList(paths, detectedDestination?.Trim() ?? string.Empty) is { } gemela)
+            return (gemela, false);
+
         var active = _activeList;
         if (active is null || active.Items.Count == 0)
         {
@@ -6532,7 +6763,7 @@ public sealed partial class MainForm : Form
         {
             var decision = _settings.AskWhenPasting
                 ? AskListDecision(files, detectedDestination!, move)
-                : AutoListDecision(detectedDestination ?? string.Empty);
+                : AutoListDecision(detectedDestination ?? string.Empty, files);
             if (decision is null) return;
             target = decision.Value.List;
             changeDestination = decision.Value.ChangeDestination;
@@ -6678,7 +6909,7 @@ public sealed partial class MainForm : Form
         {
             var decision = _settings.AskWhenPasting
                 ? AskListDecision(files, destination, move)
-                : AutoListDecision(destination);
+                : AutoListDecision(destination, files);
             if (decision is null) return;
             var elegida = decision.Value.List;
             // Nunca encima de una copia en marcha o en pausa: se abre otra lista.
