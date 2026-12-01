@@ -4058,8 +4058,32 @@ public sealed partial class MainForm : Form
         // señalar los TRAMOS HERMANOS, los que están al mismo nivel dentro del mismo padre.
         SwitchToList(listaTres);
         Pump(200);
+        // Para que haya TRAMOS HERMANOS de verdad hay que partir la carpeta: se añade un
+        // archivo suelto y se mete en medio de los de «honda», que a partir de ahí sale en
+        // dos tramos («honda» y «honda (continuación)»). Sin esta parte la comprobación no
+        // comprobaba nada: una carpeta de un solo tramo no tiene hermanos que señalar.
+        var sueltoEnMedio = Path.Combine(raiz, "enmedio.bin");
+        File.WriteAllBytes(sueltoEnMedio, new byte[8 * 1024]);
+        WaitForQueueTask(AddPathsAsync(new[] { sueltoEnMedio }, askDestination: false));
+        Pump(150);
+        var hojasDeLaCarpeta = VisualItems()
+            .Where(entry => entry.Kind == ItemKind.File && entry.ParentId is not null).ToList();
+        var intruso = _items.FirstOrDefault(entry => entry.Kind == ItemKind.File && entry.ParentId is null);
+        if (intruso is not null && hojasDeLaCarpeta.Count >= 3)
+        {
+            MoveBlockBefore(intruso, hojasDeLaCarpeta[2].Id);
+            RebuildRows();
+            Pump(150);
+        }
         var planTres = BuildRowPlan();
-        var filaArchivo = planTres.FindIndex(row => !row.Header && row.Item.Kind == ItemKind.File);
+        var tramosDeHonda = planTres.Count(fila => fila.Header && fila.Continuation);
+        report.Add($"carpeta_partida=continuaciones:{tramosDeHonda},filas:{planTres.Count}");
+        var filaArchivo = planTres.FindIndex(row => !row.Header && row.Item.Kind == ItemKind.File
+                                                    && row.Item.ParentId is not null);
+        // Y si la fila no está, se dice: antes esto se saltaba en silencio y una lista
+        // vacía por error pasaba por buena.
+        Check(filaArchivo >= 0 && filaArchivo < _list.Items.Count,
+            $"la lista no enseña los archivos de la carpeta (fila {filaArchivo} de {_list.Items.Count})");
         if (filaArchivo >= 0 && filaArchivo < _list.Items.Count)
         {
             _list.SelectedIndices.Clear();
