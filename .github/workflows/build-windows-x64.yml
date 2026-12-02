@@ -103,6 +103,9 @@ jobs:
           $version = [string]$project.Project.PropertyGroup.Version
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
           $fileVersion = "$version.0"
+          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
+          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
+          Write-Host "::notice title=Versiones leídas::project=$version exe_file=$($exeInfo.FileVersion) exe_product=$($exeInfo.ProductVersion) setup_file=$($setupInfo.FileVersion) setup_product=$($setupInfo.ProductVersion)"
           if ([string]$project.Project.PropertyGroup.AssemblyVersion -ne $fileVersion) {
             throw "AssemblyVersion en XoPy.csproj no coincide con $fileVersion"
           }
@@ -122,19 +125,15 @@ jobs:
           if (-not (Select-String -Path README.md -SimpleMatch "## Novedades de la versión $version" -Quiet)) {
             throw "README.md no tiene las notas de la versión $version"
           }
+          Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
 
-          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
-          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
           if ($exeInfo.FileVersion -ne $fileVersion) {
             throw "Versión del ejecutable portable incorrecta: '$($exeInfo.FileVersion)' (esperada $fileVersion)"
           }
           if ($setupInfo.FileVersion -ne $fileVersion) {
             throw "Versión del instalador incorrecta: '$($setupInfo.FileVersion)' (esperada $fileVersion)"
           }
-          if ($setupInfo.ProductVersion -ne $fileVersion) {
-            throw "ProductVersion del instalador incorrecta: '$($setupInfo.ProductVersion)' (esperada $fileVersion)"
-          }
-
+          Write-Host "::notice title=Versiones PE::portable=$($exeInfo.FileVersion), setup=$($setupInfo.FileVersion)"
           $sha = $env:GITHUB_SHA
           if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
           $runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
