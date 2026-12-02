@@ -130,9 +130,9 @@ jobs:
             if (-not $installerScript.Contains($entry)) { throw "Falta en installer/XoPy.iss: $entry" }
           }
           Write-Host "::notice title=Version check stage::installer_source=ok"
-          $readmeCheck = Select-String -Path README.md -SimpleMatch "## Novedades de la versión $version" -Quiet
-          Write-Host "::notice title=Version check stage::readme_check=[$readmeCheck] version=[$version]"
-          if (-not $readmeCheck) {
+          $readmeHeadings = @(Get-Content -LiteralPath README.md | Where-Object { $_ -like "## Novedades* $version" })
+          Write-Host "::notice title=Version check stage::readme_heading_matches=$($readmeHeadings.Count) version=$version"
+          if ($readmeHeadings.Count -eq 0) {
             $message = "README.md no tiene las notas de la versión $version"
             Write-Host "::error title=Notas de versión::$message"
             throw $message
