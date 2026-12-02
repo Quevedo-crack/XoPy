@@ -1,29 +1,29 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 25 ms).
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(5883,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 21 ms).
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(5977,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(349,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3119,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3155,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3225,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(178,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3189,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3225,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3295,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(182,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(178,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
 Build succeeded.
 
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(5883,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(5977,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(349,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3119,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3155,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3225,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(178,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3189,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3225,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3295,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(182,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(178,18): warning CS0414: The field 'MainForm._wasRunning' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
     8 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:03.78
+Time Elapsed 00:00:02.81
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -35,10 +35,10 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (32608 bytes)
-FILE: arreglos.txt (5244 bytes)
-FILE: cola.txt (775 bytes)
-FILE: compacta.png (11407 bytes)
+FILE: advanced.png (32463 bytes)
+FILE: arreglos.txt (5259 bytes)
+FILE: cola.txt (880 bytes)
+FILE: compacta.png (11558 bytes)
 FILE: conflict.png (16638 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
@@ -48,18 +48,18 @@ FILE: history.png (31178 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (7688 bytes)
-FILE: menu-menu.png (26360 bytes)
+FILE: menu-menu.png (26629 bytes)
 FILE: mismacarpeta.txt (59 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (53957 bytes)
+FILE: options.png (53803 bytes)
 FILE: pequeno.bin (300000 bytes)
-FILE: perf.txt (175 bytes)
+FILE: perf.txt (176 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
 FILE: repeticion.txt (480 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (38926 bytes)
-FILE: verify.png (32072 bytes)
+FILE: shot.png (39204 bytes)
+FILE: verify.png (32343 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -111,6 +111,8 @@ boton_abajo=a1.bin,b1.bin,a2.bin
 quitar_copiando=2->1
 anadir_copiando=2
 quitados=2
+scroll_en_cola_ancla=True,orden=True
+scroll_finalizados_salida=True,orden=True;entrada=True,orden=True
 arbol=OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos.
 resultado=OK
 --- C:\xopytest\robocopytest.txt
@@ -198,123 +200,123 @@ MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
 MF-OnShown end (UI lista)
 --- transfer.log (últimas 120 líneas)
-2026-12-02 19:35:39.093  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h01.bin
-2026-12-02 19:35:39.093  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h02.bin
-2026-12-02 19:35:39.093  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h04.bin
-2026-12-02 19:35:39.285  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h06.bin
-2026-12-02 19:35:39.285  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h05.bin
-2026-12-02 19:35:39.285  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h07.bin
-2026-12-02 19:35:39.451  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h08.bin
-2026-12-02 19:35:39.453  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h09.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h09.bin
-2026-12-02 19:35:39.453  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h10.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h10.bin
-2026-12-02 19:35:39.456  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h11.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h11.bin
-2026-12-02 19:35:39.621  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h13.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h13.bin
-2026-12-02 19:35:39.631  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h15.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h15.bin
-2026-12-02 19:35:39.631  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h12.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h12.bin
-2026-12-02 19:35:39.631  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h14.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h14.bin
-2026-12-02 19:35:39.789  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h16.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h16.bin
-2026-12-02 19:35:39.799  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h17.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h17.bin
-2026-12-02 19:35:39.805  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h18.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h18.bin
-2026-12-02 19:35:39.805  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h19.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h19.bin
-2026-12-02 19:35:39.963  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h20.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h20.bin
-2026-12-02 19:35:39.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h21.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h21.bin
-2026-12-02 19:35:39.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h22.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h22.bin
-2026-12-02 19:35:39.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h23.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h23.bin
-2026-12-02 19:35:40.137  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h24.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h24.bin
-2026-12-02 19:35:40.137  Fin: 12582912 bytes en 1.2s, errores=0
-2026-12-02 19:35:41.789  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-02 19:35:41.789  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA, verificar=False (Sha256), reanudar=True
-2026-12-02 19:35:41.791  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a1.bin
-2026-12-02 19:35:41.791  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a2.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a2.bin
-2026-12-02 19:35:41.791  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a3.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a3.bin
-2026-12-02 19:35:41.791  Fin: 49152 bytes en 0.0s, errores=0
-2026-12-02 19:35:42.649  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-02 19:35:42.649  Inicio: 12 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar, verificar=False (Sha256), reanudar=True
-2026-12-02 19:35:43.053  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p02.bin
-2026-12-02 19:35:43.066  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p03.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p03.bin
-2026-12-02 19:35:43.068  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p04.bin
-2026-12-02 19:35:43.068  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p01.bin
-2026-12-02 19:35:43.461  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p05.bin
-2026-12-02 19:35:43.473  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p07.bin
-2026-12-02 19:35:43.477  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p06.bin
-2026-12-02 19:35:43.477  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p08.bin
-2026-12-02 19:35:43.683  Fin: 20971520 bytes en 1.0s, errores=0
-2026-12-02 19:35:43.721  Resumen: Copiados 8 archivos · 20.0 MB  ·  cancelados 4 archivos.  Están en la pestaña «Sin copiar».
-2026-12-02 19:35:43.721    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p09.bin
-2026-12-02 19:35:43.721    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p10.bin
-2026-12-02 19:35:43.721    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p11.bin
-2026-12-02 19:35:43.721    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p12.bin
-2026-12-02 19:35:53.553  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-02 19:35:53.553  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino, verificar=False (Sha256), reanudar=True
-2026-12-02 19:35:53.555  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\vacio.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\vacio.bin
-2026-12-02 19:35:53.555  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\corto.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\corto.bin
-2026-12-02 19:35:53.556  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\grande.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\grande.bin
-2026-12-02 19:35:53.556  Fin: 3153508 bytes en 0.0s, errores=0
-2026-12-02 19:35:58.911  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-02 19:35:58.912  Inicio: 60 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa, verificar=False (Sha256), reanudar=True
-2026-12-02 19:35:59.048  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p002.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p002.bin
-2026-12-02 19:35:59.048  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p000.bin
-2026-12-02 19:35:59.048  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p003.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p003.bin
-2026-12-02 19:35:59.048  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p001.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p001.bin
-2026-12-02 19:35:59.174  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p004.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p004.bin
-2026-12-02 19:35:59.175  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p006.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p006.bin
-2026-12-02 19:35:59.175  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p005.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p005.bin
-2026-12-02 19:35:59.190  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p007.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p007.bin
-2026-12-02 19:35:59.301  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p008.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p008.bin
-2026-12-02 19:35:59.301  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p009.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p009.bin
-2026-12-02 19:35:59.301  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p010.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p010.bin
-2026-12-02 19:35:59.317  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p011.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p011.bin
-2026-12-02 19:35:59.428  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p013.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p013.bin
-2026-12-02 19:35:59.428  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p012.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p012.bin
-2026-12-02 19:35:59.428  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p014.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p014.bin
-2026-12-02 19:35:59.443  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p015.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p015.bin
-2026-12-02 19:35:59.908  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p018.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p018.bin
-2026-12-02 19:35:59.908  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p016.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p016.bin
-2026-12-02 19:35:59.917  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p019.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p019.bin
-2026-12-02 19:35:59.917  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p017.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p017.bin
-2026-12-02 19:35:59.917  Fin: 5242880 bytes en 0.6s, errores=0
-2026-12-02 19:35:59.928  Resumen: Copiados 16 archivos · 5.0 MB  ·  cancelados 44 archivos.  Están en la pestaña «Sin copiar».
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p016.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p017.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p018.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p019.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p020.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p021.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p022.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p023.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p024.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p025.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p026.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p027.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p028.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p029.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p030.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p031.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p032.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p033.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p034.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p035.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p036.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p037.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p038.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p039.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p040.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p041.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p042.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p043.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p044.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p045.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p046.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p047.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p048.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p049.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p050.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p051.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p052.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p053.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p054.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p055.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p056.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p057.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p058.bin
-2026-12-02 19:35:59.928    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p059.bin
+2026-12-02 22:30:42.837  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h05.bin
+2026-12-02 22:30:42.837  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h06.bin
+2026-12-02 22:30:42.837  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h07.bin
+2026-12-02 22:30:42.856  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h08.bin
+2026-12-02 22:30:43.366  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h09.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h09.bin
+2026-12-02 22:30:44.074  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h10.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h10.bin
+2026-12-02 22:30:44.075  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h11.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h11.bin
+2026-12-02 22:30:44.075  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h12.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h12.bin
+2026-12-02 22:30:44.075  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h13.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h13.bin
+2026-12-02 22:30:44.242  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h17.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h17.bin
+2026-12-02 22:30:44.242  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h15.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h15.bin
+2026-12-02 22:30:44.242  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h16.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h16.bin
+2026-12-02 22:30:44.250  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h14.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h14.bin
+2026-12-02 22:30:44.410  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h20.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h20.bin
+2026-12-02 22:30:44.410  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h19.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h19.bin
+2026-12-02 22:30:44.410  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h18.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h18.bin
+2026-12-02 22:30:44.418  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h21.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h21.bin
+2026-12-02 22:30:44.578  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h22.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h22.bin
+2026-12-02 22:30:44.578  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h24.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h24.bin
+2026-12-02 22:30:44.578  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h23.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h23.bin
+2026-12-02 22:30:44.578  Fin: 12582912 bytes en 2.1s, errores=0
+2026-12-02 22:30:47.161  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-02 22:30:47.161  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA, verificar=False (Sha256), reanudar=True
+2026-12-02 22:30:47.162  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a1.bin
+2026-12-02 22:30:47.162  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a2.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a2.bin
+2026-12-02 22:30:47.162  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a3.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a3.bin
+2026-12-02 22:30:47.162  Fin: 49152 bytes en 0.0s, errores=0
+2026-12-02 22:30:47.963  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-02 22:30:47.963  Inicio: 12 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar, verificar=False (Sha256), reanudar=True
+2026-12-02 22:30:48.371  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p04.bin
+2026-12-02 22:30:48.392  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p01.bin
+2026-12-02 22:30:48.412  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p02.bin
+2026-12-02 22:30:48.425  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p03.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p03.bin
+2026-12-02 22:30:48.775  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p05.bin
+2026-12-02 22:30:49.049  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p08.bin
+2026-12-02 22:30:49.050  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p07.bin
+2026-12-02 22:30:49.050  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p06.bin
+2026-12-02 22:30:49.050  Fin: 17825792 bytes en 1.1s, errores=0
+2026-12-02 22:30:49.085  Resumen: Copiados 5 archivos · 17.0 MB  ·  cancelados 7 archivos.  Están en la pestaña «Sin copiar».
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p06.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p07.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p08.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p09.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p10.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p11.bin
+2026-12-02 22:30:49.085    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p12.bin
+2026-12-02 22:30:58.038  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-02 22:30:58.039  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino, verificar=False (Sha256), reanudar=True
+2026-12-02 22:30:58.040  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\corto.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\corto.bin
+2026-12-02 22:30:58.040  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\vacio.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\vacio.bin
+2026-12-02 22:30:58.041  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\grande.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\grande.bin
+2026-12-02 22:30:58.041  Fin: 3153508 bytes en 0.0s, errores=0
+2026-12-02 22:31:02.529  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-02 22:31:02.529  Inicio: 60 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa, verificar=False (Sha256), reanudar=True
+2026-12-02 22:31:02.655  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p003.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p003.bin
+2026-12-02 22:31:02.655  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p000.bin
+2026-12-02 22:31:02.655  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p001.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p001.bin
+2026-12-02 22:31:02.655  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p002.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p002.bin
+2026-12-02 22:31:02.780  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p004.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p004.bin
+2026-12-02 22:31:02.780  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p005.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p005.bin
+2026-12-02 22:31:02.782  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p006.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p006.bin
+2026-12-02 22:31:02.795  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p007.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p007.bin
+2026-12-02 22:31:02.905  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p009.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p009.bin
+2026-12-02 22:31:02.907  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p010.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p010.bin
+2026-12-02 22:31:02.920  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p008.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p008.bin
+2026-12-02 22:31:02.920  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p011.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p011.bin
+2026-12-02 22:31:03.046  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p013.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p013.bin
+2026-12-02 22:31:03.046  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p015.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p015.bin
+2026-12-02 22:31:03.046  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p014.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p014.bin
+2026-12-02 22:31:03.046  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p012.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p012.bin
+2026-12-02 22:31:03.560  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p017.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p017.bin
+2026-12-02 22:31:03.560  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p018.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p018.bin
+2026-12-02 22:31:03.560  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p016.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p016.bin
+2026-12-02 22:31:03.560  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p019.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p019.bin
+2026-12-02 22:31:03.560  Fin: 5242880 bytes en 0.6s, errores=0
+2026-12-02 22:31:03.580  Resumen: Copiados 16 archivos · 5.0 MB  ·  cancelados 44 archivos.  Están en la pestaña «Sin copiar».
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p016.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p017.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p018.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p019.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p020.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p021.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p022.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p023.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p024.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p025.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p026.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p027.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p028.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p029.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p030.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p031.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p032.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p033.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p034.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p035.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p036.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p037.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p038.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p039.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p040.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p041.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p042.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p043.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p044.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p045.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p046.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p047.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p048.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p049.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p050.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p051.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p052.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p053.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p054.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p055.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p056.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p057.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p058.bin
+2026-12-02 22:31:03.580    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p059.bin
