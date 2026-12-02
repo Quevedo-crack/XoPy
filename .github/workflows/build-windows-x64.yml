@@ -127,8 +127,7 @@ jobs:
           )) {
             if (-not $installerScript.Contains($entry)) { throw "Falta en installer/XoPy.iss: $entry" }
           }
-          $releaseNotesPattern = "^## Novedades de la versi\S* $([regex]::Escape($version))\s*$"
-          if (-not (Select-String -Path README.md -Pattern $releaseNotesPattern -Encoding UTF8 -Quiet)) {
+          if (-not (Select-String -Path README.md -SimpleMatch "## Novedades de la versión $version" -Quiet)) {
             throw "README.md no tiene las notas de la versión $version"
           }
           Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
