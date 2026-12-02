@@ -2513,10 +2513,10 @@ public sealed partial class MainForm : Form
             if (finished) return;
             try
             {
-                var partial = report.ToList();
-                partial.Add("error=la prueba se quedó colgada");
-                partial.Add("resultado=FALLO");
-                File.WriteAllLines(reportPath, partial);
+                var partialReport = report.ToList();
+                partialReport.Add("error=la prueba se quedó colgada");
+                partialReport.Add("resultado=FALLO");
+                File.WriteAllLines(reportPath, partialReport);
             }
             catch { }
             Environment.Exit(1);
@@ -2757,6 +2757,99 @@ public sealed partial class MainForm : Form
             report.Add($"quitados={before - after}");
             if (before - after != before) { report.Add("error=no se quitaron todos"); ok = false; }
 
+            // ── Actualizar la cola NO debe cambiar el archivo que está arriba ──
+            // Comprueba tanto el recorte incremental de «En cola» como las inserciones y
+            // salidas de «Finalizados». La fila ancla y el orden relativo deben sobrevivir.
+            var scrollFolder = Path.Combine(folder, "scroll-estable");
+            Directory.CreateDirectory(scrollFolder);
+            var scrollPaths = Enumerable.Range(1, 120)
+                .Select(index => Path.Combine(scrollFolder, $"fila-{index:D3}.bin")).ToList();
+            foreach (var path in scrollPaths) File.WriteAllBytes(path, new byte[64]);
+            ClearList();
+            SetQueueView(QueueView.Queued);
+            WaitForQueueTask(AddPathsAsync(scrollPaths, askDestination: false));
+
+            Guid? VisibleAnchorId()
+            {
+                if (_list.Items.Count == 0) return null;
+                var top = Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1);
+                return (_list.Items[top].Tag as TransferItem)?.Id;
+            }
+
+            if (_list.Items.Count != scrollPaths.Count)
+            {
+                report.Add($"error=prueba_scroll_filas_{_list.Items.Count}_de_{scrollPaths.Count}");
+                ok = false;
+            }
+            else
+            {
+                ScrollToRow(60);
+                if (CurrentTopIndex() < 40)
+                {
+                    report.Add($"error=no_se_pudo_desplazar_la_lista_{CurrentTopIndex()}");
+                    ok = false;
+                }
+                var beforeQueueAnchor = VisibleAnchorId();
+                var beforeQueueOrder = _list.Items.Cast<ListViewItem>()
+                    .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
+                var completedAbove = _list.Items[5].Tag as TransferItem;
+                if (completedAbove is null || beforeQueueAnchor is null)
+                {
+                    report.Add("error=no_se_pudo_preparar_ancla_en_cola");
+                    ok = false;
+                }
+                else
+                {
+                    completedAbove.State = ItemState.Completed;
+                    SyncRows();
+                    var afterQueueOrder = _list.Items.Cast<ListViewItem>()
+                        .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
+                    var expectedQueueOrder = beforeQueueOrder.Where(id => id != completedAbove.Id).ToList();
+                    var anchorStable = VisibleAnchorId() == beforeQueueAnchor;
+                    var orderStable = afterQueueOrder.SequenceEqual(expectedQueueOrder);
+                    report.Add($"scroll_en_cola_ancla={anchorStable},orden={orderStable}");
+                    if (!anchorStable || !orderStable)
+                    { report.Add("error=la_actualizacion_de_en_cola_movio_el_scroll_o_reordeno_filas"); ok = false; }
+                }
+
+                foreach (var item in _items.Where(item => item.Kind != ItemKind.Folder))
+                    item.State = ItemState.Completed;
+                SetQueueView(QueueView.Finished);
+                ScrollToRow(60);
+                var beforeFinishedAnchor = VisibleAnchorId();
+                var beforeFinishedOrder = _list.Items.Cast<ListViewItem>()
+                    .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
+                var toggled = _list.Items[5].Tag as TransferItem;
+                if (toggled is null || beforeFinishedAnchor is null)
+                {
+                    report.Add("error=no_se_pudo_preparar_ancla_finalizados");
+                    ok = false;
+                }
+                else
+                {
+                    toggled.State = ItemState.Pending;
+                    SyncRows();
+                    var removedAnchorStable = VisibleAnchorId() == beforeFinishedAnchor;
+                    var afterRemovalOrder = _list.Items.Cast<ListViewItem>()
+                        .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
+                    var removedOrderStable = afterRemovalOrder.SequenceEqual(beforeFinishedOrder.Where(id => id != toggled.Id));
+
+                    toggled.State = ItemState.Completed;
+                    SyncRows();
+                    var insertedAnchorStable = VisibleAnchorId() == beforeFinishedAnchor;
+                    var afterInsertionOrder = _list.Items.Cast<ListViewItem>()
+                        .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
+                    var insertedOrderStable = afterInsertionOrder.SequenceEqual(beforeFinishedOrder);
+                    report.Add($"scroll_finalizados_salida={removedAnchorStable},orden={removedOrderStable};entrada={insertedAnchorStable},orden={insertedOrderStable}");
+                    if (!removedAnchorStable || !removedOrderStable || !insertedAnchorStable || !insertedOrderStable)
+                    { report.Add("error=la_actualizacion_de_finalizados_movio_el_scroll_o_reordeno_filas"); ok = false; }
+                }
+            }
+            foreach (var item in _items.Where(item => item.Kind != ItemKind.Folder))
+                item.State = ItemState.Pending;
+            SetQueueView(QueueView.Queued);
+            ClearList();
+
             // Prueba del ÁRBOL: carpetas con archivos dentro, orden libre entre carpetas,
             // cabeceras repetidas y plegado. No toca el disco (son rutas inventadas).
             var arbol = QueueSelfTest();
@@ -2804,10 +2897,10 @@ public sealed partial class MainForm : Form
             if (finished) return;
             try
             {
-                var partial = report.ToList();
-                partial.Add("error=la prueba se quedó colgada");
-                partial.Add("resultado=FALLO");
-                File.WriteAllLines(reportPath, partial);
+                var partialReport = report.ToList();
+                partialReport.Add("error=la prueba se quedó colgada");
+                partialReport.Add("resultado=FALLO");
+                File.WriteAllLines(reportPath, partialReport);
             }
             catch { }
             Environment.Exit(1);

@@ -151,6 +151,15 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.7.9
+
+**La cola se mantiene quieta mientras se copia.**
+
+- **Sin parpadeos al actualizar.** El bloqueo de dibujo del `ListView` ahora se anida correctamente con `AddRange`; Windows solo vuelve a pintar cuando las filas, las columnas y el desplazamiento ya están en su sitio.
+- **Sin salto al principio.** En las actualizaciones automáticas se conserva la fila que estabas viendo, incluso si delante entran o salen archivos. Si esa fila acaba de terminar, se usa la siguiente que siga visible.
+- **El orden de la cola no cambia por actualizar el estado.** Las pruebas automáticas comprueban el orden y la posición de desplazamiento al quitar filas de «En cola» y al añadirlas o retirarlas de «Finalizados».
+- **Versión comprobada en el ejecutable y el instalador.** El workflow de Windows valida los metadatos `2.7.9.0`, guarda el SHA del commit de origen y genera huellas SHA-256 para los artefactos.
+
 ## Novedades de la versión 2.7.8
 
 **Cuarto repaso con la aplicación delante: catorce pegas, y la gorda es la de siempre —137.399 archivos.**

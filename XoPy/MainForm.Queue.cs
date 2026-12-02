@@ -1322,8 +1322,7 @@ public sealed partial class MainForm
         return selected.Count > 0 ? selected : RootItems();
     }
 
-    private void RebuildRows() => RebuildRows(null);
-
+    private void RebuildRows() => RebuildRows(null, preserveTopItem: false);
 
     /// <summary>
     /// Vuelve a pintar la lista. <paramref name="keepVisible"/> es el elemento que acaba de
@@ -1333,15 +1332,22 @@ public sealed partial class MainForm
     /// <summary>Cuántas veces se ha repintado la lista ENTERA (para medir el parpadeo).</summary>
     private int _rebuildCount;
 
-    private void RebuildRows(Guid? keepVisible)
+    private void RebuildRows(Guid? keepVisible) => RebuildRows(keepVisible, preserveTopItem: false);
+
+    /// <summary>Repinta una actualización automática manteniendo anclada la fila visible.</summary>
+    private void RebuildRowsPreservingTopItem() => RebuildRows(null, preserveTopItem: true);
+
+    private void RebuildRows(Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null) return;
-        FreezeList(true);
-        try { RebuildRowsCore(keepVisible); }
-        finally { FreezeList(false); }
+        // BeginUpdate es contable y anidable. AddRange tiene su propio BeginUpdate/EndUpdate;
+        // el bloqueo exterior evita que ese EndUpdate encienda el dibujo en mitad del rebuild.
+        _list.BeginUpdate();
+        try { RebuildRowsCore(keepVisible, preserveTopItem); }
+        finally { _list.EndUpdate(); }
     }
 
-    private void RebuildRowsCore(Guid? keepVisible)
+    private void RebuildRowsCore(Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null) return;
         _rebuildCount++;
@@ -1350,87 +1356,77 @@ public sealed partial class MainForm
         if (keepVisible is { } keptId) selectedIds.Add(keptId);
         var focusId = keepVisible ?? previouslyFocusedId;
 
-        // La posición de desplazamiento se guarda como ÍNDICE de la primera fila visible, no
-        // como identificador: al mover un elemento, su fila cambia de sitio y anclarse a ella
-        // hacía que la lista se fuera a otra parte (justo la queja del usuario).
-        var topIndex = CurrentTopIndex();
+        // En una actualización automática se conserva la fila visible, no solo su número:
+        // al completarse archivos delante de ella, las filas se insertan o salen y ese índice
+        // pasa a apuntar a otro elemento. En un reordenamiento manual sí se conserva el índice
+        // para no perseguir al archivo que el usuario acaba de mover.
+        var scrollPosition = CaptureScrollPosition();
 
-        // OJO: AQUÍ NO VA BeginUpdate/EndUpdate. La lista ya está congelada por FreezeList
-        // (WM_SETREDRAW), y EndUpdate vuelve a encender el dibujo y repinta EN ESE MISMO
-        // INSTANTE… cuando la lista acaba de vaciarse y aún está arriba del todo. Ese
-        // repintado de medio paso es el «salta al principio y vuelve» que el usuario sigue
-        // viendo al mover un archivo. Sin él, lo único que se pinta es el resultado final,
-        // ya con el desplazamiento devuelto a su sitio por RestoreScroll.
-        try
+        // El bloqueo BeginUpdate exterior se mantiene durante el vaciado, AddRange, el ajuste
+        // del scroll y el cálculo de columnas. AddRange anida su propio bloqueo, así que no hay
+        // un fotograma intermedio con la lista vacía ni un salto visible al principio.
+        _list.Items.Clear();
+        _rows.Clear();
+        // Árbol: CARPETA → SUBCARPETA → ARCHIVO. Cada fila se dibuja con la sangría de su
+        // profundidad y las carpetas se pueden plegar. El orden es libre: la cabecera de
+        // la carpeta se repite en cada tramo, así que mover un archivo a cualquier sitio
+        // no cambia nunca su raíz ni su ruta de destino.
+        var ordered = BuildRowPlan();
+        _plan.Clear();
+        _planOf.Clear();
+        var nuevas = new List<ListViewItem>(ordered.Count);
+        var marcadas = new List<ListViewItem>();
+        foreach (var entry in ordered)
         {
-            _list.Items.Clear();
-            _rows.Clear();
-            // Árbol: CARPETA → SUBCARPETA → ARCHIVO. Cada fila se dibuja con la sangría de su
-            // profundidad y las carpetas se pueden plegar. El orden es libre: la cabecera de
-            // la carpeta se repite en cada tramo, así que mover un archivo a cualquier sitio
-            // no cambia nunca su raíz ni su ruta de destino.
-            var ordered = BuildRowPlan();
-            _plan.Clear();
-            _planOf.Clear();
-            var nuevas = new List<ListViewItem>(ordered.Count);
-            var marcadas = new List<ListViewItem>();
-            foreach (var entry in ordered)
+            var item = entry.Item;
+            // Una carpeta partida sale una vez por tramo. Para que nadie crea que la
+            // lista se ha duplicado, los tramos siguientes lo dicen.
+            var label = entry.Continuation ? item.Name + "   (continuación)" : item.Name;
+            var row = new ListViewItem(new[] { label, RelativeTargetText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
             {
-                var item = entry.Item;
-                // Una carpeta partida sale una vez por tramo. Para que nadie crea que la
-                // lista se ha duplicado, los tramos siguientes lo dicen.
-                var label = entry.Continuation ? item.Name + "   (continuación)" : item.Name;
-                var row = new ListViewItem(new[] { label, RelativeTargetText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
-                {
-                    Tag = item,
-                    ToolTipText = entry.Continuation
-                        ? "Sigue la carpeta de más arriba: aquí van más archivos suyos.\nEste tramo se pliega y se despliega por su cuenta.\n" + BuildTooltip(item)
-                        : BuildTooltip(item)
-                };
-                // Una carpeta puede salir varias veces (una por tramo). Para desplazarse
-                // hasta ella o seleccionarla vale la PRIMERA de sus filas.
-                if (!_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
-                entry.Index = _plan.Count;
-                _plan.Add(entry);
-                _planOf[row] = entry;
-                nuevas.Add(row);
-                if (selectedIds.Contains(item.Id)) marcadas.Add(row);
-            }
-            // DE GOLPE, NO DE UNA EN UNA. Meter las filas una a una son tantas llamadas a
-            // Windows como filas; con 137.000 eso solo ya eran varios segundos con la
-            // ventana muerta. AddRange las mete en un único viaje.
-            _list.Items.AddRange(nuevas.ToArray());
-            // La selección se devuelve DESPUÉS de añadirlas: una fila que todavía no está
-            // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
-            // seleccionado en cada repintado (y con ello el mover con las flechas).
-            foreach (var row in marcadas) row.Selected = true;
-            // Reordenar no debe dejar la fila seleccionada sin foco: de lo contrario la
-            // siguiente tecla ↑/↓ actúa en otra parte o parece que se perdió la selección.
-            if (focusId is { } focus && _rows.TryGetValue(focus, out var focusedRow))
-            {
-                focusedRow.Focused = true;
-                try { _list.Focus(); } catch { }
-            }
-            // AddRange vuelve a encender el dibujo al salir (lleva su propio
-            // BeginUpdate/EndUpdate). Si la lista estaba congelada hay que volver a
-            // apagarlo, o se ve el medio paso que tanto costó quitar.
-            RefreezeList();
+                Tag = item,
+                ToolTipText = entry.Continuation
+                    ? "Sigue la carpeta de más arriba: aquí van más archivos suyos.\nEste tramo se pliega y se despliega por su cuenta.\n" + BuildTooltip(item)
+                    : BuildTooltip(item)
+            };
+            // Una carpeta puede salir varias veces (una por tramo). Para desplazarse
+            // hasta ella o seleccionarla vale la PRIMERA de sus filas.
+            if (!_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
+            entry.Index = _plan.Count;
+            _plan.Add(entry);
+            _planOf[row] = entry;
+            nuevas.Add(row);
+            if (selectedIds.Contains(item.Id)) marcadas.Add(row);
         }
-        finally
+        // DE GOLPE, NO DE UNA EN UNA. Meter las filas una a una son tantas llamadas a
+        // Windows como filas; con 137.000 eso solo ya eran varios segundos con la
+        // ventana muerta. AddRange las mete en un único viaje.
+        _list.Items.AddRange(nuevas.ToArray());
+        // La selección se devuelve DESPUÉS de añadirlas: una fila que todavía no está
+        // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
+        // seleccionado en cada repintado (y con ello el mover con las flechas).
+        foreach (var row in marcadas) row.Selected = true;
+        // Reordenar no debe dejar la fila seleccionada sin foco: de lo contrario la
+        // siguiente tecla ↑/↓ actúa en otra parte o parece que se perdió la selección.
+        if (focusId is { } focus && _rows.TryGetValue(focus, out var focusedRow))
         {
-            // (el dibujo lo vuelve a encender FreezeList(false), una sola vez y al final)
+            focusedRow.Focused = true;
+            try { _list.Focus(); } catch { }
         }
 
         RefreshFolders(true);
         // Se apunta aquí cuántos hay terminados: si no, SyncRows creería que la vista ha
         // cambiado y volvería a llamar a RebuildRows (trabajo doble en cada repaso).
         _finishedCount = _items.Count(item => item.Kind != ItemKind.Folder && IsFinished(item));
-        SyncRows();
         UpdateHashColumns();
         // Al pasar de lista vacía a con filas se reparte de nuevo el alto: ResizeColumns es
         // quien devuelve la fila del ListView a Percent y, si no, las filas no se ven.
         ResizeColumns();
-        RestoreScroll(topIndex, keepVisible);
+        RestoreScroll(scrollPosition, keepVisible, preserveTopItem);
+        // Actualizar después de restaurar el scroll asegura que el repaso barato alcance
+        // las filas que el usuario está mirando, no las que habían quedado arriba mientras
+        // Windows recibía las filas nuevas.
+        SyncRows();
         UpdateQueueViewButtons();
         UpdateScrollCover();
         // El resaltado de la ruta depende de en qué fila ha quedado cada cosa: al rehacer
@@ -1438,59 +1434,120 @@ public sealed partial class MainForm
         RefreshHighlightAfterRebuild();
     }
 
+    private readonly record struct ScrollAnchor(Guid ItemId, int Offset);
+    private sealed record ListScrollPosition(int TopIndex, int RowHeight, List<ScrollAnchor> Anchors);
+
     /// <summary>
-    /// Devuelve la lista exactamente a donde estaba. Solo se desplaza si el elemento recién
-    /// movido se ha quedado fuera de la zona visible, y entonces lo justo para verlo.
+    /// Guarda la primera fila visible y varias filas de respaldo. Si durante una actualización
+    /// desaparece la primera (porque acaba de copiarse), se ancla la siguiente que siga en la
+    /// vista, en vez de dejar el mismo índice apuntando a un archivo distinto.
     /// </summary>
-    private void RestoreScroll(int topIndex, Guid? keepVisible)
+    private ListScrollPosition CaptureScrollPosition()
+    {
+        if (_list is null || _list.Items.Count == 0)
+            return new(0, Math.Max(1, _list?.Font.Height ?? 1), new List<ScrollAnchor>());
+
+        var count = _list.Items.Count;
+        var top = Math.Clamp(CurrentTopIndex(), 0, count - 1);
+        var rowHeight = _list.Items[top].Bounds.Height;
+        if (rowHeight <= 0) rowHeight = _list.Font.Height + 4;
+        rowHeight = Math.Max(1, rowHeight);
+        var visible = Math.Max(1, _list.ClientSize.Height / rowHeight);
+        var end = Math.Min(count, top + visible + 20);
+        var anchors = new List<ScrollAnchor>();
+        var folderFallbacks = new List<ScrollAnchor>();
+        var seen = new HashSet<Guid>();
+
+        for (var index = top; index < end; index++)
+        {
+            var row = _list.Items[index];
+            if (row.Tag is not TransferItem item || !seen.Add(item.Id)) continue;
+            var anchor = new ScrollAnchor(item.Id, index - top);
+            if (_planOf.TryGetValue(row, out var plan) && plan.Header)
+                folderFallbacks.Add(anchor);
+            else
+                anchors.Add(anchor);
+        }
+
+        // Los archivos/carpeta vacía no se duplican como filas; se prefieren sobre una
+        // cabecera de carpeta, que puede tener varios tramos y cambiar al filtrar la vista.
+        if (anchors.Count == 0) anchors = folderFallbacks;
+        return new(top, rowHeight, anchors);
+    }
+
+    /// <summary>
+    /// Devuelve la lista a su posición. En actualizaciones automáticas conserva el elemento
+    /// visible (y su altura en pantalla); en reordenamientos manuales conserva el índice para
+    /// no perseguir al archivo que el usuario acaba de mover.
+    /// </summary>
+    private void RestoreScroll(ListScrollPosition position, Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null || _list.Items.Count == 0) return;
-        var wanted = Math.Clamp(topIndex, 0, _list.Items.Count - 1);
-        ScrollToRow(wanted);
+        var wanted = position.TopIndex;
+        if (preserveTopItem)
+        {
+            foreach (var anchor in position.Anchors)
+            {
+                if (!_rows.TryGetValue(anchor.ItemId, out var anchoredRow)) continue;
+                wanted = anchoredRow.Index - anchor.Offset;
+                break;
+            }
+        }
+        wanted = Math.Clamp(wanted, 0, _list.Items.Count - 1);
+        ScrollToRow(wanted, position.RowHeight);
 
         if (keepVisible is null) return;
         if (!_rows.TryGetValue(keepVisible.Value, out var row)) return;
         try
         {
             var first = CurrentTopIndex();
-            var rowHeight = Math.Max(1, row.Bounds.Height);
-            var visible = Math.Max(1, _list.ClientSize.Height / rowHeight - 1);
+            var visible = Math.Max(1, _list.ClientSize.Height / Math.Max(1, position.RowHeight) - 1);
             if (row.Index >= first && row.Index <= first + visible - 1) return;
             // La fila movida se ha salido de la pantalla: se desplaza LO JUSTO para verla,
-            // con el mismo mensaje (EnsureVisible tampoco funciona con el dibujo parado).
+            // sin EnsureVisible, que ignora el cambio mientras el ListView está bloqueado.
             var destino = row.Index < first ? row.Index : row.Index - visible + 1;
-            ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1));
+            ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1), position.RowHeight);
         }
         catch { }
     }
 
-    /// <summary>Primera fila visible según el propio control (vale con el dibujo parado).</summary>
+    /// <summary>Primera fila visible según el propio control (vale con el dibujo detenido).</summary>
     private int CurrentTopIndex()
     {
         if (_list is null || !_list.IsHandleCreated) return 0;
-        try { return (int)SendMessage(_list.Handle, LVM_GETTOPINDEX, IntPtr.Zero, IntPtr.Zero); }
+        try { return Math.Max(0, (int)SendMessage(_list.Handle, LVM_GETTOPINDEX, IntPtr.Zero, IntPtr.Zero)); }
         catch { return 0; }
     }
 
-    /// <summary>
-    /// Deja <paramref name="index"/> como primera fila visible SIN PINTAR NADA. Es la pieza
-    /// que quita el salto a lo alto de la lista al reordenar: rehacer las filas la manda al
-    /// principio, y esto la devuelve a su sitio antes de que Windows vuelva a dibujar.
-    /// </summary>
-    private void ScrollToRow(int index)
+    /// <summary>Desplaza la lista por píxeles sin dibujar, y corrige el índice tras el movimiento.</summary>
+    private void ScrollToRow(int index, int rowHeight = 0)
     {
         if (_list is null || _list.Items.Count == 0) return;
+        var target = Math.Clamp(index, 0, _list.Items.Count - 1);
         try
         {
-            if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[index]; return; }
-            var actual = CurrentTopIndex();
-            if (actual == index) return;
-            var alto = Math.Max(1, _list.Items[0].Bounds.Height);
-            SendMessage(_list.Handle, LVM_SCROLL, IntPtr.Zero, new IntPtr((index - actual) * alto));
+            if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; return; }
+            var height = rowHeight > 0 ? rowHeight : _list.Items[0].Bounds.Height;
+            if (height <= 0) height = _list.Font.Height + 4;
+            height = Math.Max(1, height);
+
+            // Bounds puede valer cero mientras se rehace el ListView con el dibujo bloqueado.
+            // Se usa la altura guardada antes del vaciado y se comprueba el resultado real del
+            // mensaje: una corrección cubre los redondeos del control y las filas parciales.
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                var actual = Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1);
+                if (actual == target) return;
+                var delta = (long)(target - actual) * height;
+                var pixels = (int)Math.Clamp(delta, int.MinValue, int.MaxValue);
+                SendMessage(_list.Handle, LVM_SCROLL, IntPtr.Zero, new IntPtr(pixels));
+                var after = Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1);
+                if (after == target || after == actual) return;
+            }
         }
         catch
         {
-            try { _list.TopItem = _list.Items[Math.Clamp(index, 0, _list.Items.Count - 1)]; } catch { }
+            try { _list.TopItem = _list.Items[target]; } catch { }
         }
     }
 
@@ -1548,6 +1605,7 @@ public sealed partial class MainForm
             return;
         }
 
+        var scrollPosition = CaptureScrollPosition();
         _list.BeginUpdate();
         try
         {
@@ -1556,9 +1614,7 @@ public sealed partial class MainForm
             for (var index = _list.Items.Count - 1; index >= 0; index--)
             {
                 var row = _list.Items[index];
-                if (!fuera.Contains(row)) continue;
-                if (row.Tag is TransferItem item) _rows.Remove(item.Id);
-                _list.Items.RemoveAt(index);
+                if (fuera.Contains(row)) _list.Items.RemoveAt(index);
             }
 
             // Al retirar los archivos ya copiados puede quedarse una cabecera de carpeta sin
@@ -1573,15 +1629,29 @@ public sealed partial class MainForm
                     : null;
                 if (next is null || next.Depth <= folder.Depth) _list.Items.RemoveAt(index);
             }
+
+            // Tras eliminar filas, reconstruir el índice por elemento (una carpeta puede
+            // tener varias cabeceras) y el plan antes de devolver el scroll a su ancla.
+            RebuildRowLookup();
+            ReindexPlan();
+            RestoreScroll(scrollPosition, keepVisible: null, preserveTopItem: true);
         }
         finally { _list.EndUpdate(); }
 
-        // Al quitar filas cambian TODAS las posiciones: el plan y el resaltado de la ruta
-        // se apoyan en ellas, así que se vuelven a numerar antes de nada.
-        ReindexPlan();
+        // Al quitar filas cambian TODAS las posiciones: el resaltado de la ruta se apoya en
+        // ellas, así que se vuelve a calcular una vez, con la lista ya estable.
         RefreshHighlightAfterRebuild();
         UpdateQueueViewButtons();
         UpdateScrollCover();
+    }
+
+    /// <summary>Reconstruye el índice de la primera fila de cada elemento que sigue visible.</summary>
+    private void RebuildRowLookup()
+    {
+        if (_list is null) return;
+        _rows.Clear();
+        foreach (ListViewItem row in _list.Items)
+            if (row.Tag is TransferItem item && !_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
     }
 
     /// <summary>
@@ -1638,7 +1708,7 @@ public sealed partial class MainForm
             {
                 _lastFullRepaint = ahora;
                 _repaintPending = false;
-                RebuildRows();
+                RebuildRowsPreservingTopItem();
                 return;
             }
         }
@@ -4129,12 +4199,9 @@ public sealed partial class MainForm
     private int _listFrozen;
 
     /// <summary>
-    /// EL PARPADEO AL MOVER UN ARCHIVO O CAMBIAR DE LISTA. Rehacer las filas no es un
-    /// único repintado: BeginUpdate/EndUpdate deja pasar los de después (ajustar columnas,
-    /// devolver el desplazamiento a su sitio, tapar la franja de la barra…) y cada uno
-    /// enseña la lista a medio hacer. Con WM_SETREDRAW Windows no pinta NADA mientras dura
-    /// la faena y al soltarlo se pinta una sola vez, ya terminada.
-    /// Se cuentan las congelaciones: así se pueden anidar sin descongelar antes de tiempo.
+    /// Bloquea el repintado de la lista con el contador anidable propio de WinForms. Así un
+    /// AddRange/EndUpdate interno no puede reactivar el dibujo antes de que se restaure el
+    /// scroll y termine el cambio completo.
     /// </summary>
     private void FreezeList(bool frozen)
     {
@@ -4144,31 +4211,14 @@ public sealed partial class MainForm
             if (frozen)
             {
                 if (_listFrozen++ > 0) return;
-                if (!_list.IsHandleCreated) return;
-                SendMessage(_list.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                _list.BeginUpdate();
                 return;
             }
             if (_listFrozen == 0) return;
             if (--_listFrozen > 0) return;
-            if (!_list.IsHandleCreated) return;
-            // Si la VENTANA ENTERA está congelada (cambio de lista), la lista no se
-            // descongela por su cuenta: despertaría ella sola en mitad de la faena y se
-            // vería el medio paso que justamente se está evitando.
-            if (_contentFrozen > 0) return;
-            SendMessage(_list.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
-            _list.Invalidate(true);
+            _list.EndUpdate();
         }
         catch { _listFrozen = 0; }
-    }
-
-    /// <summary>
-    /// Vuelve a apagar el dibujo de la lista si estaba apagado. Hace falta después de
-    /// cualquier llamada que encienda el repintado por su cuenta (AddRange, EndUpdate…).
-    /// </summary>
-    private void RefreezeList()
-    {
-        if (_list is null || _listFrozen == 0 || !_list.IsHandleCreated) return;
-        try { SendMessage(_list.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero); } catch { }
     }
 
     /// <summary>Controles a los que se les ha quitado el repintado (para devolvérselo).</summary>
@@ -4195,7 +4245,13 @@ public sealed partial class MainForm
                 {
                     try
                     {
-                        SendMessage(control.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                        // En un ListView se usa el contador anidable de WinForms, nunca un
+                        // WM_SETREDRAW ajeno a su BeginUpdate: AddRange puede llamar a
+                        // EndUpdate y reactivar el dibujo si los contadores no coinciden.
+                        if (ReferenceEquals(control, _list) && control is ListView list)
+                            list.BeginUpdate();
+                        else
+                            SendMessage(control.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
                         _frozenControls.Add(control);
                     }
                     catch { }
@@ -4208,8 +4264,11 @@ public sealed partial class MainForm
             {
                 try
                 {
-                    if (control.IsDisposed || !control.IsHandleCreated) continue;
-                    SendMessage(control.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                    if (control.IsDisposed) continue;
+                    if (ReferenceEquals(control, _list) && control is ListView list)
+                        list.EndUpdate();
+                    else if (control.IsHandleCreated)
+                        SendMessage(control.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
                 }
                 catch { }
             }

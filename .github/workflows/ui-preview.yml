@@ -408,7 +408,7 @@ jobs:
             Write-Host "::error::La prueba de la cola falló"
             throw "La prueba de la cola falló: $(Get-Content C:\xopytest\cola.txt)"
           }
-          Write-Host "Prueba de la cola superada" 
+          Write-Host "Prueba de la cola superada"
 
       - name: Copiar, recopiar y mover la misma lista (captura 15)
         shell: pwsh

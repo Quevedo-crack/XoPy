@@ -1065,7 +1065,7 @@ internal sealed class OptionsDialog : Form
                        "cortados, XoPy los mueve y elimina el origen al finalizar." + Environment.NewLine + Environment.NewLine +
                        "El pegado nativo del menú contextual de Windows se conserva: Windows no ofrece una " +
                        "forma compatible de reemplazarlo globalmente. XoPy no añade otra opción «Pegar» al " +
-                       "menú contextual; así se evita el duplicado y no se reinicia Explorer.", 
+                       "menú contextual; así se evita el duplicado y no se reinicia Explorer.",
                 AutoSize = true,
                 ForeColor = _palette.Muted,
                 Font = new Font("Segoe UI", 8.5f),

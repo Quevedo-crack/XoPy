@@ -96,6 +96,62 @@ jobs:
           $installerExit = $LASTEXITCODE
           if ($installerExit -ne 0) { throw "No se pudo compilar el instalador (código $installerExit)" }
 
+      - name: Verificar versión y procedencia de los binarios
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
+          $fileVersion = "$version.0"
+          if ([string]$project.Project.PropertyGroup.AssemblyVersion -ne $fileVersion) {
+            throw "AssemblyVersion en XoPy.csproj no coincide con $fileVersion"
+          }
+          if ([string]$project.Project.PropertyGroup.FileVersion -ne $fileVersion) {
+            throw "FileVersion en XoPy.csproj no coincide con $fileVersion"
+          }
+          $installerScript = Get-Content 'installer/XoPy.iss' -Raw
+          foreach ($entry in @(
+            "AppVersion=$version",
+            "AppVerName=XoPy $version",
+            "UninstallDisplayName=XoPy $version",
+            "VersionInfoVersion=$fileVersion",
+            "VersionInfoProductVersion=$fileVersion"
+          )) {
+            if (-not $installerScript.Contains($entry)) { throw "Falta en installer/XoPy.iss: $entry" }
+          }
+          if (-not (Select-String -Path README.md -SimpleMatch "## Novedades de la versión $version" -Quiet)) {
+            throw "README.md no tiene las notas de la versión $version"
+          }
+
+          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
+          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
+          if ($exeInfo.FileVersion -ne $fileVersion) {
+            throw "Versión del ejecutable portable incorrecta: '$($exeInfo.FileVersion)' (esperada $fileVersion)"
+          }
+          if ($setupInfo.FileVersion -ne $fileVersion) {
+            throw "Versión del instalador incorrecta: '$($setupInfo.FileVersion)' (esperada $fileVersion)"
+          }
+          if ($setupInfo.ProductVersion -ne $fileVersion) {
+            throw "ProductVersion del instalador incorrecta: '$($setupInfo.ProductVersion)' (esperada $fileVersion)"
+          }
+
+          $sha = $env:GITHUB_SHA
+          if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
+          $runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          @(
+            "version=$version",
+            "portable_file_version=$($exeInfo.FileVersion)",
+            "portable_product_version=$($exeInfo.ProductVersion)",
+            "installer_file_version=$($setupInfo.FileVersion)",
+            "installer_product_version=$($setupInfo.ProductVersion)",
+            "source_commit=$sha",
+            "workflow_run_id=$env:GITHUB_RUN_ID",
+            "workflow_run_url=$runUrl"
+          ) | Set-Content 'BUILD-INFO.txt' -Encoding ascii
+          Get-Content 'BUILD-INFO.txt' | ForEach-Object { Write-Host "::notice::$($_ -replace '%','%25')" }
+          "## Build verificado: XoPy $version`n`n- Commit: ``$sha``  `n- Run: [$env:GITHUB_RUN_ID]($runUrl)  `n- Ejecutable: $($exeInfo.FileVersion)  `n- Instalador: $($setupInfo.FileVersion)" |
+            Add-Content $env:GITHUB_STEP_SUMMARY
+
       # El log del instalador solo se puede leer descargando un artefacto; publicarlo como
       # anotación deja el error de Inno Setup visible directamente en el resumen del job.
       - name: Publicar errores del instalador como anotación
@@ -313,6 +369,26 @@ jobs:
           if ($fallos.Count -gt 0) { throw "La aplicación no abre correctamente en $($fallos.Count) caso(s)" }
           Write-Host 'ARRANQUE PORTABLE: CORRECTO'
 
+      - name: Probar que la cola conserva orden y scroll al actualizarse
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-queue-refresh.txt'
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', $report) -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'La prueba de estabilidad de la cola no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de estabilidad de la cola no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          $detail = ($lines -join ' | ') -replace '%','%25' -replace '\r','' -replace '\n','%0A'
+          Write-Host "::notice title=Cola y scroll::$detail"
+          if ($process.ExitCode -ne 0) { throw "La prueba de la cola falló: $detail" }
+          if ($lines -notcontains 'scroll_en_cola_ancla=True,orden=True') {
+            throw 'La cola no conservó el ancla y el orden al retirar una fila finalizada'
+          }
+          if (-not ($lines | Where-Object { $_ -match '^scroll_finalizados_salida=True,orden=True;entrada=True,orden=True$' })) {
+            throw 'La vista Finalizados movió el scroll o alteró el orden al añadir/quitar filas'
+          }
+
       - name: Comprobar el resultado
         shell: pwsh
         run: |
@@ -490,6 +566,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XoPy-Build-Info
+          path: BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Subir log de build si falla
         if: failure()
         uses: actions/upload-artifact@v4
@@ -564,8 +647,11 @@ jobs:
           RELEASE_TARGET: ${{ github.sha }}
         run: |
           $tag = $env:RELEASE_TAG
+          $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($tag -ne "v$version") { throw "La etiqueta '$tag' no coincide con la versión compilada v$version" }
           $assets = @('installer-output/XoPy-Setup-win-x64.exe', 'publish/XoPy.exe',
-                      'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt',
+                      'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt', 'BUILD-INFO.txt',
                       'herramientas/RESCATAR-XoPy.bat', 'herramientas/DIAGNOSTICO-XoPy.bat')
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {
