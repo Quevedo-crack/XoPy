@@ -3034,22 +3034,23 @@ public sealed partial class MainForm : Form
             Check(textos.Any(texto => texto.Contains("(continuación)", StringComparison.Ordinal)),
                 "el segundo tramo de la carpeta no se llama «(continuación)»");
 
-            // Seleccionar un archivo de la subcarpeta dentro del segundo tramo debe
-            // iluminar su cadena completa y también el tramo inicial de la raíz.
-            var hojaContinuacion = _items.FirstOrDefault(item => item.Kind == ItemKind.File && item.Name == "sub1.bin");
-            var filaContinuacion = hojaContinuacion is null
+            // Seleccionar un archivo del segundo tramo debe iluminar su cadena completa
+            // y también el tramo inicial de la raíz.
+            var archivoContinuacion = _items.FirstOrDefault(item => item.Kind == ItemKind.File && item.Name == "dos.bin");
+            var estaEnContinuacion = archivoContinuacion is not null
+                && BlockFiles(raizGrupo.Id, 1).Contains(archivoContinuacion.Name, StringComparer.OrdinalIgnoreCase);
+            var filaContinuacion = archivoContinuacion is null
                 ? null
-                : _plan.FirstOrDefault(row => !row.Header && row.Item.Id == hojaContinuacion.Id);
-            if (hojaContinuacion is not null && filaContinuacion is not null)
+                : _plan.FirstOrDefault(row => !row.Header && row.Item.Id == archivoContinuacion.Id);
+            if (archivoContinuacion is not null && filaContinuacion is not null && estaEnContinuacion)
             {
                 _list.SelectedItems.Clear();
-                if (_rows.TryGetValue(hojaContinuacion.Id, out var row)) row.Selected = true;
+                if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) row.Selected = true;
                 UpdateHighlightChain();
                 var inicioGrupo = BlockAt(raizGrupo.Id, 0);
                 var continuaGrupo = BlockAt(raizGrupo.Id, 1);
-                var padreSub = hojaContinuacion.ParentId;
                 var cadenaCompleta = _highlightChain.Contains(raizGrupo.Id)
-                                     && padreSub is { } parent && _highlightChain.Contains(parent);
+                                     && _highlightChain.Contains(archivoContinuacion.Id);
                 report.Add($"ruta_desde_continuacion=raiz:{inicioGrupo?.OnRoute},continuacion:{continuaGrupo?.OnRoute},"
                     + $"cadena:{cadenaCompleta}");
                 Check(inicioGrupo is { OnRoute: true } && continuaGrupo is { OnRoute: true } && cadenaCompleta,
@@ -3057,7 +3058,7 @@ public sealed partial class MainForm : Form
             }
             else
             {
-                Check(false, "no se encontró un archivo visible dentro de la subcarpeta de continuación");
+                Check(false, "no se encontró el archivo del segundo tramo de la carpeta");
             }
             _list.SelectedItems.Clear();
 
