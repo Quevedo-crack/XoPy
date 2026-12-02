@@ -99,11 +99,6 @@ jobs:
       - name: Verificar versión y procedencia de los binarios
         shell: pwsh
         run: |
-          trap {
-            $errorMessage = $_.Exception.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A' -replace ':', '%3A' -replace ',', '%2C'
-            Write-Host "::error title=Verificación de versiones::$errorMessage"
-            exit 1
-          }
           $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
           $version = [string]$project.Project.PropertyGroup.Version
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
@@ -132,12 +127,8 @@ jobs:
           )) {
             if (-not $installerScript.Contains($entry)) { throw "Falta en installer/XoPy.iss: $entry" }
           }
-          $readme = [IO.File]::ReadAllText((Resolve-Path 'README.md').Path, [Text.Encoding]::UTF8)
-          $readmeHeading = '## Novedades de la versi' + [char]0x00F3 + "n $version"
-          if (-not $readme.Contains($readmeHeading)) {
-            $message = "README.md no tiene las notas de la versión $version (buscado: '$readmeHeading')"
-            Write-Host "::error title=Notas de versión::$message"
-            throw $message
+          if (-not (Select-String -Path README.md -Pattern "## Novedades de la versión $version" -SimpleMatch -Encoding UTF8 -Quiet)) {
+            throw "README.md no tiene las notas de la versión $version"
           }
           Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
 
