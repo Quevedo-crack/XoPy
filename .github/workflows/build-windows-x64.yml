@@ -99,6 +99,11 @@ jobs:
       - name: Verificar versión y procedencia de los binarios
         shell: pwsh
         run: |
+          trap {
+            $errorMessage = $_.Exception.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A' -replace ':', '%3A' -replace ',', '%2C'
+            Write-Host "::error title=Verificación de versiones::$errorMessage"
+            exit 1
+          }
           $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
           $version = [string]$project.Project.PropertyGroup.Version
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
