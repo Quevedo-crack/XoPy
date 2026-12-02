@@ -105,7 +105,11 @@ jobs:
           $fileVersion = "$version.0"
           $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
           $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
-          Write-Host "::notice title=Versiones leídas::project=$version exe_file=$($exeInfo.FileVersion) exe_product=$($exeInfo.ProductVersion) setup_file=$($setupInfo.FileVersion) setup_product=$($setupInfo.ProductVersion)"
+          $exeFileVersion = $exeInfo.FileVersion.Trim()
+          $exeProductVersion = $exeInfo.ProductVersion.Trim()
+          $setupFileVersion = $setupInfo.FileVersion.Trim()
+          $setupProductVersion = $setupInfo.ProductVersion.Trim()
+          Write-Host "::notice title=Versiones leídas::project=$version exe_file=$exeFileVersion exe_product=$exeProductVersion setup_file=$setupFileVersion setup_product=$setupProductVersion"
           if ([string]$project.Project.PropertyGroup.AssemblyVersion -ne $fileVersion) {
             throw "AssemblyVersion en XoPy.csproj no coincide con $fileVersion"
           }
@@ -127,22 +131,29 @@ jobs:
           }
           Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
 
-          if ($exeInfo.FileVersion -ne $fileVersion) {
-            throw "Versión del ejecutable portable incorrecta: '$($exeInfo.FileVersion)' (esperada $fileVersion)"
+          if ($exeFileVersion -ne $fileVersion) {
+            throw "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
           }
-          if ($setupInfo.FileVersion -ne $fileVersion) {
-            throw "Versión del instalador incorrecta: '$($setupInfo.FileVersion)' (esperada $fileVersion)"
+          if ($setupFileVersion -ne $fileVersion) {
+            throw "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
           }
-          Write-Host "::notice title=Versiones PE::portable=$($exeInfo.FileVersion), setup=$($setupInfo.FileVersion)"
+          if (-not $exeProductVersion.StartsWith("$version+", [StringComparison]::Ordinal)
+              -and $exeProductVersion -ne $version) {
+            throw "ProductVersion del ejecutable no identifica $version: '$exeProductVersion'"
+          }
+          if ($setupProductVersion -ne $fileVersion) {
+            throw "ProductVersion del instalador incorrecta: '$setupProductVersion' (esperada $fileVersion)"
+          }
+          Write-Host "::notice title=Versiones PE::portable=$exeFileVersion/$exeProductVersion, setup=$setupFileVersion/$setupProductVersion"
           $sha = $env:GITHUB_SHA
           if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
           $runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           @(
             "version=$version",
-            "portable_file_version=$($exeInfo.FileVersion)",
-            "portable_product_version=$($exeInfo.ProductVersion)",
-            "installer_file_version=$($setupInfo.FileVersion)",
-            "installer_product_version=$($setupInfo.ProductVersion)",
+            "portable_file_version=$exeFileVersion",
+            "portable_product_version=$exeProductVersion",
+            "installer_file_version=$setupFileVersion",
+            "installer_product_version=$setupProductVersion",
             "source_commit=$sha",
             "workflow_run_id=$env:GITHUB_RUN_ID",
             "workflow_run_url=$runUrl"
