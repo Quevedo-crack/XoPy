@@ -105,10 +105,11 @@ jobs:
           $fileVersion = "$version.0"
           $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
           $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
-          $exeFileVersion = $exeInfo.FileVersion.Trim()
-          $exeProductVersion = $exeInfo.ProductVersion.Trim()
-          $setupFileVersion = $setupInfo.FileVersion.Trim()
-          $setupProductVersion = $setupInfo.ProductVersion.Trim()
+          # Windows puede devolver los campos de versión con padding de espacios o NUL.
+          $exeFileVersion = $exeInfo.FileVersion -replace '[\x00\s]+$', ''
+          $exeProductVersion = $exeInfo.ProductVersion -replace '[\x00\s]+$', ''
+          $setupFileVersion = $setupInfo.FileVersion -replace '[\x00\s]+$', ''
+          $setupProductVersion = $setupInfo.ProductVersion -replace '[\x00\s]+$', ''
           Write-Host "::notice title=Versiones leídas::project=$version exe_file=$exeFileVersion exe_product=$exeProductVersion setup_file=$setupFileVersion setup_product=$setupProductVersion"
           if ([string]$project.Project.PropertyGroup.AssemblyVersion -ne $fileVersion) {
             throw "AssemblyVersion en XoPy.csproj no coincide con $fileVersion"
@@ -131,18 +132,26 @@ jobs:
           }
           Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
 
-          if ($exeFileVersion -ne $fileVersion) {
-            throw "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
+          if ($exeFileVersion -cne $fileVersion) {
+            $message = "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
+            Write-Host "::error title=Versión PE::$message"
+            throw $message
           }
-          if ($setupFileVersion -ne $fileVersion) {
-            throw "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
+          if ($setupFileVersion -cne $fileVersion) {
+            $message = "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
+            Write-Host "::error title=Versión PE::$message"
+            throw $message
           }
-          if (-not $exeProductVersion.StartsWith("$version+", [StringComparison]::Ordinal)
-              -and $exeProductVersion -ne $version) {
-            throw "ProductVersion del ejecutable no identifica $version: '$exeProductVersion'"
+          $portableProductPattern = '^' + [regex]::Escape($version) + '([+].*)?$'
+          if ($exeProductVersion -notmatch $portableProductPattern) {
+            $message = "ProductVersion del ejecutable no identifica $version: '$exeProductVersion'"
+            Write-Host "::error title=Versión PE::$message"
+            throw $message
           }
-          if ($setupProductVersion -ne $fileVersion) {
-            throw "ProductVersion del instalador incorrecta: '$setupProductVersion' (esperada $fileVersion)"
+          if ($setupProductVersion -cne $fileVersion) {
+            $message = "ProductVersion del instalador incorrecta: '$setupProductVersion' (esperada $fileVersion)"
+            Write-Host "::error title=Versión PE::$message"
+            throw $message
           }
           Write-Host "::notice title=Versiones PE::portable=$exeFileVersion/$exeProductVersion, setup=$setupFileVersion/$setupProductVersion"
           $sha = $env:GITHUB_SHA
