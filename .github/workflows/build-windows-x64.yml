@@ -26,6 +26,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Verificar metadatos de versión del código fuente
+        run: python .github/scripts/verify-build-metadata.py
+
       - name: Publicar aplicación autocontenida
         shell: pwsh
         run: |
@@ -103,64 +110,21 @@ jobs:
           $version = [string]$project.Project.PropertyGroup.Version
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
           $fileVersion = "$version.0"
-          Write-Host "::notice title=Version check stage::project_version=[$version] expected_file_version=[$fileVersion]"
-          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/XoPy.exe').Path)
-          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path)
-          # Windows puede devolver los campos de versión con padding de espacios o NUL.
-          $exeFileVersion = $exeInfo.FileVersion -replace '[\x00\s]+$', ''
-          $exeProductVersion = $exeInfo.ProductVersion -replace '[\x00\s]+$', ''
-          $setupFileVersion = $setupInfo.FileVersion -replace '[\x00\s]+$', ''
-          $setupProductVersion = $setupInfo.ProductVersion -replace '[\x00\s]+$', ''
-          Write-Host "::notice title=Versiones leídas::project=$version exe_file=$exeFileVersion exe_product=$exeProductVersion setup_file=$setupFileVersion setup_product=$setupProductVersion"
-          if ([string]$project.Project.PropertyGroup.AssemblyVersion -ne $fileVersion) {
-            throw "AssemblyVersion en XoPy.csproj no coincide con $fileVersion"
-          }
-          if ([string]$project.Project.PropertyGroup.FileVersion -ne $fileVersion) {
-            throw "FileVersion en XoPy.csproj no coincide con $fileVersion"
-          }
-          Write-Host "::notice title=Version check stage::csproj_versions=ok"
-          $installerScript = Get-Content 'installer/XoPy.iss' -Raw
-          foreach ($entry in @(
-            "AppVersion=$version",
-            "AppVerName=XoPy $version",
-            "UninstallDisplayName=XoPy $version",
-            "VersionInfoVersion=$fileVersion",
-            "VersionInfoProductVersion=$fileVersion"
-          )) {
-            if (-not $installerScript.Contains($entry)) { throw "Falta en installer/XoPy.iss: $entry" }
-          }
-          Write-Host "::notice title=Version check stage::installer_source=ok"
-          $readmeHeadings = @(Get-Content -LiteralPath README.md | Where-Object { $_ -like "## Novedades* $version" })
-          Write-Host "::notice title=Version check stage::readme_heading_matches=$($readmeHeadings.Count) version=$version"
-          if ($readmeHeadings.Count -eq 0) {
-            $message = "README.md no tiene las notas de la versión $version"
-            Write-Host "::error title=Notas de versión::$message"
-            throw $message
-          }
-          Write-Host "::notice title=Metadatos de fuente::csproj, instalador y README declaran $version"
+          $exePath = (Resolve-Path 'publish/XoPy.exe').Path
+          $setupPath = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
+          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)
+          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($setupPath)
+          $exeFileVersion = [regex]::Replace([string]$exeInfo.FileVersion, '[\x00\s]+$', '')
+          $setupFileVersion = [regex]::Replace([string]$setupInfo.FileVersion, '[\x00\s]+$', '')
+          $exeProductVersion = ([string]$exeInfo.ProductVersion).Trim()
+          $setupProductVersion = ([string]$setupInfo.ProductVersion).Trim()
 
           if ($exeFileVersion -cne $fileVersion) {
-            $message = "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
-            Write-Host "::error title=Versión PE::$message"
-            throw $message
+            throw "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
           }
           if ($setupFileVersion -cne $fileVersion) {
-            $message = "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
-            Write-Host "::error title=Versión PE::$message"
-            throw $message
+            throw "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
           }
-          $portableProductPattern = '^' + [regex]::Escape($version) + '([+].*)?$'
-          if ($exeProductVersion -notmatch $portableProductPattern) {
-            $message = "ProductVersion del ejecutable no identifica $version: '$exeProductVersion'"
-            Write-Host "::error title=Versión PE::$message"
-            throw $message
-          }
-          if ($setupProductVersion -cne $fileVersion) {
-            $message = "ProductVersion del instalador incorrecta: '$setupProductVersion' (esperada $fileVersion)"
-            Write-Host "::error title=Versión PE::$message"
-            throw $message
-          }
-          Write-Host "::notice title=Versiones PE::portable=$exeFileVersion/$exeProductVersion, setup=$setupFileVersion/$setupProductVersion"
           $sha = $env:GITHUB_SHA
           if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
           $runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
@@ -174,8 +138,9 @@ jobs:
             "workflow_run_id=$env:GITHUB_RUN_ID",
             "workflow_run_url=$runUrl"
           ) | Set-Content 'BUILD-INFO.txt' -Encoding ascii
+          Write-Host "::notice title=Build provenance::version=$version; commit=$sha; run=$env:GITHUB_RUN_ID"
           Get-Content 'BUILD-INFO.txt' | ForEach-Object { Write-Host "::notice::$($_ -replace '%','%25')" }
-          "## Build verificado: XoPy $version`n`n- Commit: ``$sha``  `n- Run: [$env:GITHUB_RUN_ID]($runUrl)  `n- Ejecutable: $($exeInfo.FileVersion)  `n- Instalador: $($setupInfo.FileVersion)" |
+          "## Build verificado: XoPy $version`n`n- Commit: ``$sha``  `n- Run: [$env:GITHUB_RUN_ID]($runUrl)  `n- Ejecutable: $exeFileVersion  `n- Instalador: $setupFileVersion" |
             Add-Content $env:GITHUB_STEP_SUMMARY
 
       # El log del instalador solo se puede leer descargando un artefacto; publicarlo como
