@@ -1257,7 +1257,7 @@ public sealed class CopyEngine
                     item.TransferredBytes = 0;
                 }
                 FileLog.Failure($"intento {attempt}", source, target, ex);
-                var win32 = ex.HResult & 0xFFFF;
+                var win32 = Win32ErrorCode(ex);
 
                 // ACCESO DENEGADO (5): casi siempre es el archivo de destino con el atributo
                 // de solo lectura, oculto o de sistema, o un trozo de copia anterior
@@ -1293,7 +1293,9 @@ public sealed class CopyEngine
                 // reintentar cuatro veces por archivo era lo que dejaba la segunda copia
                 // arrastrándose durante minutos para acabar fallando igual.
                 var transient = win32 is 32 or 33 or 64 or 1231 or 1232;
-                var hopeless = win32 is 2 or 3 or 5 or 87 or 123 or 161 or 206;
+                // Error 112 (disco lleno), 39 (handle disk full) y cuota excedida no se
+                // arreglan esperando: no se reintentan automáticamente; se pregunta al usuario.
+                var hopeless = IsNonRetryableErrorCode(win32);
                 if (transient && attempt <= 2)
                 {
                     await Task.Delay(250 * attempt, token).ConfigureAwait(false);
@@ -1330,6 +1332,13 @@ public sealed class CopyEngine
             }
         }
     }
+
+    internal static bool IsDiskFullErrorCode(int win32Code) => win32Code is 39 or 112 or 1295;
+
+    internal static bool IsNonRetryableErrorCode(int win32Code)
+        => IsDiskFullErrorCode(win32Code) || win32Code is 2 or 3 or 5 or 87 or 123 or 161 or 206;
+
+    private static int Win32ErrorCode(Exception ex) => ex.HResult & 0xFFFF;
 
     /// <summary>
     /// A partir de cuántos bytes merece la pena continuar una copia a medias en vez de
@@ -1400,6 +1409,7 @@ public sealed class CopyEngine
             try
             {
                 item.TransferredBytes = sourceLength;
+                Interlocked.Add(ref _doneBytes, sourceLength);
                 await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
                 MoveWithRetry(temp, target);
                 ApplyMetadata(source, target, options);
@@ -1410,12 +1420,16 @@ public sealed class CopyEngine
             catch (SkipRequestedException) { throw; }
             catch (Exception ex)
             {
+                // Si el problema es espacio, el trozo sí sirve para reanudar cuando haya
+                // sitio: no lo borres ni reinicies la copia.
+                if (IsDiskFullErrorCode(Win32ErrorCode(ex))) throw;
                 // APROVECHAR EL TROZO ANTERIOR ES UN ATAJO, NO UNA OBLIGACIÓN. Si ese
                 // archivo a medias no se puede leer, mover o verificar, se tira y se copia
                 // limpio: antes el mismo trozo roto hacía fallar el archivo en cada
                 // intento, para siempre.
                 FileLog.Write($"No se pudo aprovechar {temp} ({ex.Message}); se copia el archivo entero.");
                 TryDeleteFile(temp);
+                if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
                 existing = 0;
                 item.TransferredBytes = 0;
             }
@@ -1484,6 +1498,9 @@ public sealed class CopyEngine
             }
             catch (Exception ex)
             {
+                // Disco lleno: el camino administrado no puede arreglarlo y volvería a
+                // escribir el mismo archivo antes de preguntar al usuario.
+                if (IsDiskFullErrorCode(Win32ErrorCode(ex))) throw;
                 if (item.TransferredBytes > 0)
                 {
                     Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
@@ -1499,6 +1516,7 @@ public sealed class CopyEngine
             if (existing > 0)
             {
                 item.TransferredBytes = existing;
+                Interlocked.Add(ref _doneBytes, existing);
                 FileLog.Write($"Reanudando {temp} desde {existing} de {sourceLength} bytes");
                 await WriteFileAsync(source, temp, item, options, token, existing, true).ConfigureAwait(false);
             }
@@ -1512,7 +1530,8 @@ public sealed class CopyEngine
             keepTemp = true;
             throw;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException)
+        catch (Exception ex) when ((ex is UnauthorizedAccessException or IOException or NotSupportedException)
+                                   && !IsDiskFullErrorCode(Win32ErrorCode(ex)))
         {
             // SI EL TEMPORAL DA PROBLEMAS, SE TIRA Y SE COPIA DIRECTO. Antes, al reanudar
             // un trozo anterior cualquier fallo se daba por definitivo («no mezclamos una
@@ -1522,6 +1541,7 @@ public sealed class CopyEngine
             // «acceso denegado (5)» en CADA intento, una y otra vez. Ahora se descarta el
             // trozo y se copia el archivo entero, que es lo que el usuario quiere.
             TryDeleteFile(temp);
+            if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
             item.TransferredBytes = 0;
             FileLog.Write($"Temporal no disponible para {target}: {ex.Message}. Se copia directamente.");
             await WriteFileAsync(source, target, item, options, token).ConfigureAwait(false);
@@ -2596,8 +2616,8 @@ public sealed class CopyEngine
                    "Ciérralo y vuelve a intentarlo: XoPy reintenta automáticamente varias veces.";
         if (code == 1224)
             return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
-        if (code == 112)
-            return "No hay espacio suficiente en el disco de destino (error 112).";
+        if (IsDiskFullErrorCode(code))
+            return $"No hay espacio suficiente en el disco de destino (error {code}).";
         if (code == 1235)
             return "La copia se canceló.";
         if (code == 87 || code == 123)

@@ -897,7 +897,7 @@ public sealed partial class MainForm : Form
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
         // relleno recortado a la mitad y se mide con la letra de verdad.
         _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
-        _multiThreadButton.Size = new Size(BarLabelWidth(MultiThreadButtonWidth, IconLabelPadding, "16", "NO"), 36);
+        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.
@@ -1034,12 +1034,24 @@ public sealed partial class MainForm : Form
     private const int MultiThreadButtonWidth = 44;
 
     /// <summary>
-    /// Holgura de un botón que es SOLO icono y dos caracteres (el del rayo). Los botones
-    /// con texto largo necesitan 46 px de aire; este no, y con ellos quedaba el doble de
-    /// ancho de lo que pide su contenido. 18 px de icono + 4 de separación + 6+6 de
-    /// relleno = 34.
+    /// Mide el rayo y su cifra con la fuente real de la barra. El icono no cambia; si
+    /// Windows usa una escala de texto mayor, solo se ensancha lo imprescindible para que
+    /// «16» no quede cortado.
     /// </summary>
-    private const int IconLabelPadding = 24;
+    private static int MultiThreadButtonWidthFor(Font font, params string[] labels)
+    {
+        var width = MultiThreadButtonWidth;
+        try
+        {
+            var textWidth = labels.Length == 0 ? 0 : labels.Max(label =>
+                TextRenderer.MeasureText(label, font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width);
+            // 18 px de rayo + 4 de separación + 4 de relleno real del botón.
+            width = Math.Max(width, 18 + 4 + textWidth + 4);
+        }
+        catch { }
+        return width;
+    }
 
     /// <summary>Ancho fijo del botón que oculta y muestra la lista.</summary>
     private const int ListToggleButtonWidth = 124;
@@ -1127,14 +1139,9 @@ public sealed partial class MainForm : Form
     {
         "Añadir" => "Añadir archivos a la cola (Ctrl+O)",
         "Carpeta" => "Añadir una carpeta completa (Ctrl+Mayús+O)",
-        // Los tres botones de la transferencia se explican enteros: son solo icono y el
-        // globo es el único sitio donde se puede decir qué hacen.
-        "Copiar" => "COPIAR  (F5)\nEmpieza a copiar esta lista a la carpeta de destino.\n"
-                    + "Los archivos se quedan también en su sitio de origen.",
-        "Mover" => "MOVER  (Ctrl+F5)\nCopia esta lista al destino y, cuando cada archivo ha llegado bien,\n"
-                   + "borra el original. Es cortar y pegar.",
-        "Verificar" => "VERIFICAR  (F6)\nNo copia nada: comprueba que lo que ya está en el destino es idéntico\n"
-                       + "al origen, comparando el contenido archivo por archivo.",
+        "Copiar" => "Copia al destino y conserva el original. (F5)",
+        "Mover" => "Mueve al destino y borra el original al terminar. (Ctrl+F5)",
+        "Verificar" => "Compara origen y destino; no copia. (F6)",
         "Eliminar" => "Eliminar los archivos del disco (no es lo mismo que quitarlos de la lista)",
         "Saltar" => "Saltar el archivo que se está copiando",
         _ => text
@@ -3027,6 +3034,33 @@ public sealed partial class MainForm : Form
             Check(textos.Any(texto => texto.Contains("(continuación)", StringComparison.Ordinal)),
                 "el segundo tramo de la carpeta no se llama «(continuación)»");
 
+            // Seleccionar un archivo de la subcarpeta dentro del segundo tramo debe
+            // iluminar su cadena completa y también el tramo inicial de la raíz.
+            var hojaContinuacion = _items.FirstOrDefault(item => item.Kind == ItemKind.File && item.Name == "sub1.bin");
+            var filaContinuacion = hojaContinuacion is null
+                ? null
+                : _plan.FirstOrDefault(row => !row.Header && row.Item.Id == hojaContinuacion.Id);
+            if (hojaContinuacion is not null && filaContinuacion is not null)
+            {
+                _list.SelectedItems.Clear();
+                if (_rows.TryGetValue(hojaContinuacion.Id, out var row)) row.Selected = true;
+                UpdateHighlightChain();
+                var inicioGrupo = BlockAt(raizGrupo.Id, 0);
+                var continuaGrupo = BlockAt(raizGrupo.Id, 1);
+                var padreSub = hojaContinuacion.ParentId;
+                var cadenaCompleta = _highlightChain.Contains(raizGrupo.Id)
+                                     && padreSub is { } parent && _highlightChain.Contains(parent);
+                report.Add($"ruta_desde_continuacion=raiz:{inicioGrupo?.OnRoute},continuacion:{continuaGrupo?.OnRoute},"
+                    + $"cadena:{cadenaCompleta}");
+                Check(inicioGrupo is { OnRoute: true } && continuaGrupo is { OnRoute: true } && cadenaCompleta,
+                    "seleccionar una fila de continuación no señala la cadena hasta el tramo inicial");
+            }
+            else
+            {
+                Check(false, "no se encontró un archivo visible dentro de la subcarpeta de continuación");
+            }
+            _list.SelectedItems.Clear();
+
             List<string> ArchivosALaVista() => _list.Items.Cast<ListViewItem>()
                 .Select(fila => fila.Tag as TransferItem)
                 .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
@@ -4298,6 +4332,23 @@ public sealed partial class MainForm : Form
         var deFabrica = new AppSettings();
         report.Add($"sonido_de_fabrica={deFabrica.PlaySoundWhenDone},archivo:{(string.IsNullOrEmpty(deFabrica.FinishSoundFile) ? "el del sistema" : deFabrica.FinishSoundFile)}");
         Check(deFabrica.PlaySoundWhenDone, "el aviso sonoro al terminar sigue viniendo apagado de fábrica");
+        var mensajeDiscoLleno = CopyEngine.Describe(
+            new IOException("Write failed", unchecked((int)0x80070070)));
+        report.Add($"win32_112_no_reintenta={CopyEngine.IsNonRetryableErrorCode(112)},mensaje={mensajeDiscoLleno}");
+        Check(CopyEngine.IsDiskFullErrorCode(112) && CopyEngine.IsNonRetryableErrorCode(112),
+            "el error Win32 112 no se reconoce como falta de espacio no reintentable");
+        Check(mensajeDiscoLleno.Contains("error 112", StringComparison.Ordinal),
+            "el error Win32 112 no explica que falta espacio en el disco de destino");
+
+        // ══════════ nº 9: EL HISTORIAL CABE TAMBIÉN EN VENTANA ESTRECHA ══════════
+        foreach (var ancho in new[] { 0, 1, 260, 520, 820, 1280 })
+        {
+            var anchos = HistoryDialog.ColumnWidthsFor(ancho);
+            var suma = anchos.Sum();
+            report.Add($"historial_columnas_{ancho}=suma:{suma},origen:{anchos[3]},destino:{anchos[4]}");
+            Check(suma == ancho && anchos.All(width => width >= 0),
+                $"las columnas del historial ocupan {suma} px con {ancho} px disponibles");
+        }
     }
 
     /// <summary>
@@ -4390,6 +4441,12 @@ public sealed partial class MainForm : Form
         Check(mayorSalto <= 1,
             $"un solo toque movió el archivo {mayorSalto} filas de golpe (tienen que ser una, o cero al llegar arriba)");
         Check(saltos.Any(salto => salto == 1), "la flecha de subir no movió el archivo ni una sola fila");
+        var seleccionadoTrasMover = _list.SelectedItems.Cast<ListViewItem>()
+            .Any(row => (row.Tag as TransferItem)?.Id == suelto!.Id);
+        var enfocadoTrasMover = (_list.FocusedItem?.Tag as TransferItem)?.Id == suelto!.Id;
+        report.Add($"fila_movida_seleccionada={seleccionadoTrasMover},enfocada={enfocadoTrasMover}");
+        Check(seleccionadoTrasMover && enfocadoTrasMover,
+            "la fila movida perdió la selección o el foco después de reordenarla");
 
         // ══════════ nº 4: AL PRINCIPIO Y AL FINAL, DE UN GOLPE ══════════
         SelectRows(new[] { suelto!.Id });

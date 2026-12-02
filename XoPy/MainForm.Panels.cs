@@ -1855,6 +1855,27 @@ public sealed partial class MainForm
             owner = owner.Owner;
         }
 
+        // Si la fila elegida pertenece a una «(continuación)», también se ilumina el
+        // primer tramo de cada carpeta de su ruta. Así se puede seguir la cadena hasta la
+        // carpeta inicial aunque el archivo esté varias filas más abajo.
+        foreach (var routeFolder in _plan.Where(row => row.Header && row.OnRoute)
+                     .Select(row => row.Item.Id).Distinct().ToList())
+        {
+            var initial = _plan.FirstOrDefault(row => row.Header && row.Item.Id == routeFolder && !row.Continuation);
+            if (initial is null) continue;
+            initial.OnRoute = true;
+            _highlightChain.Add(initial.Item.Id);
+        }
+        if (target.Header)
+        {
+            var initial = _plan.FirstOrDefault(row => row.Header && row.Item.Id == target.Item.Id && !row.Continuation);
+            if (initial is not null)
+            {
+                initial.OnRoute = true;
+                _highlightChain.Add(initial.Item.Id);
+            }
+        }
+
         // Si lo marcado es una CARPETA, su propio tronco baja por todo su tramo: así se
         // ve de un vistazo hasta dónde llega ese bloque.
         if (target.Header && target.Expanded)

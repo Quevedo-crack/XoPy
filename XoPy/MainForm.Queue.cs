@@ -1346,6 +1346,9 @@ public sealed partial class MainForm
         if (_list is null) return;
         _rebuildCount++;
         var selectedIds = SelectedItems().Select(item => item.Id).ToHashSet();
+        var previouslyFocusedId = (_list.FocusedItem?.Tag as TransferItem)?.Id;
+        if (keepVisible is { } keptId) selectedIds.Add(keptId);
+        var focusId = keepVisible ?? previouslyFocusedId;
 
         // La posición de desplazamiento se guarda como ÍNDICE de la primera fila visible, no
         // como identificador: al mover un elemento, su fila cambia de sitio y anclarse a ella
@@ -1401,6 +1404,13 @@ public sealed partial class MainForm
             // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
             // seleccionado en cada repintado (y con ello el mover con las flechas).
             foreach (var row in marcadas) row.Selected = true;
+            // Reordenar no debe dejar la fila seleccionada sin foco: de lo contrario la
+            // siguiente tecla ↑/↓ actúa en otra parte o parece que se perdió la selección.
+            if (focusId is { } focus && _rows.TryGetValue(focus, out var focusedRow))
+            {
+                focusedRow.Focused = true;
+                try { _list.Focus(); } catch { }
+            }
             // AddRange vuelve a encender el dibujo al salir (lleva su propio
             // BeginUpdate/EndUpdate). Si la lista estaba congelada hay que volver a
             // apagarlo, o se ve el medio paso que tanto costó quitar.
@@ -2021,14 +2031,19 @@ public sealed partial class MainForm
             : selected.OrderByDescending(Sitio).ToList();
 
         var moved = 0;
+        Guid? keepFocused = null;
         foreach (var item in ordered)
-            if (MoveBlock(item, delta)) moved++;
+        {
+            if (!MoveBlock(item, delta)) continue;
+            moved++;
+            keepFocused ??= item.Id;
+        }
 
         if (moved == 0) { SetStatus("No se puede mover más: ya está en el extremo de la lista."); return; }
 
-        // Se pasa el elemento movido para que la lista NO salte a otra parte: se queda donde
-        // estaba y solo se desplaza si la fila se ha salido de la pantalla.
-        RebuildRows(ordered[0].Id);
+        // Se pasa el elemento que sí se movió para que la lista NO salte a otra parte:
+        // conserva la selección y el foco, y solo se desplaza si salió de la pantalla.
+        RebuildRows(keepFocused ?? ordered[0].Id);
         var recolocados = ApplyOrderToEngine();
         UpdateFooter();
         UpdateButtons();
@@ -2059,11 +2074,16 @@ public sealed partial class MainForm
         var order = InVisualOrder(selected);
 
         var moved = 0;
+        Guid? keepFocused = null;
         foreach (var item in order)
-            if (MoveBlockBefore(item, anchor)) moved++;
+        {
+            if (!MoveBlockBefore(item, anchor)) continue;
+            moved++;
+            keepFocused ??= item.Id;
+        }
 
         if (moved == 0) { SetStatus(top ? "Ya está al principio de la lista." : "Ya está al final de la lista."); return; }
-        RebuildRows(order[0].Id);
+        RebuildRows(keepFocused ?? order[0].Id);
         var llevados = ApplyOrderToEngine();
         UpdateFooter();
         UpdateButtons();
@@ -3486,8 +3506,9 @@ public sealed partial class MainForm
         if (_multiThreadButton is null) return;
         var on = _settings.MultiThreadCopy;
         _multiThreadButton.Text = MultiThreadLabel();
-        _multiThreadButton.ToolTipText = MultiThreadTooltip();
-        _multiThreadButton.AccessibleName = MultiThreadTooltip();
+        var tooltip = MultiThreadTooltip();
+        _multiThreadButton.ToolTipText = tooltip;
+        _multiThreadButton.AccessibleName = tooltip;
         // El estado se nota de TRES formas a la vez, que es lo que pedía el usuario:
         //   · el texto           «4»              frente a  «no»
         //   · el fondo           azul de acento   frente a  apagado
@@ -3496,6 +3517,8 @@ public sealed partial class MainForm
         _multiThreadButton.ForeColor = on ? Color.White : _palette.Muted;
         _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, on ? Color.White : _palette.Muted, 18);
         _multiThreadButton.Font = on ? _barFontBold : _barFont;
+        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO");
+        if (_multiThreadButton.Width != fittedWidth) _multiThreadButton.Width = fittedWidth;
     }
 
     /// <summary>
@@ -3703,8 +3726,13 @@ public sealed partial class MainForm
         }
 
         RebuildRows(sources[0].Id);
-        foreach (var source in sources)
-            if (_rows.TryGetValue(source.Id, out var row)) row.Selected = true;
+        foreach (var (source, index) in sources.Select((item, index) => (item, index)))
+        {
+            if (!_rows.TryGetValue(source.Id, out var row)) continue;
+            row.Selected = true;
+            if (index == 0) row.Focused = true;
+        }
+        try { _list.Focus(); } catch { }
         ApplyOrderToEngine();
         UpdateFooter();
         var first = sources[0];
@@ -3933,8 +3961,9 @@ public sealed partial class MainForm
             var detalle =
                 $"Faltan {Format.Bytes(requiredBytes - drive.AvailableFreeSpace)}.\n\n" +
                 "CONTINUAR DE TODOS MODOS\n" +
-                "Se copia en el orden de la lista hasta que la unidad se llene. Lo que entre, entra;\n" +
-                "a partir de ahí cada archivo dará error de disco lleno y quedará marcado en rojo.\n" +
+                "Se copia en el orden de la lista hasta que la unidad se llene. Si un archivo ya no\n" +
+                "cabe, XoPy no lo reintentará a ciegas: aplicará tu política de errores o te\n" +
+                "preguntará si quieres reintentar, omitir o detener.\n" +
                 "Úsalo si vas a hacer sitio mientras copia o si solo te importan los primeros.\n\n" +
                 "COPIAR SOLO LO QUE QUEPA\n" +
                 "XoPy aparta AHORA los archivos que no caben y copia el resto. No da ni un error:\n" +

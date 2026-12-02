@@ -1772,37 +1772,87 @@ internal sealed class HistoryDialog : Form
     }
 
     /// <summary>
-    /// REPARTE EL ANCHO Y NO DEJA NI UN HUECO. Las columnas de texto (qué, origen y
-    /// destino) se estiran con la ventana, y lo que sobre al final se lo come la columna
-    /// invisible del borde: esa franja es la que Windows pintaba de blanco.
+    /// Reparte las diez columnas dentro del ancho REAL disponible. En una ventana estrecha
+    /// se comprimen también las columnas numéricas; antes las tres de texto conservaban un
+    /// mínimo de 150 px y el historial acababa con una barra horizontal que ocultaba media
+    /// fila.
     /// </summary>
     private void FitDestinationColumn()
     {
         if (_list.Columns.Count < 11) return;
         var reserve = NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth + 2 : 0;
-        var available = _list.ClientSize.Width - reserve;
-        if (available <= 0) return;
-
-        // Lo que ocupan las columnas de ancho fijo (fecha, operación y todos los números).
-        var fijo = 116 + 80 + 74 + 80 + 86 + 76 + 118;
-        // …y lo que queda se reparte entre las tres de texto, con un mínimo decente para
-        // que nunca salgan en «…».
-        var flexible = Math.Max(3 * 150, available - fijo);
-        var queCabe = flexible * 30 / 100;
-        var origen = flexible * 35 / 100;
-        var destino = flexible - queCabe - origen;
-
+        var available = Math.Max(0, _list.ClientSize.Width - reserve);
+        var widths = ColumnWidthsFor(available);
         void Set(int column, int width)
         {
             if (_list.Columns[column].Width != width) _list.Columns[column].Width = width;
         }
 
-        Set(0, 116); Set(1, 80); Set(2, queCabe); Set(3, origen); Set(4, destino);
-        Set(5, 74); Set(6, 80); Set(7, 86); Set(8, 76); Set(9, 118);
+        for (var column = 0; column < widths.Length; column++) Set(column, widths[column]);
+        var used = widths.Sum();
+        Set(10, Math.Max(0, available - used));
+    }
 
-        var usado = 0;
-        for (var index = 0; index < 10; index++) usado += _list.Columns[index].Width;
-        Set(10, Math.Max(0, available - usado));
+    /// <summary>Anchuras de las diez columnas de datos; la suma nunca supera el hueco.</summary>
+    internal static int[] ColumnWidthsFor(int available)
+    {
+        var result = new int[10];
+        if (available <= 0) return result;
+
+        // Orden: Fecha, Operación, Qué, Origen, Destino, Archivos, Tamaño,
+        // Velocidad, Duración y Resultado.
+        int[] preferredFixed = { 116, 80, 74, 80, 86, 76, 118 };
+        int[] minimumFixed = { 88, 62, 52, 60, 68, 56, 88 };
+        const int minimumTextTotal = 270; // unos 90 px de media por cada ruta/descripción
+        const int preferredTextTotal = 450; // 150 px por cada texto
+        var minimumTotal = minimumFixed.Sum() + minimumTextTotal;
+        var preferredTotal = preferredFixed.Sum() + preferredTextTotal;
+
+        int fixedTotal;
+        int textTotal;
+        if (available < minimumTotal)
+        {
+            // Pantallas excepcionalmente estrechas: mantener todas las columnas y
+            // reducirlas proporcionalmente antes de permitir desplazamiento horizontal.
+            for (var i = 0; i < minimumFixed.Length; i++)
+                result[new[] { 0, 1, 5, 6, 7, 8, 9 }[i]] =
+                    (int)((long)available * minimumFixed[i] / minimumTotal);
+            fixedTotal = result.Sum();
+            textTotal = available - fixedTotal;
+        }
+        else
+        {
+            var blend = available >= preferredTotal
+                ? 1d
+                : (available - minimumTotal) / (double)(preferredTotal - minimumTotal);
+            var fixedColumns = new[] { 0, 1, 5, 6, 7, 8, 9 };
+            for (var i = 0; i < fixedColumns.Length; i++)
+                result[fixedColumns[i]] = minimumFixed[i]
+                    + (int)Math.Round((preferredFixed[i] - minimumFixed[i]) * blend);
+            fixedTotal = result.Sum();
+            textTotal = available - fixedTotal;
+        }
+
+        var textWidths = DistributeHistoryWidth(textTotal, new[] { 30, 35, 35 });
+        result[2] = textWidths[0];
+        result[3] = textWidths[1];
+        result[4] = textWidths[2];
+        return result;
+    }
+
+    private static int[] DistributeHistoryWidth(int total, int[] weights)
+    {
+        var result = new int[weights.Length];
+        if (total <= 0 || weights.Length == 0) return result;
+        var weightTotal = weights.Sum();
+        var assigned = 0;
+        for (var i = 0; i < weights.Length - 1; i++)
+        {
+            result[i] = (int)((long)total * weights[i] / weightTotal);
+            assigned += result[i];
+        }
+        result[^1] = total - assigned;
+        return result;
     }
 
     [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
