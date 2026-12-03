@@ -175,7 +175,6 @@ public sealed partial class MainForm : Form
     private Icon? _baseIcon;
     private bool _trayBuilt;
     private Icon? _percentIcon;
-    private bool _wasRunning;
     private bool _exitRequested;
     private bool _loadingUi;
     private bool _shown;

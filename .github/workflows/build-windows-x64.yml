@@ -503,6 +503,12 @@ jobs:
           $log = 'C:\install-test.txt'
           "inicio $(Get-Date -Format o)" | Set-Content $log
           try {
+            # Instalación limpia: un usuario nuevo no tiene restos. Las pruebas anteriores
+            # cierran XoPy a la fuerza; el fusible del gancho de teclado cuenta cada cierre sin
+            # limpiar y, tras dos, deja la integración apagada (y «Enviar a» sin crear).
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            Remove-Item (Join-Path $env:LOCALAPPDATA 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
             $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
@@ -597,6 +603,10 @@ jobs:
             $sendToLnk = Join-Path $sendToDir 'XoPy.lnk'
             $sendToExiste = Test-Path $sendToLnk
             "sendto_lnk=$sendToExiste" | Add-Content $log
+            $ajustesTxt = Get-Content (Join-Path $env:LOCALAPPDATA 'XoPy\settings.json') -Raw -ErrorAction SilentlyContinue
+            if ($ajustesTxt) { $ajustesTxt = $ajustesTxt -replace '\s+', ' ' }
+            "ajustes_al_arrancar=$ajustesTxt" | Add-Content $log
+            "gancho_marca=$(Test-Path (Join-Path $env:LOCALAPPDATA 'XoPy\gancho.marca'))" | Add-Content $log
             if (-not $sendToExiste) { throw 'Enviar a no tiene el acceso de XoPy tras arrancar la aplicación' }
             $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut($sendToLnk)
             "sendto_destino=$($acceso.TargetPath) args=$($acceso.Arguments)" | Add-Content $log

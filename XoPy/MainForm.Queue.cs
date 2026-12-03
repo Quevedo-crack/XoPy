@@ -3707,7 +3707,6 @@ public sealed partial class MainForm
         // Ver → Expandir todo).
         ExpandAll(false);
 
-        _wasRunning = true;
         UpdateButtons();
         if (_trayPauseItem is not null) _trayPauseItem.Text = "Pausar";
         SetStatus(operation switch
@@ -4609,10 +4608,6 @@ public sealed partial class MainForm
         // que los recuentos y el historial se hacen sobre la que ha copiado de verdad.
         var finishedList = ListOf(engine);
         var finishedItems = finishedList?.Items ?? _items;
-        // ¿Queda alguna OTRA copia en marcha? Mientras la haya, ni el título, ni la barra
-        // de tareas, ni «apagar al terminar» pueden darse por terminados.
-        var other = AnyEngineRunning;
-        if (!other) _wasRunning = false;
         UpdateButtons();
 
         _sessionBytes = engine.DoneBytes;
