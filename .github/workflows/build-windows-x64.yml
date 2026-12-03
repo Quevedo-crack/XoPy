@@ -393,7 +393,7 @@ jobs:
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de repetición no dejó informe' }
           $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
+          $lines | ForEach-Object { Write-Host $_; Write-Host "::notice title=Repetición::$($_ -replace '%','%25')" }
           if ($process.ExitCode -ne 0) { throw "La prueba de repetición falló: $($lines -join ' | ')" }
 
       - name: Probar los arreglos de la 2.6.7 (orden, cabecera y ventana)
@@ -406,7 +406,7 @@ jobs:
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
+          $lines | ForEach-Object { Write-Host $_; Write-Host "::notice title=Arreglos::$($_ -replace '%','%25')" }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
 
       # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
@@ -421,7 +421,7 @@ jobs:
           if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de operación mixta no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de operación mixta no dejó informe' }
           $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
+          $lines | ForEach-Object { Write-Host $_; Write-Host "::notice title=Operación mixta::$($_ -replace '%','%25')" }
           if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
 
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
@@ -436,7 +436,7 @@ jobs:
           if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba de cancelación no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de cancelación no dejó informe' }
           $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
+          $lines | ForEach-Object { Write-Host $_; Write-Host "::notice title=Cancelación::$($_ -replace '%','%25')" }
           if ($process.ExitCode -ne 0) { throw "La prueba de cancelación falló: $($lines -join ' | ')" }
 
       # Rendimiento: el mismo lote (8 × 64 MiB) con cada motor, cronometrado. Las cifras sirven
@@ -469,6 +469,7 @@ jobs:
             $segundos = [math]::Round($crono.Elapsed.TotalSeconds, 1)
             $mbs = if ($segundos -gt 0) { [math]::Round(($copiado / 1MB) / $crono.Elapsed.TotalSeconds, 1) } else { 0 }
             Write-Host "rendimiento_$motor=$mbs MB/s,segundos=$segundos,copiado=$copiado,esperado=$total"
+            Write-Host "::notice title=Rendimiento $motor::$mbs MB/s en $segundos s (copiado=$copiado, esperado=$total)"
             if ($copiado -ne $total) { throw "El motor $motor copió $copiado bytes de $total" }
             $resultados += "$motor $mbs MB/s"
           }

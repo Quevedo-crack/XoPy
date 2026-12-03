@@ -5431,17 +5431,20 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// PRUEBA DE CANCELACIÓN (--self-test-cancelar). Con cada motor copia un archivo de 1 GiB,
-    /// lo detiene a mitad y exige: que la copia se pare, que el archivo no quede completo, que
-    /// el elemento no se marque como terminado y que, después, XoPy siga copiando con ese
-    /// mismo motor. Si el proceso cae durante la parada, el resultado no llega a escribirse.
+    /// PRUEBA DE CANCELACIÓN (--self-test-cancelar). Con cada motor copia 3000 archivos
+    /// (750 MiB) y detiene la copia cuando ya hay varios terminados pero no todos. Exige que
+    /// la copia se pare, que no queden todos copiados, que los pendientes no figuren como
+    /// terminados y que, después, XoPy siga copiando con ese mismo motor. Muchos archivos
+    /// pequeños hacen que la parada caiga a mitad con cualquier motor, también con Robocopy,
+    /// que es demasiado rápido para una sola copia grande.
     /// </summary>
     private bool RunCancelSelfTest(string reportPath)
     {
         var report = new List<string>();
         var ok = true;
         var folder = Path.Combine(Path.GetTempPath(), "xopy-cancelar");
-        const long tamano = 1024L * 1024 * 1024;
+        const int archivos = 3000;
+        const int tamanoArchivo = 256 * 1024;
 
         void Check(bool condition, string error)
         {
@@ -5475,8 +5478,9 @@ public sealed partial class MainForm : Form
             var destino = Path.Combine(folder, "destino");
             Directory.CreateDirectory(origen);
             Directory.CreateDirectory(destino);
-            var grande = Path.Combine(origen, "grande.bin");
-            using (var fs = File.Create(grande)) fs.SetLength(tamano);
+            var bloque = new byte[tamanoArchivo];
+            for (var i = 1; i <= archivos; i++) File.WriteAllBytes(Path.Combine(origen, $"f{i:D4}.bin"), bloque);
+            report.Add($"archivos_origen={Directory.GetFiles(origen, "*.bin").Length}");
 
             foreach (var kind in new[] { CopyEngineKind.Native, CopyEngineKind.Managed, CopyEngineKind.Robocopy })
             {
@@ -5484,22 +5488,28 @@ public sealed partial class MainForm : Form
                 var destinoMotor = Path.Combine(destino, nombre);
                 Directory.CreateDirectory(destinoMotor);
                 // Con límite de velocidad los motores propios tienen tiempo de sobra para
-                // pararse a mitad; Robocopy no admite límite, así que es el más rápido.
-                _settings.SpeedLimitMiB = kind == CopyEngineKind.Robocopy ? 0 : 16;
+                // pararse a mitad; Robocopy no admite límite y se detiene por número de archivos.
+                _settings.SpeedLimitMiB = kind == CopyEngineKind.Robocopy ? 0 : 24;
                 _engineOverride = kind;
 
                 var lista = new TransferList { Name = "Cancelar " + nombre, Destination = destinoMotor };
                 _lists.Add(lista);
                 SwitchToList(lista);
                 _destination.Text = destinoMotor;
-                WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
+                WaitForQueueTask(AddPathsAsync(new[] { origen }, askDestination: false));
 
                 var motor = EngineOf(lista);
                 StartTransfer(OperationType.Copy);
                 var arranco = WaitUntil(() => motor.IsRunning, 15000);
                 Check(arranco, $"{nombre}: la copia no arrancó");
-                WaitUntil(() => motor.DoneBytes > 0, 15000);
-                Pump(700);
+
+                // Se detiene cuando ya hay algo copiado, pero no todo.
+                var aMitad = WaitUntil(() =>
+                {
+                    var hechos = Directory.GetFiles(destinoMotor, "*.bin", SearchOption.AllDirectories).Length;
+                    return hechos >= 20 && hechos < archivos;
+                }, 60000);
+                Check(aMitad, $"{nombre}: no se llegó a copiar a mitad antes de detenerla");
 
                 SwitchToList(lista);
                 var paroPedida = Environment.TickCount64;
@@ -5509,16 +5519,14 @@ public sealed partial class MainForm : Form
                 Pump(300);
                 Check(paro, $"{nombre}: la copia no se detuvo en 20 s");
 
-                var parcial = Path.Combine(destinoMotor, "grande.bin");
-                var tam = File.Exists(parcial) ? new FileInfo(parcial).Length : 0L;
-                var item = lista.Items.FirstOrDefault(candidate => candidate.Kind == ItemKind.File);
-                report.Add($"{nombre}: parada_s={segundos:0.0},tamano_parcial={tam},estado={item?.State}");
-                Check(tam < tamano, $"{nombre}: la copia terminó entera antes de poder detenerla (no se probó la cancelación)");
-                Check(item is null || item.State != ItemState.Completed,
-                    $"{nombre}: el archivo detenido figura como copiado");
+                var copiados = Directory.GetFiles(destinoMotor, "*.bin", SearchOption.AllDirectories).Length;
+                var pendientes = lista.Items.Count(item => item.Kind == ItemKind.File && item.State != ItemState.Completed);
+                report.Add($"{nombre}: parada_s={segundos:0.0},copiados_al_parar={copiados},pendientes={pendientes}");
+                Check(copiados < archivos, $"{nombre}: se copiaron todos los archivos antes de poder detenerla (no se probó la cancelación)");
+                Check(pendientes > 0, $"{nombre}: ningún archivo quedó pendiente tras detener la copia");
 
                 // XoPy sigue vivo y el mismo motor copia de nuevo un archivo pequeño.
-                var pequeno = Path.Combine(origen, $"{nombre.ToLowerInvariant()}.txt");
+                var pequeno = Path.Combine(folder, $"{nombre.ToLowerInvariant()}.txt");
                 File.WriteAllText(pequeno, "xopy");
                 var destinoTras = Path.Combine(destino, nombre + "-tras");
                 Directory.CreateDirectory(destinoTras);
