@@ -1875,45 +1875,67 @@ public sealed class CopyEngine
             // reanudar y la siguiente vuelta sumaba OTRA VEZ todo lo ya copiado al total:
             // el porcentaje y la velocidad se disparaban y el tiempo restante se volvía loco.
             var limitBase = 0L;
+            // Una excepción NO puede salir del callback de CopyFileExW: atravesar el código
+            // nativo tumba el proceso. Se captura aquí, se devuelve Cancel a Windows y la
+            // excepción se relanza en cuanto CopyFileExW retorna.
+            Exception? callbackError = null;
             var routine = new NativeMethods.CopyProgressRoutine((_, totalTransferred, _, _, _, _, _, _, _) =>
             {
-                token.ThrowIfCancellationRequested();
-                var pausedNow = _paused || IsItemPaused(item);
-                if (wasPaused && !pausedNow)
+                try
                 {
-                    // Al reanudar se descarta el tiempo en pausa del cálculo del límite.
-                    clock.Restart();
-                    limitBase = transferred;
+                    token.ThrowIfCancellationRequested();
+                    var pausedNow = _paused || IsItemPaused(item);
+                    if (wasPaused && !pausedNow)
+                    {
+                        // Al reanudar se descarta el tiempo en pausa del cálculo del límite.
+                        clock.Restart();
+                        limitBase = transferred;
+                    }
+                    wasPaused = pausedNow;
+                    WaitWhilePaused(item, token);
+                    if (ShouldSkip(item))
+                    {
+                        TakeSkip(item);
+                        return NativeMethods.CopyProgressResult.Cancel;
+                    }
+
+                    var delta = totalTransferred - transferred;
+                    if (delta > 0)
+                    {
+                        transferred = totalTransferred;
+                        Interlocked.Add(ref _doneBytes, delta);
+                        item.TransferredBytes = transferred;
+                    }
+
+                    if (options.SpeedLimitBytesPerSecond > 0)
+                    {
+                        var expected = (transferred - limitBase) * 1000d / options.SpeedLimitBytesPerSecond;
+                        var actual = clock.Elapsed.TotalMilliseconds;
+                        if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
+                    }
+                    return NativeMethods.CopyProgressResult.Continue;
                 }
-                wasPaused = pausedNow;
-                WaitWhilePaused(item, token);
-                if (ShouldSkip(item))
+                catch (Exception ex)
                 {
-                    TakeSkip(item);
+                    callbackError = ex;
                     return NativeMethods.CopyProgressResult.Cancel;
                 }
-
-                var delta = totalTransferred - transferred;
-                if (delta > 0)
-                {
-                    transferred = totalTransferred;
-                    Interlocked.Add(ref _doneBytes, delta);
-                    item.TransferredBytes = transferred;
-                }
-
-                if (options.SpeedLimitBytesPerSecond > 0)
-                {
-                    var expected = (transferred - limitBase) * 1000d / options.SpeedLimitBytesPerSecond;
-                    var actual = clock.Elapsed.TotalMilliseconds;
-                    if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
-                }
-                return NativeMethods.CopyProgressResult.Continue;
             });
 
-            if (!NativeMethods.CopyFileExW(source, target, routine, IntPtr.Zero, IntPtr.Zero, 0))
+            var copied = NativeMethods.CopyFileExW(source, target, routine, IntPtr.Zero, IntPtr.Zero, 0);
+            if (callbackError is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(callbackError).Throw();
+            }
+            if (!copied)
             {
                 var error = Marshal.GetLastWin32Error();
-                if (error == 1235) throw new SkipRequestedException();
+                // ERROR_REQUEST_ABORTED: lo ha pedido el callback. Si fue «Detener», es cancelación.
+                if (error == 1235)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new SkipRequestedException();
+                }
                 throw new IOException("CopyFileEx falló: " + new System.ComponentModel.Win32Exception(error).Message,
                     unchecked((int)0x80070000) | error);
             }

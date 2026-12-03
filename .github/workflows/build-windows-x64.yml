@@ -380,6 +380,35 @@ jobs:
             throw 'La vista Finalizados movió el scroll o alteró el orden al añadir/quitar filas'
           }
 
+      # Autopruebas de repetición (copiar, recopiar, mover, reintentar, borrar destino y
+      # detectar «cortar» del portapapeles) y de los arreglos de la 2.6.7. Antes existían en
+      # el programa, pero el flujo de CI solo ejecutaba la prueba de la cola.
+      - name: Probar repetición de copias y movimientos
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-repeticion.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de repetición no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($process.ExitCode -ne 0) { throw "La prueba de repetición falló: $($lines -join ' | ')" }
+
+      - name: Probar los arreglos de la 2.6.7 (orden, cabecera y ventana)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-arreglos.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
+
       - name: Comprobar el resultado
         shell: pwsh
         run: |
