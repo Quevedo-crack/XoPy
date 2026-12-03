@@ -409,6 +409,21 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
 
+      # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
+      # demás sigue copiándose (el caso «pego cortado en la misma lista»).
+      - name: Probar operación mixta (copiar y mover en la misma lista)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-mixta.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-mixta', $report) -PassThru
+          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de operación mixta no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de operación mixta no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
+
       - name: Comprobar el resultado
         shell: pwsh
         run: |

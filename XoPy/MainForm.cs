@@ -5435,6 +5435,118 @@ public sealed partial class MainForm : Form
     /// misma lista, mover y reintentar. Antes todo acababa en «Error» al 0 % porque se
     /// reprocesaban elementos ya completados cuyo origen ya no existía.
     /// </summary>
+    /// <summary>
+    /// PRUEBA DE OPERACIÓN MIXTA (--self-test-mixta). Copia 120 archivos y, con la copia en
+    /// marcha, pega 3 archivos «cortados» en la MISMA lista (igual que el cuadro de «esta
+    /// lista»). Al terminar, los cortados deben haberse movido y los copiados solo copiado.
+    /// </summary>
+    private bool RunMixedSelfTest(string reportPath)
+    {
+        var report = new List<string>();
+        var ok = true;
+        var folder = Path.Combine(Path.GetTempPath(), "xopy-mixta");
+
+        void Check(bool condition, string error)
+        {
+            if (condition) return;
+            report.Add("error=" + error);
+            ok = false;
+        }
+
+        void Pump(int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until) { Application.DoEvents(); Thread.Sleep(5); }
+        }
+
+        bool WaitUntil(Func<bool> condition, int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until)
+            {
+                if (condition()) return true;
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+            return condition();
+        }
+
+        try
+        {
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            var origen = Path.Combine(folder, "copiar");
+            var cortado = Path.Combine(folder, "cortar");
+            var destino = Path.Combine(folder, "destino");
+            Directory.CreateDirectory(origen);
+            Directory.CreateDirectory(cortado);
+            Directory.CreateDirectory(destino);
+            var relleno = new byte[64 * 1024];
+            for (var i = 1; i <= 120; i++) File.WriteAllBytes(Path.Combine(origen, $"c{i}.bin"), relleno);
+            for (var i = 1; i <= 3; i++) File.WriteAllBytes(Path.Combine(cortado, $"m{i}.bin"), new byte[4096]);
+
+            var lista = new TransferList { Name = "Mixta", Destination = destino };
+            _lists.Add(lista);
+            SwitchToList(lista);
+            _destination.Text = destino;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "*.bin"), askDestination: false));
+
+            // Velocidad limitada para que la copia dure lo bastante como para pegar encima.
+            _settings.SpeedLimitMiB = 2;
+            var motor = EngineOf(lista);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motor.IsRunning, 15000);
+
+            // Lo cortado entra en la lista que está copiando: se marca con SU operación y la
+            // tanda que sigue vuelve a la de la lista (copiar), igual que en el pegado real.
+            var antes = IdsOf(lista);
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(cortado, "*.bin"), lista, askDestination: false));
+            MarkAddedItems(lista, antes, OperationType.Move);
+            SetFollowUp(lista, BatchOperationOf(lista));
+            _settings.SpeedLimitMiB = 0;
+
+            var marcados = lista.Items.Count(item => item.RequestedOperation == OperationType.Move);
+            report.Add($"cortados_en_lista={marcados}");
+            Check(marcados == 3, $"los cortados no se marcaron como mover ({marcados} de 3)");
+
+            WaitUntil(() => Directory.GetFiles(destino, "*.bin").Length >= 123, 240000);
+            WaitForEngineIdle(60000);
+            Pump(500);
+
+            var copiados = Directory.GetFiles(destino, "c*.bin").Length;
+            var movidos = Directory.GetFiles(destino, "m*.bin").Length;
+            var cortadoRestante = Directory.GetFiles(cortado, "*.bin").Length;
+            var origenRestante = Directory.GetFiles(origen, "*.bin").Length;
+            report.Add($"copiados={copiados},movidos={movidos},cortado_restante={cortadoRestante},origen_restante={origenRestante}");
+            Check(copiados == 120, $"no se copiaron los 120 archivos de la lista ({copiados})");
+            Check(movidos == 3, $"los archivos cortados no llegaron al destino ({movidos} de 3)");
+            Check(cortadoRestante == 0, "el archivo cortado sigue en su origen: se copió en vez de moverse");
+            Check(origenRestante == 120, "un archivo que solo se copiaba perdió su original");
+
+            var operacionCopia = lista.Items.Where(item => item.Kind == ItemKind.File
+                && item.SourcePath.StartsWith(origen, StringComparison.OrdinalIgnoreCase))
+                .All(item => item.Operation == OperationType.Copy);
+            var operacionMover = lista.Items.Where(item => item.Kind == ItemKind.File
+                && item.SourcePath.StartsWith(cortado, StringComparison.OrdinalIgnoreCase))
+                .All(item => item.Operation == OperationType.Move);
+            report.Add($"operaciones_copia={operacionCopia},operaciones_mover={operacionMover}");
+            Check(operacionCopia, "algún archivo copiado quedó con operación de mover");
+            Check(operacionMover, "algún archivo cortado quedó con operación de copiar");
+        }
+        catch (Exception ex)
+        {
+            report.Add("excepcion=" + ex.GetType().Name + ": " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            _settings.SpeedLimitMiB = 0;
+        }
+
+        report.Add("resultado=" + (ok ? "OK" : "FALLO"));
+        try { File.WriteAllLines(reportPath, report); } catch { }
+        return ok;
+    }
+
     private bool RunRepeatSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -6356,6 +6468,16 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Prueba de operación mixta: lo cortado se mueve mientras la lista sigue copiando.
+        if (_startupRequest.SelfTestMixed)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "mixta.txt");
+            var mixedOk = RunMixedSelfTest(reportPath);
+            Environment.Exit(mixedOk ? 0 : 1);
+            return;
+        }
+
         // Prueba de los arreglos de la 2.6.7: también necesita la ventana lista, porque
         // comprueba la cabecera, los anchos de columna y el tamaño de la propia ventana.
         if (_startupRequest.SelfTestFixes)
@@ -7219,6 +7341,7 @@ public sealed partial class MainForm : Form
             && string.IsNullOrWhiteSpace(target.Destination)
             && !_startupRequest.Screenshot;
         var itemCountBeforeAdd = target?.Items.Count ?? 0;
+        var idsAntesDeAnadir = IdsOf(target);
         await AddPathsAsync(files, target, askDestination: false);
         if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
@@ -7247,7 +7370,10 @@ public sealed partial class MainForm : Form
             // El motor tiene la instantánea de la tanda actual; lo nuevo queda para la
             // siguiente. Conservar aquí Copiar/Mover evita que un «Cortar y pegar» que se
             // añade a una lista activa pierda la operación al esperar a que termine.
-            SetFollowUp(target, operation);
+            // Cada elemento conserva SU operación (cortado = mover). La tanda que sigue vuelve a
+            // la operación con la que corrió la lista, para no mover también lo que se copiaba.
+            MarkAddedItems(target, idsAntesDeAnadir, operation);
+            SetFollowUp(target, BatchOperationOf(target));
             var verb = operation == OperationType.Move ? "moverán" : "copiarán";
             SetStatus(EngineOf(target).IsPaused
                 ? $"{Format.Files(files.Count)} en «{target.DisplayName}» (EN PAUSA): se {verb} al reanudar."

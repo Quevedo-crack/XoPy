@@ -59,6 +59,14 @@ public sealed class TransferItem
     public string RelativePath { get; set; } = string.Empty;
     public string DestinationPath { get; set; } = string.Empty;
     public OperationType Operation { get; set; }
+
+    /// <summary>
+    /// Operación que el usuario eligió para ESTE elemento al añadirlo a una lista que ya
+    /// estaba copiando o en pausa (p. ej. un archivo cortado que entra en una lista de copias).
+    /// Se conserva hasta que el elemento se completa; si es null, manda la operación de la tanda.
+    /// </summary>
+    public OperationType? RequestedOperation { get; set; }
+
     public long SizeBytes { get; set; }
     public long TransferredBytes { get; set; }
     public ItemState State { get; set; } = ItemState.Pending;
@@ -476,6 +484,12 @@ public sealed class StartupRequest
     /// <summary>Prueba automática de la cola (--self-test-queue); no abre la ventana.</summary>
     public bool SelfTestQueue { get; set; }
 
+    /// <summary>
+    /// Prueba de operación mixta (--self-test-mixta): una lista copiando recibe un archivo
+    /// CORTADO y debe moverlo mientras lo demás se copia.
+    /// </summary>
+    public bool SelfTestMixed { get; set; }
+
     /// <summary>Prueba de repetición: copiar, recopiar y mover dos veces (--self-test-repeat).</summary>
     public bool SelfTestRepeat { get; set; }
 
@@ -536,6 +550,11 @@ public sealed class StartupRequest
                 case "--exit": request.ExitWhenDone = true; break;
                 case "--self-test-repeat":
                     request.SelfTestRepeat = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-mixta":
+                    request.SelfTestMixed = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;

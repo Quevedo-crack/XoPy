@@ -286,6 +286,31 @@ public sealed partial class MainForm
         return null;
     }
 
+    /// <summary>Ids de los elementos que ya hay en la lista (antes de añadir algo).</summary>
+    private static HashSet<Guid> IdsOf(TransferList? list) =>
+        list is null ? new HashSet<Guid>() : list.Items.Select(item => item.Id).ToHashSet();
+
+    /// <summary>
+    /// Marca con SU operación los elementos que se acaban de añadir a una lista que ya está en
+    /// marcha. Así, lo cortado se mueve y lo copiado se copia aunque la tanda sea de copia.
+    /// </summary>
+    private static void MarkAddedItems(TransferList? list, HashSet<Guid> before, OperationType operation)
+    {
+        if (list is null) return;
+        foreach (var item in list.Items)
+        {
+            if (before.Contains(item.Id) || item.State == ItemState.Completed) continue;
+            item.RequestedOperation = operation;
+        }
+    }
+
+    /// <summary>
+    /// Operación con la que corrió la última tanda de esta lista: es la que sigue mandando sobre
+    /// los elementos que no tienen operación propia (un fallido que se reintenta, por ejemplo).
+    /// </summary>
+    private OperationType BatchOperationOf(TransferList? list) =>
+        list is not null && _lastRunOfList.TryGetValue(list.Id, out var run) ? run.Operation : OperationType.Copy;
+
     private async Task DropIntoCopier(IReadOnlyList<string> paths)
     {
         EnsureDefaultList();
@@ -406,6 +431,7 @@ public sealed partial class MainForm
             SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
         }
 
+        var idsAntesDeSoltar = IdsOf(destinoLista);
         await AddPathsAsync(paths, destinoLista, askDestination: false);
         UpdateJobs();
         UpdateFooter();
@@ -442,8 +468,10 @@ public sealed partial class MainForm
         if (IsListRunning(destinoLista))
         {
             // Lo añadido a una lista que ya está copiando (o en pausa) se copia solo: al
-            // acabar la tanda de ahora arranca otra con lo que quedó pendiente.
-            SetFollowUp(destinoLista, OperationType.Copy);
+            // acabar la tanda de ahora arranca otra con lo que quedó pendiente. Lo arrastrado
+            // es copia siempre, aunque la tanda sea de mover.
+            MarkAddedItems(destinoLista, idsAntesDeSoltar, OperationType.Copy);
+            SetFollowUp(destinoLista, BatchOperationOf(destinoLista));
             SetStatus(EngineOf(destinoLista).IsPaused
                 ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» (EN PAUSA): se copiarán al reanudar."
                 : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copiarán al terminar la tanda de ahora.");
@@ -3501,6 +3529,9 @@ public sealed partial class MainForm
         if (skippedAlreadyThere > 0)
             SetStatus($"{Format.Files(skippedAlreadyThere)} ya estaban en el destino; se copian los demás.");
 
+        // Cada elemento usa SU operación si la eligió al añadirlo (cortado = mover, copiado = copiar);
+        // el resto sigue la operación de la tanda. Así una lista puede copiar y mover a la vez.
+        var anyMove = leaves.Any(leaf => (leaf.RequestedOperation ?? operation) == OperationType.Move);
         var required = RequiredBytes(leaves);
         var freeSpaceMode = FreeSpaceMode.Ignore;
         var availableFreeBytes = 0L;
@@ -3539,13 +3570,14 @@ public sealed partial class MainForm
         // En MOVER se guarda el origen antes de tocar el disco: si algo va mal y el usuario
         // necesita recuperar algo, queda una lista con las rutas exactas en
         // %LOCALAPPDATA%\XoPy\mover-*.txt (ubicación de los archivos que se van a mover).
-        if (operation == OperationType.Move)
+        if (anyMove)
         {
             try
             {
                 Directory.CreateDirectory(_store.DataFolder);
                 var listPath = Path.Combine(_store.DataFolder, $"mover-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
                 var lines = leaves
+                    .Where(item => (item.RequestedOperation ?? operation) == OperationType.Move)
                     .Where(item => item.Kind is ItemKind.File or ItemKind.DirectoryEntry)
                     .Select(item => item.SourcePath + " -> " + Path.Combine(destination, item.RelativePath))
                     .ToList();
@@ -3557,7 +3589,7 @@ public sealed partial class MainForm
 
         foreach (var leaf in leaves)
         {
-            leaf.Operation = operation;
+            leaf.Operation = leaf.RequestedOperation ?? operation;
             leaf.State = ItemState.Pending;
             leaf.TransferredBytes = 0;
             leaf.Error = null;
@@ -3570,7 +3602,7 @@ public sealed partial class MainForm
         // Las carpetas quedan como contenedor; su estado lo decide el resultado de sus hijos.
         foreach (var folder in _items.Where(item => item.Kind == ItemKind.Folder && item.State != ItemState.Completed))
         {
-            folder.Operation = operation;
+            folder.Operation = folder.RequestedOperation ?? operation;
             folder.TransferredBytes = 0;
             folder.DestinationPath = string.Empty;
         }
@@ -4632,8 +4664,12 @@ public sealed partial class MainForm
         // qué fue lo que no». Antes la barra ponía «Terminado con 3 errores» y había que
         // ir a buscar cuáles. Ahora se dicen las cuatro cifras de un tirón.
         var resumen = new StringBuilder();
+        // Una lista puede copiar y mover a la vez (lo cortado se mueve mientras lo demás se copia).
+        var movedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Move);
+        var copiedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Copy);
         resumen.Append(ranOperation switch
         {
+            _ when movedAny && copiedAny => "Copiados y movidos ",
             OperationType.Move => "Movidos ",
             OperationType.Test => "Verificados ",
             _ => "Copiados "
@@ -4708,7 +4744,7 @@ public sealed partial class MainForm
 
         if (failed == 0 && cancelled == 0) RunCompletionTask(failed);
 
-        if (ranOperation == OperationType.Move && failed == 0)
+        if ((ranOperation == OperationType.Move || movedAny) && failed == 0)
         {
             CleanupMovedSourceFolders();
             // Tras un «cortar y pegar» el portapapeles se queda con los archivos ya movidos:
