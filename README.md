@@ -151,6 +151,17 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.0
+
+**Copiar y mover a la vez, sin perder lo que ya se estaba copiando.**
+
+- **Operación por elemento.** Si con una lista copiando pegas un archivo cortado y lo añades a esa misma lista, ese archivo se mueve y el resto sigue copiándose. El arrastre siempre copia. La cabecera, el panel de estado y el historial dicen «Copiar y mover» cuando la lista hace las dos cosas.
+- **Detener sin tumbar XoPy.** Corregido un fallo de la copia nativa: al detenerla, la excepción salía del callback de `CopyFileExW` y podía cerrar el proceso. Ahora la parada llega a Windows como cancelación y la lista pasa al Historial.
+- **Pruebas automáticas ampliadas en cada compilación.** El workflow de Windows ejecuta `--self-test-repeat`, `--self-test-fixes`, `--self-test-mixta` (operación mixta) y `--self-test-cancelar` (detener a mitad con los tres motores, nativo, administrado y Robocopy, y seguir copiando después).
+- **«Enviar a» comprobado.** La instalación crea el acceso y la desinstalación no deja ningún `*XoPy*.lnk`.
+- **Rendimiento medido.** El workflow copia el mismo lote con cada motor y registra MB/s. Las cifras sirven para comparar motores en el mismo runner; no son garantía de velocidad en tu equipo.
+- **Versión 2.8.0** en el ejecutable, el instalador y los metadatos (`2.8.0.0`).
+
 ## Novedades de la versión 2.7.9
 
 **La cola se mantiene quieta mientras se copia.**

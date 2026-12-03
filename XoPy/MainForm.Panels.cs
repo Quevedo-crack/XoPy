@@ -771,7 +771,7 @@ public sealed partial class MainForm
         var stateText = waiting
             ? "Esperando"
             : running
-            ? _lastOperation switch
+            ? RunningMixed() ? "Copiando y moviendo" : _lastOperation switch
             {
                 OperationType.Move => "Moviendo",
                 OperationType.Delete => "Eliminando",
@@ -1008,12 +1008,24 @@ public sealed partial class MainForm
         Margin = new Padding(0)
     };
 
+    /// <summary>
+    /// ¿La lista que se ve está copiando Y moviendo a la vez? Pasa cuando se pega algo cortado
+    /// en una lista que ya copia: cada elemento lleva su operación y el texto general lo dice.
+    /// </summary>
+    private bool RunningMixed()
+    {
+        var active = _items.Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Running or ItemState.Paused or ItemState.Verifying).ToList();
+        return active.Any(item => item.Operation == OperationType.Move)
+            && active.Any(item => item.Operation == OperationType.Copy);
+    }
+
     private void UpdateStatusTab(double percent, long done, long total, string current)
     {
         if (_stOperation is null) return;
         var engine = ViewEngine;
         var running = engine.IsRunning;
-        var operationText = _lastOperation switch
+        var operationText = RunningMixed() ? "copiar y mover" : _lastOperation switch
         {
             OperationType.Move => "mover",
             OperationType.Delete => "eliminar",

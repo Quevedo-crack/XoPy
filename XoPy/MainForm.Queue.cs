@@ -4643,6 +4643,7 @@ public sealed partial class MainForm
         {
             FinishedAt = DateTime.Now,
             Operation = ranOperation,
+            Mixed = movedAny && copiedAny,
             Destination = string.IsNullOrWhiteSpace(ranDestination) ? _destination.Text.Trim() : ranDestination,
             FileCount = completed,
             Bytes = _sessionBytes,

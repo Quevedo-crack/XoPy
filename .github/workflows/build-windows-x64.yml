@@ -424,6 +424,56 @@ jobs:
           $lines | ForEach-Object { Write-Host $_ }
           if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
 
+      # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
+      # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
+      - name: Probar cancelación en los tres motores
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-cancelar.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cancelar', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba de cancelación no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de cancelación no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($process.ExitCode -ne 0) { throw "La prueba de cancelación falló: $($lines -join ' | ')" }
+
+      # Rendimiento: el mismo lote (8 × 64 MiB) con cada motor, cronometrado. Las cifras sirven
+      # para comparar motores en ESTE runner; no garantizan velocidad en otro equipo. Lo que sí
+      # se exige es que cada motor copie todos los bytes.
+      - name: Medir rendimiento de los motores de copia
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $base = Join-Path $env:TEMP 'xopy-rendimiento'
+          Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+          $origen = Join-Path $base 'origen'
+          New-Item -ItemType Directory -Force $origen | Out-Null
+          $bloque = New-Object byte[] (64MB)
+          for ($i = 1; $i -le 8; $i++) { [IO.File]::WriteAllBytes((Join-Path $origen "lote$i.bin"), $bloque) }
+          $total = (Get-ChildItem $origen -File | Measure-Object Length -Sum).Sum
+          $resultados = @()
+          foreach ($motor in @('native', 'managed', 'robocopy')) {
+            # Ninguna instancia de XoPy debe estar abierta: si la hay, la copia se entrega a ella
+            # y este proceso salería antes de tiempo.
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            $destino = Join-Path $base "destino-$motor"
+            Remove-Item $destino -Recurse -Force -ErrorAction SilentlyContinue
+            $crono = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath $exe -ArgumentList @($origen, '--to', $destino, '--engine', $motor, '--exit') -PassThru
+            if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "El motor $motor no terminó" }
+            $crono.Stop()
+            $copiado = [long]((Get-ChildItem $destino -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum)
+            $segundos = [math]::Round($crono.Elapsed.TotalSeconds, 1)
+            $mbs = if ($segundos -gt 0) { [math]::Round(($copiado / 1MB) / $crono.Elapsed.TotalSeconds, 1) } else { 0 }
+            Write-Host "rendimiento_$motor=$mbs MB/s,segundos=$segundos,copiado=$copiado,esperado=$total"
+            if ($copiado -ne $total) { throw "El motor $motor copió $copiado bytes de $total" }
+            $resultados += "$motor $mbs MB/s"
+          }
+          Write-Host "::notice title=Rendimiento de los motores (este runner)::$($resultados -join '; ')"
+
       - name: Comprobar el resultado
         shell: pwsh
         run: |
@@ -528,6 +578,19 @@ jobs:
             if (-not $after) { throw 'La aplicación borró la extensión Pegar al arrancar' }
             if (-not $inproc) { throw 'El instalador no registró la extensión Pegar' }
 
+            # «Enviar a → XoPy»: al arrancar debe existir el acceso y apuntar a XoPy.exe con
+            # --ask-destination. Si falta, el elemento del menú «Enviar a» no aparece.
+            $sendToDir = [Environment]::GetFolderPath('SendTo')
+            $sendToLnk = Join-Path $sendToDir 'XoPy.lnk'
+            $sendToExiste = Test-Path $sendToLnk
+            "sendto_lnk=$sendToExiste" | Add-Content $log
+            if (-not $sendToExiste) { throw 'Enviar a no tiene el acceso de XoPy tras arrancar la aplicación' }
+            $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut($sendToLnk)
+            "sendto_destino=$($acceso.TargetPath) args=$($acceso.Arguments)" | Add-Content $log
+            if (-not [string]::Equals($acceso.TargetPath, $exe, [StringComparison]::OrdinalIgnoreCase) -or $acceso.Arguments -notmatch '--ask-destination') {
+              throw 'El acceso de Enviar a no apunta a XoPy.exe --ask-destination'
+            }
+
             # Se crean datos de usuario para comprobar que la desinstalación NO deja restos
             # (settings.json, history.json, ultima-cola.xopyq, transfer.log).
             $dataDir = Join-Path $env:LOCALAPPDATA 'XoPy'
@@ -560,6 +623,9 @@ jobs:
             if ($pasteAfter) { $restos += 'pegar' }
             $runAfter = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy', $null)
             if ($runAfter) { $restos += 'autostart' }
+            $sendToRestos = @(Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue)
+            "sendto_restos=$($sendToRestos.Count)" | Add-Content $log
+            if ($sendToRestos.Count -gt 0) { $restos += 'sendto' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva

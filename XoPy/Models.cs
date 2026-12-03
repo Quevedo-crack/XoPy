@@ -147,6 +147,10 @@ public sealed class HistoryEntry
 {
     public DateTime FinishedAt { get; set; } = DateTime.Now;
     public OperationType Operation { get; set; }
+
+    /// <summary>La lista copió y movió a la vez (lo cortado se movió y lo demás se copió).</summary>
+    public bool Mixed { get; set; }
+
     public string Destination { get; set; } = string.Empty;
     public int FileCount { get; set; }
     public long Bytes { get; set; }
@@ -185,7 +189,7 @@ public sealed class HistoryEntry
     public double BytesPerSecond => Seconds > 0.05 ? Bytes / Seconds : 0;
 
     [JsonIgnore]
-    public string OperationText => Operation switch
+    public string OperationText => Mixed ? "Copiar y mover" : Operation switch
     {
         OperationType.Move => "Mover",
         OperationType.Delete => "Eliminar",
@@ -490,6 +494,12 @@ public sealed class StartupRequest
     /// </summary>
     public bool SelfTestMixed { get; set; }
 
+    /// <summary>
+    /// Prueba de cancelación (--self-test-cancelar): detiene una copia grande a mitad con cada
+    /// motor (nativo, administrado y Robocopy) y comprueba que se detiene sin cerrar XoPy.
+    /// </summary>
+    public bool SelfTestCancel { get; set; }
+
     /// <summary>Prueba de repetición: copiar, recopiar y mover dos veces (--self-test-repeat).</summary>
     public bool SelfTestRepeat { get; set; }
 
@@ -550,6 +560,11 @@ public sealed class StartupRequest
                 case "--exit": request.ExitWhenDone = true; break;
                 case "--self-test-repeat":
                     request.SelfTestRepeat = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-cancelar":
+                    request.SelfTestCancel = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;
