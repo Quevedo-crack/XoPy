@@ -177,8 +177,6 @@ public sealed partial class MainForm : Form
     private Icon? _percentIcon;
     private bool _wasRunning;
     private bool _exitRequested;
-    /// <summary>Decisión tomada en el diálogo de espacio insuficiente para esta copia.</summary>
-    private FreeSpaceMode _freeSpaceMode = FreeSpaceMode.Ignore;
     private bool _loadingUi;
     private bool _shown;
     /// <summary>La interfaz está construida y los controles existen (fin de OnShown).</summary>
@@ -2855,6 +2853,228 @@ public sealed partial class MainForm : Form
             var arbol = QueueSelfTest();
             report.Add("arbol=" + arbol.Replace("\r", string.Empty).Replace("\n", " | "));
             if (!arbol.StartsWith("OK", StringComparison.Ordinal)) ok = false;
+
+            // El modo «solo lo que quepa» tiene que respetar el orden, sumar bytes y tratar
+            // cero bytes libres como presupuesto cero (no como «no se pudo consultar»).
+            var fitA = new TransferItem { SizeBytes = 6 };
+            var fitB = new TransferItem { SizeBytes = 7 };
+            var fitC = new TransferItem { SizeBytes = 4 };
+            var fitZero = new TransferItem { SizeBytes = 0 };
+            var fit = SelectItemsThatFit(new[] { fitA, fitB, fitC, fitZero }, 10);
+            var noSpace = SelectItemsThatFit(new[] { fitA, fitB, fitZero }, 0);
+            var fitOk = fit.Kept.SequenceEqual(new[] { fitA, fitC, fitZero })
+                        && fit.Dropped.SequenceEqual(new[] { fitB })
+                        && noSpace.Kept.SequenceEqual(new[] { fitZero })
+                        && noSpace.Dropped.SequenceEqual(new[] { fitA, fitB })
+                        && RequiredBytes(new[] { fitA, fitB, fitC }) == 17;
+            report.Add($"espacio_fit=orden:{fitOk},con_cero:{noSpace.Kept.Count} dentro/{noSpace.Dropped.Count} fuera");
+            if (!fitOk) { report.Add("error=el filtro de espacio no ajustó archivos y bytes"); ok = false; }
+
+            bool WaitForTestEngine(CopyEngine engine, int timeoutMs)
+            {
+                var deadline = Environment.TickCount64 + timeoutMs;
+                while (engine.IsRunning && Environment.TickCount64 < deadline)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(10);
+                }
+                return !engine.IsRunning;
+            }
+
+            var transferEdgeRoot = Path.Combine(folder, "transfer-edge-" + Guid.NewGuid().ToString("N"));
+            string? otherVolumeFolder = null;
+            Directory.CreateDirectory(transferEdgeRoot);
+            try
+            {
+                // Mover una ruta sobre sí misma es un no-op: no se crea «(1)», no hay error
+                // y el archivo original permanece intacto.
+                var sameFolder = Path.Combine(transferEdgeRoot, "same");
+                Directory.CreateDirectory(sameFolder);
+                var samePath = Path.Combine(sameFolder, "keep.bin");
+                var sameBytes = new byte[] { 1, 3, 5, 7, 9 };
+                File.WriteAllBytes(samePath, sameBytes);
+                var sameItem = new TransferItem
+                {
+                    Kind = ItemKind.File,
+                    Operation = OperationType.Move,
+                    SourcePath = samePath,
+                    RelativePath = Path.GetFileName(samePath),
+                    SizeBytes = sameBytes.Length,
+                    State = ItemState.Pending
+                };
+                var sameEngine = new CopyEngine();
+                var sameStarted = sameEngine.Start(new[] { sameItem }, new EngineOptions
+                {
+                    Destination = sameFolder,
+                    Conflict = ConflictPolicy.Rename,
+                    OnError = ErrorPolicy.Abort,
+                    Parallelism = 1,
+                    PreserveTimestamps = false
+                });
+                var sameEnded = sameStarted && WaitForTestEngine(sameEngine, 10000);
+                var sameMoveOk = sameEnded && sameItem.State == ItemState.Skipped && sameEngine.Errors == 0
+                                 && File.Exists(samePath)
+                                 && File.ReadAllBytes(samePath).AsSpan().SequenceEqual(sameBytes)
+                                 && !File.Exists(Path.Combine(sameFolder, "keep (1).bin"));
+                report.Add($"mover_misma_ruta=inició:{sameStarted},fin:{sameEnded},estado:{sameItem.State},ok:{sameMoveOk}");
+                if (!sameMoveOk) { report.Add("error=mover a la misma ruta creó un duplicado o dio error"); ok = false; }
+
+                // Si una copia adicional apunta a otra carpeta, el archivo también se escribe
+                // allí, pero no se borra el original que era uno de los destinos solicitados.
+                var sameSecondaryFolder = Path.Combine(transferEdgeRoot, "same-secondary");
+                Directory.CreateDirectory(sameSecondaryFolder);
+                var sameMultiItem = new TransferItem
+                {
+                    Kind = ItemKind.File,
+                    Operation = OperationType.Move,
+                    SourcePath = samePath,
+                    RelativePath = Path.GetFileName(samePath),
+                    SizeBytes = sameBytes.Length,
+                    State = ItemState.Pending
+                };
+                var sameMultiEngine = new CopyEngine();
+                var sameMultiStarted = sameMultiEngine.Start(new[] { sameMultiItem }, new EngineOptions
+                {
+                    Destination = sameFolder,
+                    Destinations = new List<string> { sameSecondaryFolder },
+                    Conflict = ConflictPolicy.Rename,
+                    OnError = ErrorPolicy.Abort,
+                    Parallelism = 1,
+                    PreserveTimestamps = false
+                });
+                var sameMultiEnded = sameMultiStarted && WaitForTestEngine(sameMultiEngine, 10000);
+                var secondaryCopy = Path.Combine(sameSecondaryFolder, Path.GetFileName(samePath));
+                var sameMultiOk = sameMultiEnded && sameMultiItem.State == ItemState.Completed
+                                  && sameMultiEngine.Errors == 0 && File.Exists(samePath)
+                                  && File.ReadAllBytes(samePath).AsSpan().SequenceEqual(sameBytes)
+                                  && File.Exists(secondaryCopy)
+                                  && File.ReadAllBytes(secondaryCopy).AsSpan().SequenceEqual(sameBytes);
+                report.Add($"mover_destino_mismo_mas_adicional=inició:{sameMultiStarted},fin:{sameMultiEnded},estado:{sameMultiItem.State},ok:{sameMultiOk}");
+                if (!sameMultiOk) { report.Add("error=el movimiento múltiple borró un origen que también era destino"); ok = false; }
+
+                // En otra unidad se fuerza el camino de copiar + confirmar. Si ya existe un
+                // archivo distinto con igual tamaño, hay que validar el nombre resuelto
+                // «(1)», no confundirlo con el conflicto original ni borrar el origen por error.
+                var sourceVolume = Path.GetPathRoot(transferEdgeRoot);
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (!drive.IsReady || string.Equals(drive.RootDirectory.FullName, sourceVolume, StringComparison.OrdinalIgnoreCase)) continue;
+                    var candidate = Path.Combine(drive.RootDirectory.FullName, "xopy-move-check-" + Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        Directory.CreateDirectory(candidate);
+                        otherVolumeFolder = candidate;
+                        break;
+                    }
+                    catch { }
+                }
+                if (otherVolumeFolder is null)
+                {
+                    report.Add("mover_conflicto_resuelto=omitido (no hay otra unidad escribible)");
+                }
+                else
+                {
+                    var sourceFolder = Path.Combine(transferEdgeRoot, "source");
+                    var destinationFolder = Path.Combine(otherVolumeFolder, "destination");
+                    Directory.CreateDirectory(sourceFolder);
+                    Directory.CreateDirectory(destinationFolder);
+                    var sourcePath = Path.Combine(sourceFolder, "rename.bin");
+                    var destinationPath = Path.Combine(destinationFolder, "rename.bin");
+                    var payload = Enumerable.Range(0, 32_123).Select(index => (byte)(index * 37 % 251)).ToArray();
+                    var oldTarget = Enumerable.Repeat((byte)0xA5, payload.Length).ToArray();
+                    File.WriteAllBytes(sourcePath, payload);
+                    File.WriteAllBytes(destinationPath, oldTarget);
+                    var renameItem = new TransferItem
+                    {
+                        Kind = ItemKind.File,
+                        Operation = OperationType.Move,
+                        SourcePath = sourcePath,
+                        RelativePath = Path.GetFileName(sourcePath),
+                        SizeBytes = payload.Length,
+                        State = ItemState.Pending
+                    };
+                    var renameEngine = new CopyEngine();
+                    var renameStarted = renameEngine.Start(new[] { renameItem }, new EngineOptions
+                    {
+                        Destination = destinationFolder,
+                        Conflict = ConflictPolicy.Rename,
+                        OnError = ErrorPolicy.Abort,
+                        Parallelism = 1,
+                        PreserveTimestamps = false
+                    });
+                    var renameEnded = renameStarted && WaitForTestEngine(renameEngine, 20000);
+                    var renamedTarget = Path.Combine(destinationFolder, "rename (1).bin");
+                    var renameOk = renameEnded && renameItem.State == ItemState.Completed && renameEngine.Errors == 0
+                                   && !File.Exists(sourcePath)
+                                   && File.ReadAllBytes(destinationPath).AsSpan().SequenceEqual(oldTarget)
+                                   && File.Exists(renamedTarget)
+                                   && File.ReadAllBytes(renamedTarget).AsSpan().SequenceEqual(payload);
+                    report.Add($"mover_conflicto_resuelto=inició:{renameStarted},fin:{renameEnded},estado:{renameItem.State},ok:{renameOk}");
+                    if (!renameOk) { report.Add("error=el movimiento no confirmó el destino renombrado correctamente"); ok = false; }
+                    try { Directory.Delete(otherVolumeFolder, true); } catch { }
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(transferEdgeRoot, true); } catch { }
+                if (otherVolumeFolder is not null)
+                    try { Directory.Delete(otherVolumeFolder, true); } catch { }
+            }
+
+            // Caso de estrés basado en la captura: 137.399 archivos bajo una carpeta plegada.
+            // Es solo el tamaño de esta prueba, NO un máximo del producto: se exige que entren
+            // todos en la cola ordenada, que los empates conserven su orden y que la vista siga
+            // compacta sin desplegar cientos de miles de filas de golpe.
+            const int scaleFiles = 137_399;
+            var largeFolder = new TransferItem
+            {
+                Kind = ItemKind.Folder,
+                Name = "carpeta-grande",
+                SourcePath = @"X:\carpeta-grande",
+                RelativePath = "carpeta-grande",
+                State = ItemState.Pending,
+                IsExpanded = false
+            };
+            var largeItems = new List<TransferItem>(scaleFiles);
+            for (var index = 1; index <= scaleFiles; index++)
+                largeItems.Add(new TransferItem
+                {
+                    Kind = ItemKind.File,
+                    Name = $"archivo-{index:D6}.bin",
+                    SourcePath = $@"X:\carpeta-grande\archivo-{index:D6}.bin",
+                    RelativePath = Path.Combine("carpeta-grande", $"archivo-{index:D6}.bin"),
+                    ParentId = largeFolder.Id,
+                    SizeBytes = index % 97,
+                    SizeKnown = true,
+                    State = ItemState.Pending
+                });
+            _items.Add(largeFolder);
+            _items.AddRange(largeItems);
+            RebuildRows();
+            _list.SelectedItems.Clear();
+            if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) largeFolderRow.Selected = true;
+            var largeSortClock = Stopwatch.StartNew();
+            SortAllFilesBySize(invert: true);
+            largeSortClock.Stop();
+            var expectedLargeOrder = largeItems.OrderByDescending(item => item.SizeBytes).Select(item => item.Id);
+            var largeOrderOk = _visualOrder.Count == scaleFiles + 1
+                               && _visualOrder.Take(scaleFiles).SequenceEqual(expectedLargeOrder)
+                               && _visualOrder[^1] == largeFolder.Id;
+            var compactRows = _list.Items.Count <= 2000;
+            var selectionKept = _list.SelectedItems.Cast<ListViewItem>()
+                .Any(row => row.Tag is TransferItem selected && selected.Id == largeFolder.Id);
+            report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept}");
+            if (!largeOrderOk || !compactRows || !selectionKept)
+            {
+                report.Add("error=la lista grande perdió elementos, estabilidad, selección o respuesta de la ventana");
+                ok = false;
+            }
+            _items.Clear();
+            _visualOrder.Clear();
+            _list.Items.Clear();
+            _rows.Clear();
+            _plan.Clear();
+            _planOf.Clear();
         }
         catch (Exception ex)
         {
