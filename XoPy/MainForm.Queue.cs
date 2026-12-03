@@ -4632,6 +4632,9 @@ public sealed partial class MainForm
             ranDestination = apuntado.Destination;
         }
 
+        // Una lista puede copiar y mover a la vez (lo cortado se mueve mientras lo demás se copia).
+        var movedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Move);
+        var copiedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Copy);
         var ownItems = finishedList?.Items ?? _items;
         var sinCopiar = ownItems.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) != QueueView.Finished);
         // ¿ESTA LISTA LA PARÓ EL USUARIO? Se mira (y se tacha de la lista de paradas) UNA
@@ -4665,9 +4668,6 @@ public sealed partial class MainForm
         // qué fue lo que no». Antes la barra ponía «Terminado con 3 errores» y había que
         // ir a buscar cuáles. Ahora se dicen las cuatro cifras de un tirón.
         var resumen = new StringBuilder();
-        // Una lista puede copiar y mover a la vez (lo cortado se mueve mientras lo demás se copia).
-        var movedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Move);
-        var copiedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Copy);
         resumen.Append(ranOperation switch
         {
             _ when movedAny && copiedAny => "Copiados y movidos ",

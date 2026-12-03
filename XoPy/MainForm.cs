@@ -5431,11 +5431,6 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// Reproduce el fallo de la captura 15: copiar una carpeta, volver a pulsar Copiar con la
-    /// misma lista, mover y reintentar. Antes todo acababa en «Error» al 0 % porque se
-    /// reprocesaban elementos ya completados cuyo origen ya no existía.
-    /// </summary>
-    /// <summary>
     /// PRUEBA DE CANCELACIÓN (--self-test-cancelar). Con cada motor copia un archivo de 1 GiB,
     /// lo detiene a mitad y exige: que la copia se pare, que el archivo no quede completo, que
     /// el elemento no se marque como terminado y que, después, XoPy siga copiando con ese
@@ -5667,6 +5662,11 @@ public sealed partial class MainForm : Form
         return ok;
     }
 
+    /// <summary>
+    /// Reproduce el fallo de la captura 15: copiar una carpeta, volver a pulsar Copiar con la
+    /// misma lista, mover y reintentar. Antes todo acababa en «Error» al 0 % porque se
+    /// reprocesaban elementos ya completados cuyo origen ya no existía.
+    /// </summary>
     private bool RunRepeatSelfTest(string reportPath)
     {
         var report = new List<string>();
