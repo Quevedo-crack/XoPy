@@ -1909,7 +1909,11 @@ public sealed class CopyEngine
 
                     if (options.SpeedLimitBytesPerSecond > 0)
                     {
-                        var expected = (transferred - limitBase) * 1000d / options.SpeedLimitBytesPerSecond;
+                        // El límite es del TOTAL, igual que en el camino administrado: con varios
+                        // archivos a la vez cada uno se frena con su parte. Antes cada archivo
+                        // iba al límite completo y, con paralelismo, el freno no frenaba nada.
+                        var share = Math.Max(1, options.SpeedLimitBytesPerSecond / Math.Max(1, options.Parallelism));
+                        var expected = (transferred - limitBase) * 1000d / share;
                         var actual = clock.Elapsed.TotalMilliseconds;
                         if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
                     }
