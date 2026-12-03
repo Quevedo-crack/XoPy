@@ -450,9 +450,9 @@ internal sealed class OptionsDialog : Form
         _replaceCopier = Check("Sustituir el copiador de Windows: Ctrl+V y Mayús+Insert en el Explorador abren XoPy",
             settings.ReplaceWindowsCopier);
         _askWhenBusy = Check("Al añadir o soltar con una copia en marcha, preguntar en qué lista van", settings.AskWhenBusy);
-        // De fábrica DESMARCADA: pegar arranca directamente con lo que hay en el
-        // portapapeles, sin cuadros por el medio.
-        _askWhenPasting = Check("Al pegar, preguntar en qué lista van los archivos", settings.AskWhenPasting);
+        // Solo pregunta cuando ya hay una copia activa; en una XoPy inactiva el pegado
+        // sigue siendo inmediato. De fábrica se activa para evitar mezclar transferencias.
+        _askWhenPasting = Check("Al pegar si hay otra copia activa, preguntar a qué lista añadir", settings.AskWhenPasting);
         _showFullPath = Check("Mostrar la ruta completa de cada archivo en la lista", settings.ShowFullPath);
 
         _sound = Check("Reproducir un sonido al terminar", settings.PlaySoundWhenDone);
@@ -1581,16 +1581,16 @@ internal sealed class HistoryDialog : Form
         // La última columna sin título NO es un adorno: es la que se come el hueco que
         // sobra a la derecha. Sin ella, esa franja no pertenece a ninguna columna y
         // Windows la pinta con el color del sistema: la raya blanca de la captura.
-        _list.Columns.Add("Fecha", 116);
-        _list.Columns.Add("Operación", 80);
-        _list.Columns.Add("Qué se copiaba", 190);
-        _list.Columns.Add("Origen", 230);
-        _list.Columns.Add("Destino", 230);
-        _list.Columns.Add("Archivos", 74, HorizontalAlignment.Right);
-        _list.Columns.Add("Tamaño", 80, HorizontalAlignment.Right);
-        _list.Columns.Add("Velocidad", 86, HorizontalAlignment.Right);
-        _list.Columns.Add("Duración", 76, HorizontalAlignment.Right);
-        _list.Columns.Add("Resultado", 118);
+        _list.Columns.Add("Fecha", 136);
+        _list.Columns.Add("Operación", 94);
+        _list.Columns.Add("Qué se copiaba", 176);
+        _list.Columns.Add("Origen", 155);
+        _list.Columns.Add("Destino", 187);
+        _list.Columns.Add("Archivos", 76, HorizontalAlignment.Right);
+        _list.Columns.Add("Tamaño", 98, HorizontalAlignment.Right);
+        _list.Columns.Add("Velocidad", 108, HorizontalAlignment.Right);
+        _list.Columns.Add("Duración", 82, HorizontalAlignment.Right);
+        _list.Columns.Add("Resultado", 142);
         _list.Columns.Add(string.Empty, 0);
         _list.DrawColumnHeader += (_, e) =>
         {
@@ -1601,7 +1601,7 @@ internal sealed class HistoryDialog : Form
             var headerText = e.Header?.Text ?? string.Empty;
             var alignment = e.Header?.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left;
             TextRenderer.DrawText(e.Graphics, headerText, _headerFont,
-                Rectangle.Inflate(e.Bounds, -10, 0), palette.Muted,
+                Rectangle.Inflate(e.Bounds, -6, 0), palette.Muted,
                 alignment | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         // Las filas se pintan a mano: con DrawDefault el ListView usaba los colores del
@@ -1799,12 +1799,14 @@ internal sealed class HistoryDialog : Form
         var result = new int[10];
         if (available <= 0) return result;
 
-        // Orden: Fecha, Operación, Qué, Origen, Destino, Archivos, Tamaño,
-        // Velocidad, Duración y Resultado.
-        int[] preferredFixed = { 116, 80, 74, 80, 86, 76, 118 };
-        int[] minimumFixed = { 88, 62, 52, 60, 68, 56, 88 };
-        const int minimumTextTotal = 270; // unos 90 px de media por cada ruta/descripción
-        const int preferredTextTotal = 450; // 150 px por cada texto
+        // Orden de las columnas fijas: Fecha, Operación, Archivos, Tamaño, Velocidad,
+        // Duración y Resultado. Se reservan anchos legibles para los encabezados y los
+        // valores completos (fecha con hora, tamaño/velocidad y resultado) antes de repartir
+        // el resto entre «Qué», Origen y Destino.
+        int[] preferredFixed = { 136, 94, 76, 98, 108, 82, 142 };
+        int[] minimumFixed = { 112, 78, 60, 74, 84, 66, 112 };
+        const int minimumTextTotal = 300; // al menos 100 px para cada descripción/ruta
+        const int preferredTextTotal = 500; // anchos cómodos para nombres y destinos
         var minimumTotal = minimumFixed.Sum() + minimumTextTotal;
         var preferredTotal = preferredFixed.Sum() + preferredTextTotal;
 
@@ -1833,7 +1835,7 @@ internal sealed class HistoryDialog : Form
             textTotal = available - fixedTotal;
         }
 
-        var textWidths = DistributeHistoryWidth(textTotal, new[] { 30, 35, 35 });
+        var textWidths = DistributeHistoryWidth(textTotal, new[] { 34, 30, 36 });
         result[2] = textWidths[0];
         result[3] = textWidths[1];
         result[4] = textWidths[2];

@@ -6122,7 +6122,7 @@ public sealed partial class MainForm : Form
                 Retry();
                 return;
             }
-            await HandleExternalFiles(files, destination, move);
+            await HandleExternalFiles(files, destination, move, isPaste: true);
         }
         catch (NullReferenceException ex)
         {
@@ -6847,23 +6847,14 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// Pregunta al usuario a qué lista de copia añadir los archivos recibidos. Respeta el estilo
-    /// visual de la aplicación. Devuelve null si el usuario cancela.
+    /// Decide dónde van los archivos que llegan de fuera cuando no se muestra un diálogo de
+    /// selección por transferencia ocupada. Una lista vacía se reutiliza; una lista inactiva
+    /// con el mismo destino también, mientras que una lista ocupada/terminada o un destino
+    /// distinto usa una lista nueva (salvo que los mismos archivos ya estén pendientes en una
+    /// lista). Si hay una transferencia activa/en pausa, la preferencia correspondiente puede preguntar.
     /// </summary>
-    /// <summary>
-    /// Decide SOLA dónde van los archivos que llegan de fuera (pegar con Ctrl+V o con
-    /// «Pegar» del menú del Explorador) y no enseña ningún cuadro: es el comportamiento de
-    /// fábrica que pidió el usuario — pulsar Pegar y que empiece con lo que hay.
-    ///   · lista activa vacía          → se usa esa misma lista
-    ///   · mismo destino que la activa → se añaden al final y sigue la copia
-    ///   · destino distinto            → lista NUEVA, para no mezclar dos destinos
-    /// Quien prefiera que pregunte lo marca en Preferencias («Preguntar al pegar…»).
-    /// </summary>
-    /// <summary>
-    /// <paramref name="paths"/> es lo que se está añadiendo. Sirve para reconocer que eso
-    /// mismo ya está a medias en otra lista hacia la misma carpeta y seguir allí en vez de
-    /// montar una lista gemela (lo de las dos tarjetas idénticas de la captura).
-    /// </summary>
+    /// <param name="detectedDestination">Destino explícito detectado por el Explorador.</param>
+    /// <param name="paths">Archivos recibidos, para reconocer una lista gemela existente.</param>
     private (TransferList List, bool ChangeDestination)? AutoListDecision(string detectedDestination,
         IReadOnlyList<string>? paths = null)
     {
@@ -6934,12 +6925,17 @@ public sealed partial class MainForm : Form
         return fresh;
     }
 
+    /// <summary>
+    /// Pregunta a qué lista de copia añadir los archivos recibidos mientras hay otra
+    /// transferencia activa. Cada opción conserva el destino de esa lista o, explícitamente,
+    /// lo cambia al destino detectado. Devuelve null si el usuario cancela.
+    /// </summary>
     private (TransferList List, bool ChangeDestination)? AskListDecision(
-        IReadOnlyList<string> files, string detectedDestination, bool move)
+        IReadOnlyList<string> files, string? detectedDestination, bool move)
     {
         var dlg = new Form
         {
-            Text = "Añadir archivos a la copia",
+            Text = "Hay otra copia en curso: ¿dónde añado los archivos?",
             BackColor = _palette.Canvas,
             ForeColor = _palette.Text,
             StartPosition = FormStartPosition.CenterParent,
@@ -6986,12 +6982,10 @@ public sealed partial class MainForm : Form
         options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var optionTips = new ToolTip { AutoPopDelay = 20000, InitialDelay = 400 };
 
-        var defaultDestination = detectedDestination;
-        var sameDestination = _activeList is not null
-            && _activeList.Destination.Length > 0
-            && string.Equals(_activeList.Destination, detectedDestination, StringComparison.OrdinalIgnoreCase);
+        var detected = detectedDestination?.Trim() ?? string.Empty;
 
         TransferList? chosen = null;
+        var chosenChangesDestination = false;
         Action? RefreshAddButton = null;
 
         // Las casillas se crean SIN marcar y se añaden al cuadro; la marca se pone al final,
@@ -6999,7 +6993,7 @@ public sealed partial class MainForm : Form
         // «solo una a la vez» de Windows y salían DOS opciones marcadas a la vez.
         var choices = new List<RadioButton>();
 
-        RadioButton AddOption(TransferList? list, string text, bool bold = false)
+        RadioButton AddOption(TransferList? list, string text, bool bold = false, bool changeDestination = false)
         {
             var rb = new RadioButton
             {
@@ -7021,6 +7015,7 @@ public sealed partial class MainForm : Form
             {
                 if (!rb.Checked) return;
                 chosen = list;
+                chosenChangesDestination = changeDestination;
                 RefreshAddButton?.Invoke();
             };
             options.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
@@ -7029,32 +7024,49 @@ public sealed partial class MainForm : Form
             return rb;
         }
 
-        // LISTA NUEVA primero y marcada por defecto: es lo que menos sorprende y lo que el
-        // usuario pide cuando arrastra algo mientras ya hay una copia en marcha.
-        var nueva = new TransferList { Name = $"Lista de copia {_lists.Count + 1}", Destination = detectedDestination };
-        var newOption = AddOption(nueva, $"Abrir en una lista NUEVA (destino: {destinoTexto})", bold: true);
+        // «Lista nueva» conserva el comportamiento anterior y queda seleccionada si no hay
+        // una lista activa/en pausa que coincida con el destino detectado.
+        var nueva = new TransferList
+        {
+            Name = $"Lista de copia {_lists.Count + 1}",
+            Destination = detected
+        };
+        var newOption = AddOption(nueva,
+            $"Abrir en una lista NUEVA (destino: {destinoTexto})", bold: true,
+            changeDestination: detected.Length > 0);
         chosen = nueva;
+        chosenChangesDestination = detected.Length > 0;
         RadioButton? preferred = null;
 
         // Enumerable.Reverse: List<T>.Reverse() invierte la lista EN EL SITIO y devuelve void
-        // (reordenaría de verdad las listas del usuario).
+        // (reordenaría de verdad las listas del usuario). Solo se ofrecen listas que aún
+        // admiten trabajo: las activas/en pausa, las que esperan turno y las preparadas;
+        // una lista terminada no se ofrece porque tendría que convertirse en otra nueva.
         foreach (var list in Enumerable.Reverse(_lists))
         {
-            var same = string.Equals(list.Destination, detectedDestination, StringComparison.OrdinalIgnoreCase);
-            // Cada lista dice EN QUÉ ESTADO está: copiando ahora, en pausa, esperando turno o
-            // ya terminada. Así se distingue a simple vista dónde se están metiendo los
-            // archivos, que es justo lo que pedía el usuario.
             var running = IsListRunning(list);
-            var estado = TransferList.StageText(list.Stage(running, running && EngineOf(list).IsPaused));
+            var unfinished = running || list.Queued || list.Items.Any(item =>
+                item.Kind != ItemKind.Folder && !IsFinished(item));
+            if (!unfinished) continue;
+
+            var listDestination = list.Destination?.Trim() ?? string.Empty;
+            var same = listDestination.Length > 0
+                && string.Equals(listDestination, detected, StringComparison.OrdinalIgnoreCase);
+            var destinationText = listDestination.Length == 0 ? "sin destino" : listDestination;
+            // Cada opción nombra el estado y deja claro si se conserva el destino actual.
+            var paused = running && EngineOf(list).IsPaused;
+            var estado = TransferList.StageText(list.Stage(running, paused));
             var option = AddOption(list,
-                $"Añadir a «{list.DisplayName}»  [{estado}]  ·  destino: {list.Destination}"
+                $"Añadir a «{list.DisplayName}»  [{estado}]  ·  conservar destino: {destinationText}"
                 + (same ? "  · mismo destino" : string.Empty));
-            if (list == _activeList && sameDestination) preferred = option;
-            if (!same)
-            {
+            if (same && (list == _activeList || (preferred is null && running))) preferred = option;
+
+            // Se conserva la opción anterior de cambiar el destino de la lista elegida, pero
+            // ahora es distinta de «conservar destino» y realmente respeta lo que se marcó.
+            if (detected.Length > 0 && !same)
                 AddOption(list,
-                    $"Añadir a «{list.DisplayName}» cambiando su destino a: {detectedDestination}");
-            }
+                    $"Añadir a «{list.DisplayName}» cambiando su destino a: {detected}",
+                    changeDestination: true);
         }
 
         // UNA SOLA MARCA, y siempre después de que todas tengan padre.
@@ -7129,9 +7141,9 @@ public sealed partial class MainForm : Form
         var target = chosen ?? _activeList;
         if (target is null) return null;
         if (!_lists.Contains(target)) _lists.Add(target);
-        var changeDestination = target != _activeList
-            || !string.Equals(target.Destination, detectedDestination, StringComparison.OrdinalIgnoreCase);
-        return (target, changeDestination);
+        // La opción elegida manda: no se cambia en silencio un destino solo porque la lista
+        // esté en otra tarjeta o porque el Explorador haya detectado una carpeta distinta.
+        return (target, chosenChangesDestination);
     }
 
     /// <summary>
@@ -7139,7 +7151,8 @@ public sealed partial class MainForm : Form
     /// arrastrar archivos a la pestaña). Ofrece añadir a la lista actual, a otra lista activa
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
-    private async Task HandleExternalFiles(IReadOnlyList<string> files, string? detectedDestination, bool move)
+    private async Task HandleExternalFiles(
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false)
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
@@ -7153,54 +7166,41 @@ public sealed partial class MainForm : Form
             return;
         }
         bool changeDestination = false;
-        string? resolvedDestination = detectedDestination;
+        string? resolvedDestination = detectedDestination?.Trim();
 
-        var validDetected = !string.IsNullOrWhiteSpace(detectedDestination)
-            && Directory.Exists(detectedDestination);
+        var validDetected = !string.IsNullOrWhiteSpace(resolvedDestination)
+            && Directory.Exists(resolvedDestination);
 
-        // PEGAR EMPIEZA SOLO. De fábrica no se enseña ningún cuadro al recibir archivos de
-        // fuera (pegado, menú del Explorador, segunda instancia): XoPy elige la lista por su
-        // cuenta y arranca. Ese «paso intermedio» era justo lo que el usuario no quería.
-        // Quien prefiera decidir cada vez marca «Preguntar al pegar…» en Preferencias.
+        // Se aplican preferencias distintas según el origen: el pegado usa AskWhenPasting;
+        // arrastrar, abrir desde otra instancia y otros añadidos usan AskWhenBusy. En ambos
+        // casos solo se pregunta si ya hay una transferencia activa/en pausa. En captura no
+        // se abre ningún diálogo ni se desvía la lista.
         var activeListEmpty = _activeList is null || _activeList.Items.Count == 0;
-        // En modo captura no se abre ningún cuadro: bloquearía la generación de la imagen.
-        // En modo captura no se toca la lista activa: la imagen tiene que salir con los
-        // archivos que se le han pasado, no con una lista nueva vacía.
-        if (!activeListEmpty && !_startupRequest.Screenshot && (_lists.Count >= 1 || validDetected))
+        var hasRunningTransfer = _lists.Any(IsListRunning);
+        var askWhenBusy = isPaste ? _settings.AskWhenPasting : _settings.AskWhenBusy;
+        if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
         {
-            var decision = _settings.AskWhenPasting
-                ? AskListDecision(files, detectedDestination!, move)
-                : AutoListDecision(detectedDestination ?? string.Empty, files);
+            var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
             changeDestination = decision.Value.ChangeDestination;
-            resolvedDestination = detectedDestination;
+        }
+        else if (!activeListEmpty && !_startupRequest.Screenshot)
+        {
+            var decision = AutoListDecision(resolvedDestination ?? string.Empty, files);
+            if (decision is null) return;
+            target = decision.Value.List;
+            changeDestination = decision.Value.ChangeDestination;
         }
         else if (validDetected
-                 && !string.Equals(target.Destination, detectedDestination, StringComparison.OrdinalIgnoreCase))
+                 && !string.Equals(target.Destination, resolvedDestination, StringComparison.OrdinalIgnoreCase))
         {
             changeDestination = true;
         }
 
-        // Última red: si la lista elegida está COPIANDO o YA TERMINÓ, se abre otra y se
-        // copia a la vez. Pero UNA LISTA EN PAUSA SÍ ADMITE COSAS NUEVAS: los archivos se
-        // quedan esperando dentro y salen en cuanto se pulsa Reanudar. Antes también se le
-        // montaba una lista nueva y el usuario se encontraba dos listas donde quería una
-        // (su queja: «le doy añadir a la lista en pausa e igual me abre una lista nueva»).
-        var enPausa = target is not null && EngineOf(target).IsPaused;
-        if (target is not null && !enPausa && (IsListRunning(target) || ListFinished(target)))
-        {
-            var heredado = !string.IsNullOrWhiteSpace(resolvedDestination) ? resolvedDestination : target.Destination;
-            target = NewSideList(heredado);
-            changeDestination = !string.IsNullOrWhiteSpace(resolvedDestination);
-        }
-        else if (enPausa)
-        {
-            // Lo que entra en una lista en pausa se copia al reanudar: queda apuntado para
-            // que arranque otra tanda con lo pendiente en cuanto acabe la de ahora. El
-            // apunte es DE ESA LISTA (antes se anotaba en la que estuviera delante).
-            SetFollowUp(target, OperationType.Copy);
-        }
+        // Respeta la elección explícita del diálogo: una lista activa admite elementos
+        // pendientes para la siguiente tanda, y una lista en pausa los conserva hasta que
+        // se reanude. La decisión automática ya abre una lista nueva cuando corresponde.
 
         SwitchToList(target);
         if (changeDestination && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
@@ -7218,11 +7218,12 @@ public sealed partial class MainForm : Form
             && target is not null
             && string.IsNullOrWhiteSpace(target.Destination)
             && !_startupRequest.Screenshot;
-        await AddPathsAsync(files, askDestination: false);
-        if (needsFolder && _activeList is { } pending && string.IsNullOrWhiteSpace(pending.Destination))
+        var itemCountBeforeAdd = target?.Items.Count ?? 0;
+        await AddPathsAsync(files, target, askDestination: false);
+        if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
-            PromptDestinationForList(pending, sayNothingIfCancelled: true);
-            if (string.IsNullOrWhiteSpace(pending.Destination))
+            PromptDestinationForList(target, sayNothingIfCancelled: true);
+            if (string.IsNullOrWhiteSpace(target.Destination))
             {
                 SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
                 return;
@@ -7233,15 +7234,32 @@ public sealed partial class MainForm : Form
         // carpeta ni se arranca una copia (eso bloqueaba la captura y salía vacía).
         if (_startupRequest.Screenshot) return;
 
-        // ARRANCA SIEMPRE. Con un motor por lista no hay a quién esperar: esta lista se
-        // copia a la vez que las demás. Antes, si había otra copia (sobre todo en pausa),
-        // esto se quedaba en «se copiarán en cuanto termine» y no se copiaba jamás.
         var operation = move ? OperationType.Move : OperationType.Copy;
-        if (target is not null) target.Queued = false;
+        if (target is null) return;
+
+        // El análisis de carpetas puede haber cedido el hilo de la ventana. Volvemos a la
+        // lista que el usuario eligió para que el destino y StartTransfer correspondan a esa
+        // lista, no a otra que se haya seleccionado mientras se analizaba.
+        SwitchToList(target);
+        var addedItems = target.Items.Count > itemCountBeforeAdd;
+        if (addedItems && IsListRunning(target))
+        {
+            // El motor tiene la instantánea de la tanda actual; lo nuevo queda para la
+            // siguiente. Conservar aquí Copiar/Mover evita que un «Cortar y pegar» que se
+            // añade a una lista activa pierda la operación al esperar a que termine.
+            SetFollowUp(target, operation);
+            var verb = operation == OperationType.Move ? "moverán" : "copiarán";
+            SetStatus(EngineOf(target).IsPaused
+                ? $"{Format.Files(files.Count)} en «{target.DisplayName}» (EN PAUSA): se {verb} al reanudar."
+                : $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} al terminar la tanda de ahora.");
+            return;
+        }
+
+        target.Queued = false;
         var otras = RunningLists().Count;
         StartTransfer(operation);
         if (otras > 0)
-            SetStatus($"Copiando «{target?.DisplayName ?? "la lista nueva"}» a la vez que las otras {otras}.");
+            SetStatus($"Copiando «{target.DisplayName}» a la vez que las otras {otras}.");
     }
 
     private void PromptDestinationAndStart(OperationType operation)
@@ -7297,72 +7315,9 @@ public sealed partial class MainForm : Form
         if (files.Length == 0) { SetStatus("El portapapeles no contiene archivos."); return; }
 
         var move = ShellPasteHook.ClipboardIsCut();
-
-        // LA LISTA DE ANTES YA TERMINÓ → LISTA NUEVA, haya destino detectado o no. Pegar
-        // tiene que hacer algo siempre, y nunca encima de una copia ya hecha.
-        if (ListFinished(_activeList))
-        {
-            var limpia = NewSideList(!string.IsNullOrWhiteSpace(destination) && Directory.Exists(destination)
-                ? destination
-                : string.Empty);
-            SwitchToList(limpia);
-        }
-
-        // Igual que al arrastrar: si la lista activa ya tiene algo hay que decidir dónde van
-        // los archivos nuevos. De fábrica lo decide XoPy solo (sin cuadro) y la copia
-        // arranca; solo pregunta si está marcado «Preguntar al pegar…» en Preferencias.
-        if (!string.IsNullOrWhiteSpace(destination) && Directory.Exists(destination)
-            && _activeList is not null && _activeList.Items.Count > 0)
-        {
-            var decision = _settings.AskWhenPasting
-                ? AskListDecision(files, destination, move)
-                : AutoListDecision(destination, files);
-            if (decision is null) return;
-            var elegida = decision.Value.List;
-            // Nunca encima de una copia en marcha o en pausa: se abre otra lista.
-            if (IsListRunning(elegida)) elegida = NewSideList(destination);
-            SwitchToList(elegida);
-            if (decision.Value.ChangeDestination)
-            {
-                _activeList!.Destination = destination;
-                _destination.Text = destination;
-            }
-            else
-            {
-                destination = _activeList!.Destination;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(destination) || !Directory.Exists(destination))
-        {
-            // Never guess Downloads here: that can be the source folder and cause
-            // a paste to target the same place. Ask only when no valid target exists.
-            try
-            {
-                if (Directory.Exists(_destination.Text.Trim())) _pickDestination.SelectedPath = _destination.Text.Trim();
-            }
-            catch { }
-            _pickDestination.Description = "No se pudo determinar el destino del pegado. Elige la carpeta correcta.";
-            if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-            destination = _pickDestination.SelectedPath;
-            if (!Directory.Exists(destination))
-            {
-                SetStatus("La carpeta de destino elegida ya no existe.");
-                return;
-            }
-        }
-        _destination.Text = destination;
-        _settings.Destination = destination;
-        _store.Save(_settings);
-        // ESPERAR a que los archivos estén en la lista antes de arrancar el motor.
-        await AddPathsAsync(files, askDestination: false);
-        // El tipo de operación se decide con la instantánea tomada al principio: si se
-        // vuelve a leer el portapapeles aquí, ya puede estar vacío (el «cortar» se consume).
-        if (_activeList is null || _activeList.Items.Count == 0)
-        {
-            SetStatus("No se pudo preparar la lista de copia.");
-            return;
-        }
-        StartTransfer(move ? OperationType.Move : OperationType.Copy);
+        // Todos los pegados usan la misma ruta de decisión que la integración del Explorador,
+        // pero conservan su preferencia específica (AskWhenPasting, separada de AskWhenBusy).
+        // La ruta espera a que se añadan los archivos antes de arrancar.
+        await HandleExternalFiles(files, destination, move, isPaste: true);
     }
 }

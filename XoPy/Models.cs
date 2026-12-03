@@ -366,11 +366,11 @@ public sealed class AppSettings
     public bool AskWhenBusy { get; set; } = true;
 
     /// <summary>
-    /// Falso (lo normal): al pegar con Ctrl+V o con «Pegar» del menú del Explorador, XoPy
-    /// arranca DIRECTAMENTE con lo que haya en el portapapeles. Verdadero: antes de empezar
-    /// pregunta en qué lista van los archivos. El usuario pidió que pegar sea inmediato.
+    /// Cuando ya hay una transferencia activa, pregunta si los archivos pegados se añaden
+    /// a una lista con trabajo pendiente o se abren en una lista nueva. Se puede desactivar
+    /// para que XoPy elija automáticamente; viene activado para no mezclar copias sin avisar.
     /// </summary>
-    public bool AskWhenPasting { get; set; }
+    public bool AskWhenPasting { get; set; } = true;
 
     /// <summary>
     /// La lista enseña la ruta completa de cada origen («C:\Users\...\foto.jpg») además del
