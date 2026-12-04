@@ -450,9 +450,9 @@ internal sealed class OptionsDialog : Form
         _replaceCopier = Check("Sustituir el copiador de Windows: Ctrl+V y Mayús+Insert en el Explorador abren XoPy",
             settings.ReplaceWindowsCopier);
         _askWhenBusy = Check("Al añadir o soltar con una copia en marcha, preguntar en qué lista van", settings.AskWhenBusy);
-        // De fábrica DESMARCADA: pegar arranca directamente con lo que hay en el
-        // portapapeles, sin cuadros por el medio.
-        _askWhenPasting = Check("Al pegar, preguntar en qué lista van los archivos", settings.AskWhenPasting);
+        // Solo pregunta cuando ya hay una copia activa; en una XoPy inactiva el pegado
+        // sigue siendo inmediato. De fábrica se activa para evitar mezclar transferencias.
+        _askWhenPasting = Check("Al pegar si hay otra copia activa, preguntar a qué lista añadir", settings.AskWhenPasting);
         _showFullPath = Check("Mostrar la ruta completa de cada archivo en la lista", settings.ShowFullPath);
 
         _sound = Check("Reproducir un sonido al terminar", settings.PlaySoundWhenDone);
@@ -1065,7 +1065,7 @@ internal sealed class OptionsDialog : Form
                        "cortados, XoPy los mueve y elimina el origen al finalizar." + Environment.NewLine + Environment.NewLine +
                        "El pegado nativo del menú contextual de Windows se conserva: Windows no ofrece una " +
                        "forma compatible de reemplazarlo globalmente. XoPy no añade otra opción «Pegar» al " +
-                       "menú contextual; así se evita el duplicado y no se reinicia Explorer.", 
+                       "menú contextual; así se evita el duplicado y no se reinicia Explorer.",
                 AutoSize = true,
                 ForeColor = _palette.Muted,
                 Font = new Font("Segoe UI", 8.5f),
@@ -1581,16 +1581,16 @@ internal sealed class HistoryDialog : Form
         // La última columna sin título NO es un adorno: es la que se come el hueco que
         // sobra a la derecha. Sin ella, esa franja no pertenece a ninguna columna y
         // Windows la pinta con el color del sistema: la raya blanca de la captura.
-        _list.Columns.Add("Fecha", 116);
-        _list.Columns.Add("Operación", 80);
-        _list.Columns.Add("Qué se copiaba", 190);
-        _list.Columns.Add("Origen", 230);
-        _list.Columns.Add("Destino", 230);
-        _list.Columns.Add("Archivos", 74, HorizontalAlignment.Right);
-        _list.Columns.Add("Tamaño", 80, HorizontalAlignment.Right);
-        _list.Columns.Add("Velocidad", 86, HorizontalAlignment.Right);
-        _list.Columns.Add("Duración", 76, HorizontalAlignment.Right);
-        _list.Columns.Add("Resultado", 118);
+        _list.Columns.Add("Fecha", 136);
+        _list.Columns.Add("Operación", 94);
+        _list.Columns.Add("Qué se copiaba", 160);
+        _list.Columns.Add("Origen", 145);
+        _list.Columns.Add("Destino", 187);
+        _list.Columns.Add("Archivos", 76, HorizontalAlignment.Right);
+        _list.Columns.Add("Tamaño", 98, HorizontalAlignment.Right);
+        _list.Columns.Add("Velocidad", 108, HorizontalAlignment.Right);
+        _list.Columns.Add("Duración", 82, HorizontalAlignment.Right);
+        _list.Columns.Add("Resultado", 215);
         _list.Columns.Add(string.Empty, 0);
         _list.DrawColumnHeader += (_, e) =>
         {
@@ -1601,7 +1601,7 @@ internal sealed class HistoryDialog : Form
             var headerText = e.Header?.Text ?? string.Empty;
             var alignment = e.Header?.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left;
             TextRenderer.DrawText(e.Graphics, headerText, _headerFont,
-                Rectangle.Inflate(e.Bounds, -10, 0), palette.Muted,
+                Rectangle.Inflate(e.Bounds, -6, 0), palette.Muted,
                 alignment | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         // Las filas se pintan a mano: con DrawDefault el ListView usaba los colores del
@@ -1772,37 +1772,89 @@ internal sealed class HistoryDialog : Form
     }
 
     /// <summary>
-    /// REPARTE EL ANCHO Y NO DEJA NI UN HUECO. Las columnas de texto (qué, origen y
-    /// destino) se estiran con la ventana, y lo que sobre al final se lo come la columna
-    /// invisible del borde: esa franja es la que Windows pintaba de blanco.
+    /// Reparte las diez columnas dentro del ancho REAL disponible. En una ventana estrecha
+    /// se comprimen también las columnas numéricas; antes las tres de texto conservaban un
+    /// mínimo de 150 px y el historial acababa con una barra horizontal que ocultaba media
+    /// fila.
     /// </summary>
     private void FitDestinationColumn()
     {
         if (_list.Columns.Count < 11) return;
         var reserve = NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth + 2 : 0;
-        var available = _list.ClientSize.Width - reserve;
-        if (available <= 0) return;
-
-        // Lo que ocupan las columnas de ancho fijo (fecha, operación y todos los números).
-        var fijo = 116 + 80 + 74 + 80 + 86 + 76 + 118;
-        // …y lo que queda se reparte entre las tres de texto, con un mínimo decente para
-        // que nunca salgan en «…».
-        var flexible = Math.Max(3 * 150, available - fijo);
-        var queCabe = flexible * 30 / 100;
-        var origen = flexible * 35 / 100;
-        var destino = flexible - queCabe - origen;
-
+        var available = Math.Max(0, _list.ClientSize.Width - reserve);
+        var widths = ColumnWidthsFor(available);
         void Set(int column, int width)
         {
             if (_list.Columns[column].Width != width) _list.Columns[column].Width = width;
         }
 
-        Set(0, 116); Set(1, 80); Set(2, queCabe); Set(3, origen); Set(4, destino);
-        Set(5, 74); Set(6, 80); Set(7, 86); Set(8, 76); Set(9, 118);
+        for (var column = 0; column < widths.Length; column++) Set(column, widths[column]);
+        var used = widths.Sum();
+        Set(10, Math.Max(0, available - used));
+    }
 
-        var usado = 0;
-        for (var index = 0; index < 10; index++) usado += _list.Columns[index].Width;
-        Set(10, Math.Max(0, available - usado));
+    /// <summary>Anchuras de las diez columnas de datos; la suma nunca supera el hueco.</summary>
+    internal static int[] ColumnWidthsFor(int available)
+    {
+        var result = new int[10];
+        if (available <= 0) return result;
+
+        // Orden de las columnas fijas: Fecha, Operación, Archivos, Tamaño, Velocidad,
+        // Duración y Resultado. Se reservan anchos legibles para los encabezados y los
+        // valores completos (fecha con hora, tamaño/velocidad y resultado) antes de repartir
+        // el resto entre «Qué», Origen y Destino.
+        int[] preferredFixed = { 136, 94, 76, 98, 108, 82, 142 };
+        int[] minimumFixed = { 112, 78, 60, 74, 84, 66, 112 };
+        const int minimumTextTotal = 300; // al menos 100 px para cada descripción/ruta
+        const int preferredTextTotal = 500; // anchos cómodos para nombres y destinos
+        var minimumTotal = minimumFixed.Sum() + minimumTextTotal;
+        var preferredTotal = preferredFixed.Sum() + preferredTextTotal;
+
+        int fixedTotal;
+        int textTotal;
+        if (available < minimumTotal)
+        {
+            // Pantallas excepcionalmente estrechas: mantener todas las columnas y
+            // reducirlas proporcionalmente antes de permitir desplazamiento horizontal.
+            for (var i = 0; i < minimumFixed.Length; i++)
+                result[new[] { 0, 1, 5, 6, 7, 8, 9 }[i]] =
+                    (int)((long)available * minimumFixed[i] / minimumTotal);
+            fixedTotal = result.Sum();
+            textTotal = available - fixedTotal;
+        }
+        else
+        {
+            var blend = available >= preferredTotal
+                ? 1d
+                : (available - minimumTotal) / (double)(preferredTotal - minimumTotal);
+            var fixedColumns = new[] { 0, 1, 5, 6, 7, 8, 9 };
+            for (var i = 0; i < fixedColumns.Length; i++)
+                result[fixedColumns[i]] = minimumFixed[i]
+                    + (int)Math.Round((preferredFixed[i] - minimumFixed[i]) * blend);
+            fixedTotal = result.Sum();
+            textTotal = available - fixedTotal;
+        }
+
+        var textWidths = DistributeHistoryWidth(textTotal, new[] { 34, 30, 36 });
+        result[2] = textWidths[0];
+        result[3] = textWidths[1];
+        result[4] = textWidths[2];
+        return result;
+    }
+
+    private static int[] DistributeHistoryWidth(int total, int[] weights)
+    {
+        var result = new int[weights.Length];
+        if (total <= 0 || weights.Length == 0) return result;
+        var weightTotal = weights.Sum();
+        var assigned = 0;
+        for (var i = 0; i < weights.Length - 1; i++)
+        {
+            result[i] = (int)((long)total * weights[i] / weightTotal);
+            assigned += result[i];
+        }
+        result[^1] = total - assigned;
+        return result;
     }
 
     [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -1856,6 +1908,14 @@ internal sealed class HistoryDialog : Form
             _list.Items.Add(row);
         }
         _list.EndUpdate();
+        // Siempre hay una fila elegida: así «Devolver a Trabajos» y «Devolver y reanudar»
+        // están disponibles nada más abrir el historial (antes había que pulsar una fila
+        // primero y parecían rotos).
+        if (_list.Items.Count > 0 && _list.SelectedItems.Count == 0)
+        {
+            _list.Items[0].Selected = true;
+            _list.Items[0].Focused = true;
+        }
     }
 
     private void RemoveSelected()

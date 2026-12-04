@@ -771,7 +771,7 @@ public sealed partial class MainForm
         var stateText = waiting
             ? "Esperando"
             : running
-            ? _lastOperation switch
+            ? RunningMixed() ? "Copiando y moviendo" : _lastOperation switch
             {
                 OperationType.Move => "Moviendo",
                 OperationType.Delete => "Eliminando",
@@ -1008,12 +1008,24 @@ public sealed partial class MainForm
         Margin = new Padding(0)
     };
 
+    /// <summary>
+    /// ¿La lista que se ve está copiando Y moviendo a la vez? Pasa cuando se pega algo cortado
+    /// en una lista que ya copia: cada elemento lleva su operación y el texto general lo dice.
+    /// </summary>
+    private bool RunningMixed()
+    {
+        var active = _items.Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Running or ItemState.Paused or ItemState.Verifying).ToList();
+        return active.Any(item => item.Operation == OperationType.Move)
+            && active.Any(item => item.Operation == OperationType.Copy);
+    }
+
     private void UpdateStatusTab(double percent, long done, long total, string current)
     {
         if (_stOperation is null) return;
         var engine = ViewEngine;
         var running = engine.IsRunning;
-        var operationText = _lastOperation switch
+        var operationText = RunningMixed() ? "copiar y mover" : _lastOperation switch
         {
             OperationType.Move => "mover",
             OperationType.Delete => "eliminar",
@@ -1629,6 +1641,8 @@ public sealed partial class MainForm
         foreach (var list in _lists)
         {
             var running = IsListRunning(list);
+            // Una lista de relleno vacía no se enseña: nadie la ha pedido.
+            if (list.Placeholder && list.Items.Count == 0 && !running) continue;
             var engine = EngineOf(list);
             var paused = running && engine.IsPaused;
             var stage = list.Stage(running, paused);
@@ -1853,6 +1867,27 @@ public sealed partial class MainForm
             if (child.Index >= 0 && child.Index < _plan.Count) _plan[child.Index].RouteEnd |= bit;
             child = owner;
             owner = owner.Owner;
+        }
+
+        // Si la fila elegida pertenece a una «(continuación)», también se ilumina el
+        // primer tramo de cada carpeta de su ruta. Así se puede seguir la cadena hasta la
+        // carpeta inicial aunque el archivo esté varias filas más abajo.
+        foreach (var routeFolder in _plan.Where(row => row.Header && row.OnRoute)
+                     .Select(row => row.Item.Id).Distinct().ToList())
+        {
+            var initial = _plan.FirstOrDefault(row => row.Header && row.Item.Id == routeFolder && !row.Continuation);
+            if (initial is null) continue;
+            initial.OnRoute = true;
+            _highlightChain.Add(initial.Item.Id);
+        }
+        if (target.Header)
+        {
+            var initial = _plan.FirstOrDefault(row => row.Header && row.Item.Id == target.Item.Id && !row.Continuation);
+            if (initial is not null)
+            {
+                initial.OnRoute = true;
+                _highlightChain.Add(initial.Item.Id);
+            }
         }
 
         // Si lo marcado es una CARPETA, su propio tronco baja por todo su tramo: así se

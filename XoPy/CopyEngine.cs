@@ -1083,6 +1083,8 @@ public sealed class CopyEngine
         var copied = 0;
         var skipped = 0;
         var failed = 0;
+        var successfulTargets = new List<string>(destinations.Count);
+        string? firstFailure = null;
 
         // ---- MOVER DENTRO DEL MISMO DISCO: SE RENOMBRA, NO SE COPIA -------------------
         // Mover 3 GB de D:\ a D:\Películas estaba COPIANDO los 3 GB, verificándolos byte a
@@ -1095,7 +1097,7 @@ public sealed class CopyEngine
             var fastTarget = Path.Combine(destinations[0], relative);
             var fastDirectory = Path.GetDirectoryName(fastTarget);
             if (!string.IsNullOrEmpty(fastDirectory)
-                && !string.Equals(Path.GetFullPath(fastTarget), source, StringComparison.OrdinalIgnoreCase)
+                && !SameFilePath(fastTarget, source)
                 && SameVolume(source, fastTarget))
             {
                 Directory.CreateDirectory(fastDirectory);
@@ -1123,7 +1125,20 @@ public sealed class CopyEngine
         foreach (var destination in destinations)
         {
             token.ThrowIfCancellationRequested();
+            item.State = ItemState.Running;
+            item.Error = null;
             var target = Path.Combine(destination, relative);
+
+            // Mover un archivo a su propia ruta no es un conflicto ni una petición de
+            // renombrado: se omite sin crear «(1)» y sin marcarlo como error.
+            if (item.Operation == OperationType.Move && SameFilePath(source, target))
+            {
+                skipped++;
+                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                FileLog.Write($"Mover: origen y destino coinciden; no se cambia {source}");
+                continue;
+            }
+
             var directory = Path.GetDirectoryName(target);
             if (string.IsNullOrEmpty(directory)) throw new IOException("Ruta de destino no válida: " + target);
             EnsureDirectory(directory);
@@ -1138,12 +1153,12 @@ public sealed class CopyEngine
             }
 
             await CopyWithRetryAsync(source, resolved, item, options, token).ConfigureAwait(false);
-            // Un fallo en UN destino no debe impedir copiar a los demás: antes, si el
-            // archivo ya existía y la política era «omitir», se abandonaban los otros
-            // destinos y la segunda copia nunca se escribía.
+            // Un fallo en UN destino no debe impedir escribir en los demás. Se conserva el
+            // fallo para no borrar el origen si cualquiera de las copias quedó incompleta.
             if (item.State is ItemState.Failed)
             {
                 failed++;
+                firstFailure ??= item.Error;
                 continue;
             }
             if (item.State is ItemState.Skipped)
@@ -1152,69 +1167,93 @@ public sealed class CopyEngine
                 continue;
             }
             item.DestinationPath = resolved;
+            successfulTargets.Add(resolved);
             copied++;
         }
 
-        if (copied == 0 && skipped > 0)
+        // Nada escrito y nada fallido: no hay copia que confirmar. El origen queda intacto y
+        // no es un error (antes un «mover» sin destino escrito salía como «copia no confirmada»).
+        if (copied == 0 && failed == 0)
         {
             item.State = ItemState.Skipped;
+            item.Error = null;
             item.TransferredBytes = item.SizeBytes;
             return;
         }
-        if (copied == 0 && failed > 0) return;   // el estado de error ya lo puso el motor
+        if (failed > 0)
+        {
+            // No se pierde el origen si faltó cualquiera de los destinos pedidos.
+            item.State = ItemState.Failed;
+            item.Error = firstFailure ?? "No se completaron todos los destinos de la transferencia.";
+            return;
+        }
 
         item.TransferredBytes = item.SizeBytes;
-        // Al menos un destino se copió: el elemento no debe quedar marcado como fallido.
-        if (item.State is ItemState.Failed) item.State = ItemState.Completed;
+        // No sobrescribir aquí el estado con «Completado»: el resultado de mover se fija
+        // después de confirmar una de las rutas que se escribió de verdad.
+        if (copied > 0) item.State = ItemState.Running;
 
         if (item.Operation == OperationType.Move)
         {
-            // Nunca borrar el origen «porque sí». Antes se borraba en cuanto se daba la
-            // copia por buena, y con un destino equivocado o vacío eso destruía el original.
-            // Ahora solo se borra si el destino existe, tiene el MISMO tamaño y no es el
-            // propio archivo de origen (misma ruta => el «mover» no movería nada).
-            try
+            // Si se omitió algún destino (por política de conflicto o porque era el propio
+            // origen), conservarlo: otra copia puede haberse escrito, pero borrar el origen
+            // dejaría incompleta al menos una de las ubicaciones solicitadas.
+            var sourceIsRequestedDestination = destinations.Any(destination =>
+                SameFilePath(source, Path.Combine(destination, relative)));
+            if (skipped > 0 || sourceIsRequestedDestination)
             {
-                var verifiedDone = false;
-                foreach (var destination in destinations)
-                {
-                    var candidate = Path.Combine(destination, relative);
-                    if (!File.Exists(candidate)) continue;
-                    if (string.Equals(Path.GetFullPath(candidate), source, StringComparison.OrdinalIgnoreCase)) continue;
-                    var original = new FileInfo(source);
-                    var copy = new FileInfo(candidate);
-                    if (copy.Length != original.Length) continue;
-                    // Doble comprobación: además del tamaño, se comparan los bytes de los
-                    // archivos PEQUEÑOS (hasta 16 MB), que acaban de escribirse y siguen en
-                    // la memoria de Windows, así que no cuesta casi nada. Con los grandes se
-                    // confía en el tamaño: releerlos enteros multiplicaba por tres el
-                    // trabajo del disco en cada «mover» y era una de las razones de que la
-                    // copia fuera a 25 MB/s. Y si ya se ha verificado por hash, no hay nada
-                    // que volver a comparar.
-                    var alreadyVerified = options.VerifyAfterCopy && !string.IsNullOrEmpty(item.HashTarget);
-                    if (!alreadyVerified && original.Length <= 16L * 1024 * 1024
-                        && !SameContent(source, candidate)) continue;
-                    verifiedDone = true;
-                    break;
-                }
-
-                if (!verifiedDone)
-                {
-                    item.Error = "No se borró el original: la copia de destino no se pudo confirmar. " +
-                                 "El archivo de origen sigue intacto.";
-                    Interlocked.Increment(ref _errors);
-                    FileLog.Write($"Mover: no se borra {source} (copia no confirmada en el destino)");
-                }
-                else
-                {
-                    DeleteFileForcibly(source);
-                }
+                var reason = sourceIsRequestedDestination
+                    ? "también es uno de los destinos solicitados"
+                    : "se omitió al menos un destino";
+                FileLog.Write($"Mover: se conserva {source} porque {reason}");
             }
-            catch (Exception ex)
+            else
             {
-                item.Error = "Copiado, pero no se pudo borrar el origen: " + Describe(ex);
-                Interlocked.Increment(ref _errors);
-                FileLog.Write($"No se pudo borrar el origen {source}: {ex}");
+                // Nunca borrar el origen «porque sí». Antes se borraba en cuanto se daba la
+                // copia por buena, y con un destino equivocado o vacío eso destruía el original.
+                // Ahora solo se borra si un destino escrito existe, tiene el MISMO tamaño y
+                // se confirma su contenido.
+                try
+                {
+                    var verifiedDone = false;
+                    foreach (var candidate in successfulTargets)
+                    {
+                        if (!File.Exists(candidate)) continue;
+                        var original = new FileInfo(source);
+                        var copy = new FileInfo(candidate);
+                        if (copy.Length != original.Length) continue;
+                        // Doble comprobación: además del tamaño, se comparan los bytes de los
+                        // archivos PEQUEÑOS (hasta 16 MB), que acaban de escribirse y siguen en
+                        // la memoria de Windows, así que no cuesta casi nada. Con los grandes se
+                        // confía en el tamaño: releerlos enteros multiplicaba por tres el
+                        // trabajo del disco en cada «mover» y era una de las razones de que la
+                        // copia fuera a 25 MB/s. Y si ya se ha verificado por hash, no hay nada
+                        // que volver a comparar.
+                        var alreadyVerified = options.VerifyAfterCopy && !string.IsNullOrEmpty(item.HashTarget);
+                        if (!alreadyVerified && original.Length <= 16L * 1024 * 1024
+                            && !SameContent(source, candidate)) continue;
+                        verifiedDone = true;
+                        break;
+                    }
+
+                    if (!verifiedDone)
+                    {
+                        item.Error = "No se borró el original: la copia de destino no se pudo confirmar. " +
+                                     "El archivo de origen sigue intacto.";
+                        Interlocked.Increment(ref _errors);
+                        FileLog.Write($"Mover: no se borra {source} (copia no confirmada en el destino)");
+                    }
+                    else
+                    {
+                        DeleteFileForcibly(source);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    item.Error = "Copiado, pero no se pudo borrar el origen: " + Describe(ex);
+                    Interlocked.Increment(ref _errors);
+                    FileLog.Write($"No se pudo borrar el origen {source}: {ex}");
+                }
             }
         }
     }
@@ -1257,7 +1296,7 @@ public sealed class CopyEngine
                     item.TransferredBytes = 0;
                 }
                 FileLog.Failure($"intento {attempt}", source, target, ex);
-                var win32 = ex.HResult & 0xFFFF;
+                var win32 = Win32ErrorCode(ex);
 
                 // ACCESO DENEGADO (5): casi siempre es el archivo de destino con el atributo
                 // de solo lectura, oculto o de sistema, o un trozo de copia anterior
@@ -1293,7 +1332,9 @@ public sealed class CopyEngine
                 // reintentar cuatro veces por archivo era lo que dejaba la segunda copia
                 // arrastrándose durante minutos para acabar fallando igual.
                 var transient = win32 is 32 or 33 or 64 or 1231 or 1232;
-                var hopeless = win32 is 2 or 3 or 5 or 87 or 123 or 161 or 206;
+                // Error 112 (disco lleno), 39 (handle disk full) y cuota excedida no se
+                // arreglan esperando: no se reintentan automáticamente; se pregunta al usuario.
+                var hopeless = IsNonRetryableErrorCode(win32);
                 if (transient && attempt <= 2)
                 {
                     await Task.Delay(250 * attempt, token).ConfigureAwait(false);
@@ -1330,6 +1371,13 @@ public sealed class CopyEngine
             }
         }
     }
+
+    internal static bool IsDiskFullErrorCode(int win32Code) => win32Code is 39 or 112 or 1295;
+
+    internal static bool IsNonRetryableErrorCode(int win32Code)
+        => IsDiskFullErrorCode(win32Code) || win32Code is 2 or 3 or 5 or 87 or 123 or 161 or 206;
+
+    private static int Win32ErrorCode(Exception ex) => ex.HResult & 0xFFFF;
 
     /// <summary>
     /// A partir de cuántos bytes merece la pena continuar una copia a medias en vez de
@@ -1400,6 +1448,7 @@ public sealed class CopyEngine
             try
             {
                 item.TransferredBytes = sourceLength;
+                Interlocked.Add(ref _doneBytes, sourceLength);
                 await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
                 MoveWithRetry(temp, target);
                 ApplyMetadata(source, target, options);
@@ -1410,12 +1459,16 @@ public sealed class CopyEngine
             catch (SkipRequestedException) { throw; }
             catch (Exception ex)
             {
+                // Si el problema es espacio, el trozo sí sirve para reanudar cuando haya
+                // sitio: no lo borres ni reinicies la copia.
+                if (IsDiskFullErrorCode(Win32ErrorCode(ex))) throw;
                 // APROVECHAR EL TROZO ANTERIOR ES UN ATAJO, NO UNA OBLIGACIÓN. Si ese
                 // archivo a medias no se puede leer, mover o verificar, se tira y se copia
                 // limpio: antes el mismo trozo roto hacía fallar el archivo en cada
                 // intento, para siempre.
                 FileLog.Write($"No se pudo aprovechar {temp} ({ex.Message}); se copia el archivo entero.");
                 TryDeleteFile(temp);
+                if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
                 existing = 0;
                 item.TransferredBytes = 0;
             }
@@ -1484,6 +1537,9 @@ public sealed class CopyEngine
             }
             catch (Exception ex)
             {
+                // Disco lleno: el camino administrado no puede arreglarlo y volvería a
+                // escribir el mismo archivo antes de preguntar al usuario.
+                if (IsDiskFullErrorCode(Win32ErrorCode(ex))) throw;
                 if (item.TransferredBytes > 0)
                 {
                     Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
@@ -1499,6 +1555,7 @@ public sealed class CopyEngine
             if (existing > 0)
             {
                 item.TransferredBytes = existing;
+                Interlocked.Add(ref _doneBytes, existing);
                 FileLog.Write($"Reanudando {temp} desde {existing} de {sourceLength} bytes");
                 await WriteFileAsync(source, temp, item, options, token, existing, true).ConfigureAwait(false);
             }
@@ -1512,7 +1569,8 @@ public sealed class CopyEngine
             keepTemp = true;
             throw;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException)
+        catch (Exception ex) when ((ex is UnauthorizedAccessException or IOException or NotSupportedException)
+                                   && !IsDiskFullErrorCode(Win32ErrorCode(ex)))
         {
             // SI EL TEMPORAL DA PROBLEMAS, SE TIRA Y SE COPIA DIRECTO. Antes, al reanudar
             // un trozo anterior cualquier fallo se daba por definitivo («no mezclamos una
@@ -1522,6 +1580,7 @@ public sealed class CopyEngine
             // «acceso denegado (5)» en CADA intento, una y otra vez. Ahora se descarta el
             // trozo y se copia el archivo entero, que es lo que el usuario quiere.
             TryDeleteFile(temp);
+            if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
             item.TransferredBytes = 0;
             FileLog.Write($"Temporal no disponible para {target}: {ex.Message}. Se copia directamente.");
             await WriteFileAsync(source, target, item, options, token).ConfigureAwait(false);
@@ -1818,45 +1877,71 @@ public sealed class CopyEngine
             // reanudar y la siguiente vuelta sumaba OTRA VEZ todo lo ya copiado al total:
             // el porcentaje y la velocidad se disparaban y el tiempo restante se volvía loco.
             var limitBase = 0L;
+            // Una excepción NO puede salir del callback de CopyFileExW: atravesar el código
+            // nativo tumba el proceso. Se captura aquí, se devuelve Cancel a Windows y la
+            // excepción se relanza en cuanto CopyFileExW retorna.
+            Exception? callbackError = null;
             var routine = new NativeMethods.CopyProgressRoutine((_, totalTransferred, _, _, _, _, _, _, _) =>
             {
-                token.ThrowIfCancellationRequested();
-                var pausedNow = _paused || IsItemPaused(item);
-                if (wasPaused && !pausedNow)
+                try
                 {
-                    // Al reanudar se descarta el tiempo en pausa del cálculo del límite.
-                    clock.Restart();
-                    limitBase = transferred;
+                    token.ThrowIfCancellationRequested();
+                    var pausedNow = _paused || IsItemPaused(item);
+                    if (wasPaused && !pausedNow)
+                    {
+                        // Al reanudar se descarta el tiempo en pausa del cálculo del límite.
+                        clock.Restart();
+                        limitBase = transferred;
+                    }
+                    wasPaused = pausedNow;
+                    WaitWhilePaused(item, token);
+                    if (ShouldSkip(item))
+                    {
+                        TakeSkip(item);
+                        return NativeMethods.CopyProgressResult.Cancel;
+                    }
+
+                    var delta = totalTransferred - transferred;
+                    if (delta > 0)
+                    {
+                        transferred = totalTransferred;
+                        Interlocked.Add(ref _doneBytes, delta);
+                        item.TransferredBytes = transferred;
+                    }
+
+                    if (options.SpeedLimitBytesPerSecond > 0)
+                    {
+                        // El límite es del TOTAL, igual que en el camino administrado: con varios
+                        // archivos a la vez cada uno se frena con su parte. Antes cada archivo
+                        // iba al límite completo y, con paralelismo, el freno no frenaba nada.
+                        var share = Math.Max(1, options.SpeedLimitBytesPerSecond / Math.Max(1, options.Parallelism));
+                        var expected = (transferred - limitBase) * 1000d / share;
+                        var actual = clock.Elapsed.TotalMilliseconds;
+                        if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
+                    }
+                    return NativeMethods.CopyProgressResult.Continue;
                 }
-                wasPaused = pausedNow;
-                WaitWhilePaused(item, token);
-                if (ShouldSkip(item))
+                catch (Exception ex)
                 {
-                    TakeSkip(item);
+                    callbackError = ex;
                     return NativeMethods.CopyProgressResult.Cancel;
                 }
-
-                var delta = totalTransferred - transferred;
-                if (delta > 0)
-                {
-                    transferred = totalTransferred;
-                    Interlocked.Add(ref _doneBytes, delta);
-                    item.TransferredBytes = transferred;
-                }
-
-                if (options.SpeedLimitBytesPerSecond > 0)
-                {
-                    var expected = (transferred - limitBase) * 1000d / options.SpeedLimitBytesPerSecond;
-                    var actual = clock.Elapsed.TotalMilliseconds;
-                    if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
-                }
-                return NativeMethods.CopyProgressResult.Continue;
             });
 
-            if (!NativeMethods.CopyFileExW(source, target, routine, IntPtr.Zero, IntPtr.Zero, 0))
+            var copied = NativeMethods.CopyFileExW(source, target, routine, IntPtr.Zero, IntPtr.Zero, 0);
+            if (callbackError is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(callbackError).Throw();
+            }
+            if (!copied)
             {
                 var error = Marshal.GetLastWin32Error();
-                if (error == 1235) throw new SkipRequestedException();
+                // ERROR_REQUEST_ABORTED: lo ha pedido el callback. Si fue «Detener», es cancelación.
+                if (error == 1235)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new SkipRequestedException();
+                }
                 throw new IOException("CopyFileEx falló: " + new System.ComponentModel.Win32Exception(error).Message,
                     unchecked((int)0x80070000) | error);
             }
@@ -2229,6 +2314,17 @@ public sealed class CopyEngine
         }
     }
 
+    private static bool SameFilePath(string first, string second)
+    {
+        try
+        {
+            var a = Path.TrimEndingDirectorySeparator(Path.GetFullPath(first));
+            var b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(second));
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
     /// <summary>
     /// ¿Origen y destino están en la MISMA unidad? Solo entonces se puede renombrar en vez
     /// de copiar. Se compara la raíz de la ruta (C:\, D:\, \\servidor\recurso).
@@ -2596,8 +2692,8 @@ public sealed class CopyEngine
                    "Ciérralo y vuelve a intentarlo: XoPy reintenta automáticamente varias veces.";
         if (code == 1224)
             return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
-        if (code == 112)
-            return "No hay espacio suficiente en el disco de destino (error 112).";
+        if (IsDiskFullErrorCode(code))
+            return $"No hay espacio suficiente en el disco de destino (error {code}).";
         if (code == 1235)
             return "La copia se canceló.";
         if (code == 87 || code == 123)

@@ -26,6 +26,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Verificar metadatos de versión del código fuente
+        run: python .github/scripts/verify-build-metadata.py
+
       - name: Publicar aplicación autocontenida
         shell: pwsh
         run: |
@@ -95,6 +102,46 @@ jobs:
           & $compiler /Qp installer/XoPy.iss 2>&1 | Tee-Object -FilePath installer-build.log
           $installerExit = $LASTEXITCODE
           if ($installerExit -ne 0) { throw "No se pudo compilar el instalador (código $installerExit)" }
+
+      - name: Verificar versión y procedencia de los binarios
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
+          $fileVersion = "$version.0"
+          $exePath = (Resolve-Path 'publish/XoPy.exe').Path
+          $setupPath = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
+          $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)
+          $setupInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($setupPath)
+          $exeFileVersion = [regex]::Replace([string]$exeInfo.FileVersion, '[\x00\s]+$', '')
+          $setupFileVersion = [regex]::Replace([string]$setupInfo.FileVersion, '[\x00\s]+$', '')
+          $exeProductVersion = ([string]$exeInfo.ProductVersion).Trim()
+          $setupProductVersion = ([string]$setupInfo.ProductVersion).Trim()
+
+          if ($exeFileVersion -cne $fileVersion) {
+            throw "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
+          }
+          if ($setupFileVersion -cne $fileVersion) {
+            throw "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
+          }
+          $sha = $env:GITHUB_SHA
+          if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
+          $runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          @(
+            "version=$version",
+            "portable_file_version=$exeFileVersion",
+            "portable_product_version=$exeProductVersion",
+            "installer_file_version=$setupFileVersion",
+            "installer_product_version=$setupProductVersion",
+            "source_commit=$sha",
+            "workflow_run_id=$env:GITHUB_RUN_ID",
+            "workflow_run_url=$runUrl"
+          ) | Set-Content 'BUILD-INFO.txt' -Encoding ascii
+          Write-Host "::notice title=Build provenance::version=$version; commit=$sha; run=$env:GITHUB_RUN_ID"
+          Get-Content 'BUILD-INFO.txt' | ForEach-Object { Write-Host "::notice::$($_ -replace '%','%25')" }
+          "## Build verificado: XoPy $version`n`n- Commit: ``$sha``  `n- Run: [$env:GITHUB_RUN_ID]($runUrl)  `n- Ejecutable: $exeFileVersion  `n- Instalador: $setupFileVersion" |
+            Add-Content $env:GITHUB_STEP_SUMMARY
 
       # El log del instalador solo se puede leer descargando un artefacto; publicarlo como
       # anotación deja el error de Inno Setup visible directamente en el resumen del job.
@@ -313,6 +360,133 @@ jobs:
           if ($fallos.Count -gt 0) { throw "La aplicación no abre correctamente en $($fallos.Count) caso(s)" }
           Write-Host 'ARRANQUE PORTABLE: CORRECTO'
 
+      - name: Probar que la cola conserva orden y scroll al actualizarse
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-queue-refresh.txt'
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', $report) -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'La prueba de estabilidad de la cola no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de estabilidad de la cola no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          $detail = ($lines -join ' | ') -replace '%','%25' -replace '\r','' -replace '\n','%0A'
+          Write-Host "::notice title=Cola y scroll::$detail"
+          if ($process.ExitCode -ne 0) { throw "La prueba de la cola falló: $detail" }
+          if ($lines -notcontains 'scroll_en_cola_ancla=True,orden=True') {
+            throw 'La cola no conservó el ancla y el orden al retirar una fila finalizada'
+          }
+          if (-not ($lines | Where-Object { $_ -match '^scroll_finalizados_salida=True,orden=True;entrada=True,orden=True$' })) {
+            throw 'La vista Finalizados movió el scroll o alteró el orden al añadir/quitar filas'
+          }
+
+      # Autopruebas de repetición (copiar, recopiar, mover, reintentar, borrar destino y
+      # detectar «cortar» del portapapeles) y de los arreglos de la 2.6.7. Antes existían en
+      # el programa, pero el flujo de CI solo ejecutaba la prueba de la cola.
+      - name: Probar repetición de copias y movimientos
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-repeticion.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de repetición no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
+          Write-Host ("::notice title=Repetición::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Repetición::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de repetición falló: $($lines -join ' | ')" }
+
+      - name: Probar los arreglos de la 2.6.7 (orden, cabecera y ventana)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-arreglos.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
+          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
+          Write-Host ("::notice title=Arreglos::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
+
+      # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
+      # demás sigue copiándose (el caso «pego cortado en la misma lista»).
+      - name: Probar operación mixta (copiar y mover en la misma lista)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-mixta.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-mixta', $report) -PassThru
+          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de operación mixta no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de operación mixta no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
+          Write-Host ("::notice title=Operación mixta::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Operación mixta::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
+
+      # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
+      # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
+      - name: Probar cancelación en los tres motores
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-cancelar.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cancelar', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba de cancelación no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de cancelación no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
+          Write-Host ("::notice title=Cancelación::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cancelación::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de cancelación falló: $($lines -join ' | ')" }
+
+      # Rendimiento: el mismo lote (8 × 64 MiB) con cada motor, cronometrado. Las cifras sirven
+      # para comparar motores en ESTE runner; no garantizan velocidad en otro equipo. Lo que sí
+      # se exige es que cada motor copie todos los bytes.
+      - name: Medir rendimiento de los motores de copia
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $base = Join-Path $env:TEMP 'xopy-rendimiento'
+          Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+          $origen = Join-Path $base 'origen'
+          New-Item -ItemType Directory -Force $origen | Out-Null
+          $bloque = New-Object byte[] (64MB)
+          for ($i = 1; $i -le 8; $i++) { [IO.File]::WriteAllBytes((Join-Path $origen "lote$i.bin"), $bloque) }
+          $total = (Get-ChildItem $origen -File | Measure-Object Length -Sum).Sum
+          $resultados = @()
+          foreach ($motor in @('native', 'managed', 'robocopy')) {
+            # Ninguna instancia de XoPy debe estar abierta: si la hay, la copia se entrega a ella
+            # y este proceso salería antes de tiempo.
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            $destino = Join-Path $base "destino-$motor"
+            Remove-Item $destino -Recurse -Force -ErrorAction SilentlyContinue
+            $crono = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath $exe -ArgumentList @($origen, '--to', $destino, '--engine', $motor, '--exit') -PassThru
+            if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "El motor $motor no terminó" }
+            $crono.Stop()
+            $copiado = [long]((Get-ChildItem $destino -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum)
+            $segundos = [math]::Round($crono.Elapsed.TotalSeconds, 1)
+            $mbs = if ($segundos -gt 0) { [math]::Round(($copiado / 1MB) / $crono.Elapsed.TotalSeconds, 1) } else { 0 }
+            Write-Host "rendimiento_$motor=$mbs MB/s,segundos=$segundos,copiado=$copiado,esperado=$total"
+            Write-Host "::notice title=Rendimiento $motor::$mbs MB/s en $segundos s (copiado=$copiado, esperado=$total)"
+            if ($copiado -ne $total) { throw "El motor $motor copió $copiado bytes de $total" }
+            $resultados += "$motor $mbs MB/s"
+          }
+          Write-Host "::notice title=Rendimiento de los motores (este runner)::$($resultados -join '; ')"
+
       - name: Comprobar el resultado
         shell: pwsh
         run: |
@@ -329,6 +503,12 @@ jobs:
           $log = 'C:\install-test.txt'
           "inicio $(Get-Date -Format o)" | Set-Content $log
           try {
+            # Instalación limpia: un usuario nuevo no tiene restos. Las pruebas anteriores
+            # cierran XoPy a la fuerza; el fusible del gancho de teclado cuenta cada cierre sin
+            # limpiar y, tras dos, deja la integración apagada (y «Enviar a» sin crear).
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            Remove-Item (Join-Path $env:LOCALAPPDATA 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
             $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
@@ -417,6 +597,23 @@ jobs:
             if (-not $after) { throw 'La aplicación borró la extensión Pegar al arrancar' }
             if (-not $inproc) { throw 'El instalador no registró la extensión Pegar' }
 
+            # «Enviar a → XoPy»: al arrancar debe existir el acceso y apuntar a XoPy.exe con
+            # --ask-destination. Si falta, el elemento del menú «Enviar a» no aparece.
+            $sendToDir = [Environment]::GetFolderPath('SendTo')
+            $sendToLnk = Join-Path $sendToDir 'XoPy.lnk'
+            $sendToExiste = Test-Path $sendToLnk
+            "sendto_lnk=$sendToExiste" | Add-Content $log
+            $ajustesTxt = Get-Content (Join-Path $env:LOCALAPPDATA 'XoPy\settings.json') -Raw -ErrorAction SilentlyContinue
+            if ($ajustesTxt) { $ajustesTxt = $ajustesTxt -replace '\s+', ' ' }
+            "ajustes_al_arrancar=$ajustesTxt" | Add-Content $log
+            "gancho_marca=$(Test-Path (Join-Path $env:LOCALAPPDATA 'XoPy\gancho.marca'))" | Add-Content $log
+            if (-not $sendToExiste) { throw 'Enviar a no tiene el acceso de XoPy tras arrancar la aplicación' }
+            $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut($sendToLnk)
+            "sendto_destino=$($acceso.TargetPath) args=$($acceso.Arguments)" | Add-Content $log
+            if (-not [string]::Equals($acceso.TargetPath, $exe, [StringComparison]::OrdinalIgnoreCase) -or $acceso.Arguments -notmatch '--ask-destination') {
+              throw 'El acceso de Enviar a no apunta a XoPy.exe --ask-destination'
+            }
+
             # Se crean datos de usuario para comprobar que la desinstalación NO deja restos
             # (settings.json, history.json, ultima-cola.xopyq, transfer.log).
             $dataDir = Join-Path $env:LOCALAPPDATA 'XoPy'
@@ -449,6 +646,9 @@ jobs:
             if ($pasteAfter) { $restos += 'pegar' }
             $runAfter = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy', $null)
             if ($runAfter) { $restos += 'autostart' }
+            $sendToRestos = @(Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue)
+            "sendto_restos=$($sendToRestos.Count)" | Add-Content $log
+            if ($sendToRestos.Count -gt 0) { $restos += 'sendto' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva
@@ -487,6 +687,13 @@ jobs:
         with:
           name: XoPy-Portable-win-x64
           path: publish/XoPy.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XoPy-Build-Info
+          path: BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
 
@@ -564,8 +771,11 @@ jobs:
           RELEASE_TARGET: ${{ github.sha }}
         run: |
           $tag = $env:RELEASE_TAG
+          $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($tag -ne "v$version") { throw "La etiqueta '$tag' no coincide con la versión compilada v$version" }
           $assets = @('installer-output/XoPy-Setup-win-x64.exe', 'publish/XoPy.exe',
-                      'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt',
+                      'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt', 'BUILD-INFO.txt',
                       'herramientas/RESCATAR-XoPy.bat', 'herramientas/DIAGNOSTICO-XoPy.bat')
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {

@@ -126,6 +126,17 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        if (settings.SettingsVersion < 10)
+        {
+            // Al pegar mientras hay otra transferencia, mostrar por defecto las listas
+            // activas/en pausa y la opción de abrir una nueva. El ajuste anterior se
+            // introdujo con el valor contrario y dejaba el pegado en selección automática,
+            // justo el diálogo que el usuario echaba en falta. Sigue siendo desactivable.
+            settings.AskWhenPasting = true;
+            settings.SettingsVersion = 10;
+            migrated = true;
+        }
+
         settings.Favorites ??= new List<string>();
         settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();

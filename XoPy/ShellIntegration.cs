@@ -18,8 +18,12 @@ public static class ShellIntegration
     private const string AppPathKey = @"Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    [DllImport("shell32.dll")]
+    [DllImport("shell32.dll", EntryPoint = "SHChangeNotify")]
     private static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+
+    [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(uint eventId, uint flags,
+        [MarshalAs(UnmanagedType.LPWStr)] string item1, IntPtr item2);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibrary(string path);
@@ -260,8 +264,7 @@ public static class ShellIntegration
 
     private static void CreateSendToShortcut()
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Microsoft", "Windows", "SendTo");
+        var folder = SendToFolder();
         Directory.CreateDirectory(folder);
         var shortcutPath = Path.Combine(folder, "XoPy.lnk");
         var shellType = Type.GetTypeFromProgID("WScript.Shell");
@@ -276,23 +279,66 @@ public static class ShellIntegration
         shortcut.Save();
         try { Marshal.FinalReleaseComObject(shortcut); } catch { }
         try { Marshal.FinalReleaseComObject(shell); } catch { }
+        NotifySendToFolder(folder);
     }
 
-    /// <summary>XoPy no usa «Enviar a»: se sustituye al copiador de Windows con Ctrl+V.</summary>
+    private static string SendToFolder()
+    {
+        var shellFolder = Environment.GetFolderPath(Environment.SpecialFolder.SendTo);
+        if (!string.IsNullOrWhiteSpace(shellFolder)) return shellFolder;
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (string.IsNullOrWhiteSpace(appData))
+            throw new InvalidOperationException("No se encontró la carpeta de perfil para «Enviar a».");
+        return Path.Combine(appData, "Microsoft", "Windows", "SendTo");
+    }
+
+    /// <summary>
+    /// XoPy no usa «Enviar a»: se sustituye al copiador de Windows con Ctrl+V. Se revisan
+    /// tanto la carpeta especial de Windows como la ruta de perfil equivalente; instaladores
+    /// elevados o perfiles migrados pueden resolverlas de forma distinta. Se borra por
+    /// nombre, no por destino: así también desaparecen accesos obsoletos que ya apuntan a un
+    /// XoPy.exe desinstalado.
+    /// </summary>
     public static void RemoveSendToShortcuts()
     {
-        try
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var profileSendTo = string.IsNullOrWhiteSpace(appData)
+            ? string.Empty
+            : Path.Combine(appData, "Microsoft", "Windows", "SendTo");
+        var folders = new[]
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Microsoft", "Windows", "SendTo");
-            if (!Directory.Exists(folder)) return;
-            foreach (var file in Directory.EnumerateFiles(folder, "*.lnk"))
+            Environment.GetFolderPath(Environment.SpecialFolder.SendTo),
+            profileSendTo
+        }.Where(path => !string.IsNullOrWhiteSpace(path))
+         .Distinct(StringComparer.OrdinalIgnoreCase)
+         .ToList();
+
+        foreach (var folder in folders)
+        {
+            var changed = false;
+            try
             {
-                var name = Path.GetFileNameWithoutExtension(file);
-                if (name.Contains("XoPy", StringComparison.OrdinalIgnoreCase)) File.Delete(file);
+                if (!Directory.Exists(folder)) continue;
+                foreach (var file in Directory.EnumerateFiles(folder, "*.lnk"))
+                {
+                    var name = Path.GetFileNameWithoutExtension(file);
+                    if (!name.Contains("XoPy", StringComparison.OrdinalIgnoreCase)) continue;
+                    try { File.Delete(file); changed = true; }
+                    catch { }
+                }
             }
+            catch { }
+
+            if (changed) NotifySendToFolder(folder);
         }
-        catch { }
+    }
+
+    private static void NotifySendToFolder(string folder)
+    {
+        // Notificar solo asociaciones no refresca la lista «Enviar a» ya abierta; actualizar
+        // el propio directorio hace que Explorer deje de mostrar el .lnk borrado.
+        try { SHChangeNotify(0x00001000, 0x0005, folder, IntPtr.Zero); } catch { }
+        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
     }
 
     /// <summary>Borra todas las claves de menú contextual de versiones anteriores.</summary>

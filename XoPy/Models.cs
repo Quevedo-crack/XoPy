@@ -59,6 +59,14 @@ public sealed class TransferItem
     public string RelativePath { get; set; } = string.Empty;
     public string DestinationPath { get; set; } = string.Empty;
     public OperationType Operation { get; set; }
+
+    /// <summary>
+    /// Operación que el usuario eligió para ESTE elemento al añadirlo a una lista que ya
+    /// estaba copiando o en pausa (p. ej. un archivo cortado que entra en una lista de copias).
+    /// Se conserva hasta que el elemento se completa; si es null, manda la operación de la tanda.
+    /// </summary>
+    public OperationType? RequestedOperation { get; set; }
+
     public long SizeBytes { get; set; }
     public long TransferredBytes { get; set; }
     public ItemState State { get; set; } = ItemState.Pending;
@@ -139,6 +147,10 @@ public sealed class HistoryEntry
 {
     public DateTime FinishedAt { get; set; } = DateTime.Now;
     public OperationType Operation { get; set; }
+
+    /// <summary>La lista copió y movió a la vez (lo cortado se movió y lo demás se copió).</summary>
+    public bool Mixed { get; set; }
+
     public string Destination { get; set; } = string.Empty;
     public int FileCount { get; set; }
     public long Bytes { get; set; }
@@ -177,7 +189,7 @@ public sealed class HistoryEntry
     public double BytesPerSecond => Seconds > 0.05 ? Bytes / Seconds : 0;
 
     [JsonIgnore]
-    public string OperationText => Operation switch
+    public string OperationText => Mixed ? "Copiar y mover" : Operation switch
     {
         OperationType.Move => "Mover",
         OperationType.Delete => "Eliminar",
@@ -366,11 +378,11 @@ public sealed class AppSettings
     public bool AskWhenBusy { get; set; } = true;
 
     /// <summary>
-    /// Falso (lo normal): al pegar con Ctrl+V o con «Pegar» del menú del Explorador, XoPy
-    /// arranca DIRECTAMENTE con lo que haya en el portapapeles. Verdadero: antes de empezar
-    /// pregunta en qué lista van los archivos. El usuario pidió que pegar sea inmediato.
+    /// Cuando ya hay una transferencia activa, pregunta si los archivos pegados se añaden
+    /// a una lista con trabajo pendiente o se abren en una lista nueva. Se puede desactivar
+    /// para que XoPy elija automáticamente; viene activado para no mezclar copias sin avisar.
     /// </summary>
-    public bool AskWhenPasting { get; set; }
+    public bool AskWhenPasting { get; set; } = true;
 
     /// <summary>
     /// La lista enseña la ruta completa de cada origen («C:\Users\...\foto.jpg») además del
@@ -476,6 +488,18 @@ public sealed class StartupRequest
     /// <summary>Prueba automática de la cola (--self-test-queue); no abre la ventana.</summary>
     public bool SelfTestQueue { get; set; }
 
+    /// <summary>
+    /// Prueba de operación mixta (--self-test-mixta): una lista copiando recibe un archivo
+    /// CORTADO y debe moverlo mientras lo demás se copia.
+    /// </summary>
+    public bool SelfTestMixed { get; set; }
+
+    /// <summary>
+    /// Prueba de cancelación (--self-test-cancelar): detiene una copia grande a mitad con cada
+    /// motor (nativo, administrado y Robocopy) y comprueba que se detiene sin cerrar XoPy.
+    /// </summary>
+    public bool SelfTestCancel { get; set; }
+
     /// <summary>Prueba de repetición: copiar, recopiar y mover dos veces (--self-test-repeat).</summary>
     public bool SelfTestRepeat { get; set; }
 
@@ -536,6 +560,16 @@ public sealed class StartupRequest
                 case "--exit": request.ExitWhenDone = true; break;
                 case "--self-test-repeat":
                     request.SelfTestRepeat = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-cancelar":
+                    request.SelfTestCancel = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-mixta":
+                    request.SelfTestMixed = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;
@@ -886,6 +920,13 @@ public sealed class TransferList
 
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }
+
+    /// <summary>
+    /// Lista «de relleno»: XoPy la deja preparada para la siguiente copia, pero NO se muestra
+    /// en la columna Trabajos mientras esté vacía. En cuanto recibe archivos aparece sola.
+    /// </summary>
+    [JsonIgnore]
+    public bool Placeholder { get; set; }
 
     /// <summary>Operación con la que se lanzará cuando le llegue el turno.</summary>
     public OperationType QueuedOperation { get; set; } = OperationType.Copy;

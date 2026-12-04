@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=2.7.8
-AppVerName=XoPy 2.7.8
+AppVersion=2.8.0
+AppVerName=XoPy 2.8.0
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 2.7.8
+UninstallDisplayName=XoPy 2.8.0
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,7 +37,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=2.7.8.0
+VersionInfoVersion=2.8.0.0
+VersionInfoProductVersion=2.8.0.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -64,6 +65,7 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 Type: files; Name: "{sendto}\*XoPy*.lnk"
+Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\*XoPy*.lnk"
 
 [Icons]
 Name: "{autoprograms}\XoPy"; Filename: "{app}\XoPy.exe"; Comment: "Gestor de copias XoPy"
@@ -92,6 +94,11 @@ Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy"; Flags: postinstall nowa
 // Notificación al shell para refrescar el menú contextual sin reiniciar el Explorador.
 // (SHCNE_ASSOCCHANGED = $08000000, SHCNF_IDLIST = 0)
 procedure SHChangeNotify(wEventId: Longint; uFlags: Cardinal; dwItem1, dwItem2: Cardinal);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+// Notifica el propio directorio «Enviar a» con SHCNF_PATHW. SHCNE_ASSOCCHANGED a secas
+// no invalida la lista de accesos que Explorer guarda para ese menú.
+procedure SHChangeNotifyPath(wEventId: Longint; uFlags: Cardinal; dwItem1: String; dwItem2: Cardinal);
   external 'SHChangeNotify@shell32.dll stdcall';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -154,6 +161,43 @@ begin
     'Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste');
   RegDeleteKeyIncludingSubkeys(HKCU,
     'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
+end;
+
+// El enlace de «Enviar a» se genera en el perfil del usuario al arrancar XoPy. Se borra
+// tanto de {sendto} como de la ruta de perfil explícita: durante una desinstalación elevada
+// no siempre se resuelven al mismo directorio. Se identifica por el nombre, incluso si el
+// .lnk ya apunta a un ejecutable que se eliminó en una versión anterior.
+procedure RemoveXoPySendToEntries(const SendToDir: String);
+var
+  FindRec: TFindRec;
+  Changed: Boolean;
+begin
+  if not DirExists(SendToDir) then exit;
+  Changed := False;
+  if FindFirst(AddBackslash(SendToDir) + '*.lnk', FindRec) then
+  begin
+    try
+      repeat
+        if Pos('xopy', Lowercase(FindRec.Name)) > 0 then
+          if DeleteFile(AddBackslash(SendToDir) + FindRec.Name) then Changed := True;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  if Changed then
+    SHChangeNotifyPath($00001000, $0005, SendToDir, 0);
+end;
+
+procedure RemoveAllXoPySendToEntries();
+var
+  SendToDir, ProfileSendToDir: String;
+begin
+  SendToDir := ExpandConstant('{sendto}');
+  ProfileSendToDir := ExpandConstant('{userappdata}\Microsoft\Windows\SendTo');
+  RemoveXoPySendToEntries(SendToDir);
+  RemoveXoPySendToEntries(ProfileSendToDir);
+  SHChangeNotify($08000000, 0, 0, 0);
 end;
 
 // Si el Explorador conserva la DLL cargada, se reinicia ANTES de copiar archivos.
@@ -288,8 +332,6 @@ var
   DataDir: String;
   DllPath: String;
   TempOld: String;
-  SendToDir: String;
-  FindRec: TFindRec;
 begin
   if CurUninstallStep = usUninstall then
   begin
@@ -369,23 +411,10 @@ begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', CLSID_XoPy);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy');
     RegDeleteKeyIfEmpty(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
-    // «Enviar a → XoPy»: se borra a mano además de con [UninstallDelete], porque el
-    // acceso lo crea el programa al arrancar y puede llamarse de otra manera.
-    SendToDir := ExpandConstant('{sendto}');
-    if FindFirst(SendToDir + '\*.lnk', FindRec) then
-    begin
-      try
-        repeat
-          if Pos('xopy', LowerCase(FindRec.Name)) > 0 then
-            DeleteFile(SendToDir + '\' + FindRec.Name);
-        until not FindNext(FindRec);
-      finally
-        FindClose(FindRec);
-      end;
-    end;
+    // «Enviar a → XoPy»: la búsqueda por nombre borra también accesos obsoletos, no solo
+    // el XoPy.lnk que crea la versión actual. Se revisan las dos rutas posibles del perfil.
+    RemoveAllXoPySendToEntries();
     // NO se lanza explorer.exe: abriría una ventana nueva («Este equipo») al desinstalar.
-    // Para refrescar el menú contextual basta con notificar el cambio al shell.
-    SHChangeNotify($8000000, 0, 0, 0);
   end;
 end;
 
@@ -396,3 +425,4 @@ Type: filesandordirs; Name: "{app}"
 ; desinstalar: el usuario seguía viendo «XoPy» en «Enviar a» sin tener XoPy.
 Type: files; Name: "{sendto}\XoPy.lnk"
 Type: files; Name: "{sendto}\*XoPy*.lnk"
+Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\*XoPy*.lnk"
