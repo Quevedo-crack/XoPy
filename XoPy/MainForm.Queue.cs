@@ -305,6 +305,65 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// Orígenes de cada tanda al arrancar (foto completa de la lista). Lo lee el historial al
+    /// terminar para no perder nada de lo que la lista tenía.
+    /// </summary>
+    private readonly Dictionary<Guid, List<string>> _runSources = new();
+
+    /// <summary>
+    /// Al devolver una lista del historial, lo que ya se había copiado entero entra como
+    /// TERMINADO: aparece en Finalizados y no se vuelve a copiar.
+    /// </summary>
+    private void MarkRestoredAsFinished(TransferList lista, List<string> finished)
+    {
+        if (finished is null || finished.Count == 0) return;
+        var set = new HashSet<string>(finished, StringComparer.OrdinalIgnoreCase);
+        var index = ChildIndex(lista.Items);
+        foreach (var top in lista.Items.Where(item => item.ParentId is null && set.Contains(item.SourcePath)).ToList())
+        {
+            if (top.Kind == ItemKind.Folder)
+            {
+                foreach (var hijo in DescendantsWith(index, top).ToList())
+                {
+                    if (hijo.Kind is not (ItemKind.File or ItemKind.DirectoryEntry)) continue;
+                    hijo.State = ItemState.Completed;
+                    hijo.TransferredBytes = hijo.SizeBytes;
+                }
+            }
+            top.State = ItemState.Completed;
+            top.TransferredBytes = top.SizeBytes;
+        }
+        RebuildRows();
+        UpdateFooter();
+        UpdateButtons();
+        UpdateJobs();
+    }
+
+    /// <summary>
+    /// Lo que llega a una lista que YA ESTÁ COPIANDO (o en pausa) entra en la cola viva del
+    /// motor, en el orden visual de la lista. Así un archivo puesto al principio se copia en
+    /// cuanto haya hueco y no al terminar la tanda de ahora. Solo si el motor ya no acepta
+    /// (está acabando) se deja apuntado para la tanda siguiente. Devuelve true si entró en la
+    /// cola viva.
+    /// </summary>
+    private bool QueueIntoRunningList(TransferList target, HashSet<Guid> before, OperationType operation)
+    {
+        MarkAddedItems(target, before, operation);
+        var nuevos = target.Items
+            .Where(item => !before.Contains(item.Id) && item.State != ItemState.Completed
+                           && (item.Kind == ItemKind.File || item.Kind == ItemKind.DirectoryEntry))
+            .ToList();
+        var engine = EngineOf(target);
+        if (engine.TryAppend(nuevos, operation))
+        {
+            ApplyOrderToEngine(target);
+            return true;
+        }
+        SetFollowUp(target, BatchOperationOf(target));
+        return false;
+    }
+
+    /// <summary>
     /// Operación con la que corrió la última tanda de esta lista: es la que sigue mandando sobre
     /// los elementos que no tienen operación propia (un fallido que se reintenta, por ejemplo).
     /// </summary>
@@ -470,11 +529,12 @@ public sealed partial class MainForm
             // Lo añadido a una lista que ya está copiando (o en pausa) se copia solo: al
             // acabar la tanda de ahora arranca otra con lo que quedó pendiente. Lo arrastrado
             // es copia siempre, aunque la tanda sea de mover.
-            MarkAddedItems(destinoLista, idsAntesDeSoltar, OperationType.Copy);
-            SetFollowUp(destinoLista, BatchOperationOf(destinoLista));
+            var enCola = QueueIntoRunningList(destinoLista, idsAntesDeSoltar, OperationType.Copy);
             SetStatus(EngineOf(destinoLista).IsPaused
                 ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» (EN PAUSA): se copiarán al reanudar."
-                : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copiarán al terminar la tanda de ahora.");
+                : enCola
+                    ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copian en el orden de la lista."
+                    : $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}»: se copiarán al terminar la tanda de ahora.");
             return;
         }
         SetStatus(destinoFinal.Length > 0
@@ -496,6 +556,7 @@ public sealed partial class MainForm
 
             var scans = new List<Task>();
             var files = new List<TransferItem>();
+            var yaEstaban = 0;
 
             foreach (var raw in paths)
             {
@@ -504,7 +565,12 @@ public sealed partial class MainForm
                     if (string.IsNullOrWhiteSpace(raw)) continue;
                     var path = Path.GetFullPath(raw.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                     if (path.Length == 0) continue;
-                    if (_items.Any(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (_items.Any(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        // Antes se descartaba en silencio: «no hace nada». Ahora se dice.
+                        yaEstaban++;
+                        continue;
+                    }
 
                     if (File.Exists(path))
                     {
@@ -556,6 +622,11 @@ public sealed partial class MainForm
                 if (firstFolder < 0) _items.AddRange(files);
                 else _items.InsertRange(firstFolder, files);
             }
+
+            if (files.Count == 0 && scans.Count == 0 && yaEstaban > 0)
+                SetStatus(yaEstaban == 1
+                    ? "Eso ya estaba en la lista: no se añade otra vez."
+                    : $"{Format.Files(yaEstaban)} ya estaban en la lista: no se añaden otra vez.");
 
             if (files.Count > 0 || scans.Count > 0)
             {
@@ -3670,6 +3741,11 @@ public sealed partial class MainForm
         // Última barrera: la preparación se puede cancelar durante un modal o al bombear
         // eventos de WinForms, y «Detener» jamás debe iniciar el motor después.
         preparationToken.ThrowIfCancellationRequested();
+        // Foto de TODOS los orígenes de la lista (también los que se terminen antes de acabar):
+        // el historial la usa para devolver la lista ENTERA si se detiene.
+        _runSources[list?.Id ?? Guid.Empty] = (list is null ? _items : list.Items)
+            .Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
+            .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (!engine.Start(targets, options))
         {
             var missing = targets.Count(item => item.State == ItemState.Failed && item.Error?.Contains("ya no existe") == true);
@@ -4090,6 +4166,7 @@ public sealed partial class MainForm
         lista.Name = string.IsNullOrWhiteSpace(entry.Name) ? lista.Name : entry.Name;
         SwitchToList(lista);
         await AddPathsAsync(existentes, lista, askDestination: false);
+        MarkRestoredAsFinished(lista, entry.Finished);
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
@@ -4635,6 +4712,21 @@ public sealed partial class MainForm
         var copiedAny = finishedItems.Any(item => item.Kind != ItemKind.Folder && item.Operation == OperationType.Copy);
         var ownItems = finishedList?.Items ?? _items;
         var sinCopiar = ownItems.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) != QueueView.Finished);
+        // Orígenes de la lista: los que quedan en ella y los de la foto de la tanda.
+        var childIndexDeLaLista = ChildIndex(ownItems);
+        var tops = ownItems.Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath)).ToList();
+        var sourcesDeLaTanda = tops.Select(item => item.SourcePath)
+            .Concat(_runSources.TryGetValue(finishedList?.Id ?? Guid.Empty, out var foto) ? foto : Enumerable.Empty<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Lo terminado de verdad: un archivo suelto con Completed, o una carpeta cuyos
+        // archivos están todos Completed.
+        var terminados = tops.Where(item =>
+        {
+            if (item.Kind != ItemKind.Folder) return item.State == ItemState.Completed;
+            var hijos = DescendantsWith(childIndexDeLaLista, item).Where(hijo => hijo.Kind == ItemKind.File).ToList();
+            return hijos.Count > 0 && hijos.All(hijo => hijo.State == ItemState.Completed);
+        }).Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _runSources.Remove(finishedList?.Id ?? Guid.Empty);
         // ¿ESTA LISTA LA PARÓ EL USUARIO? Se mira (y se tacha de la lista de paradas) UNA
         // sola vez: hace falta dos veces más abajo —para apuntarlo en el Historial y para
         // decidir si la lista se archiva— y si se consultara otra vez ya no estaría.
@@ -4652,8 +4744,8 @@ public sealed partial class MainForm
             Errors = failed,
             // De dónde salía y cuánto quedó sin hacer: con esto la entrada del historial se
             // puede DEVOLVER A TRABAJOS y seguir donde se dejó.
-            Sources = ownItems.Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
-                .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            Sources = sourcesDeLaTanda,
+            Finished = terminados,
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
             Stopped = laParoElUsuario,

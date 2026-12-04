@@ -188,6 +188,13 @@ public sealed class CopyEngine
     private readonly object _queueLock = new();
     /// <summary>Cuántos archivos de la cola se han repartido ya (los demás se pueden reordenar).</summary>
     private int _dispatched;
+    /// <summary>
+    /// ¿Sigue el bucle de reparto aceptando elementos nuevos en su cola? Se cierra DENTRO del
+    /// mismo cerrojo en el que el bucle decide que no queda nada: así un elemento añadido
+    /// mientras copia entra siempre antes de que el bucle se vaya, o se rechaza y la lista lo
+    /// apunta para la tanda siguiente. Nunca se pierde por el medio.
+    /// </summary>
+    private bool _accepting;
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
@@ -524,6 +531,7 @@ public sealed class CopyEngine
         {
             _current = list;
             _dispatched = 0;
+            _accepting = true;
         }
         _stickyConflict = null;
         _stickyError = null;
@@ -595,6 +603,48 @@ public sealed class CopyEngine
         _sourceHashes.Clear();
         FileLog.Write($"Inicio: {list.Count} elementos, destinos={string.Join(" | ", options.Destinations)}, verificar={options.VerifyAfterCopy} ({options.Verify}), reanudar={options.ResumePartials}");
         _ = Task.Run(() => RunAsync(list, options, _cts.Token));
+        return true;
+    }
+
+    /// <summary>
+    /// AÑADE ELEMENTOS A LA COLA VIVA. Lo que llega mientras la lista copia entra al final de
+    /// la cola del motor, con su operación, y después <see cref="Reorder"/> lo coloca en el
+    /// orden visual de la lista: un archivo puesto al principio se copia en cuanto haya hueco,
+    /// no al terminar la tanda de ahora. Devuelve false si el motor ya no acepta (terminó,
+    /// se canceló o está a punto de acabar): entonces el llamador lo deja para la tanda
+    /// siguiente, como antes.
+    /// </summary>
+    public bool TryAppend(IReadOnlyList<TransferItem> nuevos, OperationType fallback)
+    {
+        if (!IsRunning) return false;
+        int destinations;
+        lock (_parallelismLock) destinations = Math.Max(1, _activeOptions?.Destinations.Count ?? 1);
+        long bytes = 0;
+        lock (_queueLock)
+        {
+            if (!_accepting) return false;
+            var token = _cts?.Token;
+            if (token is null || token.Value.IsCancellationRequested) return false;
+            var present = new HashSet<Guid>(_current.Select(item => item.Id));
+            foreach (var item in nuevos)
+            {
+                if (item.State == ItemState.Completed) continue;
+                if (!present.Add(item.Id)) continue;
+                if (!HasSource(item))
+                {
+                    item.State = ItemState.Failed;
+                    item.Error = "El archivo de origen ya no existe (puede haberse movido antes).";
+                    continue;
+                }
+                item.Operation = item.RequestedOperation ?? fallback;
+                item.State = ItemState.Pending;
+                item.TransferredBytes = 0;
+                item.Error = null;
+                _current.Add(item);
+                bytes += Math.Max(0, item.SizeBytes);
+            }
+        }
+        if (bytes > 0) Interlocked.Add(ref _totalBytes, bytes * destinations);
         return true;
     }
 
@@ -754,9 +804,9 @@ public sealed class CopyEngine
             var destinationSpinning = Storage.IsSpinningDisk(destination);
             if (SameVolume(list, destinations)) return destinationSpinning ? 1 : 4;
 
-            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
-            var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning) return 2;
+            // Entre discos DISTINTOS no se frena por ser mecánicos: el usuario pidió máxima
+            // velocidad y limitar aquí dejaba la copia en 2 hilos. El tope de un solo hilo sigue
+            // valiendo solo cuando origen y destino comparten el mismo disco mecánico (arriba).
             return Math.Clamp(Environment.ProcessorCount, 4, 8);
         }
         catch { return 2; }
@@ -768,8 +818,16 @@ public sealed class CopyEngine
         {
             var active = new List<Task>();
             var next = 0;
-            while (next < items.Count || active.Count > 0)
+            while (true)
             {
+                lock (_queueLock)
+                {
+                    if (next >= items.Count && active.Count == 0)
+                    {
+                        _accepting = false;
+                        break;
+                    }
+                }
                 if (token.IsCancellationRequested)
                     for (; next < items.Count; next++) items[next].State = ItemState.Cancelled;
 
@@ -825,6 +883,7 @@ public sealed class CopyEngine
                 if (hecho > 0) Interlocked.Exchange(ref _totalBytes, hecho);
             }
             _clock.Stop();
+            lock (_queueLock) _accepting = false;
             Volatile.Write(ref _running, 0);
             Interlocked.Exchange(ref _finishedAtUtcTicks, DateTime.UtcNow.Ticks);
             lock (_parallelismLock) _activeOptions = null;

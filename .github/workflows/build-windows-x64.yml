@@ -433,6 +433,23 @@ jobs:
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Operación mixta::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
 
+      # Cola viva: un archivo añadido al principio de una lista que copia se copia en cuanto
+      # hay hueco (no al terminar la tanda). Sin ese arreglo esta prueba falla.
+      - name: Probar cola viva (archivo puesto al principio mientras la lista copia)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-cola-viva.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cola-viva', $report) -PassThru
+          if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'La prueba de cola viva no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de cola viva no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Cola viva::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cola viva::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de cola viva falló: $($lines -join ' | ')" }
+
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
       # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
       - name: Probar cancelación en los tres motores

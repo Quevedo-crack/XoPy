@@ -164,6 +164,13 @@ public sealed class HistoryEntry
     /// </summary>
     public List<string> Sources { get; set; } = new();
 
+    /// <summary>
+    /// Qué orígenes de «Sources» se copiaron ENTEROS. Al devolver la lista a Trabajos se
+    /// recuperan TODOS los de la lista, pero estos entran ya como terminados (en Finalizados)
+    /// y no se vuelven a copiar ni se duplican en el destino.
+    /// </summary>
+    public List<string> Finished { get; set; } = new();
+
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 
@@ -211,7 +218,7 @@ public sealed class HistoryEntry
             if (Stopped) partes.Add("Detenida");
             else if (Errors == 0 && Pending == 0) partes.Add("Correcto");
             if (Errors > 0) partes.Add(Format.Plural(Errors, "error", "errores"));
-            if (Skipped > 0) partes.Add($"{Skipped} omitidos");
+            if (Skipped > 0) partes.Add(Skipped == 1 ? "1 omitido" : $"{Skipped} omitidos");
             var faltan = Math.Max(0, Pending - Skipped);
             if (faltan > 0) partes.Add($"faltan {faltan}");
             return partes.Count == 0 ? "Correcto" : string.Join(" · ", partes);
@@ -495,6 +502,12 @@ public sealed class StartupRequest
     public bool SelfTestMixed { get; set; }
 
     /// <summary>
+    /// Prueba de cola viva (--self-test-cola-viva): con una lista copiando, un archivo que
+    /// llega y se pone AL PRINCIPIO debe copiarse en cuanto haya hueco, no al terminar la tanda.
+    /// </summary>
+    public bool SelfTestQueueOrder { get; set; }
+
+    /// <summary>
     /// Prueba de cancelación (--self-test-cancelar): detiene una copia grande a mitad con cada
     /// motor (nativo, administrado y Robocopy) y comprueba que se detiene sin cerrar XoPy.
     /// </summary>
@@ -570,6 +583,11 @@ public sealed class StartupRequest
                     break;
                 case "--self-test-mixta":
                     request.SelfTestMixed = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-cola-viva":
+                    request.SelfTestQueueOrder = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;

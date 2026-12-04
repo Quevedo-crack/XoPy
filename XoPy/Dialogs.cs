@@ -1803,8 +1803,10 @@ internal sealed class HistoryDialog : Form
         // Duración y Resultado. Se reservan anchos legibles para los encabezados y los
         // valores completos (fecha con hora, tamaño/velocidad y resultado) antes de repartir
         // el resto entre «Qué», Origen y Destino.
-        int[] preferredFixed = { 136, 94, 76, 98, 108, 82, 142 };
-        int[] minimumFixed = { 112, 78, 60, 74, 84, 66, 112 };
+        // «Resultado» necesita sitio para «Detenida · faltan 6408» entero: antes se cortaba a
+        // «Detenida · falta…» en cuanto la ventana no estaba al máximo.
+        int[] preferredFixed = { 136, 94, 76, 98, 108, 82, 250 };
+        int[] minimumFixed = { 112, 78, 60, 74, 84, 66, 200 };
         const int minimumTextTotal = 300; // al menos 100 px para cada descripción/ruta
         const int preferredTextTotal = 500; // anchos cómodos para nombres y destinos
         var minimumTotal = minimumFixed.Sum() + minimumTextTotal;

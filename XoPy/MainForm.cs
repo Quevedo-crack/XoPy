@@ -5607,6 +5607,122 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
+    /// PRUEBA DE COLA VIVA (--self-test-cola-viva). Diez archivos de 1 MiB se copian en serie
+    /// a 1 MiB/s. Cuando ya han empezado, llega un archivo pequeño y se pone AL PRINCIPIO de la
+    /// lista. Debe copiarse el primero de los pendientes: si espera a la tanda siguiente, al
+    /// terminarse él casi todos los grandes ya estarán copiados (y la prueba falla).
+    /// </summary>
+    private bool RunQueueOrderSelfTest(string reportPath)
+    {
+        var report = new List<string>();
+        var ok = true;
+        var folder = Path.Combine(Path.GetTempPath(), "xopy-cola-viva");
+        var multiAntes = _settings.MultiThreadCopy;
+        var limiteAntes = _settings.SpeedLimitMiB;
+
+        void Check(bool condition, string error)
+        {
+            if (condition) return;
+            report.Add("error=" + error);
+            ok = false;
+        }
+
+        void Pump(int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until) { Application.DoEvents(); Thread.Sleep(5); }
+        }
+
+        bool WaitUntil(Func<bool> condition, int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until)
+            {
+                if (condition()) return true;
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+            return condition();
+        }
+
+        try
+        {
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            var origen = Path.Combine(folder, "lista");
+            var nuevo = Path.Combine(folder, "nuevo");
+            var destino = Path.Combine(folder, "destino");
+            Directory.CreateDirectory(origen);
+            Directory.CreateDirectory(nuevo);
+            Directory.CreateDirectory(destino);
+            var mega = new byte[1024 * 1024];
+            for (var i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(origen, $"a{i:00}.bin"), mega);
+            var zzPath = Path.Combine(nuevo, "zz-prioritario.bin");
+            File.WriteAllBytes(zzPath, new byte[256 * 1024]);
+
+            // Una a una y a 1 MiB/s: así la tanda dura ~10 s y hay tiempo de colar algo en medio.
+            _settings.MultiThreadCopy = false;
+            _settings.SpeedLimitMiB = 1;
+
+            var lista = new TransferList { Name = "ColaViva", Destination = destino };
+            _lists.Add(lista);
+            SwitchToList(lista);
+            _destination.Text = destino;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "*.bin"), lista, askDestination: false));
+
+            var motor = EngineOf(lista);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motor.IsRunning, 15000);
+            WaitUntil(() => motor.DoneBytes >= 1024 * 1024, 30000);
+
+            // Llega el archivo nuevo mientras la lista copia, y se pone AL PRINCIPIO.
+            var antes = IdsOf(lista);
+            WaitForQueueTask(AddPathsAsync(new[] { zzPath }, lista, askDestination: false));
+            var zz = lista.Items.FirstOrDefault(item => item.Kind == ItemKind.File
+                                                        && string.Equals(item.SourcePath, zzPath, StringComparison.OrdinalIgnoreCase));
+            Check(zz is not null, "el archivo nuevo no llegó a la lista");
+            if (zz is not null)
+            {
+                // Ancla: el primer pendiente EN ORDEN VISUAL, que es el que el motor copia a continuación.
+                var primeroId = VisualOrderOf(lista).First(id => lista.Items.Any(item =>
+                    item.Id == id && item != zz && item.Kind == ItemKind.File && item.State == ItemState.Pending));
+                MoveBlockBefore(zz, primeroId);
+                var entro = QueueIntoRunningList(lista, antes, OperationType.Copy);
+                report.Add($"entro_en_cola_viva={entro}");
+                Check(entro, "el archivo nuevo no entró en la cola viva de la lista que copia");
+
+                WaitUntil(() => zz.State == ItemState.Completed, 60000);
+                var hechosAntes = lista.Items.Count(item => item.Kind == ItemKind.File
+                                                            && item.SourcePath.StartsWith(origen, StringComparison.OrdinalIgnoreCase)
+                                                            && item.State == ItemState.Completed);
+                report.Add($"grandes_copiados_cuando_termina_el_nuevo={hechosAntes} de 10");
+                Check(zz.State == ItemState.Completed, "el archivo nuevo no se copió");
+                Check(hechosAntes <= 4,
+                    $"el archivo puesto al principio esperó: cuando acabó ya estaban copiados {hechosAntes} de 10 de la tanda anterior");
+            }
+
+            WaitUntil(() => Directory.GetFiles(destino, "*.bin").Length >= 11, 120000);
+            WaitForEngineIdle(60000);
+            Pump(300);
+            var copiados = Directory.GetFiles(destino, "*.bin").Length;
+            report.Add($"copiados={copiados} de 11");
+            Check(copiados == 11, $"no llegaron los 11 archivos al destino ({copiados} de 11)");
+        }
+        catch (Exception ex)
+        {
+            report.Add("excepcion=" + ex.GetType().Name + ": " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            _settings.MultiThreadCopy = multiAntes;
+            _settings.SpeedLimitMiB = limiteAntes;
+            report.Add("resultado=" + (ok ? "OK" : "FALLO"));
+            try { File.WriteAllLines(reportPath, report); } catch { }
+        }
+        return ok;
+    }
+
+    /// <summary>
     /// PRUEBA DE OPERACIÓN MIXTA (--self-test-mixta). Copia 120 archivos y, con la copia en
     /// marcha, pega 3 archivos «cortados» en la MISMA lista (igual que el cuadro de «esta
     /// lista»). Al terminar, los cortados deben haberse movido y los copiados solo copiado.
@@ -6672,6 +6788,17 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Prueba de cola viva: un archivo añadido al principio de una lista que copia se copia
+        // en cuanto hay hueco, no al terminar la tanda.
+        if (_startupRequest.SelfTestQueueOrder)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "cola-viva.txt");
+            var colaOk = RunQueueOrderSelfTest(reportPath);
+            Environment.Exit(colaOk ? 0 : 1);
+            return;
+        }
+
         // Prueba de los arreglos de la 2.6.7: también necesita la ventana lista, porque
         // comprueba la cabecera, los anchos de columna y el tamaño de la propia ventana.
         if (_startupRequest.SelfTestFixes)
@@ -7567,12 +7694,13 @@ public sealed partial class MainForm : Form
             // añade a una lista activa pierda la operación al esperar a que termine.
             // Cada elemento conserva SU operación (cortado = mover). La tanda que sigue vuelve a
             // la operación con la que corrió la lista, para no mover también lo que se copiaba.
-            MarkAddedItems(target, idsAntesDeAnadir, operation);
-            SetFollowUp(target, BatchOperationOf(target));
+            var enCola = QueueIntoRunningList(target, idsAntesDeAnadir, operation);
             var verb = operation == OperationType.Move ? "moverán" : "copiarán";
             SetStatus(EngineOf(target).IsPaused
                 ? $"{Format.Files(files.Count)} en «{target.DisplayName}» (EN PAUSA): se {verb} al reanudar."
-                : $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} al terminar la tanda de ahora.");
+                : enCola
+                    ? $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} en el orden de la lista."
+                    : $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} al terminar la tanda de ahora.");
             return;
         }
 
