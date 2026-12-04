@@ -5628,6 +5628,7 @@ public sealed partial class MainForm : Form
         var folder = Path.Combine(Path.GetTempPath(), "xopy-cola-viva");
         var multiAntes = _settings.MultiThreadCopy;
         var limiteAntes = _settings.SpeedLimitMiB;
+        List<string>? extrasAntes = null;
 
         void Check(bool condition, string error)
         {
@@ -5715,6 +5716,47 @@ public sealed partial class MainForm : Form
             var copiados = Directory.GetFiles(destino, "*.bin").Length;
             report.Add($"copiados={copiados} de 11");
             Check(copiados == 11, $"no llegaron los 11 archivos al destino ({copiados} de 11)");
+
+            // ESCENARIO B: un archivo se COPIA a dos destinos y, mientras copia, se CORTA en la misma
+            // lista. El corte debe esperar a sus copias, quitar el origen y NO duplicar nada.
+            var destino2 = Path.Combine(folder, "destino2");
+            Directory.CreateDirectory(destino2);
+            var doble = Path.Combine(folder, "doble");
+            Directory.CreateDirectory(doble);
+            var x = Path.Combine(doble, "x-doble.bin");
+            File.WriteAllBytes(x, new byte[512 * 1024]);
+            File.WriteAllBytes(Path.Combine(doble, "relleno.bin"), new byte[4 * 1024 * 1024]);
+            extrasAntes = _settings.ExtraDestinations.ToList();
+            _settings.ExtraDestinations = new List<string> { destino2 };
+            _settings.SpeedLimitMiB = 1;
+            var lista2 = new TransferList { Name = "Doble", Destination = destino };
+            _lists.Add(lista2);
+            SwitchToList(lista2);
+            _destination.Text = destino;
+            WaitForQueueTask(AddPathsAsync(new[] { x, Path.Combine(doble, "relleno.bin") }, lista2, askDestination: false));
+            var motor2 = EngineOf(lista2);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motor2.IsRunning, 15000);
+            var antes2 = IdsOf(lista2);
+            WaitForQueueTask(AddPathsAsync(new[] { x }, lista2, askDestination: false, coexistWithCopies: true));
+            var corte = lista2.Items.Where(item => item.Kind == ItemKind.File
+                                                  && string.Equals(item.SourcePath, x, StringComparison.OrdinalIgnoreCase)
+                                                  && !antes2.Contains(item.Id)).ToList();
+            report.Add($"corte_entradas_nuevas={corte.Count}");
+            Check(corte.Count == 1, $"el corte del archivo que se copia no entró en la lista ({corte.Count})");
+            QueueIntoRunningList(lista2, antes2, OperationType.Move);
+            _settings.SpeedLimitMiB = 0;
+            WaitUntil(() => !File.Exists(x) && motor2.IsRunning == false, 120000);
+            WaitForEngineIdle(60000);
+            Pump(300);
+            var en1 = File.Exists(Path.Combine(destino, "x-doble.bin"));
+            var en2 = File.Exists(Path.Combine(destino2, "x-doble.bin"));
+            var duplicados = Directory.GetFiles(destino, "x-doble*").Length - (en1 ? 1 : 0)
+                             + Directory.GetFiles(destino2, "x-doble*").Length - (en2 ? 1 : 0);
+            report.Add($"doble_destino1={en1},destino2={en2},duplicados={duplicados},origen_queda={File.Exists(x)}");
+            Check(en1 && en2, "el archivo no llegó a los dos destinos");
+            Check(duplicados == 0, $"aparecieron {duplicados} copias duplicadas («(1)»)");
+            Check(!File.Exists(x), "el corte no quitó el origen tras copiar a los dos destinos");
         }
         catch (Exception ex)
         {
@@ -5723,6 +5765,7 @@ public sealed partial class MainForm : Form
         }
         finally
         {
+            if (extrasAntes is not null) _settings.ExtraDestinations = extrasAntes;
             _settings.MultiThreadCopy = multiAntes;
             _settings.SpeedLimitMiB = limiteAntes;
             report.Add("resultado=" + (ok ? "OK" : "FALLO"));
@@ -7605,7 +7648,7 @@ public sealed partial class MainForm : Form
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
     private async Task HandleExternalFiles(
-        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false)
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool quiet = false)
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
@@ -7631,7 +7674,11 @@ public sealed partial class MainForm : Form
         var activeListEmpty = _activeList is null || _activeList.Items.Count == 0;
         var hasRunningTransfer = _lists.Any(IsListRunning);
         var askWhenBusy = isPaste ? _settings.AskWhenPasting : _settings.AskWhenBusy;
-        if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
+        if (quiet && _activeList is not null && (IsListRunning(_activeList) || EngineOf(_activeList).IsPaused))
+        {
+            // Arrastre con la lista en marcha: se añade a la que se ve, sin preguntar.
+        }
+        else if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
         {
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
@@ -7673,7 +7720,8 @@ public sealed partial class MainForm : Form
             && !_startupRequest.Screenshot;
         var itemCountBeforeAdd = target?.Items.Count ?? 0;
         var idsAntesDeAnadir = IdsOf(target);
-        await AddPathsAsync(files, target, askDestination: false);
+        // Un corte puede entrar aunque el mismo archivo ya se esté copiando en esta lista.
+        await AddPathsAsync(files, target, askDestination: false, coexistWithCopies: move);
         if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
             PromptDestinationForList(target, sayNothingIfCancelled: true);

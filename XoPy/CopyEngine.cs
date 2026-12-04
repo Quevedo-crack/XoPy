@@ -195,6 +195,12 @@ public sealed class CopyEngine
     /// apunta para la tanda siguiente. Nunca se pierde por el medio.
     /// </summary>
     private bool _accepting;
+    /// <summary>
+    /// Copias de la cola que comparten origen con un corte (Mover). Un corte espera a que terminen
+    /// estas copias y, en los destinos que ya escribieron, no vuelve a copiar. Se recalcula al
+    /// arrancar y cada vez que entra algo nuevo en la cola.
+    /// </summary>
+    private Dictionary<string, List<TransferItem>> _siblingCopies = new(StringComparer.OrdinalIgnoreCase);
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
@@ -527,11 +533,13 @@ public sealed class CopyEngine
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
         _skipIds.Clear();
+        foreach (var item in list) item.CopiedTargets = null;
         lock (_queueLock)
         {
             _current = list;
             _dispatched = 0;
             _accepting = true;
+            RebuildSiblingIndexLocked();
         }
         _stickyConflict = null;
         _stickyError = null;
@@ -558,11 +566,22 @@ public sealed class CopyEngine
         _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
-        // SIN TOPES AUTOMÁTICOS: se copian tantos archivos a la vez como indique el ajuste
-        // «archivos a la vez» (por defecto 4). Antes XoPy lo bajaba solo a 1 o a 2 si el
-        // disco era mecánico, y el usuario pidió máxima velocidad. Si en un disco mecánico
-        // va más lento con varios a la vez, se baja a mano ese ajuste a 1.
-        FileLog.Write($"Archivos a la vez: {options.Parallelism} (ajuste del usuario, sin tope automático).");
+        // AUTOMÁTICO SOLO PARA LOS DISCOS QUE GIRAN. Si origen y destino están en el MISMO disco
+        // mecánico se copia de uno en uno (en paralelo el cabezal se pasa buscando y va más lento)
+        // y entre discos distintos con alguno mecánico se usan dos. En SSD o discos no mecánicos
+        // se usa el ajuste «archivos a la vez» tal cual, sin tope: copiar lo más rápido posible.
+        if (options.AutoParallelism)
+        {
+            var decided = AutoThreads(list, options.Destinations, options.Parallelism);
+            FileLog.Write($"Archivos a la vez (automático): {decided} (lo pedido era {options.Parallelism}).");
+            options.Parallelism = decided;
+        }
+        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations)
+            && Storage.IsSpinningDisk(options.Destinations.FirstOrDefault()))
+        {
+            FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): origen y destino en la misma unidad MECÁNICA.");
+            options.Parallelism = 1;
+        }
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -611,12 +630,79 @@ public sealed class CopyEngine
                 item.State = ItemState.Pending;
                 item.TransferredBytes = 0;
                 item.Error = null;
+                item.CopiedTargets = null;
                 _current.Add(item);
                 bytes += Math.Max(0, item.SizeBytes);
             }
+            RebuildSiblingIndexLocked();
         }
         if (bytes > 0) Interlocked.Add(ref _totalBytes, bytes * destinations);
         return true;
+    }
+
+    /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
+    private void RebuildSiblingIndexLocked()
+    {
+        var index = new Dictionary<string, List<TransferItem>>(StringComparer.OrdinalIgnoreCase);
+        var moveSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _current)
+            if (item.Operation == OperationType.Move && !string.IsNullOrEmpty(item.SourcePath))
+                moveSources.Add(item.SourcePath);
+        if (moveSources.Count > 0)
+        {
+            foreach (var item in _current)
+            {
+                if (item.Operation != OperationType.Copy || string.IsNullOrEmpty(item.SourcePath)
+                    || !moveSources.Contains(item.SourcePath)) continue;
+                if (!index.TryGetValue(item.SourcePath, out var copies))
+                    index[item.SourcePath] = copies = new List<TransferItem>();
+                copies.Add(item);
+            }
+        }
+        _siblingCopies = index;
+    }
+
+    /// <summary>¿Este corte tiene todavía copias del mismo origen sin terminar? Con el cerrojo tomado.</summary>
+    private bool IsWaitingForCopy(TransferItem item)
+    {
+        if (item.Operation != OperationType.Move || item.SourcePath is null) return false;
+        if (!_siblingCopies.TryGetValue(item.SourcePath, out var copies)) return false;
+        return copies.Any(copy => !ReferenceEquals(copy, item)
+            && (copy.State is ItemState.Pending or ItemState.Running or ItemState.Paused or ItemState.Verifying));
+    }
+
+    /// <summary>
+    /// El siguiente elemento que se puede ejecutar desde «next». Un corte que aún espera a sus
+    /// copias se manda al final de la cola y se sigue con el resto. Devuelve null si todo lo que
+    /// queda espera (el llamador aguarda a que termine algo en marcha). Con el cerrojo tomado.
+    /// </summary>
+    private TransferItem? TakeRunnableLocked(List<TransferItem> items, int next, bool force = false)
+    {
+        if (next >= items.Count) return null;
+        if (force || _siblingCopies.Count == 0) return items[next];
+        var attempts = items.Count - next;
+        for (var k = 0; k < attempts; k++)
+        {
+            var candidate = items[next];
+            if (!IsWaitingForCopy(candidate)) return candidate;
+            items.RemoveAt(next);
+            items.Add(candidate);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Un corte cuyo mismo archivo ya escribió este destino en la tanda: no se vuelve a copiar.
+    /// Solo se quita el origen al final, con la misma comprobación de siempre.
+    /// </summary>
+    private bool AlreadyCopiedBySibling(TransferItem item, string target)
+    {
+        if (item.Operation != OperationType.Move || item.SourcePath is null) return false;
+        if (!_siblingCopies.TryGetValue(item.SourcePath, out var copies)) return false;
+        return copies.Any(copy => !ReferenceEquals(copy, item)
+            && copy.State == ItemState.Completed
+            && copy.CopiedTargets is { } done
+            && done.Any(path => string.Equals(path, target, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>
@@ -756,12 +842,34 @@ public sealed class CopyEngine
         try { _cts?.Cancel(); } catch { }
     }
 
+    /// <summary>
+    /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
+    /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
+    /// </summary>
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
+    {
+        try
+        {
+            var destination = destinations.FirstOrDefault();
+            var destinationSpinning = Storage.IsSpinningDisk(destination);
+            // Nunca sube por encima de lo que pidió el usuario: solo baja.
+            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
+
+            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
+            var sourceSpinning = Storage.IsSpinningDisk(source);
+            if (destinationSpinning || sourceSpinning) return Math.Min(requested, 2);
+            return requested;
+        }
+        catch { return 2; }
+    }
+
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
     {
         try
         {
             var active = new List<Task>();
             var next = 0;
+            var idleWaits = 0;
             while (true)
             {
                 lock (_queueLock)
@@ -781,16 +889,33 @@ public sealed class CopyEngine
                     // El siguiente archivo se saca CON EL CERROJO: mientras tanto nadie
                     // puede recolocar la cola, así que reordenar la lista durante la copia
                     // no se salta ni repite ningún archivo.
-                    TransferItem item;
+                    TransferItem? item;
                     lock (_queueLock)
                     {
-                        item = items[next++];
-                        _dispatched = next;
+                        // Si no hay nada en marcha y el corte lleva más de 10 s esperando, algo
+                        // no terminó como debía: se ejecuta igualmente para no colgar la tanda.
+                        item = TakeRunnableLocked(items, next, force: active.Count == 0 && idleWaits > 250);
+                        if (item is not null)
+                        {
+                            next++;
+                            _dispatched = next;
+                            idleWaits = 0;
+                        }
                     }
+                    // Lo que queda está esperando a sus copias del mismo origen: se espera.
+                    if (item is null) break;
                     active.Add(ProcessItemAsync(item, options, token));
                 }
 
-                if (active.Count == 0) continue;
+                if (active.Count == 0)
+                {
+                    if (next < items.Count && !token.IsCancellationRequested)
+                    {
+                        idleWaits++;
+                        await Task.Delay(40).ConfigureAwait(false);
+                    }
+                    continue;
+                }
                 if (next < items.Count && active.Count >= snapshot.Limit)
                     await Task.WhenAny(active.Append(snapshot.Changed)).ConfigureAwait(false);
                 else
@@ -1095,7 +1220,7 @@ public sealed class CopyEngine
         // pasaba por todo el camino de la copia, que es donde salían los cientos de
         // «Acceso denegado». Windows sabe mover un archivo dentro del mismo volumen con un
         // simple renombrado: instantáneo y sin leer ni un byte.
-        if (item.Operation == OperationType.Move && destinations.Count == 1)
+        if (item.Operation == OperationType.Move && destinations.Count == 1 && !_siblingCopies.ContainsKey(source))
         {
             var fastTarget = Path.Combine(destinations[0], relative);
             var fastDirectory = Path.GetDirectoryName(fastTarget);
@@ -1146,6 +1271,16 @@ public sealed class CopyEngine
             if (string.IsNullOrEmpty(directory)) throw new IOException("Ruta de destino no válida: " + target);
             EnsureDirectory(directory);
 
+            if (AlreadyCopiedBySibling(item, target))
+            {
+                copied++;
+                item.DestinationPath = target;
+                successfulTargets.Add(target);
+                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                FileLog.Write($"Mover: {target} ya lo escribió una copia de esta lista; solo se quita el origen.");
+                continue;
+            }
+
             item.TransferredBytes = 0;
             var resolved = ResolveTarget(source, target, options, token);
             if (resolved is null)
@@ -1171,6 +1306,7 @@ public sealed class CopyEngine
             }
             item.DestinationPath = resolved;
             successfulTargets.Add(resolved);
+            (item.CopiedTargets ??= new List<string>()).Add(resolved);
             copied++;
         }
 

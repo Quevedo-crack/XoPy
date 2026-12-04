@@ -67,6 +67,13 @@ public sealed class TransferItem
     /// </summary>
     public OperationType? RequestedOperation { get; set; }
 
+    /// <summary>
+    /// Destinos que ESTE elemento ha escrito en la tanda actual. Un corte del mismo archivo en la
+    /// misma lista espera a estas copias y, en los destinos ya escritos, solo quita el origen.
+    /// </summary>
+    [JsonIgnore]
+    public List<string>? CopiedTargets { get; set; }
+
     public long SizeBytes { get; set; }
     public long TransferredBytes { get; set; }
     public ItemState State { get; set; } = ItemState.Pending;

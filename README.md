@@ -161,7 +161,9 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **«Enviar a» comprobado.** La instalación crea el acceso y la desinstalación no deja ningún `*XoPy*.lnk`.
 - **Rendimiento medido.** El workflow copia el mismo lote con cada motor y registra MB/s. Las cifras sirven para comparar motores en el mismo runner; no son garantía de velocidad en tu equipo.
 - **Cola viva.** Lo que se añade a una lista que ya copia entra en su cola en el orden de la lista: un archivo puesto al principio se copia en cuanto haya hueco, no al terminar la tanda de ahora.
-- **Sin topes de velocidad.** Sin límite de velocidad configurado (por defecto), la copia va a la velocidad que dé el disco. XoPy ya no baja solo los archivos a la vez a 1 o 2 por ser disco mecánico: se usa el ajuste «archivos a la vez» (4 por defecto).
+- **Sin topes de velocidad.** Sin límite de velocidad configurado (por defecto), la copia va a la velocidad que dé el disco, con los archivos a la vez que pidas. Solo se bajan los hilos automáticamente cuando hay un disco mecánico: uno si origen y destino están en ese mismo disco (el cabezal no se pasa buscando), dos si son discos distintos. En SSD no se toca nada.
+- **Arrastrar sin preguntar.** Con una copia en marcha, soltar archivos los añade a la lista que estás viendo, con su destino, sin ningún cuadro.
+- **Mismo archivo a varios destinos y luego cortar.** Un archivo puede copiarse a varios destinos y cortarse en la misma lista. El corte espera a sus copias, se ejecuta al final, quita el origen y no crea duplicados «(1)».
 - **Historial.** Devolver una lista detenida recupera la lista entera; lo ya copiado entra como terminado y no se vuelve a copiar. La columna «Resultado» se ve entera.
 - **«Ya estaba en la lista».** Si se añade algo que ya está en la lista, XoPy lo dice en lugar de no hacer nada.
 - **Versión 2.8.1** en el ejecutable, el instalador y los metadatos (`2.8.1.0`).

@@ -406,6 +406,15 @@ public sealed partial class MainForm
             return;
         }
 
+        // ARRASTRAR CON UNA COPIA EN MARCHA: no se pregunta nada. Se añade a la lista que se está
+        // viendo, con el destino que ya tiene, y entra en su cola viva (un corte espera a sus copias).
+        // Antes salía un cuadro de cinco opciones cada vez que se soltaba algo.
+        if (current is not null && (IsListRunning(current) || EngineOf(current).IsPaused))
+        {
+            await HandleExternalFiles(paths, currentDestination, move, quiet: true);
+            return;
+        }
+
         // CON LA LISTA OCUPADA MANDA LO QUE DIGA PREFERENCIAS. Si está marcado «Preguntar
         // qué hacer si ya hay una transferencia en curso» (de fábrica lo está), se enseña
         // el mismo cuadro de siempre y el usuario decide: a esta misma lista (aunque esté
@@ -547,7 +556,8 @@ public sealed partial class MainForm
     /// la lista ya tuviera un destino. Solo se pasa false cuando el destino es explícito
     /// (pegado desde el Explorador, --to, «Enviar a»), para no preguntar dos veces.
     /// </param>
-    private async Task AddPathsAsync(IEnumerable<string> paths, TransferList? targetList = null, bool askDestination = true)
+    private async Task AddPathsAsync(IEnumerable<string> paths, TransferList? targetList = null, bool askDestination = true,
+        bool coexistWithCopies = false)
     {
         try
         {
@@ -565,7 +575,10 @@ public sealed partial class MainForm
                     if (string.IsNullOrWhiteSpace(raw)) continue;
                     var path = Path.GetFullPath(raw.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                     if (path.Length == 0) continue;
-                    if (_items.Any(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)))
+                    // Un archivo cortado puede entrar aunque el mismo ya esté COPIÁNDOSE en la lista
+                    // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
+                    if (_items.Any(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
+                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy)))
                     {
                         // Antes se descartaba en silencio: «no hace nada». Ahora se dice.
                         yaEstaban++;
@@ -3700,9 +3713,10 @@ public sealed partial class MainForm
             RetryCount = _settings.RetryCount,
             Parallelism = _settings.MultiThreadCopy ? _settings.Parallelism : 1,
             // LA VELOCIDAD LA AJUSTA EL MOTOR. Con «varios archivos a la vez» encendido,
-            // el número final lo decide él mirando los discos: uno solo en un disco
-            // mecánico (si no, el cabezal se pasa el rato buscando) y hasta ocho entre
-            // dos discos rápidos distintos, que es donde se gana de verdad.
+            // el motor mira los discos y BAJA sus hilos solo cuando hay un disco mecánico
+            // (uno si origen y destino están en ese mismo disco, para que el cabezal no se
+            // pase buscando; dos si son discos distintos). En SSD no toca nada: copia con
+            // lo que hayas pedido, sin tope.
             AutoParallelism = _settings.MultiThreadCopy,
             BufferSize = _settings.BufferKiB * 1024,
             SpeedLimitBytesPerSecond = _settings.SpeedLimitMiB * 1024L * 1024L,
