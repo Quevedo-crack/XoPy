@@ -6607,6 +6607,26 @@ public sealed partial class MainForm : Form
     /// </summary>
     internal const string TrayBaseText = "XoPy";
 
+    private ToolStripMenuItem? _trayCopierItem;
+
+    /// <summary>Pone «Desactivar» o «Activar» según esté o no sustituido el copiador.</summary>
+    private void RefreshTrayCopierItem()
+    {
+        if (_trayCopierItem is null) return;
+        _trayCopierItem.Text = _settings.ReplaceWindowsCopier ? "Desactivar" : "Activar";
+    }
+
+    /// <summary>Activa o desactiva la sustitución del copiador desde la bandeja. XoPy no se cierra.</summary>
+    private void ToggleCopierFromTray()
+    {
+        _settings.ReplaceWindowsCopier = !_settings.ReplaceWindowsCopier;
+        _store.Save(_settings);
+        try { ApplyCopierReplacement(); } catch (Exception ex) { FileLog.Write("Desactivar desde bandeja: " + ex.Message); }
+        RefreshTrayCopierItem();
+        SetStatus(_settings.ReplaceWindowsCopier
+            ? "Copiador de Windows sustituido: Ctrl+V vuelve a pasar por XoPy."
+            : "XoPy desactivado como copiador: Ctrl+V usa el de Windows. XoPy sigue abierto.");
+    }
     private void BuildTray()
     {
         // Idempotente: si ya está construida (EnsureTrayIcon puede llamarla otra vez)
@@ -6639,6 +6659,11 @@ public sealed partial class MainForm : Form
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Historial", null, (_, _) => ShowHistory());
         _trayMenu.Items.Add("Opciones", null, (_, _) => ShowOptions());
+        // «Desactivar» apaga SOLO la sustitución del copiador (Ctrl+V y Mayús+Insert vuelven a
+        // Windows) y XoPy sigue abierto. «Activar» la vuelve a encender. No cierra nada.
+        _trayCopierItem = new ToolStripMenuItem("Desactivar", null, (_, _) => ToggleCopierFromTray());
+        _trayMenu.Items.Add(_trayCopierItem);
+        _trayMenu.Opening += (_, _) => RefreshTrayCopierItem();
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Salir", null, (_, _) => ExitApplication());
         _tray.ContextMenuStrip = _trayMenu;
@@ -7429,6 +7454,11 @@ public sealed partial class MainForm : Form
     private (TransferList List, bool ChangeDestination)? AskListDecision(
         IReadOnlyList<string> files, string? detectedDestination, bool move)
     {
+        // Si XoPy está en la bandeja o minimizado, el cuadro no tendría dónde colgar: se saca antes.
+        if (!Visible || WindowState == FormWindowState.Minimized)
+        {
+            try { RestoreWindow(); } catch { }
+        }
         var dlg = new Form
         {
             Text = "Hay otra copia en curso: ¿dónde añado los archivos?",
@@ -7629,6 +7659,8 @@ public sealed partial class MainForm : Form
             Ui.PaintAll(dlg, _palette);
             Ui.DarkScrollbars(dlg, _palette);
         };
+        // Sale al frente (ver PromptDialog): un TopMost breve al mostrarse, y luego vuelve a ser normal.
+        dlg.Shown += (_, _) => { dlg.TopMost = true; dlg.TopMost = false; dlg.Activate(); };
         using (dlg)
         using (optionTips)
         {
@@ -7647,11 +7679,29 @@ public sealed partial class MainForm : Form
     /// arrastrar archivos a la pestaña). Ofrece añadir a la lista actual, a otra lista activa
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
+    private string _ultimaPeticionExterna = string.Empty;
+    private long _ultimaPeticionExternaTick;
+
     private async Task HandleExternalFiles(
         IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool quiet = false)
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
+
+        // UNA SOLA PETICIÓN POR PEGADO. Un mismo Ctrl+V llega dos veces (el gancho del teclado y la
+        // copia predeterminada del Explorador) y cada llegada abría su cuadro: dos cuadros idénticos,
+        // uno detrás de otro. Si llega la misma selección, al mismo destino y con la misma operación
+        // en menos de tres segundos, es el eco del mismo gesto y se descarta.
+        var firma = string.Join("|", files.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                    + "#" + (detectedDestination ?? string.Empty) + "#" + move;
+        var ahora = Environment.TickCount64;
+        if (firma == _ultimaPeticionExterna && ahora - _ultimaPeticionExternaTick < 3000)
+        {
+            FileLog.Write("Petición repetida (mismo pegado en menos de 3 s): se ignora el eco.");
+            return;
+        }
+        _ultimaPeticionExterna = firma;
+        _ultimaPeticionExternaTick = ahora;
 
         EnsureDefaultList();
         var target = _activeList;

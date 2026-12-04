@@ -852,12 +852,15 @@ public sealed class CopyEngine
         {
             var destination = destinations.FirstOrDefault();
             var destinationSpinning = Storage.IsSpinningDisk(destination);
-            // Nunca sube por encima de lo que pidió el usuario: solo baja.
+            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
+            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
+            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
+            if (Storage.IsRemovable(destination)) return Math.Min(requested, 1);
             if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
 
             var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
             var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning) return Math.Min(requested, 2);
+            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source)) return Math.Min(requested, 2);
             return requested;
         }
         catch { return 2; }
@@ -2887,6 +2890,23 @@ public sealed class CopyEngine
 /// </summary>
 public static class Storage
 {
+    /// <summary>
+    /// Unidad EXTRAÍBLE (memoria USB, tarjeta, disco USB). Escribir varios archivos a la vez en
+    /// una memoria flash no acelera: se pelean por el mismo controlador y cada escritura
+    /// pequeña cuesta más. Por eso el reparto de hilos la trata como a un mecánico.
+    /// </summary>
+    public static bool IsRemovable(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            return new System.IO.DriveInfo(root).DriveType == System.IO.DriveType.Removable;
+        }
+        catch { return false; }
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>true si la unidad de esa ruta es un disco mecánico (o no se ha podido averiguar y parece serlo).</summary>

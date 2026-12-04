@@ -406,12 +406,13 @@ public sealed partial class MainForm
             return;
         }
 
-        // ARRASTRAR CON UNA COPIA EN MARCHA: no se pregunta nada. Se añade a la lista que se está
-        // viendo, con el destino que ya tiene, y entra en su cola viva (un corte espera a sus copias).
-        // Antes salía un cuadro de cinco opciones cada vez que se soltaba algo.
+        // ARRASTRAR CON UNA COPIA EN MARCHA: el MISMO cuadro de lista/destino que al pegar o cortar
+        // (misma lista, otra lista…). Así el arrastre y el pegado deciden igual. Preferencias
+        // (AskWhenBusy) decide si se pregunta; si está desactivado, HandleExternalFiles aplica la
+        // decisión automática.
         if (current is not null && (IsListRunning(current) || EngineOf(current).IsPaused))
         {
-            await HandleExternalFiles(paths, currentDestination, move, quiet: true);
+            await HandleExternalFiles(paths, currentDestination, move);
             return;
         }
 
@@ -630,10 +631,11 @@ public sealed partial class MainForm
 
             if (files.Count > 0)
             {
-                // Los archivos sueltos van antes que las carpetas pendientes de analizar.
-                var firstFolder = _items.FindIndex(item => item.Kind == ItemKind.Folder);
-                if (firstFolder < 0) _items.AddRange(files);
-                else _items.InsertRange(firstFolder, files);
+                // SIEMPRE AL FINAL. Antes los archivos se metían ANTES de la primera carpeta de la
+                // lista (cualquier carpeta, no solo las pendientes de analizar), así que con una
+                // carpeta en la lista lo añadido salía arriba del todo, sobre todo al añadir con una
+                // copia en marcha. El que añade va detrás de lo que ya hay; el orden se cambia a mano.
+                _items.AddRange(files);
             }
 
             if (files.Count == 0 && scans.Count == 0 && yaEstaban > 0)
@@ -2060,6 +2062,17 @@ public sealed partial class MainForm
     /// Antes el texto solo estaba en el tooltip y era difícil de encontrar cuando la lista
     /// entera estaba en «Error» al 0 %.
     /// </summary>
+    /// <summary>
+    /// Deja la ventana en la vista reducida y con el ancho mínimo que pide la barra de botones.
+    /// Si está maximizada, ApplyCompactView ya la saca de maximizado y la coloca en su banda.
+    /// </summary>
+    private void ShrinkToCopyMinimum()
+    {
+        if (!_compactView) ApplyCompactView(true, persist: false);
+        if (WindowState != FormWindowState.Normal) return;
+        Bounds = new Rectangle(Left, Top, CompactMinimumWidth(), CompactWindowHeight());
+    }
+
     private void ShowSelectedError()
     {
         if (_list is null || _statusLabel is null) return;
@@ -2149,7 +2162,9 @@ public sealed partial class MainForm
 
             if (folder.Operation == OperationType.Delete && folder.State == ItemState.Completed)
             {
-                foreach (var child in Descendants(folder).Prepend(folder))
+                // Reutiliza el índice de hijos que RefreshFolders acaba de construir (kids): antes
+                // cada carpeta borrada reconstruía el índice de TODA la lista.
+                foreach (var child in DescendantsWith(kids, folder).Prepend(folder))
                 {
                     child.Operation = OperationType.Delete;
                     child.State = ItemState.Completed;
@@ -2319,8 +2334,10 @@ public sealed partial class MainForm
         var selected = SelectedItems();
         if (selected.Count == 0) { SetStatus("Selecciona un elemento para cambiar su orden."); return; }
 
+        // Un solo índice de hijos para toda la selección (antes se reconstruía por cada elemento).
+        var childIndex = ChildIndex(_items);
         var block = new HashSet<Guid>();
-        foreach (var item in selected) block.UnionWith(BlockIds(item));
+        foreach (var item in selected) block.UnionWith(BlockIds(item, childIndex));
 
         // «Al principio» es AL PRINCIPIO DE TODO, delante del primer elemento del orden de
         // copia —carpetas incluidas—, no delante del primer archivo que se vea. Con las
@@ -3783,12 +3800,13 @@ public sealed partial class MainForm
         if (!estabaALaVista)
         {
             try { RestoreWindow(); } catch { }
-            // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no
-            // un cambio de gusto; cuando no haya copias, la ventana vuelve a ser la suya.
-            if (_windowFollowsCopies && !_compactView && !_startupRequest.Screenshot)
-            {
-                try { ApplyCompactView(true, persist: false); } catch { }
-            }
+        }
+        // La ventana de copia SIEMPRE arranca en su tamaño mínimo (el que deja ver todos los
+        // botones), también si ya estaba delante: antes conservaba el ancho que tuviera.
+        // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no un gusto.
+        if (_windowFollowsCopies && !_startupRequest.Screenshot)
+        {
+            try { ShrinkToCopyMinimum(); } catch { }
         }
 
         // LA COPIA EMPIEZA CON LA LISTA CONTRAÍDA. Con una carpeta de tres mil archivos
@@ -3929,8 +3947,9 @@ public sealed partial class MainForm
     private void ToggleSelectedFilePause()
     {
         if (!ViewEngine.IsRunning) { SetStatus("No hay una transferencia en curso."); return; }
+        var childIndex = ChildIndex(_items);
         var files = SelectedItems()
-            .SelectMany(item => item.Kind == ItemKind.Folder ? Descendants(item) : new[] { item })
+            .SelectMany(item => item.Kind == ItemKind.Folder ? DescendantsWith(childIndex, item) : new[] { item })
             .Where(item => item.Kind == ItemKind.File)
             .DistinctBy(item => item.Id)
             .ToList();
@@ -3952,7 +3971,8 @@ public sealed partial class MainForm
         if (_listMenu is null) return;
         var pauseItem = _listMenu.Items.Find("pause-single-file", false).FirstOrDefault();
         if (pauseItem is null) return;
-        var files = SelectedItems().SelectMany(item => item.Kind == ItemKind.Folder ? Descendants(item) : new[] { item })
+        var childIndex = ChildIndex(_items);
+        var files = SelectedItems().SelectMany(item => item.Kind == ItemKind.Folder ? DescendantsWith(childIndex, item) : new[] { item })
             .Where(item => item.Kind == ItemKind.File).DistinctBy(item => item.Id).ToList();
         var canPause = ViewEngine.IsRunning && files.Any(item => item.State is not (ItemState.Completed or ItemState.Failed or ItemState.Skipped or ItemState.Cancelled));
         pauseItem.Enabled = canPause;
@@ -4017,8 +4037,9 @@ public sealed partial class MainForm
         var sources = InVisualOrder(_items.Where(item => draggedIds.Contains(item.Id)));
         if (sources.Count == 0) return;
 
+        var childIndex = ChildIndex(_items);
         var block = new HashSet<Guid>();
-        foreach (var source in sources) block.UnionWith(BlockIds(source));
+        foreach (var source in sources) block.UnionWith(BlockIds(source, childIndex));
 
         var targetRow = _list.HitTest(point).Item;
         if (targetRow?.Tag is TransferItem target)
@@ -5894,9 +5915,10 @@ public sealed partial class MainForm
         // HashSet para no procesar dos veces el mismo archivo (si se seleccionó una carpeta y
         // además un archivo suelto dentro de ella, antes se recalculaba dos veces su destino).
         var seenLeaves = new HashSet<Guid>();
+        var childIndex = ChildIndex(_items);
         foreach (var root in roots)
         {
-            foreach (var leaf in root.Kind == ItemKind.Folder ? Descendants(root).Append(root) : new[] { root })
+            foreach (var leaf in root.Kind == ItemKind.Folder ? DescendantsWith(childIndex, root).Append(root) : new[] { root })
             {
                 if (leaf.Kind != ItemKind.File) continue;
                 if (!seenLeaves.Add(leaf.Id)) continue;

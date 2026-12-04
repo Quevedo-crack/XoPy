@@ -30,6 +30,11 @@ internal sealed class PromptDialog : Form
         base.OnShown(e);
         Ui.PaintAll(this, _palette!);
         Ui.DarkScrollbars(this, _palette!);
+        // Este cuadro sale por encima de lo que esté delante (el Explorador, sobre todo al pegar):
+        // un TopMost breve lo saca aunque XoPy no tenga el foco, y luego vuelve a ser normal.
+        TopMost = true;
+        TopMost = false;
+        Activate();
     }
 
     private readonly CheckBox? _checkBox;

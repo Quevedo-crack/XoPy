@@ -151,6 +151,19 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.2
+
+**Listas, bandeja y arrastre más coherentes; copia USB y bloqueos corregidos.**
+
+- **Bandeja: «Desactivar».** El menú del icono de la bandeja tiene «Desactivar» (o «Activar», si ya está desactivado). Apaga solo la sustitución del copiador: Ctrl+V vuelve al de Windows. XoPy NO se cierra; «Salir» sigue siendo la única forma de cerrarlo.
+- **Lo añadido va al final.** Los archivos que se añaden a una lista (con una copia en marcha también) entran detrás de lo que ya hay. Antes se metían delante de la primera carpeta y salían arriba del todo. El orden se cambia a mano, como siempre.
+- **Arrastrar pregunta igual que pegar.** Soltar archivos con una copia en marcha muestra el mismo cuadro de lista y destino que al pegar o cortar (misma lista, otro destino, lista nueva…). Lo decide la preferencia «Preguntar qué hacer si ya hay una transferencia en curso».
+- **Un solo cuadro por pegado.** Un mismo Ctrl+V ya no abre dos cuadros idénticos: la misma petición llegada en menos de 3 segundos se descarta.
+- **Ventana de copia en tamaño mínimo.** Al empezar una copia, la ventana se pone en su tamaño mínimo (el que deja ver todos los botones), también si ya estaba delante.
+- **USB en multihilo.** Un destino USB o memoria extraíble copia de uno en uno: varias escrituras a la vez a una memoria flash la hacían más lenta. Un origen extraíble limita a dos.
+- **Menos trabajo en la interfaz al seleccionar y mover.** «Al principio/final», arrastrar para reordenar y la limpieza de carpetas ya no reconstruyen el índice de la lista por cada elemento seleccionado (era cuadrático).
+- **Versión 2.8.2** en el ejecutable, el instalador y los metadatos (`2.8.2.0`).
+
 ## Novedades de la versión 2.8.1
 
 **Copiar y mover a la vez, sin perder lo que ya se estaba copiando.**
