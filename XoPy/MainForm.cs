@@ -2477,8 +2477,9 @@ public sealed partial class MainForm : Form
             var compactHeight = CompactWindowHeight();
             // El mínimo de la vista reducida también respeta la barra: en reducida la barra
             // de botones sigue estando, y es justo donde más se nota que falte «Detener».
-            var compactMin = Math.Max(560, Math.Min(Math.Max(barra, ToolbarWidthNeeded()),
-                Math.Max(640, workingArea.Width - 40)));
+            // Sin tope de pantalla: si el mínimo fuera menor que la barra, los botones de la
+            // derecha se ocultarían. Es el mismo mínimo que usa CompactMinimumWidth().
+            var compactMin = Math.Max(CompactMinimumWidth(), barra);
             var compactWidth = Math.Max(compactMin, Math.Min(
                 _settings.WindowWidth > 400 ? _settings.WindowWidth : Width, workingArea.Width));
             MinimumSize = new Size(compactMin, compactHeight);

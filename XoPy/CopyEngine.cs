@@ -1171,7 +1171,9 @@ public sealed class CopyEngine
             copied++;
         }
 
-        if (copied == 0 && failed == 0 && skipped > 0)
+        // Nada escrito y nada fallido: no hay copia que confirmar. El origen queda intacto y
+        // no es un error (antes un «mover» sin destino escrito salía como «copia no confirmada»).
+        if (copied == 0 && failed == 0)
         {
             item.State = ItemState.Skipped;
             item.Error = null;
