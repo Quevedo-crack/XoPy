@@ -187,7 +187,7 @@ public sealed partial class MainForm
             SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
             return;
         }
-        _ = DropIntoCopier(paths);
+        _ = DropIntoCopier(paths, e.Effect == DragDropEffects.Move);
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public sealed partial class MainForm
     /// de la última captura) o se abre una nueva, y se pregunta lo único que importa: a
     /// qué carpeta va y si se copia, se mueve o se deja preparada.
     /// </summary>
-    private async Task DropIntoFreshList(IReadOnlyList<string> paths)
+    private async Task DropIntoFreshList(IReadOnlyList<string> paths, bool move = false)
     {
         var lista = _activeList is { } actual && actual.Items.Count == 0 && !IsListRunning(actual)
             ? actual
@@ -370,7 +370,7 @@ public sealed partial class MainForm
     private OperationType BatchOperationOf(TransferList? list) =>
         list is not null && _lastRunOfList.TryGetValue(list.Id, out var run) ? run.Operation : OperationType.Copy;
 
-    private async Task DropIntoCopier(IReadOnlyList<string> paths)
+    private async Task DropIntoCopier(IReadOnlyList<string> paths, bool move = false)
     {
         EnsureDefaultList();
         var current = _activeList;
@@ -395,14 +395,14 @@ public sealed partial class MainForm
                 UpdateButtons();
                 return;
             }
-            await DropIntoFreshList(paths);
+            await DropIntoFreshList(paths, move);
             return;
         }
 
         var hasCurrent = current is not null && (current.Items.Count > 0 || currentDestination.Length > 0);
         if (!hasCurrent)
         {
-            await HandleExternalFiles(paths, null, false);
+            await HandleExternalFiles(paths, null, move);
             return;
         }
 
@@ -430,7 +430,7 @@ public sealed partial class MainForm
                 SetStatus($"{Format.Files(paths.Count)} en «{nueva.DisplayName}». Elige el destino y pulsa Copiar.");
                 return;
             }
-            StartTransfer(OperationType.Copy);
+            StartTransfer(move ? OperationType.Move : OperationType.Copy);
             SetStatus(IsListRunning(current)
                 ? $"«{nueva.DisplayName}» copiando a la vez que «{current.DisplayName}» → {nueva.Destination}"
                 : $"«{nueva.DisplayName}» copiando → {nueva.Destination}");
@@ -529,7 +529,7 @@ public sealed partial class MainForm
             // Lo añadido a una lista que ya está copiando (o en pausa) se copia solo: al
             // acabar la tanda de ahora arranca otra con lo que quedó pendiente. Lo arrastrado
             // es copia siempre, aunque la tanda sea de mover.
-            var enCola = QueueIntoRunningList(destinoLista, idsAntesDeSoltar, OperationType.Copy);
+            var enCola = QueueIntoRunningList(destinoLista, idsAntesDeSoltar, move ? OperationType.Move : OperationType.Copy);
             SetStatus(EngineOf(destinoLista).IsPaused
                 ? $"{Format.Files(paths.Count)} en «{destinoLista.DisplayName}» (EN PAUSA): se copiarán al reanudar."
                 : enCola

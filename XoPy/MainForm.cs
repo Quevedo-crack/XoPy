@@ -353,7 +353,16 @@ public sealed partial class MainForm : Form
         MainMenuStrip = _menu;
         ResumeLayout(true);
 
-        DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        // Arrastrar archivos: COPIAR por defecto. MOVER solo con Mayús pulsada (y si el origen lo
+        // permite). Antes el arrastre fijaba la copia siempre, sin opción.
+        DragEnter += (_, e) =>
+        {
+            var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
+            var shift = (e.KeyState & 0x04) != 0;
+            e.Effect = !hasFiles ? DragDropEffects.None
+                : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
+                : DragDropEffects.Copy;
+        };
         DragDrop += (_, e) => DropPaths(e);
         Shown += (_, _) =>
         {

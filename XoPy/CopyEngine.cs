@@ -558,40 +558,11 @@ public sealed class CopyEngine
         _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
-        // COPIAR VARIOS ARCHIVOS A LA VEZ SOLO AYUDA ENTRE DISCOS DISTINTOS. Dentro del
-        // mismo disco, cada hilo manda el cabezal a otra parte y el disco pasa el rato
-        // buscando en vez de copiando: es la razón de que la copia se volviera mucho más
-        // lenta que antes. Si el origen y el destino están en la misma unidad, se copia de
-        // uno en uno aunque el multihilo esté encendido.
-        // …PERO ESO SOLO VALE PARA LOS DISCOS QUE GIRAN. En un SSD o un NVMe no hay
-        // cabezal que mover y copiar de uno en uno deja la mitad del disco sin usar: ahí
-        // el multihilo es justo lo que lo hace ir rápido. Se mira si la unidad tiene
-        // «penalización por búsqueda» (lo que Windows usa para saber si es mecánica) y
-        // solo en ese caso se baja a un hilo.
-        if (options.AutoParallelism)
-        {
-            var decided = AutoThreads(list, options.Destinations);
-            FileLog.Write($"Archivos a la vez (automático): {decided} "
-                          + $"(lo pedido era {options.Parallelism}).");
-            options.Parallelism = decided;
-        }
-        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations))
-        {
-            var mechanical = Storage.IsSpinningDisk(options.Destinations.FirstOrDefault());
-            if (mechanical)
-            {
-                FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): "
-                              + "origen y destino están en la misma unidad MECÁNICA.");
-                options.Parallelism = 1;
-            }
-            else
-            {
-                // En SSD se deja multihilo, pero sin pasarse: más de cuatro flujos a la vez
-                // en el mismo disco ya no da más velocidad y sí más tirones.
-                options.Parallelism = Math.Min(options.Parallelism, 4);
-                FileLog.Write($"Misma unidad pero NO es mecánica: se copian {options.Parallelism} archivos a la vez.");
-            }
-        }
+        // SIN TOPES AUTOMÁTICOS: se copian tantos archivos a la vez como indique el ajuste
+        // «archivos a la vez» (por defecto 4). Antes XoPy lo bajaba solo a 1 o a 2 si el
+        // disco era mecánico, y el usuario pidió máxima velocidad. Si en un disco mecánico
+        // va más lento con varios a la vez, se baja a mano ese ajuste a 1.
+        FileLog.Write($"Archivos a la vez: {options.Parallelism} (ajuste del usuario, sin tope automático).");
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -783,33 +754,6 @@ public sealed class CopyEngine
     public void Cancel()
     {
         try { _cts?.Cancel(); } catch { }
-    }
-
-    /// <summary>
-    /// CUÁNTOS ARCHIVOS A LA VEZ. El disco manda:
-    ///   · dentro del MISMO disco mecánico → uno solo (en paralelo el cabezal se pasa el
-    ///     rato buscando y la copia va más lenta);
-    ///   · dentro del mismo disco rápido (SSD/NVMe) → cuatro;
-    ///   · entre discos DISTINTOS, con alguno mecánico → dos;
-    ///   · entre discos rápidos distintos → hasta ocho.
-    /// Con muchos archivos pequeños esto es la diferencia entre 25 MB/s y la velocidad
-    /// real del disco: el tiempo se va en abrir y cerrar archivos, no en copiar bytes, y
-    /// eso solo se gana solapando varios.
-    /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations)
-    {
-        try
-        {
-            var destination = destinations.FirstOrDefault();
-            var destinationSpinning = Storage.IsSpinningDisk(destination);
-            if (SameVolume(list, destinations)) return destinationSpinning ? 1 : 4;
-
-            // Entre discos DISTINTOS no se frena por ser mecánicos: el usuario pidió máxima
-            // velocidad y limitar aquí dejaba la copia en 2 hilos. El tope de un solo hilo sigue
-            // valiendo solo cuando origen y destino comparten el mismo disco mecánico (arriba).
-            return Math.Clamp(Environment.ProcessorCount, 4, 8);
-        }
-        catch { return 2; }
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
