@@ -1583,14 +1583,14 @@ internal sealed class HistoryDialog : Form
         // Windows la pinta con el color del sistema: la raya blanca de la captura.
         _list.Columns.Add("Fecha", 136);
         _list.Columns.Add("Operación", 94);
-        _list.Columns.Add("Qué se copiaba", 176);
-        _list.Columns.Add("Origen", 155);
+        _list.Columns.Add("Qué se copiaba", 160);
+        _list.Columns.Add("Origen", 145);
         _list.Columns.Add("Destino", 187);
         _list.Columns.Add("Archivos", 76, HorizontalAlignment.Right);
         _list.Columns.Add("Tamaño", 98, HorizontalAlignment.Right);
         _list.Columns.Add("Velocidad", 108, HorizontalAlignment.Right);
         _list.Columns.Add("Duración", 82, HorizontalAlignment.Right);
-        _list.Columns.Add("Resultado", 142);
+        _list.Columns.Add("Resultado", 215);
         _list.Columns.Add(string.Empty, 0);
         _list.DrawColumnHeader += (_, e) =>
         {
@@ -1908,6 +1908,14 @@ internal sealed class HistoryDialog : Form
             _list.Items.Add(row);
         }
         _list.EndUpdate();
+        // Siempre hay una fila elegida: así «Devolver a Trabajos» y «Devolver y reanudar»
+        // están disponibles nada más abrir el historial (antes había que pulsar una fila
+        // primero y parecían rotos).
+        if (_list.Items.Count > 0 && _list.SelectedItems.Count == 0)
+        {
+            _list.Items[0].Selected = true;
+            _list.Items[0].Focused = true;
+        }
     }
 
     private void RemoveSelected()

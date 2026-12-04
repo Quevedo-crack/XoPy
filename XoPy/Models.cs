@@ -921,6 +921,13 @@ public sealed class TransferList
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }
 
+    /// <summary>
+    /// Lista «de relleno»: XoPy la deja preparada para la siguiente copia, pero NO se muestra
+    /// en la columna Trabajos mientras esté vacía. En cuanto recibe archivos aparece sola.
+    /// </summary>
+    [JsonIgnore]
+    public bool Placeholder { get; set; }
+
     /// <summary>Operación con la que se lanzará cuando le llegue el turno.</summary>
     public OperationType QueuedOperation { get; set; } = OperationType.Copy;
 

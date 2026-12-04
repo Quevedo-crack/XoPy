@@ -4887,7 +4887,10 @@ public sealed partial class MainForm
                             ?? _lists.FirstOrDefault();
             if (siguiente is null)
             {
+                // Se deja una lista preparada, pero oculta mientras esté vacía: en la columna
+                // Trabajos no debe aparecer «Lista de copia 1 · Sin archivos añadidos».
                 siguiente = NewSideList(list.Destination);
+                siguiente.Placeholder = true;
             }
             else if (string.IsNullOrWhiteSpace(siguiente.Destination) && siguiente.Items.Count == 0)
             {

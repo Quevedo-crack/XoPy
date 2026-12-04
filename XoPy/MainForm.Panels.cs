@@ -1641,6 +1641,8 @@ public sealed partial class MainForm
         foreach (var list in _lists)
         {
             var running = IsListRunning(list);
+            // Una lista de relleno vacía no se enseña: nadie la ha pedido.
+            if (list.Placeholder && list.Items.Count == 0 && !running) continue;
             var engine = EngineOf(list);
             var paused = running && engine.IsPaused;
             var stage = list.Stage(running, paused);

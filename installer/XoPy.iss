@@ -418,6 +418,12 @@ begin
   end;
 end;
 
+[UninstallRun]
+; «Enviar a → XoPy» se quita también como el USUARIO ORIGINAL. El desinstalador corre elevado
+; (PrivilegesRequired=admin) y, según la cuenta, {sendto} puede apuntar a otra carpeta que la
+; del usuario que tiene el acceso. Así se borran los accesos de SU carpeta SendTo.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue"""; Flags: runhidden waituntilterminated runasoriginaluser; RunOnceId: "QuitarSendToXoPy"
+
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 ; EL ACCESO DE «ENVIAR A» SE VA CON EL PROGRAMA. Lo crea XoPy al arrancar (en

@@ -543,6 +543,10 @@ public sealed partial class MainForm : Form
         // El mínimo nunca baja de lo que pide la barra de botones: si no, al cambiar de
         // vista «Detener» volvía a esconderse en el desplegable.
         var barraMinima = Math.Max(compact ? 560 : 820, ToolbarWidthNeeded());
+        // En la vista reducida el ancho mínimo es SIEMPRE el que pide la barra de botones
+        // (todos visibles). Antes había 560 fijos en varios sitios y la ventana se podía
+        // encoger hasta ocultar botones.
+        var minCompactWidth = CompactMinimumWidth();
 
         // ═══ CON LA VENTANA MAXIMIZADA, LO PRIMERO ES DEJAR DE ESTARLO ═══
         // Una ventana maximizada NO HACE CASO a Bounds, ni a MinimumSize, ni a
@@ -555,7 +559,7 @@ public sealed partial class MainForm : Form
         if (veniaMaximizada)
         {
             var pantalla = Screen.FromControl(this).WorkingArea;
-            var ancho = Math.Clamp(Width, 560, Math.Max(560, pantalla.Width));
+            var ancho = Math.Clamp(Width, minCompactWidth, Math.Max(minCompactWidth, pantalla.Width));
             bandaDesdeMaximizada = new Rectangle(
                 pantalla.X + Math.Max(0, (pantalla.Width - ancho) / 2), pantalla.Y, ancho, CompactWindowHeight());
             // Sin topes puestos: con un MaximumSize ya aplicado, salir de maximizado deja
@@ -603,13 +607,13 @@ public sealed partial class MainForm : Form
                 if (WindowState == FormWindowState.Maximized)
                 {
                     var screen = Screen.FromControl(this).WorkingArea;
-                    var wide = Math.Clamp(Width, 560, Math.Max(560, screen.Width));
+                    var wide = Math.Clamp(Width, minCompactWidth, Math.Max(minCompactWidth, screen.Width));
                     var band = new Rectangle(screen.X + Math.Max(0, (screen.Width - wide) / 2),
                         screen.Y, wide, CompactWindowHeight());
                     MaximumSize = Size.Empty;
-                    MinimumSize = new Size(560, 200);
+                    MinimumSize = new Size(minCompactWidth, 200);
                     WindowState = FormWindowState.Normal;
-                    MinimumSize = new Size(560, CompactWindowHeight());
+                    MinimumSize = new Size(minCompactWidth, CompactWindowHeight());
                     MaximumSize = CompactMaximum();
                     Bounds = ClampToWorkArea(band);
                 }
@@ -622,11 +626,11 @@ public sealed partial class MainForm : Form
                     var height = CompactWindowHeight();
                     // El mínimo se ajusta ANTES de mover la ventana: si no, Math.Max con el
                     // mínimo anterior volvía a estirarla y reaparecía el hueco.
-                    MinimumSize = new Size(560, height);
+                    MinimumSize = new Size(minCompactWidth, height);
                     MaximumSize = CompactMaximum();
                     // Una sola asignación de Bounds: cambiar Height y Width por separado
                     // provocaba dos recolocaciones y el típico salto de la ventana.
-                    Bounds = ClampToWorkArea(new Rectangle(Left, Top, Math.Max(Width, 560), height));
+                    Bounds = ClampToWorkArea(new Rectangle(Left, Top, Math.Max(Width, minCompactWidth), height));
                 }
                 // Se apunta con qué ancho queda la banda: si el usuario la cambia, al
                 // volver a la vista completa mandará el ancho nuevo.
@@ -998,6 +1002,12 @@ public sealed partial class MainForm : Form
         catch { }
         return barra;
     }
+
+    /// <summary>
+    /// Ancho mínimo de la vista reducida: lo que pide la barra de botones (con un suelo de
+    /// 560). Así ningún botón queda fuera aunque el usuario estreche la ventana.
+    /// </summary>
+    private int CompactMinimumWidth() => Math.Max(560, ToolbarWidthNeeded());
 
     private int ToolbarWidthNeeded()
     {
@@ -5540,6 +5550,44 @@ public sealed partial class MainForm : Form
                 WaitForEngineIdle(60000);
                 Pump(300);
             }
+
+            // DETENER UN ARCHIVO GRANDE: lo que más se notaba («tarda en detenerse»). Con
+            // un archivo de 1 GiB, sin freno, la parada tiene que notarse al momento.
+            foreach (var kind in new[] { CopyEngineKind.Native, CopyEngineKind.Managed })
+            {
+                var nombre = kind.ToString();
+                var origenGrande = Path.Combine(folder, "grande-" + nombre);
+                var destinoGrande = Path.Combine(folder, "destino-grande-" + nombre);
+                Directory.CreateDirectory(origenGrande);
+                Directory.CreateDirectory(destinoGrande);
+                var archivoGrande = Path.Combine(origenGrande, "grande.bin");
+                using (var fs = new FileStream(archivoGrande, FileMode.Create, FileAccess.Write))
+                {
+                    fs.SetLength(1024L * 1024 * 1024);
+                }
+                _settings.SpeedLimitMiB = 0;
+                _engineOverride = kind;
+                var listaGrande = new TransferList { Name = "Grande " + nombre, Destination = destinoGrande };
+                _lists.Add(listaGrande);
+                SwitchToList(listaGrande);
+                _destination.Text = destinoGrande;
+                WaitForQueueTask(AddPathsAsync(new[] { archivoGrande }, askDestination: false));
+                var motorGrande = EngineOf(listaGrande);
+                StartTransfer(OperationType.Copy);
+                WaitUntil(() => motorGrande.IsRunning, 15000);
+                var conAvance = WaitUntil(() => motorGrande.DoneBytes >= 128L * 1024 * 1024, 90000);
+                Check(conAvance, $"{nombre}: el archivo grande no llegó a 128 MiB copiados");
+                SwitchToList(listaGrande);
+                var pedida = Environment.TickCount64;
+                StopTransfer();
+                var parado = WaitUntil(() => !motorGrande.IsRunning, 20000);
+                var ms = Environment.TickCount64 - pedida;
+                report.Add($"grande_{nombre.ToLowerInvariant()}_parada_ms={ms}");
+                Check(parado, $"{nombre}: el archivo grande no se detuvo en 20 s");
+                Check(ms <= 5000, $"{nombre}: detener un archivo de 1 GiB tardó {ms} ms (máximo 5000)");
+                WaitForEngineIdle(60000);
+                Pump(300);
+            }
         }
         catch (Exception ex)
         {
@@ -5605,6 +5653,12 @@ public sealed partial class MainForm : Form
             var relleno = new byte[64 * 1024];
             for (var i = 1; i <= 120; i++) File.WriteAllBytes(Path.Combine(origen, $"c{i}.bin"), relleno);
             for (var i = 1; i <= 3; i++) File.WriteAllBytes(Path.Combine(cortado, $"m{i}.bin"), new byte[4096]);
+            // Una CARPETA cortada con subcarpeta: todos sus archivos (en la raíz y dentro)
+            // tienen que moverse, no copiarse, aunque la lista esté copiando.
+            var arbol = Path.Combine(cortado, "arbol");
+            Directory.CreateDirectory(Path.Combine(arbol, "sub"));
+            for (var i = 1; i <= 2; i++) File.WriteAllBytes(Path.Combine(arbol, $"a{i}.bin"), new byte[4096]);
+            for (var i = 1; i <= 2; i++) File.WriteAllBytes(Path.Combine(arbol, "sub", $"s{i}.bin"), new byte[4096]);
 
             var lista = new TransferList { Name = "Mixta", Destination = destino };
             _lists.Add(lista);
@@ -5621,26 +5675,28 @@ public sealed partial class MainForm : Form
             // Lo cortado entra en la lista que está copiando: se marca con SU operación y la
             // tanda que sigue vuelve a la de la lista (copiar), igual que en el pegado real.
             var antes = IdsOf(lista);
-            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(cortado, "*.bin"), lista, askDestination: false));
+            var cortados = Directory.GetFiles(cortado, "*.bin").Append(arbol).ToArray();
+            WaitForQueueTask(AddPathsAsync(cortados, lista, askDestination: false));
             MarkAddedItems(lista, antes, OperationType.Move);
             SetFollowUp(lista, BatchOperationOf(lista));
             _settings.SpeedLimitMiB = 0;
 
-            var marcados = lista.Items.Count(item => item.RequestedOperation == OperationType.Move);
+            var marcados = lista.Items.Count(item => item.Kind == ItemKind.File && item.RequestedOperation == OperationType.Move);
             report.Add($"cortados_en_lista={marcados}");
-            Check(marcados == 3, $"los cortados no se marcaron como mover ({marcados} de 3)");
+            Check(marcados == 7, $"los cortados no se marcaron como mover ({marcados} de 7: 3 sueltos y 4 de la carpeta)");
 
-            WaitUntil(() => Directory.GetFiles(destino, "*.bin").Length >= 123, 240000);
+            WaitUntil(() => Directory.GetFiles(destino, "*.bin", SearchOption.AllDirectories).Length >= 127, 240000);
             WaitForEngineIdle(60000);
             Pump(500);
 
             var copiados = Directory.GetFiles(destino, "c*.bin").Length;
-            var movidos = Directory.GetFiles(destino, "m*.bin").Length;
-            var cortadoRestante = Directory.GetFiles(cortado, "*.bin").Length;
+            var movidos = Directory.GetFiles(destino, "m*.bin").Length
+                          + Directory.GetFiles(Path.Combine(destino, "arbol"), "*.bin", SearchOption.AllDirectories).Length;
+            var cortadoRestante = Directory.GetFiles(cortado, "*.bin", SearchOption.AllDirectories).Length;
             var origenRestante = Directory.GetFiles(origen, "*.bin").Length;
             report.Add($"copiados={copiados},movidos={movidos},cortado_restante={cortadoRestante},origen_restante={origenRestante}");
             Check(copiados == 120, $"no se copiaron los 120 archivos de la lista ({copiados})");
-            Check(movidos == 3, $"los archivos cortados no llegaron al destino ({movidos} de 3)");
+            Check(movidos == 7, $"los archivos cortados no llegaron al destino ({movidos} de 7, incluida la carpeta)");
             Check(cortadoRestante == 0, "el archivo cortado sigue en su origen: se copió en vez de moverse");
             Check(origenRestante == 120, "un archivo que solo se copiaba perdió su original");
 
@@ -5912,7 +5968,7 @@ public sealed partial class MainForm : Form
                     ApplyCompactView(true, persist: false);
                     // Y con su alto real: si la ventana se queda con el alto grande, la
                     // foto enseña el hueco negro que precisamente hay que vigilar.
-                    try { Bounds = new Rectangle(Left, Top, Math.Max(Width, 560), CompactWindowHeight()); }
+                    try { Bounds = new Rectangle(Left, Top, Math.Max(Width, CompactMinimumWidth()), CompactWindowHeight()); }
                     catch { }
                     Application.DoEvents();
                     Update();
@@ -6869,6 +6925,7 @@ public sealed partial class MainForm : Form
             var list = new TransferList
             {
                 Name = "Lista de copia",
+                Placeholder = true,
                 // Nunca se hereda el último destino: cada lista empieza sin destino y se
                 // pregunta al añadir elementos. Antes se reutilizaba _settings.Destination y
                 // por eso la pantalla de elegir carpeta casi nunca aparecía.
