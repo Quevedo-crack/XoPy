@@ -5860,7 +5860,7 @@ public sealed partial class MainForm : Form
                 var msCompleta = sw.ElapsedMilliseconds;
                 var completa = Snapshot();
 
-                report.Add($"vuelta{vuelta}_parcial_ms={msParcial},completa_ms={msCompleta},filas={parcial.Count}");
+                report.Add($"vuelta{vuelta}_parcial_ms={msParcial},completa_ms={msCompleta},filas={parcial.Count},motivo={(_patchNote.Length == 0 ? "-" : _patchNote)}");
                 Check(parcial.Count != antes, "desplegar o plegar no cambió la lista (vuelta " + vuelta + ")");
                 Check(parcial.SequenceEqual(completa),
                     "el despliegue parcial deja la lista distinta de la reconstrucción completa (vuelta " + vuelta + ")");
@@ -5868,7 +5868,7 @@ public sealed partial class MainForm : Form
             }
 
             var parches = _inPlaceUpdates - inPlaceAntes;
-            report.Add("parches_parciales=" + parches);
+            report.Add("parches_parciales=" + parches + ",ultimo_motivo=" + (_patchNote.Length == 0 ? "-" : _patchNote));
             Check(parches >= 2, "el camino parcial no se usó (se reconstruyó todo)");
         }
         catch (Exception ex)

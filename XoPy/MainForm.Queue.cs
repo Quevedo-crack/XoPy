@@ -1555,17 +1555,22 @@ public sealed partial class MainForm
     /// <summary>Cuántas veces se ha desplegado o plegado SIN reconstruir la lista (lo mira la prueba).</summary>
     private int _inPlaceUpdates;
 
+    /// <summary>Por qué el último despliegue tuvo que reconstruir la lista entera (vacío si no hizo falta).</summary>
+    private string _patchNote = string.Empty;
+
     private bool TryPatchRows()
     {
         if (_list is null) return false;
         var old = _plan.ToList();
-        if (old.Count == 0 || _list.Items.Count != old.Count || old.Any(entry => entry.Row is null)) return false;
+        _patchNote = string.Empty;
+        if (old.Count == 0 || old.Any(entry => entry.Row is null)) { _patchNote = "sin filas o sin representar"; return false; }
+        if (_list.Items.Count != old.Count) { _patchNote = "recuento distinto de filas (" + _list.Items.Count + " frente a " + old.Count + ")"; return false; }
 
         var ordered = BuildRowPlan();
         var oldIds = old.Select(PlanIdentity).ToArray();
         var newIds = ordered.Select(PlanIdentity).ToArray();
         if (new HashSet<string>(newIds).Count != newIds.Length || new HashSet<string>(oldIds).Count != oldIds.Length)
-            return false;
+        { _patchNote = "identidad repetida"; return false; }
 
         // Diff por prefijo y sufijo: lo que queda en medio es lo que cambió (siempre correcto,
         // aunque no sea el cambio mínimo).
@@ -1576,7 +1581,7 @@ public sealed partial class MainForm
                && oldIds[oldIds.Length - 1 - suf] == newIds[newIds.Length - 1 - suf]) suf++;
         var removeCount = oldIds.Length - pre - suf;
         var addCount = newIds.Length - pre - suf;
-        if (removeCount + addCount > 5000) return false;
+        if (removeCount + addCount > 5000) { _patchNote = "demasiados cambios"; return false; }
 
         var scrollPosition = CaptureScrollPosition();
         _list.BeginUpdate();
@@ -1584,7 +1589,11 @@ public sealed partial class MainForm
         {
             for (var k = 0; k < removeCount; k++)
             {
-                if (pre >= _list.Items.Count || !ReferenceEquals(_list.Items[pre], old[pre].Row)) return false;
+                if (pre >= _list.Items.Count || !ReferenceEquals(_list.Items[pre], old[pre].Row))
+                {
+                    _patchNote = "la fila de Windows en la posición " + pre + " no es la esperada (quitar " + removeCount + ")";
+                    return false;
+                }
                 _list.Items.RemoveAt(pre);
             }
             for (var k = 0; k < addCount; k++)
