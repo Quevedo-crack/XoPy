@@ -1,33 +1,329 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 27 ms).
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(6436,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(376,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1240,45): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3331,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3367,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3437,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4715,14): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4737,33): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4804,47): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4844,47): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 34 ms).
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(5360,27): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(6804,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(445,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1332,45): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3570,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3606,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3676,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(179,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
-Build FAILED.
+Build succeeded.
 
-D:\a\XoPy\XoPy\XoPy\MainForm.cs(6436,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(376,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1240,45): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3331,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3367,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3437,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(5360,27): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.cs(6804,9): warning WFDEV004: 'Form.Closed' is obsolete: 'Form.OnClosing, Form.OnClosed and the corresponding events are obsolete. Use Form.OnFormClosing, Form.OnFormClosed, Form.FormClosing and Form.FormClosed instead.' (https://aka.ms/winforms-warnings/WFDEV004) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(445,67): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1332,45): warning CS8602: Dereference of a possibly null reference. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3570,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3606,64): warning CS8604: Possible null reference argument for parameter 'path' in 'char? PathTools.FirstForbiddenChar(string path)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(3676,57): warning CS8604: Possible null reference argument for parameter 'value' in 'string PathTools.CleanFolder(string value)'. [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 D:\a\XoPy\XoPy\XoPy\MainForm.cs(179,18): warning CS0414: The field 'MainForm._loadingUi' is assigned but its value is never used [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4715,14): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4737,33): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4804,47): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(4844,47): error CS0103: The name 'other' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-    8 Warning(s)
-    4 Error(s)
+    9 Warning(s)
+    0 Error(s)
 
-Time Elapsed 00:00:04.39
+Time Elapsed 00:00:04.58
+FILE: carpeta (1 bytes)
+FILE: dest-rbcopy (1 bytes)
+FILE: dest3 (1 bytes)
+FILE: dest4 (1 bytes)
+FILE: dest5 (1 bytes)
+FILE: destino (1 bytes)
+FILE: destino2 (1 bytes)
+FILE: jerarquia (1 bytes)
+FILE: misma (1 bytes)
+FILE: perf (1 bytes)
+FILE: perf-destino (1 bytes)
+FILE: advanced.png (35600 bytes)
+FILE: arreglos.txt (5328 bytes)
+FILE: cola.txt (1220 bytes)
+FILE: compacta.png (13944 bytes)
+FILE: conflict.png (16623 bytes)
+FILE: conflictotest.txt (70 bytes)
+FILE: copiatest.txt (83 bytes)
+FILE: exitcode.txt (24 bytes)
+FILE: grande.bin (25165824 bytes)
+FILE: history.png (31829 bytes)
+FILE: informe.pdf (10242 bytes)
+FILE: jerarquiatest.txt (111 bytes)
+FILE: menu-context.png (7688 bytes)
+FILE: menu-menu.png (26456 bytes)
+FILE: mismacarpeta.txt (59 bytes)
+FILE: movetest.txt (88 bytes)
+FILE: options.png (56686 bytes)
+FILE: pequeno.bin (300000 bytes)
+FILE: perf.txt (175 bytes)
+FILE: rbcopy.bin (200002 bytes)
+FILE: reanudartest.txt (136 bytes)
+FILE: repeticion.txt (480 bytes)
+FILE: robocopytest.txt (49 bytes)
+FILE: shot.png (38636 bytes)
+FILE: verify.png (31874 bytes)
+FILE: video.mp4 (20482 bytes)
+--- C:\xopytest\exitcode.txt
+exitcode=0 exited=True
+--- C:\xopytest\copiatest.txt
+archivo_copiado=True
+carpeta_copiada=True
+tamano_copiado=10242
+hash_igual=True
+--- C:\xopytest\movetest.txt
+movido=True
+origen_eliminado=True
+carpeta_movida=True
+carpeta_origen_eliminada=True
+--- C:\xopytest\conflictotest.txt
+tamano=20482
+hash_igual=True
+solo_lectura=False
+omitido_tamano=50
+--- C:\xopytest\jerarquiatest.txt
+anidado_dest1=True
+anidado_dest2=True
+vacia_dest1=True
+plano_dest1=False
+archivo_suelto=True
+checksums=1
+--- C:\xopytest\reanudartest.txt
+final=True
+temporal=0
+hash_igual=True
+reanudo_de_verdad=True
+descarto_trozo_pequeno=True
+pequeno_final=True
+opcion_reanudar=True
+--- C:\xopytest\cola.txt
+ruta_limpia=C:\Users\runneradmin\AppData\Local\Temp\xopy-colatest\destino
+rescate_comillas=E:\|archivos=1
+inicial=archivo1.bin,archivo2.bin,archivo3.bin
+lista_tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
+visual_tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
+tras_mover=archivo2.bin,archivo1.bin,archivo3.bin
+tras_ordenar=archivo3.bin,archivo2.bin,archivo1.bin
+tamano_cruzando_carpetas=grande.bin,archivo1.bin
+planas=a1.bin,a2.bin,b1.bin
+tras_mover_cruzado=b1.bin,a1.bin,a2.bin
+copia_mixta=OK
+archivos_copiados=3
+boton_arriba=a1.bin,b1.bin,a2.bin -> a1.bin,a2.bin,b1.bin
+boton_abajo=a1.bin,b1.bin,a2.bin
+quitar_copiando=2->1
+anadir_copiando=2
+quitados=2
+scroll_en_cola_ancla=True,orden=True
+scroll_finalizados_salida=True,orden=True;entrada=True,orden=True
+arbol=OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos.
+espacio_fit=orden:True,con_cero:1 dentro/2 fuera
+mover_misma_ruta=inició:True,fin:True,estado:Skipped,ok:True
+mover_destino_mismo_mas_adicional=inició:True,fin:True,estado:Completed,ok:True
+mover_conflicto_resuelto=inició:True,fin:True,estado:Completed,ok:True
+orden_escala=137399,ms:348,orden:True,filas_visibles:1,selección:True
+resultado=OK
+--- C:\xopytest\robocopytest.txt
+robocopy_copiado=True
+robocopy_hash_igual=True
+--- startup.log (últimas 80 líneas)
+MF-OnShown Activate done
+MF1. BuildUi
+MF1. BuildUi done
+MF2. LoadSettingsIntoUi
+MF2. LoadSettingsIntoUi done
+MF3. ApplyCompactView
+MF3. ApplyCompactView done
+MF4. ApplyJobsCollapsed
+MF4. ApplyJobsCollapsed done
+MF5. WireEngine
+MF5. WireEngine done
+MF6. EnsureDefaultList start
+MF6. EnsureDefaultList done
+MF7. ApplyWindowGeometry start
+MF7. ApplyWindowGeometry done
+MF8. Timer start
+MF8. Timer start done
+MF9. UpdateButtons start
+MF9. UpdateButtons done
+MF10. UpdateFooter start
+MF10. UpdateFooter done
+MF11. UpdateHashColumns start
+MF11. UpdateHashColumns done
+MF12. UpdateJobs start
+MF12. UpdateJobs done
+MF13. BuildTray start
+MF13. BuildTray done
+MF14. ApplyCopierReplacement start
+MF14. ApplyCopierReplacement done
+MF15. InstallShellHookIfNeeded start
+MF15. InstallShellHookIfNeeded done
+MF-OnShown end (UI lista)
+1. Inicio Main
+2. ApplicationConfiguration.Initialize
+2b. Modo oscuro del sistema
+3. SetUnhandledExceptionMode
+4. ThreadException handler
+5. UnhandledException handler
+8. StartupRequest.Parse
+9. Crear Mutex
+10. Verificar primera instancia
+13. Crear MainForm
+14. Iniciar IpcServer
+15. Application.Run
+MF-OnHandleCreated done
+MF-OnShown start
+MF-OnShown base.OnShown done
+MF-OnShown Activate
+MF-OnShown Activate done
+MF1. BuildUi
+MF1. BuildUi done
+MF2. LoadSettingsIntoUi
+MF2. LoadSettingsIntoUi done
+MF3. ApplyCompactView
+MF3. ApplyCompactView done
+MF4. ApplyJobsCollapsed
+MF4. ApplyJobsCollapsed done
+MF5. WireEngine
+MF5. WireEngine done
+MF6. EnsureDefaultList start
+MF6. EnsureDefaultList done
+MF7. ApplyWindowGeometry start
+MF7. ApplyWindowGeometry done
+MF8. Timer start
+MF8. Timer start done
+MF9. UpdateButtons start
+MF9. UpdateButtons done
+MF10. UpdateFooter start
+MF10. UpdateFooter done
+MF11. UpdateHashColumns start
+MF11. UpdateHashColumns done
+MF12. UpdateJobs start
+MF12. UpdateJobs done
+MF13. BuildTray start
+MF13. BuildTray done
+MF14. ApplyCopierReplacement start
+MF14. ApplyCopierReplacement done
+MF15. InstallShellHookIfNeeded start
+MF15. InstallShellHookIfNeeded done
+MF-OnShown end (UI lista)
+--- transfer.log (últimas 120 líneas)
+2026-12-05 17:40:16.382  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h10.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h10.bin
+2026-12-05 17:40:16.382  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h12.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h12.bin
+2026-12-05 17:40:16.589  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h14.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h14.bin
+2026-12-05 17:40:16.589  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h13.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h13.bin
+2026-12-05 17:40:16.589  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h15.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h15.bin
+2026-12-05 17:40:16.589  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h16.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h16.bin
+2026-12-05 17:40:16.792  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h17.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h17.bin
+2026-12-05 17:40:16.792  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h18.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h18.bin
+2026-12-05 17:40:16.794  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h19.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h19.bin
+2026-12-05 17:40:16.795  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h20.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h20.bin
+2026-12-05 17:40:16.996  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h21.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h21.bin
+2026-12-05 17:40:16.996  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h22.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h22.bin
+2026-12-05 17:40:16.998  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h24.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h24.bin
+2026-12-05 17:40:17.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\hilos\h23.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoVarios\h23.bin
+2026-12-05 17:40:17.000  Fin: 12582912 bytes en 1.2s de copia, 1.2s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-05 17:40:18.673  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-05 17:40:18.673  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA, verificar=False (Sha256), reanudar=True
+2026-12-05 17:40:18.675  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a1.bin
+2026-12-05 17:40:18.675  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a2.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a2.bin
+2026-12-05 17:40:18.676  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\origenA\a3.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoA\a3.bin
+2026-12-05 17:40:18.676  Fin: 49152 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-05 17:40:19.593  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-05 17:40:19.593  Inicio: 12 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar, verificar=False (Sha256), reanudar=True
+2026-12-05 17:40:20.002  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p04.bin
+2026-12-05 17:40:20.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p01.bin
+2026-12-05 17:40:20.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p02.bin
+2026-12-05 17:40:20.008  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p03.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p03.bin
+2026-12-05 17:40:20.406  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p05.bin
+2026-12-05 17:40:20.414  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p07.bin
+2026-12-05 17:40:20.415  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p08.bin
+2026-12-05 17:40:20.418  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p06.bin
+2026-12-05 17:40:20.624  Fin: 20971520 bytes en 1.0s de copia, 1.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-05 17:40:20.655  Resumen: Copiados 8 archivos · 20.0 MB  ·  cancelados 4 archivos.  Están en la pestaña «Sin copiar».
+2026-12-05 17:40:20.655    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p09.bin
+2026-12-05 17:40:20.655    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p10.bin
+2026-12-05 17:40:20.655    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p11.bin
+2026-12-05 17:40:20.655    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p12.bin
+2026-12-05 17:40:21.680  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-05 17:40:21.680  Inicio: 4 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar, verificar=False (Sha256), reanudar=True
+2026-12-05 17:40:21.683  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p09.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p09.bin
+2026-12-05 17:40:21.683  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p10.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p10.bin
+2026-12-05 17:40:21.684  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p12.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p12.bin
+2026-12-05 17:40:21.685  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\parar\p11.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2750\destinoParar\p11.bin
+2026-12-05 17:40:21.685  Fin: 8388608 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-05 17:40:30.253  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-05 17:40:30.253  Inicio: 3 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino, verificar=False (Sha256), reanudar=True
+2026-12-05 17:40:30.255  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\corto.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\corto.bin
+2026-12-05 17:40:30.257  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\vacio.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\vacio.bin
+2026-12-05 17:40:30.257  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytes\grande.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2770\bytesDestino\grande.bin
+2026-12-05 17:40:30.257  Fin: 3153508 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-05 17:40:35.903  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-05 17:40:35.903  Inicio: 60 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa, verificar=False (Sha256), reanudar=True
+2026-12-05 17:40:36.107  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p002.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p002.bin
+2026-12-05 17:40:36.108  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p003.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p003.bin
+2026-12-05 17:40:36.108  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p000.bin
+2026-12-05 17:40:36.108  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p001.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p001.bin
+2026-12-05 17:40:36.311  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p004.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p004.bin
+2026-12-05 17:40:36.311  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p005.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p005.bin
+2026-12-05 17:40:36.327  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p006.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p006.bin
+2026-12-05 17:40:36.327  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p007.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p007.bin
+2026-12-05 17:40:36.358  Pausa de la copia (17:40:36).
+2026-12-05 17:40:36.514  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p008.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p008.bin
+2026-12-05 17:40:36.517  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p009.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p009.bin
+2026-12-05 17:40:36.533  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p010.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p010.bin
+2026-12-05 17:40:36.533  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p011.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p011.bin
+2026-12-05 17:40:36.818  Reanudada la copia (17:40:36).
+2026-12-05 17:40:37.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p014.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p014.bin
+2026-12-05 17:40:37.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p015.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p015.bin
+2026-12-05 17:40:37.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p013.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p013.bin
+2026-12-05 17:40:37.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p012.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\destinoPausa\pausa\p012.bin
+2026-12-05 17:40:37.024  Fin: 4194304 bytes en 0.7s de copia, 1.1s de reloj (pausas y esperas: 0.5s), errores=0
+2026-12-05 17:40:37.058  Resumen: Copiados 12 archivos · 4.0 MB  ·  cancelados 48 archivos.  Están en la pestaña «Sin copiar».
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p012.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p013.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p014.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p015.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p016.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p017.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p018.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p019.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p020.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p021.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p022.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p023.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p024.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p025.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p026.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p027.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p028.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p029.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p030.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p031.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p032.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p033.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p034.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p035.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p036.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p037.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p038.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p039.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p040.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p041.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p042.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p043.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p044.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p045.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p046.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p047.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p048.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p049.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p050.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p051.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p052.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p053.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p054.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p055.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p056.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p057.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p058.bin
+2026-12-05 17:40:37.058    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote2780\pausa\p059.bin
