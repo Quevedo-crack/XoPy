@@ -411,7 +411,13 @@ jobs:
           $lines = Get-Content $report
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Arreglos::" + (($lines -join ' | ') -replace '%','%25'))
+          # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.
+          $texto = $lines -join ' | '
+          $trozo = 3500
+          for ($i = 0; $i -lt $texto.Length; $i += $trozo) {
+            $parte = $texto.Substring($i, [Math]::Min($trozo, $texto.Length - $i)) -replace '%','%25'
+            Write-Host ("::notice title=Arreglos " + ([int]($i / $trozo) + 1) + "::" + $parte)
+          }
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
 
