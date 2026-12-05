@@ -4339,6 +4339,14 @@ public sealed partial class MainForm
         var list = _activeList;
         if (list is null) return;
         list.Detenida = false;
+        // Lo que la parada dejó «cancelado» (no llegó a copiarse) vuelve a estar pendiente. Lo ya
+        // copiado está en Completed y no se toca, así que no se repite.
+        foreach (var item in list.Items.Where(item => item.State == ItemState.Cancelled))
+        {
+            item.State = ItemState.Pending;
+            item.TransferredBytes = 0;
+            item.Error = null;
+        }
         SetStatus($"Reanudando «{list.DisplayName}»…");
         StartTransfer(BatchOperationOf(list));
     }
