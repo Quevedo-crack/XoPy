@@ -5747,7 +5747,7 @@ public sealed partial class MainForm
         ClearJobTrays();
         try
         {
-            _tray.Icon = _baseIcon ?? Icons.AppIcon();
+            ApplyTrayCopierIcon();
             _tray.Text = TrayBaseText;
             _trayPercent = -1;
             _trayJobs = 0;
@@ -7244,7 +7244,7 @@ public sealed partial class MainForm
             if (_tray.Visible) return;
             if (_trayPauseItem is null) BuildTray();
             _baseIcon ??= Icons.AppIcon();
-            if (_tray.Icon is null) _tray.Icon = _baseIcon;
+            if (_tray.Icon is null) ApplyTrayCopierIcon();
             if (string.IsNullOrEmpty(_tray.Text)) _tray.Text = TrayBaseText;
             _tray.Visible = true;
         }
@@ -7437,6 +7437,7 @@ public sealed partial class MainForm
             if (_listMenu is not null) _listMenu.Dispose();
             _percentIcon?.Dispose();
             _baseIcon?.Dispose();
+            _disabledTrayIcon?.Dispose();
             _pasteHook?.Dispose();
             _pasteHook = null;
             _destination?.Dispose();

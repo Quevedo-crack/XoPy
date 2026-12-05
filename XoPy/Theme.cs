@@ -1648,3 +1648,24 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
 
     public void Dispose() => Detach();
 }
+
+/// <summary>Icono de la bandeja apagado: el mismo dibujo en gris, para cuando el copiador está desactivado.</summary>
+internal static class TrayIcons
+{
+    public static Icon Disabled(Icon source)
+    {
+        using var original = source.ToBitmap();
+        var bitmap = new Bitmap(original.Width, original.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var c = original.GetPixel(x, y);
+                var gris = (int)(c.R * 0.3 + c.G * 0.59 + c.B * 0.11);
+                var tono = System.Math.Min(255, (int)(gris * 0.45 + 60));
+                bitmap.SetPixel(x, y, Color.FromArgb(c.A, tono, tono, tono));
+            }
+        }
+        return Icon.FromHandle(bitmap.GetHicon());
+    }
+}

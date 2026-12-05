@@ -4239,6 +4239,7 @@ public sealed partial class MainForm : Form
             RunListFixes2770(folder, report, Check, Pump, WaitUntil);
             RunListFixes2780(folder, report, Check, Pump, WaitUntil);
             RunDropFixes2830(folder, report, Check, Pump, WaitUntil);
+            RunTrayFixes283(report, Check);
         }
         catch (Exception ex)
         {
@@ -4250,6 +4251,46 @@ public sealed partial class MainForm : Form
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
         try { File.WriteAllLines(reportPath, report); } catch { }
         return ok;
+    }
+
+    /// <summary>
+    /// Prueba del icono de bandeja (2.8.3): con el copiador desactivado el icono de reposo es
+    /// gris (sin color) y vuelve a ser el normal al activarlo. No toca el registro.
+    /// </summary>
+    private void RunTrayFixes283(List<string> report, Action<bool, string> Check)
+    {
+        var copiadorAntes = _settings.ReplaceWindowsCopier;
+        try
+        {
+            _baseIcon ??= Icons.AppIcon();
+            _settings.ReplaceWindowsCopier = false;
+            ApplyTrayCopierIcon();
+            var apagado = _tray.Icon;
+            Check(!ReferenceEquals(apagado, _baseIcon), "con el copiador desactivado el icono de la bandeja sigue siendo el normal");
+            var gris = true;
+            var bmp = apagado?.ToBitmap();
+            if (bmp is not null)
+            {
+                for (var y = 0; y < bmp.Height && gris; y += 2)
+                for (var x = 0; x < bmp.Width && gris; x += 2)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    if (c.A > 0 && (c.R != c.G || c.G != c.B)) gris = false;
+                }
+                bmp.Dispose();
+            }
+            Check(gris, "el icono apagado de la bandeja tiene color: no está en gris");
+            report.Add($"bandeja_icono_apagado_gris={gris}");
+
+            _settings.ReplaceWindowsCopier = true;
+            ApplyTrayCopierIcon();
+            Check(ReferenceEquals(_tray.Icon, _baseIcon), "al activar el copiador el icono de la bandeja no vuelve al normal");
+        }
+        finally
+        {
+            _settings.ReplaceWindowsCopier = copiadorAntes;
+            ApplyTrayCopierIcon();
+        }
     }
 
     /// <summary>
@@ -6931,6 +6972,24 @@ public sealed partial class MainForm : Form
         _trayCopierItem.Text = _settings.ReplaceWindowsCopier ? "Desactivar" : "Activar";
     }
 
+    private Icon? _disabledTrayIcon;
+
+    /// <summary>
+    /// Icono de reposo de la bandeja: el normal, o el apagado (gris) mientras el copiador
+    /// esté desactivado. Los iconos de progreso de las copias no cambian.
+    /// </summary>
+    internal void ApplyTrayCopierIcon()
+    {
+        _baseIcon ??= Icons.AppIcon();
+        if (_settings.ReplaceWindowsCopier)
+        {
+            _tray.Icon = _baseIcon;
+            return;
+        }
+        _disabledTrayIcon ??= TrayIcons.Disabled(_baseIcon);
+        _tray.Icon = _disabledTrayIcon;
+    }
+
     /// <summary>Activa o desactiva la sustitución del copiador desde la bandeja. XoPy no se cierra.</summary>
     private void ToggleCopierFromTray()
     {
@@ -6938,6 +6997,7 @@ public sealed partial class MainForm : Form
         _store.Save(_settings);
         try { ApplyCopierReplacement(); } catch (Exception ex) { FileLog.Write("Desactivar desde bandeja: " + ex.Message); }
         RefreshTrayCopierItem();
+        ApplyTrayCopierIcon();
         SetStatus(_settings.ReplaceWindowsCopier
             ? "Copiador de Windows sustituido: Ctrl+V vuelve a pasar por XoPy."
             : "XoPy desactivado como copiador: Ctrl+V usa el de Windows. XoPy sigue abierto.");
@@ -6953,8 +7013,7 @@ public sealed partial class MainForm : Form
         }
         _trayBuilt = true;
 
-        _baseIcon ??= Icons.AppIcon();
-        _tray.Icon = _baseIcon;
+        ApplyTrayCopierIcon();
         // NotifyIcon.Text admite como mucho 63 caracteres.
         _tray.Text = TrayBaseText;
         _tray.Visible = true;
