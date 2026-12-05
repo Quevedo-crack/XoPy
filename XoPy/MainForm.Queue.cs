@@ -1584,26 +1584,47 @@ public sealed partial class MainForm
         if (removeCount + addCount > 5000) { _patchNote = "demasiados cambios"; return false; }
 
         var scrollPosition = CaptureScrollPosition();
+
+        // Dónde empieza el tramo en la lista de Windows: justo después de la última fila que se
+        // queda. Se busca por IDENTIDAD de la fila, no por el número del plan.
+        var at = 0;
+        if (pre > 0)
+        {
+            var anterior = _list.Items.IndexOf(old[pre - 1].Row!);
+            if (anterior < 0) { _patchNote = "la última fila que se queda no está en la lista de Windows"; return false; }
+            at = anterior + 1;
+        }
+        for (var k = 0; k < removeCount; k++)
+        {
+            if (at + k >= _list.Items.Count || !ReferenceEquals(_list.Items[at + k], old[pre + k].Row))
+            {
+                var donde = _list.Items.IndexOf(old[pre + k].Row!);
+                _patchNote = "la fila " + (pre + k) + " debía estar en " + (at + k) + " y está en " + donde
+                             + " (lista de Windows " + _list.Items.Count + ", plan " + old.Count + ")";
+                return false;
+            }
+        }
+
         _list.BeginUpdate();
         try
         {
-            for (var k = 0; k < removeCount; k++)
-            {
-                if (pre >= _list.Items.Count || !ReferenceEquals(_list.Items[pre], old[pre].Row))
-                {
-                    _patchNote = "la fila de Windows en la posición " + pre + " no es la esperada (quitar " + removeCount + ")";
-                    return false;
-                }
-                _list.Items.RemoveAt(pre);
-            }
+            for (var k = 0; k < removeCount; k++) _list.Items.RemoveAt(at);
             for (var k = 0; k < addCount; k++)
             {
                 var entry = ordered[pre + k];
                 entry.Row = CreateRow(entry);
-                _list.Items.Insert(pre + k, entry.Row);
+                _list.Items.Insert(at + k, entry.Row);
             }
         }
         finally { _list.EndUpdate(); }
+
+        // La fila que sigue al tramo tiene que ser la primera del sufijo. Si no, se reconstruye.
+        if (suf > 0 && (at + addCount >= _list.Items.Count
+                        || !ReferenceEquals(_list.Items[at + addCount], old[old.Count - suf].Row)))
+        {
+            _patchNote = "tras el cambio la lista de Windows no encaja con el plan";
+            return false;
+        }
 
         // Las filas que se quedan son las mismas de antes (y conservan su selección y su foco).
         for (var i = 0; i < pre; i++) ordered[i].Row = old[i].Row;
