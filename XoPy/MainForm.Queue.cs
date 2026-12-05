@@ -1142,6 +1142,10 @@ public sealed partial class MainForm
                     break;
                 }
             }
+            // Lo que llega AL FINAL de la lista se queda al final de la vista y de la copia. Sin
+            // vecino anterior conocido se buscaba el siguiente y se colocaba delante de él, y con
+            // eso un corte añadido con la copia en marcha podía salir el primero.
+            if (index >= _items.Count) insertAt = _visualOrder.Count;
             if (insertAt < 0) insertAt = _visualOrder.Count;
             _visualOrder.InsertRange(insertAt, additions);
         }
@@ -4305,15 +4309,38 @@ public sealed partial class MainForm
             return;
         }
 
+        // Lista ya detenida: el mismo botón (que ahora dice Reanudar) la vuelve a poner en marcha.
+        if (_activeList?.Detenida == true && !ViewEngine.IsRunning)
+        {
+            ResumeStoppedList();
+            return;
+        }
+
         var engine = ViewEngine;
         if (!engine.IsRunning) return;
-        // DETENER CIERRA LA LISTA. Lo que el usuario pidió: al parar una copia, esa lista
-        // deja de ocupar sitio en TRABAJOS y pasa al Historial con lo que llevaba hecho;
-        // desde allí se devuelve a TRABAJOS (y se reanuda) cuando se quiera.
-        if (_activeList is not null) _stoppedByUser.Add(_activeList.Id);
+        // DETENER DEJA LA LISTA EN TRABAJOS, PARADA. Antes se archivaba al Historial y ya no se
+        // podía reanudar desde la lista. Ahora la lista se queda apagada en Trabajos, el botón
+        // pasa a «Reanudar» y la ventana vuelve a la vista compacta.
+        if (_activeList is not null)
+        {
+            _stoppedByUser.Add(_activeList.Id);
+            _activeList.Detenida = true;
+        }
         engine.Cancel();
-        SetStatus("Deteniendo… la lista pasará al Historial y podrás devolverla a Trabajos cuando quieras.");
+        if (!_compactView) ApplyCompactView(true, persist: false);
+        SetStatus("Copia detenida. La lista sigue en Trabajos: pulsa Reanudar para seguir por donde iba.");
+        UpdateJobs();
         UpdateButtons();
+    }
+
+    /// <summary>Reanuda una lista detenida a mano. Lo ya copiado no se repite.</summary>
+    private void ResumeStoppedList()
+    {
+        var list = _activeList;
+        if (list is null) return;
+        list.Detenida = false;
+        SetStatus($"Reanudando «{list.DisplayName}»…");
+        StartTransfer(BatchOperationOf(list));
     }
 
     /// <summary>
@@ -5059,7 +5086,7 @@ public sealed partial class MainForm
         // mano se archiva aunque haya cancelados y aunque quede cosa pendiente: es justo
         // lo que la hace recuperable.
         if (finishedList is not null && !followUpLaunched && !_startupRequest.Screenshot
-            && (laParoElUsuario || (failed == 0 && cancelled == 0 && todoHecho)))
+            && !laParoElUsuario && failed == 0 && cancelled == 0 && todoHecho)
             ArchiveFinishedList(finishedList);
 
         if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && ranOperation is OperationType.Copy or OperationType.Move)
@@ -5750,7 +5777,15 @@ public sealed partial class MainForm
         // la preparación (por ejemplo, mientras termina el análisis de una carpeta enorme).
         _pauseButton.Enabled = viewingRunning;
         _skipButton.Enabled = viewingRunning;
-        _stopButton.Enabled = viewingRunning || viewingPreparing;
+        // Lista parada a mano: el botón deja de decir «Detener» y pasa a «Reanudar».
+        var viewingStopped = !viewingRunning && !viewingPreparing && _activeList?.Detenida == true;
+        _stopButton.Enabled = viewingRunning || viewingPreparing || viewingStopped;
+        var stopText = viewingStopped ? "Reanudar" : "Detener";
+        if (!string.Equals(_stopButton.Text, stopText, StringComparison.Ordinal))
+        {
+            _stopButton.Text = stopText;
+            _stopButton.Image = Icons.Glyph(viewingStopped ? Icons.Play : Icons.Stop, _palette.Text, 18);
+        }
         // EL BOTÓN DICE LO QUE PASA EN LA LISTA QUE SE VE. Con varias copias a la vez, el
         // texto se quedaba con el de la última que se tocó y acababa diciendo «Reanudar»
         // sobre una lista que estaba copiando (y al revés). Ahora se recalcula en cada

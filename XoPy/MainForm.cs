@@ -1548,6 +1548,7 @@ public sealed partial class MainForm : Form
                 ListStage.Terminada => Icons.Check,
                 ListStage.ConErrores => Icons.Warning,
                 ListStage.EnEspera => Icons.Clock,
+                ListStage.Detenida => Icons.Stop,
                 ListStage.AMedias => Icons.Pause,
                 _ => Icons.Copy
             };
@@ -5168,7 +5169,7 @@ public sealed partial class MainForm : Form
     ///   1. El multihilo manda de verdad: apagado copia UN archivo cada vez.
     ///   2. Lo que no se copia va a «Errores», nunca a «Finalizados».
     ///   3. Al terminar una copia con varias en marcha no se queda una lista vacía.
-    ///   4. Detener una copia la manda al Historial, y desde allí vuelve a Trabajos.
+    ///   4. Detener deja la lista en Trabajos, apagada, con «Reanudar» y vista compacta; Reanudar la pone en marcha.
     ///   5. Guardar la lista en un archivo y volver a abrirla sin perder la de ahora.
     ///   6. Reordenar no manda la lista al principio.
     /// </summary>
@@ -5354,31 +5355,27 @@ public sealed partial class MainForm : Form
         Pump(900);
 
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
-        // El historial guarda lo más nuevo ARRIBA (AppendHistory hace Insert(0, …)), así que
-        // la entrada que se acaba de crear es la PRIMERA, no la última.
-        var entrada = _history.FirstOrDefault();
-        report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
-                   $"detenida={entrada?.Stopped},recuperable={entrada?.CanRestore},faltaban={entrada?.Pending}");
-        Check(!sigueEnTrabajos, "al detener la copia, la lista se quedó en Trabajos en vez de irse al Historial");
-        Check(_history.Count > historialAntes, "detener la copia no dejó nada apuntado en el Historial");
-        Check(entrada is { Stopped: true }, "la entrada del Historial no dice que la copia la detuvo el usuario");
-        Check(entrada is { CanRestore: true }, "la entrada del Historial no se puede devolver a Trabajos");
+        var textoBoton = _stopButton.Text;
+        var enCompacta = _compactView;
+        var estadoLista = listaParar.Stage(false, false);
+        report.Add($"detener_queda_en_trabajos={sigueEnTrabajos},detenida={listaParar.Detenida},boton={textoBoton}," +
+                   $"compacta={enCompacta},estado={estadoLista},historial={historialAntes}->{_history.Count}");
+        Check(sigueEnTrabajos, "al detener la copia, la lista salió de Trabajos (debe quedarse parada allí)");
+        Check(listaParar.Detenida, "la lista no quedó marcada como detenida");
+        Check(textoBoton == "Reanudar", $"tras Detener el botón dice «{textoBoton}» y debería decir «Reanudar»");
+        Check(enCompacta, "tras Detener la ventana no volvió a la vista compacta");
+        Check(estadoLista == ListStage.Detenida, "la lista no muestra el icono de detenida");
         _settings.SpeedLimitMiB = frenoAntes;
 
-        if (entrada is { CanRestore: true })
-        {
-            var listasAntesVolver = _lists.Count;
-            WaitForQueueTask(RestoreFromHistoryAsync(entrada, start: false));
-            Pump(400);
-            var vuelta = _activeList;
-            var archivosVuelta = vuelta?.Items.Count(item => item.Kind == ItemKind.File) ?? 0;
-            report.Add($"vuelta_del_historial_listas={listasAntesVolver}->{_lists.Count},archivos={archivosVuelta}," +
-                       $"destino={vuelta?.Destination}");
-            Check(_lists.Count > listasAntesVolver, "devolver una copia del Historial no creó ninguna lista");
-            Check(archivosVuelta >= 12, $"la lista recuperada solo trajo {archivosVuelta} de 12 archivos");
-            Check(!string.IsNullOrWhiteSpace(vuelta?.Destination), "la lista recuperada volvió sin carpeta de destino");
-            if (vuelta is not null) DeleteLists(new[] { vuelta }, ask: false);
-        }
+        // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
+        StopTransfer();
+        WaitUntil(() => ViewEngine.IsRunning, 15000);
+        var reanudada = ViewEngine.IsRunning;
+        report.Add($"reanudar_tras_detener={reanudada},detenida_tras_reanudar={listaParar.Detenida}");
+        Check(reanudada, "Reanudar no volvió a poner en marcha la lista detenida");
+        Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
+        if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+        if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
         _archiveWhenFinished = archivarAntes;
 
         // ══════════ nº 5: GUARDAR LA LISTA Y VOLVER A ABRIRLA ══════════
@@ -7701,20 +7698,23 @@ public sealed partial class MainForm : Form
             var same = listDestination.Length > 0
                 && string.Equals(listDestination, detected, StringComparison.OrdinalIgnoreCase);
             var destinationText = listDestination.Length == 0 ? "sin destino" : listDestination;
-            // Cada opción nombra el estado y deja claro si se conserva el destino actual.
             var paused = running && EngineOf(list).IsPaused;
             var estado = TransferList.StageText(list.Stage(running, paused));
-            var option = AddOption(list,
-                $"Añadir a «{list.DisplayName}»  [{estado}]  ·  conservar destino: {destinationText}"
-                + (same ? "  · mismo destino" : string.Empty));
-            if (same && (list == _activeList || (preferred is null && running))) preferred = option;
-
-            // Se conserva la opción anterior de cambiar el destino de la lista elegida, pero
-            // ahora es distinta de «conservar destino» y realmente respeta lo que se marcó.
-            if (detected.Length > 0 && !same)
+            if (detected.Length == 0 || same)
+            {
+                // Mismo destino (o ninguno detectado): se añade tal cual está la lista.
+                var textoDestino = same ? $"mismo destino: {destinationText}" : $"destino actual: {destinationText}";
+                var option = AddOption(list, $"Añadir a «{list.DisplayName}»  [{estado}]  ·  {textoDestino}");
+                if (same && (list == _activeList || (preferred is null && running))) preferred = option;
+            }
+            else
+            {
+                // Otro destino: los archivos se añaden a ESA lista y la lista pasa a copiar en el
+                // destino nuevo. Es lo que pasa al pulsar la opción, así que lo dice el texto.
                 AddOption(list,
-                    $"Añadir a «{list.DisplayName}» cambiando su destino a: {detected}",
+                    $"Añadir a «{list.DisplayName}»  [{estado}]  ·  pasa a copiar en: {detected}",
                     changeDestination: true);
+            }
         }
 
         // UNA SOLA MARCA, y siempre después de que todas tengan padre.
@@ -7846,11 +7846,9 @@ public sealed partial class MainForm : Form
         var activeListEmpty = _activeList is null || _activeList.Items.Count == 0;
         var hasRunningTransfer = _lists.Any(IsListRunning);
         var askWhenBusy = isPaste ? _settings.AskWhenPasting : _settings.AskWhenBusy;
-        if (quiet && _activeList is not null && (IsListRunning(_activeList) || EngineOf(_activeList).IsPaused))
-        {
-            // Arrastre con la lista en marcha: se añade a la que se ve, sin preguntar.
-        }
-        else if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
+        // (Antes había aquí una rama «quiet» que añadía en silencio a la lista en marcha. Ninguna
+        // llamada la usaba ya, y era justo el «se añade sin cuadro» que pidió quitar el usuario.)
+        if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
         {
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
@@ -7916,6 +7914,9 @@ public sealed partial class MainForm : Form
         // lista, no a otra que se haya seleccionado mientras se analizaba.
         SwitchToList(target);
         var addedItems = target.Items.Count > itemCountBeforeAdd;
+        // Ya estaba en la lista y la copia sigue: no se vuelve a arrancar la lista (eso reordenaba
+        // lo pendiente y el archivo volvía a salir el primero). AddPathsAsync ya avisó de «ya estaba».
+        if (!addedItems && IsListRunning(target)) return;
         if (addedItems && IsListRunning(target))
         {
             // El motor tiene la instantánea de la tanda actual; lo nuevo queda para la

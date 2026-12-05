@@ -934,7 +934,9 @@ public enum ListStage
     /// y la tarjeta ponía «En pausa / a medias», que no era verdad —nadie la había puesto
     /// en pausa— y confundía con las copias realmente pausadas.
     /// </summary>
-    AMedias = 6
+    AMedias = 6,
+    /// <summary>Parada a mano con «Detener»: sigue en Trabajos, apagada, hasta pulsar Reanudar.</summary>
+    Detenida = 7
 }
 
 public sealed class TransferList
@@ -957,6 +959,10 @@ public sealed class TransferList
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }
 
+    /// <summary>Parada a mano con «Detener». No se guarda: al reabrir XoPy la lista vuelve normal.</summary>
+    [JsonIgnore]
+    public bool Detenida { get; set; }
+
     /// <summary>
     /// Lista «de relleno»: XoPy la deja preparada para la siguiente copia, pero NO se muestra
     /// en la columna Trabajos mientras esté vacía. En cuanto recibe archivos aparece sola.
@@ -978,6 +984,7 @@ public sealed class TransferList
     public ListStage Stage(bool running, bool paused)
     {
         if (running) return paused ? ListStage.Pausada : ListStage.Activa;
+        if (Detenida) return ListStage.Detenida;
         if (Queued) return ListStage.EnEspera;
         if (Items.Count == 0) return ListStage.Preparada;
         if (Items.Any(item => item.State == ItemState.Failed)) return ListStage.ConErrores;
@@ -992,6 +999,7 @@ public sealed class TransferList
         ListStage.Pausada => "En pausa",
         ListStage.AMedias => "A medias",
         ListStage.EnEspera => "Esperando turno",
+        ListStage.Detenida => "Detenida",
         ListStage.Terminada => "Terminada",
         ListStage.ConErrores => "Terminada con errores",
         _ => "Preparada"
@@ -1002,7 +1010,8 @@ public sealed class TransferList
         ListStage.Activa => "\u25B6",        // ▶
         ListStage.Pausada => "\u275A\u275A", // ❚❚
         ListStage.AMedias => "\u25D0",        // ◐
-        ListStage.EnEspera => "\u2026",       // …
+        ListStage.EnEspera => "\u2026",
+        ListStage.Detenida => "\u25A0",       // …
         ListStage.Terminada => "\u2713",      // ✓
         ListStage.ConErrores => "!",
         _ => "\u25CF"                         // ●
