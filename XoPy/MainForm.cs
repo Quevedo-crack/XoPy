@@ -5368,11 +5368,15 @@ public sealed partial class MainForm : Form
         _settings.SpeedLimitMiB = frenoAntes;
 
         // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
+        var detenidaAntesReanudar = listaParar.Detenida;
         StopTransfer();
         WaitUntil(() => ViewEngine.IsRunning, 15000);
         var reanudada = ViewEngine.IsRunning;
-        report.Add($"reanudar_tras_detener={reanudada},detenida_tras_reanudar={listaParar.Detenida}");
-        Check(reanudada, "Reanudar no volvió a poner en marcha la lista detenida");
+        var estadosLista = string.Join("/", listaParar.Items.GroupBy(i => i.State).Select(g => $"{g.Key}={g.Count()}"));
+        var textoEstado = _statusLabel?.Text ?? string.Empty;
+        report.Add($"reanudar_tras_detener={reanudada},detenida_tras_reanudar={listaParar.Detenida},detenida_antes={detenidaAntesReanudar}," +
+                   $"estados={estadosLista},estado_texto={textoEstado}");
+        Check(reanudada, $"Reanudar no volvió a poner en marcha la lista detenida (estados: {estadosLista}; texto: {textoEstado})");
         Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
         if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
         if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
