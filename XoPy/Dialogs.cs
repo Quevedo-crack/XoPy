@@ -454,7 +454,7 @@ internal sealed class OptionsDialog : Form
 
         _replaceCopier = Check("Sustituir el copiador de Windows: Ctrl+V y Mayús+Insert en el Explorador abren XoPy",
             settings.ReplaceWindowsCopier);
-        _askWhenBusy = Check("Al añadir o soltar con una copia en marcha, preguntar en qué lista van", settings.AskWhenBusy);
+        _askWhenBusy = Check("Al soltar o añadir archivos con una lista abierta, preguntar a qué lista van", settings.AskWhenBusy);
         // Solo pregunta cuando ya hay una copia activa; en una XoPy inactiva el pegado
         // sigue siendo inmediato. De fábrica se activa para evitar mezclar transferencias.
         _askWhenPasting = Check("Al pegar si hay otra copia activa, preguntar a qué lista añadir", settings.AskWhenPasting);

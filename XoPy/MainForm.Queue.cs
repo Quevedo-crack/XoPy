@@ -376,6 +376,15 @@ public sealed partial class MainForm
         var current = _activeList;
         var currentDestination = current?.Destination?.Trim() ?? string.Empty;
 
+        // ═══ ARRASTRAR A LA VENTANA: SIEMPRE PREGUNTA SI HAY LISTA A LA QUE AÑADIR ═══
+        // Esté copiando, en pausa, parada o sin empezar, primero se pregunta: ¿a la lista de
+        // ahora o a una nueva? Igual que con la ventana abierta y sin copia en marcha.
+        if (_settings.AskWhenBusy && !_startupRequest.Screenshot && _lists.Any(IsOfferableList))
+        {
+            await HandleExternalFiles(paths, currentDestination, move, fromDrop: true);
+            return;
+        }
+
         // ═══ ¿HAY QUE PREGUNTAR SIQUIERA? ═══
         // Solo si hay una copia VIVA —copiando o en pausa—, que es cuando de verdad existe
         // la duda de «¿esto va con lo de ahora o aparte?». Si no hay ninguna, preguntar
