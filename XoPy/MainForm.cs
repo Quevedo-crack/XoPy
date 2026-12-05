@@ -5370,13 +5370,18 @@ public sealed partial class MainForm : Form
         // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
         var detenidaAntesReanudar = listaParar.Detenida;
         StopTransfer();
-        WaitUntil(() => ViewEngine.IsRunning, 15000);
-        var reanudada = ViewEngine.IsRunning;
-        var estadosLista = string.Join("/", listaParar.Items.GroupBy(i => i.State).Select(g => $"{g.Key}={g.Count()}"));
-        var textoEstado = _statusLabel?.Text ?? string.Empty;
-        report.Add($"reanudar_tras_detener={reanudada},detenida_tras_reanudar={listaParar.Detenida},detenida_antes={detenidaAntesReanudar}," +
-                   $"estados={estadosLista},estado_texto={textoEstado}");
-        Check(reanudada, $"Reanudar no volvió a poner en marcha la lista detenida (estados: {estadosLista}; texto: {textoEstado})");
+        // La copia que queda es corta y puede acabar antes de que esta prueba vea «en marcha»:
+        // se espera a que termine y se mira lo que hay en el destino, que es lo que importa.
+        WaitUntil(() => ViewEngine.IsRunning || listaParar.Items.All(i => i.State == ItemState.Completed), 15000);
+        WaitForEngineIdle(60000);
+        Pump(300);
+        var destinoParar = Path.Combine(raiz, "destinoParar");
+        var copiadosTrasReanudar = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
+        var estadoTexto = _statusLabel?.Text ?? string.Empty;
+        report.Add($"reanudar_tras_detener=copiados:{copiadosTrasReanudar}/12,detenida_antes={detenidaAntesReanudar}," +
+                   $"detenida_tras_reanudar={listaParar.Detenida},estado_texto={estadoTexto}");
+        Check(detenidaAntesReanudar, "tras Detener la lista no estaba marcada como detenida antes de Reanudar");
+        Check(copiadosTrasReanudar == 12, $"Reanudar no dejó la copia completa: hay {copiadosTrasReanudar} de 12 archivos en el destino");
         Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
         if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
         if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
