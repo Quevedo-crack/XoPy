@@ -1206,6 +1206,8 @@ public sealed partial class MainForm
         public RowPlan? Owner;
         /// <summary>Posición de la fila en la lista (-1 si ya no está).</summary>
         public int Index = -1;
+        /// <summary>La fila del ListView que representa este tramo (la que se reutiliza al desplegar).</summary>
+        public ListViewItem? Row;
         /// <summary>Niveles cuya línea vertical va pintada como RUTA (uno por bit).</summary>
         public int RouteMask;
         /// <summary>
@@ -1516,6 +1518,116 @@ public sealed partial class MainForm
     private void RebuildRows() => RebuildRows(null, preserveTopItem: false);
 
     /// <summary>
+    /// Una fila del plan tal como se pinta. Se factoriza para que la reconstrucción completa y
+    /// el despliegue parcial creen exactamente la misma fila.
+    /// </summary>
+    private ListViewItem CreateRow(RowPlan entry)
+    {
+        var item = entry.Item;
+        // Una carpeta partida sale una vez por tramo. Para que nadie crea que la
+        // lista se ha duplicado, los tramos siguientes lo dicen.
+        var label = entry.Continuation ? item.Name + "   (continuación)" : item.Name;
+        return new ListViewItem(new[] { label, RelativeTargetText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
+        {
+            Tag = item,
+            ToolTipText = entry.Continuation
+                ? "Sigue la carpeta de más arriba: aquí van más archivos suyos.\nEste tramo se pliega y se despliega por su cuenta.\n" + BuildTooltip(item)
+                : BuildTooltip(item)
+        };
+    }
+
+    /// <summary>Identidad de una fila del plan: sirve para comparar el plan antes y después de desplegar.</summary>
+    private static string PlanIdentity(RowPlan entry)
+        => entry.Header ? "H" + entry.Key : "F" + entry.Item.Id.ToString("N");
+
+    /// <summary>
+    /// DESPLEGAR O PLEGAR SIN REHACER LA LISTA ENTERA. Con 137.000 filas, vaciar y volver a
+    /// crear el ListView al pulsar una flecha dejaba la ventana «No responde» durante mucho
+    /// tiempo. Aquí solo se quitan o se insertan las filas del tramo que cambia; las demás
+    /// conservan su fila de Windows. Si algo no cuadra, se hace la reconstrucción completa.
+    /// </summary>
+    private void RebuildRowsInPlace()
+    {
+        if (_list is null) return;
+        if (!TryPatchRows()) RebuildRows();
+    }
+
+    /// <summary>Cuántas veces se ha desplegado o plegado SIN reconstruir la lista (lo mira la prueba).</summary>
+    private int _inPlaceUpdates;
+
+    private bool TryPatchRows()
+    {
+        if (_list is null) return false;
+        var old = _plan.ToList();
+        if (old.Count == 0 || _list.Items.Count != old.Count || old.Any(entry => entry.Row is null)) return false;
+
+        var ordered = BuildRowPlan();
+        var oldIds = old.Select(PlanIdentity).ToArray();
+        var newIds = ordered.Select(PlanIdentity).ToArray();
+        if (new HashSet<string>(newIds).Count != newIds.Length || new HashSet<string>(oldIds).Count != oldIds.Length)
+            return false;
+
+        // Diff por prefijo y sufijo: lo que queda en medio es lo que cambió (siempre correcto,
+        // aunque no sea el cambio mínimo).
+        var pre = 0;
+        while (pre < oldIds.Length && pre < newIds.Length && oldIds[pre] == newIds[pre]) pre++;
+        var suf = 0;
+        while (suf < oldIds.Length - pre && suf < newIds.Length - pre
+               && oldIds[oldIds.Length - 1 - suf] == newIds[newIds.Length - 1 - suf]) suf++;
+        var removeCount = oldIds.Length - pre - suf;
+        var addCount = newIds.Length - pre - suf;
+        if (removeCount + addCount > 5000) return false;
+
+        var scrollPosition = CaptureScrollPosition();
+        _list.BeginUpdate();
+        try
+        {
+            for (var k = 0; k < removeCount; k++)
+            {
+                if (pre >= _list.Items.Count || !ReferenceEquals(_list.Items[pre], old[pre].Row)) return false;
+                _list.Items.RemoveAt(pre);
+            }
+            for (var k = 0; k < addCount; k++)
+            {
+                var entry = ordered[pre + k];
+                entry.Row = CreateRow(entry);
+                _list.Items.Insert(pre + k, entry.Row);
+            }
+        }
+        finally { _list.EndUpdate(); }
+
+        // Las filas que se quedan son las mismas de antes (y conservan su selección y su foco).
+        for (var i = 0; i < pre; i++) ordered[i].Row = old[i].Row;
+        for (var j = 0; j < suf; j++)
+            ordered[ordered.Count - suf + j].Row = old[old.Count - suf + j].Row;
+
+        _plan.Clear();
+        _plan.AddRange(ordered);
+        _planOf.Clear();
+        _rows.Clear();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var entry = ordered[i];
+            entry.Index = i;
+            var row = entry.Row!;
+            _planOf[row] = entry;
+            if (!_rows.ContainsKey(entry.Item.Id)) _rows[entry.Item.Id] = row;
+        }
+
+        _inPlaceUpdates++;
+        RefreshFolders(true);
+        _finishedCount = _items.Count(item => item.Kind != ItemKind.Folder && IsFinished(item));
+        UpdateHashColumns();
+        ResizeColumns();
+        RestoreScroll(scrollPosition, null, preserveTopItem: true);
+        SyncRows();
+        UpdateQueueViewButtons();
+        UpdateScrollCover();
+        RefreshHighlightAfterRebuild();
+        return true;
+    }
+
+    /// <summary>
     /// Vuelve a pintar la lista. <paramref name="keepVisible"/> es el elemento que acaba de
     /// moverse: la vista NO salta a otra parte (se conserva la posición de desplazamiento) y
     /// solo se desplaza si ese elemento se ha quedado fuera de la pantalla.
@@ -1570,16 +1682,8 @@ public sealed partial class MainForm
         foreach (var entry in ordered)
         {
             var item = entry.Item;
-            // Una carpeta partida sale una vez por tramo. Para que nadie crea que la
-            // lista se ha duplicado, los tramos siguientes lo dicen.
-            var label = entry.Continuation ? item.Name + "   (continuación)" : item.Name;
-            var row = new ListViewItem(new[] { label, RelativeTargetText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
-            {
-                Tag = item,
-                ToolTipText = entry.Continuation
-                    ? "Sigue la carpeta de más arriba: aquí van más archivos suyos.\nEste tramo se pliega y se despliega por su cuenta.\n" + BuildTooltip(item)
-                    : BuildTooltip(item)
-            };
+            var row = CreateRow(entry);
+            entry.Row = row;
             // Una carpeta puede salir varias veces (una por tramo). Para desplazarse
             // hasta ella o seleccionarla vale la PRIMERA de sus filas.
             if (!_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
@@ -2237,7 +2341,7 @@ public sealed partial class MainForm
         if (item.Kind != ItemKind.Folder) return;
         if (ChildCount(item) == 0) return;
         SetFolderExpanded(item, !item.IsExpanded);
-        RebuildRows();
+        RebuildRowsInPlace();
     }
 
     /// <summary>
@@ -2268,7 +2372,7 @@ public sealed partial class MainForm
         if (BlocksOf(entry.Item).Count <= 1) SetFolderExpanded(entry.Item, expanded);
         else _blockState[entry.Key] = expanded;
         entry.Expanded = expanded;
-        RebuildRows();
+        RebuildRowsInPlace();
     }
 
     private void ToggleSelectedFolders()

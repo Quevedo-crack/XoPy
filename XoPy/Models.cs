@@ -509,6 +509,12 @@ public sealed class StartupRequest
     public bool SelfTestMixed { get; set; }
 
     /// <summary>
+    /// Prueba de despliegue (--self-test-desplegar): plegar y desplegar una carpeta en una lista
+    /// grande debe dejar la lista IGUAL que una reconstrucción completa, y sin congelar la ventana.
+    /// </summary>
+    public bool SelfTestExpand { get; set; }
+
+    /// <summary>
     /// Prueba de cola viva (--self-test-cola-viva): con una lista copiando, un archivo que
     /// llega y se pone AL PRINCIPIO debe copiarse en cuanto haya hueco, no al terminar la tanda.
     /// </summary>
@@ -590,6 +596,11 @@ public sealed class StartupRequest
                     break;
                 case "--self-test-mixta":
                     request.SelfTestMixed = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-desplegar":
+                    request.SelfTestExpand = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;

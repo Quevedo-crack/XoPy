@@ -761,6 +761,10 @@ public sealed class CopyEngine
     public void SetPaused(bool paused)
     {
         if (paused == _paused) return;
+        // Quedan anotadas en el registro: el tiempo en pausa NO cuenta en «Fin» y, sin esta
+        // línea, un parón de minutos parecía una copia rapidísima (33 s para 12 min de reloj).
+        FileLog.Write(paused ? "Pausa de la copia (" + DateTime.Now.ToString("HH:mm:ss") + ")."
+                             : "Reanudada la copia (" + DateTime.Now.ToString("HH:mm:ss") + ").");
         if (paused)
         {
             Interlocked.Exchange(ref _pauseStarted, _clock.Elapsed.Ticks);
@@ -961,7 +965,10 @@ public sealed class CopyEngine
             lock (_parallelismLock) _activeOptions = null;
             if (items.Any(item => item.Operation == OperationType.Move) && Errors == 0)
                 CleanupMovedFolders(items);
-            FileLog.Write($"Fin: {DoneBytes} bytes en {Elapsed.TotalSeconds:0.0}s, errores={Errors}");
+            // Dos tiempos: el de copia (sin pausas) y el de reloj. Si difieren, hubo pausa o espera.
+            FileLog.Write($"Fin: {DoneBytes} bytes en {Elapsed.TotalSeconds:0.0}s de copia, " +
+                          $"{ElapsedIncludingPauses.TotalSeconds:0.0}s de reloj (pausas y esperas: " +
+                          $"{(ElapsedIncludingPauses - Elapsed).TotalSeconds:0.0}s), errores={Errors}");
             // Al terminar una copia el registro se guarda entero: si luego cierran XoPy a
             // lo bruto (o lo cierra el sistema), el resumen ya está en el disco.
             FileLog.Flush();

@@ -162,6 +162,8 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Ventana de copia en tamaño mínimo.** Al empezar una copia, la ventana se pone en su tamaño mínimo (el que deja ver todos los botones), también si ya estaba delante.
 - **USB en multihilo.** Un destino USB o memoria extraíble copia de uno en uno: varias escrituras a la vez a una memoria flash la hacían más lenta. Un origen extraíble limita a dos.
 - **Menos trabajo en la interfaz al seleccionar y mover.** «Al principio/final», arrastrar para reordenar y la limpieza de carpetas ya no reconstruyen el índice de la lista por cada elemento seleccionado (era cuadrático).
+- **Desplegar carpetas sin bloquear.** Al pulsar la flecha de una carpeta, la lista ya no se vuelve a crear entera: solo se añaden o quitan las filas de ese tramo. Con listas de decenas de miles de archivos, la ventana dejaba de responder.
+- **Registro de copia más claro.** «Fin» muestra el tiempo de copia y el de reloj, y anota cada pausa y cada reanudación. Así se ve si una copia lenta fue lenta de verdad o se quedó en pausa o esperando.
 - **Versión 2.8.2** en el ejecutable, el instalador y los metadatos (`2.8.2.0`).
 
 ## Novedades de la versión 2.8.1

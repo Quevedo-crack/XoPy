@@ -5779,6 +5779,118 @@ public sealed partial class MainForm : Form
     /// marcha, pega 3 archivos «cortados» en la MISMA lista (igual que el cuadro de «esta
     /// lista»). Al terminar, los cortados deben haberse movido y los copiados solo copiado.
     /// </summary>
+    /// <summary>
+    /// PRUEBA DE DESPLIEGUE (--self-test-desplegar). Una lista con 2.000 carpetas de 10 archivos
+    /// (22.000 filas). Pliega y despliega una carpeta por el camino parcial y comprueba que la lista
+    /// queda IGUAL que con una reconstrucción completa; mide ambos tiempos.
+    /// </summary>
+    private bool RunExpandSelfTest(string reportPath)
+    {
+        var report = new List<string>();
+        var ok = true;
+
+        void Check(bool condition, string error)
+        {
+            if (condition) return;
+            report.Add("error=" + error);
+            ok = false;
+        }
+
+        List<string> Snapshot()
+        {
+            var rows = new List<string>(_list.Items.Count);
+            foreach (ListViewItem row in _list.Items)
+            {
+                var id = (row.Tag as TransferItem)?.Id.ToString("N") ?? "-";
+                var expanded = _planOf.TryGetValue(row, out var entry) && entry.Expanded;
+                rows.Add(id + "|" + row.Text + "|" + expanded);
+            }
+            return rows;
+        }
+
+        var listaAntes = _activeList;
+        TransferList? lista = null;
+        try
+        {
+            lista = NewSideList(string.Empty);
+            SwitchToList(lista);
+            for (var f = 0; f < 2000; f++)
+            {
+                var carpeta = new TransferItem
+                {
+                    Kind = ItemKind.Folder,
+                    Name = "Carpeta " + f,
+                    RelativePath = "Carpeta " + f,
+                    SourcePath = "C:\\prueba\\Carpeta " + f
+                };
+                lista.Items.Add(carpeta);
+                for (var a = 0; a < 10; a++)
+                {
+                    lista.Items.Add(new TransferItem
+                    {
+                        Kind = ItemKind.File,
+                        ParentId = carpeta.Id,
+                        Name = "archivo" + a + ".bin",
+                        RelativePath = carpeta.RelativePath + "\\archivo" + a + ".bin",
+                        SourcePath = carpeta.SourcePath + "\\archivo" + a + ".bin",
+                        SizeBytes = 1024,
+                        Depth = 1
+                    });
+                }
+            }
+
+            var sw = Stopwatch.StartNew();
+            RebuildRows();
+            report.Add("reconstruccion_inicial_ms=" + sw.ElapsedMilliseconds);
+            Check(_list.Items.Count > 0, "la lista de prueba salió vacía");
+
+            var carpetaPrueba = lista.Items.First(item => item.Kind == ItemKind.Folder);
+            var inPlaceAntes = _inPlaceUpdates;
+
+            for (var vuelta = 1; vuelta <= 2; vuelta++)
+            {
+                var antes = Snapshot().Count;
+                sw.Restart();
+                ToggleExpand(carpetaPrueba);
+                var msParcial = sw.ElapsedMilliseconds;
+                var parcial = Snapshot();
+
+                sw.Restart();
+                RebuildRows();
+                var msCompleta = sw.ElapsedMilliseconds;
+                var completa = Snapshot();
+
+                report.Add($"vuelta{vuelta}_parcial_ms={msParcial},completa_ms={msCompleta},filas={parcial.Count}");
+                Check(parcial.Count != antes, "desplegar o plegar no cambió la lista (vuelta " + vuelta + ")");
+                Check(parcial.SequenceEqual(completa),
+                    "el despliegue parcial deja la lista distinta de la reconstrucción completa (vuelta " + vuelta + ")");
+                Check(_list.Items.Count == _plan.Count, "lista de Windows y plan no coinciden (vuelta " + vuelta + ")");
+            }
+
+            var parches = _inPlaceUpdates - inPlaceAntes;
+            report.Add("parches_parciales=" + parches);
+            Check(parches >= 2, "el camino parcial no se usó (se reconstruyó todo)");
+        }
+        catch (Exception ex)
+        {
+            report.Add("excepcion=" + ex.GetType().Name + ": " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            try
+            {
+                if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
+                if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
+            }
+            catch { }
+        }
+
+        report.Add("resultado=" + (ok ? "OK" : "FALLO"));
+        try { File.WriteAllLines(reportPath, report); } catch { }
+        return ok;
+    }
+
     private bool RunMixedSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -6862,6 +6974,16 @@ public sealed partial class MainForm : Form
                 ?? Path.Combine(Path.GetTempPath(), "mixta.txt");
             var mixedOk = RunMixedSelfTest(reportPath);
             Environment.Exit(mixedOk ? 0 : 1);
+            return;
+        }
+
+        // Prueba de despliegue: plegar y desplegar carpetas en una lista grande.
+        if (_startupRequest.SelfTestExpand)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "desplegar.txt");
+            var expandOk = RunExpandSelfTest(reportPath);
+            Environment.Exit(expandOk ? 0 : 1);
             return;
         }
 
