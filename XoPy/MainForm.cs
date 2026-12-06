@@ -4708,20 +4708,22 @@ public sealed partial class MainForm : Form
             planDestino = dB;
             planPorElemento = true;
             WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
-            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 90000);
-            var pickEnA = File.Exists(Path.Combine(dA, "pick285.bin"));
-            report.Add($"anadir_ui_otro_destino=arranco:{arranco},en_destino_elegido:{pickEnB},en_lista:{pickEnA}");
+            // No se espera a que se copie: va al FINAL de la cola y esperar lo dejaría terminar todo el lote.
+            var pickItem = listaA.Items.FirstOrDefault(item => string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var pickDestinoPropio = pickItem is not null && string.Equals(pickItem.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
+            report.Add($"anadir_ui_otro_destino=arranco:{arranco},en_lista:{pickItem is not null},destino_propio:{pickDestinoPropio}");
             Check(arranco, "la copia de prueba no arrancó");
-            Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no usó el destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
+            Check(pickDestinoPropio, "«Añadir» con la copia en marcha no guardó el destino elegido en el elemento");
 
             // 2) Detener y volver a añadir un archivo que se quedó cancelado: vuelve a copiarse, sin duplicarse.
             report.Add("detener_" + PararConTrabajoPendiente285(listaA));
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
             report.Add($"detener_cancelados={cancelados.Count}");
             Check(cancelados.Count > 0, "la parada no dejó archivos cancelados: la prueba no es válida");
-            if (cancelados.Count > 0)
+            // Se vuelve a añadir uno cualquiera que NO sea el de destino propio (ese se comprueba al final).
+            var volver = cancelados.FirstOrDefault(item => !string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            if (volver is not null)
             {
-                var volver = cancelados[0];
                 var nombre = Path.GetFileName(volver.SourcePath);
                 WaitForQueueTask(AddPickedToActiveList(new List<string> { volver.SourcePath }));
                 var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 90000);
@@ -4761,6 +4763,13 @@ public sealed partial class MainForm : Form
             WaitForEngineIdle(90000);
             report.Add($"arrastrar_tras_detener={arrastradoEnA}");
             Check(arrastradoEnA, "tras Detener, arrastrar un archivo a la ventana no lo copió");
+
+            // Al reanudarse, lo cancelado (incluido el archivo de destino propio) se copia a SU carpeta.
+            WaitForEngineIdle(90000);
+            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 90000);
+            var pickEnA = File.Exists(Path.Combine(dA, "pick285.bin"));
+            report.Add($"anadir_ui_otro_destino_copiado=en_destino_elegido:{pickEnB},en_lista:{pickEnA}");
+            Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no llevó el archivo a su destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
         }
         finally
         {
