@@ -2236,6 +2236,23 @@ public sealed partial class MainForm
     /// Carpeta real a la que irá (o fue) este elemento: destino elegido + ruta relativa
     /// dentro de la carpeta de origen. Las carpetas muestran su carpeta contenedora.
     /// </summary>
+    /// <summary>
+    /// Carpeta de destino propia del elemento: la suya o la de su carpeta padre (subiendo por
+    /// ParentId). Null = usa la de la lista. Es la misma regla que usa el motor (RootFor).
+    /// </summary>
+    private string? OwnRootOf(TransferItem item)
+    {
+        var cursor = item;
+        for (var guard = 0; cursor is not null && guard < 64; guard++)
+        {
+            if (!string.IsNullOrWhiteSpace(cursor.DestinationRoot)) return cursor.DestinationRoot;
+            if (cursor.ParentId is null) return null;
+            var parentId = cursor.ParentId.Value;
+            cursor = _items.FirstOrDefault(candidate => candidate.Id == parentId);
+        }
+        return null;
+    }
+
     private string DestinationText(TransferItem item)
     {
         // El destino mostrado es el que se usará al copiar: el de la lista activa (que
@@ -2244,6 +2261,9 @@ public sealed partial class MainForm
         var baseDestination = _activeList?.Destination ?? string.Empty;
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = (_destination?.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = _lastDestination;
+        // Con carpeta propia (arrastre o añadido con la copia en marcha) se muestra esa, no la de la lista.
+        var propia = OwnRootOf(item);
+        if (!string.IsNullOrWhiteSpace(propia)) baseDestination = propia;
         if (string.IsNullOrWhiteSpace(baseDestination)) return string.Empty;
 
         if (!string.IsNullOrWhiteSpace(item.DestinationPath))
@@ -3973,7 +3993,7 @@ public sealed partial class MainForm
             leaf.CurrentFile = null;
             leaf.HashSource = null;
             leaf.HashTarget = null;
-            leaf.DestinationPath = Path.Combine(destination, leaf.RelativePath);
+            leaf.DestinationPath = Path.Combine(OwnRootOf(leaf) ?? destination, leaf.RelativePath);
         }
 
         // Las carpetas quedan como contenedor; su estado lo decide el resultado de sus hijos.
@@ -6295,7 +6315,7 @@ public sealed partial class MainForm
                 // La ruta relativa se CONSERVA tal cual (incluye sus subcarpetas). Solo se
                 // rellena con el nombre si viniera vacía.
                 if (string.IsNullOrWhiteSpace(leaf.RelativePath)) leaf.RelativePath = leaf.Name;
-                leaf.DestinationPath = Path.Combine(destination, leaf.RelativePath);
+                leaf.DestinationPath = Path.Combine(OwnRootOf(leaf) ?? destination, leaf.RelativePath);
             }
         }
 

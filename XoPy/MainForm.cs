@@ -4901,6 +4901,15 @@ public sealed partial class MainForm : Form
         var mvEnX = File.Exists(Path.Combine(dX, "mv.bin"));
         var mvQuedaEnOrigen = File.Exists(mv);
         report.Add($"anadir_destinos=inicio:{started},anadido:{aniadido},carpeta_en_destino_propio:{enY},carpeta_en_lista:{enX},suelto_en_destino_propio:{sEnZ},suelto_en_lista:{sEnX},sin_destino_en_lista:{nEnX},corte_en_destino_propio:{mvEnM},corte_en_lista:{mvEnX},corte_origen_queda:{mvQuedaEnOrigen}");
+        // Lo que VE el usuario (columna Destino de la cola): un suelto con carpeta propia debe mostrar esa
+        // carpeta, aunque la lista tenga otra. Antes se mostraba la de la lista (y la preparación la pisaba).
+        var vistaSuelto = new TransferItem { Kind = ItemKind.File, SourcePath = s, RelativePath = "s.bin", SizeBytes = 1024, DestinationRoot = dZ, State = ItemState.Pending };
+        _items.Add(vistaSuelto);
+        string textoVisto;
+        try { textoVisto = DestinationText(vistaSuelto) ?? string.Empty; } finally { _items.Remove(vistaSuelto); }
+        var vistoEnPropio = textoVisto.StartsWith(dZ, StringComparison.OrdinalIgnoreCase);
+        report.Add($"destino_visto_suelto:propio={vistoEnPropio},texto={textoVisto}");
+        Check(vistoEnPropio, "la columna Destino muestra la carpeta de la lista en vez de la carpeta propia del elemento");
         Check(started, "la copia de prueba no arrancó");
         Check(aniadido, "con la copia en marcha, el motor no aceptó lo añadido");
         Check(enY && !enX, $"un archivo de una carpeta con destino propio no fue a ese destino (en el propio: {enY}, en la lista: {enX})");
