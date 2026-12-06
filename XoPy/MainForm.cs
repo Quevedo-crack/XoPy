@@ -4281,7 +4281,8 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(origen);
         Directory.CreateDirectory(destA);
         Directory.CreateDirectory(destB);
-        for (var n = 1; n <= 10; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[1024 * 1024]);
+        // 20 × 2 MiB con freno de 1 MiB/s: la copia de A dura de sobra para las dos rondas.
+        for (var n = 1; n <= 20; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[2 * 1024 * 1024]);
         var nuevo1 = Path.Combine(origen, "nuevo290.bin");
         var nuevo2 = Path.Combine(origen, "nuevo291.bin");
         File.WriteAllBytes(nuevo1, new byte[2048]);
@@ -4378,6 +4379,10 @@ public sealed partial class MainForm : Form
             Check(enB1 && !enA1, "con dos listas, «Añadir» no dejó el archivo en la lista en espera elegida");
 
             // RONDA 2: elegir A (la que copia). Debe entrar en A, aunque B ya esté copiando.
+            var aCopiandoAntes2 = EngineOf(listaA).IsRunning;
+            var bCopiandoAntes2 = EngineOf(listaB).IsRunning;
+            report.Add($"antes_ronda2_A_copiando={aCopiandoAntes2},B_copiando={bCopiandoAntes2}");
+            Check(aCopiandoAntes2, "la lista A dejó de copiar antes de la segunda ronda (la prueba no tiene sentido)");
             var (visto2, clics2) = Ronda(listaA, nuevo2);
             var enA2 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
             var enB2 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
