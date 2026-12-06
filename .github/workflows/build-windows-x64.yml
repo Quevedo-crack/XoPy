@@ -409,6 +409,10 @@ jobs:
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
+          # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo
+          # son 50 como máximo y los avisos de «Arreglos» las agotan).
+          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' }) -join ' | '
+          if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
           # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.
@@ -420,8 +424,6 @@ jobs:
           }
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
-          # El diagnóstico del Historial va al final del informe, que se recorta: se publica aparte, línea a línea.
-          $lines | Where-Object { $_ -like 'diag_hist*' } | ForEach-Object { Write-Host ("::notice title=Historial diagnóstico::" + ($_ -replace '%','%25')) }
 
       # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
       # demás sigue copiándose (el caso «pego cortado en la misma lista»).
