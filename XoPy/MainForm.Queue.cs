@@ -4375,11 +4375,29 @@ public sealed partial class MainForm
             return;
         }
 
+        // UNA COPIA PARADA O A MEDIAS: ¿la lista de cuando empezó, o la lista tal como quedó?
+        // «Tal como quedó» trae lo copiado a Finalizados y lo que faltaba (y lo que dio error)
+        // a Pendientes. «La inicial» vuelve a poner todo el origen en la cola.
+        var finalizados = entry.Finished;
+        if (entry.Stopped || entry.Pending > 0 || entry.Errors > 0)
+        {
+            var eleccion = PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+                $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
+                $"{(entry.Stopped ? "se detuvo" : "quedó a medias")}.",
+                $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
+                $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}\n\n" +
+                "· Tal como quedó: lo copiado va a Finalizados y lo que faltaba, a Pendientes.\n" +
+                "· La lista inicial: todo el origen otra vez en la cola.",
+                new[] { "Tal como quedó", "La lista inicial", "Cancelar" });
+            if (eleccion is not (0 or 1)) return;
+            if (eleccion == 1) finalizados = new List<string>();
+        }
+
         var lista = NewSideList(entry.Destination);
         lista.Name = string.IsNullOrWhiteSpace(entry.Name) ? lista.Name : entry.Name;
         SwitchToList(lista);
         await AddPathsAsync(existentes, lista, askDestination: false);
-        MarkRestoredAsFinished(lista, entry.Finished);
+        MarkRestoredAsFinished(lista, finalizados);
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
@@ -5731,8 +5749,8 @@ public sealed partial class MainForm
         var previous = _percentIcon;
         try
         {
-            _tray.Icon = icon;
             _percentIcon = icon;
+            ApplyTrayCopierIcon();
             if (previous is not null && !ReferenceEquals(previous, icon)) previous.Dispose();
         }
         catch { }
@@ -7437,7 +7455,7 @@ public sealed partial class MainForm
             if (_listMenu is not null) _listMenu.Dispose();
             _percentIcon?.Dispose();
             _baseIcon?.Dispose();
-            _disabledTrayIcon?.Dispose();
+            _greyTrayIcon?.Dispose();
             _pasteHook?.Dispose();
             _pasteHook = null;
             _destination?.Dispose();

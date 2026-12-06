@@ -5264,6 +5264,7 @@ public sealed partial class MainForm : Form
         var preguntarAntes = _settings.AskWhenBusy;
         var frenoAntes = _settings.SpeedLimitMiB;
         var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
         var ofrecidasAntes = _listDecisionOffered;
         TransferList? respuestaLista = null;
         var respuestaCambiaDestino = false;
@@ -5272,6 +5273,9 @@ public sealed partial class MainForm : Form
             if (respuestaLista is null) return null;
             return (respuestaLista, respuestaCambiaDestino);
         };
+        // Destino y copiar/cortar: se queda el destino de la lista y la operación de la llamada.
+        var preguntasDestino = 0;
+        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination); };
         _settings.AskWhenBusy = true;
 
         string Archivo(string nombre, int kib)
@@ -5350,6 +5354,9 @@ public sealed partial class MainForm : Form
             report.Add($"arrastre_lista_nueva_preguntas={preguntasNueva},en_nueva={nuevaLista.Items.Any(i => i.SourcePath == arrastradoNueva)}," +
                        $"lista_pausada_sigue_pausada={EngineOf(listaPausa).IsPaused}");
             Check(preguntasNueva == 1, $"arrastrar con la copia en pausa no preguntó por la lista nueva (preguntas: {preguntasNueva})");
+            // 2.8.4: tras elegir la lista, el arrastre pregunta destino y copiar o cortar.
+            report.Add($"arrastre_pregunta_destino={preguntasDestino}");
+            Check(preguntasDestino >= 3, $"el arrastre no preguntó destino y copiar/cortar tras la lista (preguntas: {preguntasDestino})");
             Check(nuevaLista.Items.Any(i => i.SourcePath == arrastradoNueva), "eligiendo lista nueva, el archivo no fue a esa lista");
             Check(EngineOf(listaPausa).IsPaused, "elegir lista nueva dejó parada la lista en pausa");
 
@@ -5405,6 +5412,7 @@ public sealed partial class MainForm : Form
         finally
         {
             _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
             _listDecisionOffered = ofrecidasAntes;
             _settings.AskWhenBusy = preguntarAntes;
             _settings.SpeedLimitMiB = frenoAntes;
@@ -6972,22 +6980,32 @@ public sealed partial class MainForm : Form
         _trayCopierItem.Text = _settings.ReplaceWindowsCopier ? "Desactivar" : "Activar";
     }
 
-    private Icon? _disabledTrayIcon;
+    private Icon? _greyTrayIcon;
+    private Icon? _greySource;
 
     /// <summary>
-    /// Icono de reposo de la bandeja: el normal, o el apagado (gris) mientras el copiador
-    /// esté desactivado. Los iconos de progreso de las copias no cambian.
+    /// Icono de la bandeja según el copiador: el que toque (base o progreso de una copia) a
+    /// color si está activo, y el mismo en gris si está desactivado.
     /// </summary>
     internal void ApplyTrayCopierIcon()
     {
         _baseIcon ??= Icons.AppIcon();
+        var normal = _percentIcon ?? _baseIcon;
         if (_settings.ReplaceWindowsCopier)
         {
-            _tray.Icon = _baseIcon;
+            _tray.Icon = normal;
             return;
         }
-        _disabledTrayIcon ??= TrayIcons.Disabled(_baseIcon);
-        _tray.Icon = _disabledTrayIcon;
+        if (_greyTrayIcon is null || !ReferenceEquals(_greySource, normal))
+        {
+            var viejo = _greyTrayIcon;
+            _greyTrayIcon = TrayIcons.Disabled(normal);
+            _greySource = normal;
+            _tray.Icon = _greyTrayIcon;
+            viejo?.Dispose();
+            return;
+        }
+        _tray.Icon = _greyTrayIcon;
     }
 
     /// <summary>Activa o desactiva la sustitución del copiador desde la bandeja. XoPy no se cierra.</summary>
@@ -7830,6 +7848,43 @@ public sealed partial class MainForm : Form
         return fresh;
     }
 
+    /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
+    private Func<TransferList, bool, (bool Move, string Destination)?>? _dropPlanForTest;
+
+    /// <summary>
+    /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
+    /// Antes se añadía con el destino de la lista y el «copiar» de siempre, sin preguntar.
+    /// Null = cancelado.
+    /// </summary>
+    private (bool Move, string Destination)? AskDropDestinationAndOperation(TransferList target, bool move)
+    {
+        if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
+
+        var actual = target.Destination?.Trim() ?? string.Empty;
+        if (actual.Length == 0)
+        {
+            if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
+                || string.IsNullOrWhiteSpace(target.Destination)) return null;
+        }
+        else
+        {
+            var donde = PromptDialog.Ask(this, _palette, "¿A qué destino?",
+                $"La lista «{target.DisplayName}» copia en:", actual + "\n\n¿Quieres el mismo destino o otro?",
+                new[] { "Mismo destino", "Otro destino…", "Cancelar" });
+            if (donde == 2) return null;
+            if (donde == 1
+                && (!PromptDestinationForList(target, sayNothingIfCancelled: true)
+                    || string.IsNullOrWhiteSpace(target.Destination))) return null;
+        }
+
+        var que = PromptDialog.Ask(this, _palette, move ? "¿Cortar?" : "¿Copiar o cortar?",
+            "Los archivos que sueltas van a esta carpeta:",
+            $"Destino: {target.Destination}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
+            new[] { "Copiar", "Cortar", "Cancelar" });
+        if (que is not (0 or 1)) return null;
+        return (que == 1, target.Destination.Trim());
+    }
+
     /// <summary>
     /// Pregunta a qué lista de copia añadir los archivos recibidos mientras hay otra
     /// transferencia activa. Cada opción conserva el destino de esa lista o, explícitamente,
@@ -8113,6 +8168,21 @@ public sealed partial class MainForm : Form
             if (decision is null) return;
             target = decision.Value.List;
             changeDestination = decision.Value.ChangeDestination;
+            if (fromDrop)
+            {
+                // ARRASTRE: tras la lista, destino (mismo u otro) y copiar o cortar. El destino
+                // «detectado» del arrastre es el de la lista de ahora, así que sin esto se
+                // añadía con el destino de la lista y sin preguntar nada más.
+                var plan = AskDropDestinationAndOperation(target, move);
+                if (plan is null)
+                {
+                    SetStatus("Cancelado: no se ha añadido nada.");
+                    return;
+                }
+                move = plan.Value.Move;
+                resolvedDestination = plan.Value.Destination;
+                changeDestination = false;   // PromptDestinationForList ya dejó el destino en la lista
+            }
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {

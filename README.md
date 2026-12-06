@@ -151,6 +151,13 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.4
+
+- **Arrastrar con lista abierta: destino y copiar o cortar.** Tras elegir la lista, XoPy pregunta el destino (el mismo de la lista u otro) y después si copiar o cortar. Antes añadía con el destino de la lista y sin preguntar.
+- **Icono de bandeja apagado también durante las copias.** Con el copiador desactivado, el icono de progreso de la bandeja sale en gris; al activarlo vuelve a color.
+- **Devolver una copia parada desde el historial.** Pregunta si quieres la lista tal como quedó (lo copiado en Finalizados, lo que faltaba en Pendientes) o la lista inicial. Solo pregunta en copias detenidas, con pendientes o con errores.
+- **Versión 2.8.4** en el ejecutable, el instalador y los metadatos (`2.8.4.0`).
+
 ## Novedades de la versión 2.8.3
 
 **Bandeja apagada, arrastre con cuadro y parada más clara.**
