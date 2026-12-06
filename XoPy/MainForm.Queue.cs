@@ -7495,6 +7495,8 @@ public sealed partial class MainForm
 
     /// <summary>Evita que al pasar de la vista reducida a la completa en maximizado se vuelva a entrar.</summary>
     private bool _leavingCompactView;
+    /// <summary>Último estado de ventana visto en OnResize (para repintar al cambiarlo).</summary>
+    private FormWindowState _ventanaAnterior = FormWindowState.Normal;
 
     protected override void OnResize(EventArgs e)
     {
@@ -7502,6 +7504,13 @@ public sealed partial class MainForm
         // El reparto de franjas (barra, cabecera, pestañas, lista y pie) se recalcula aquí
         // mismo: esperar al temporizador dejaba el pie fuera de sitio durante el arrastre.
         try { LayoutRootRows(); } catch { }
+        // Al maximizar o restaurar, todo el contenido cambia de sitio: sin repintado completo quedaban
+        // restos de la posición anterior (un «Historial» fantasma bajo la lista).
+        if (WindowState != _ventanaAnterior)
+        {
+            _ventanaAnterior = WindowState;
+            try { Invalidate(true); } catch { }
+        }
 
         // MAXIMIZAR CON LA LISTA ESCONDIDA ENSEÑA LA LISTA. Si no, la pantalla se llena de
         // un rectángulo vacío con una cabecera arriba: la vista reducida es una banda, y

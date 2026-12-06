@@ -4555,8 +4555,9 @@ public sealed partial class MainForm : Form
             BotonMaximizar();
             Check(WindowState == FormWindowState.Normal, "en la vista reducida el botón de Windows maximizó la banda");
 
-            // 2) Vista completa con la lista visible: el botón debe maximizar a toda la pantalla.
-            ApplyCompactView(false, persist: false);
+            // 2) El flujo del usuario: vista reducida -> «Mostrar lista» (con guardado) -> botón de
+            // Windows. Debe ocupar TODA la altura de la pantalla, no solo lo que mide la ventana.
+            ApplyCompactView(false, persist: true);
             Pump(300);
             WindowState = FormWindowState.Normal;
             Pump(300);
@@ -4564,8 +4565,11 @@ public sealed partial class MainForm : Form
             BotonMaximizar();
             var inferior = InferiorVisible(this, 0);
             var despues = Limites();
-            report.Add($"maximizar_vista_completa=estado:{WindowState},inferior:{inferior},antes:[{antes}],despues:[{despues}]");
-            Check(WindowState == FormWindowState.Maximized, $"en vista completa el botón de Windows no maximizó ({antes})");
+            var area = Screen.FromControl(this).WorkingArea;
+            report.Add($"maximizar_vista_completa=estado:{WindowState},alto_cliente:{ClientSize.Height},area_pantalla:{area.Height},inferior:{inferior},antes:[{antes}],despues:[{despues}]");
+            Check(WindowState == FormWindowState.Maximized, $"tras mostrar la lista, el botón de Windows no maximizó ({antes})");
+            Check(ClientSize.Height >= area.Height - 60,
+                $"maximizada, la ventana mide {ClientSize.Height} de alto y la pantalla {area.Height}: no ocupa la pantalla");
             Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
                 $"maximizada, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
 
