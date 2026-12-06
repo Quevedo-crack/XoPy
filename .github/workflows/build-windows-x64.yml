@@ -411,7 +411,7 @@ jobs:
           $lines = Get-Content $report
           # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo
           # son 50 como máximo y los avisos de «Arreglos» las agotan).
-          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'boton_max*' }) -join ' | '
+          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'maximizar_*' -or $_ -like 'anadir_*' }) -join ' | '
           if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.

@@ -537,6 +537,7 @@ public sealed class CopyEngine
         lock (_queueLock)
         {
             _current = list;
+            _extraParents.Clear();
             _dispatched = 0;
             _accepting = true;
             RebuildSiblingIndexLocked();
@@ -604,7 +605,13 @@ public sealed class CopyEngine
     /// se canceló o está a punto de acabar): entonces el llamador lo deja para la tanda
     /// siguiente, como antes.
     /// </summary>
-    public bool TryAppend(IReadOnlyList<TransferItem> nuevos, OperationType fallback)
+    /// <summary>
+    /// Carpetas de los elementos añadidos con la copia en marcha. No entran en la cola, pero hacen
+    /// falta para que sus archivos hereden la carpeta de destino propia (RootFor sube por ellas).
+    /// </summary>
+    private readonly Dictionary<Guid, TransferItem> _extraParents = new();
+
+    public bool TryAppend(IReadOnlyList<TransferItem> nuevos, OperationType fallback, IReadOnlyList<TransferItem>? padres = null)
     {
         if (!IsRunning) return false;
         int destinations;
@@ -616,6 +623,8 @@ public sealed class CopyEngine
             var token = _cts?.Token;
             if (token is null || token.Value.IsCancellationRequested) return false;
             var present = new HashSet<Guid>(_current.Select(item => item.Id));
+            if (padres is not null)
+                foreach (var padre in padres) _extraParents[padre.Id] = padre;
             foreach (var item in nuevos)
             {
                 if (item.State == ItemState.Completed) continue;
@@ -666,8 +675,9 @@ public sealed class CopyEngine
     /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
     private void RebuildSiblingIndexLocked()
     {
-        var byId = new Dictionary<Guid, TransferItem>(_current.Count);
+        var byId = new Dictionary<Guid, TransferItem>(_current.Count + _extraParents.Count);
         foreach (var item in _current) byId.TryAdd(item.Id, item);
+        foreach (var padre in _extraParents.Values) byId.TryAdd(padre.Id, padre);
         _byIdIndex = byId;
         var index = new Dictionary<string, List<TransferItem>>(StringComparer.OrdinalIgnoreCase);
         var moveSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

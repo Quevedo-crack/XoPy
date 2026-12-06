@@ -113,7 +113,6 @@ public sealed partial class MainForm : Form
     private TableLayoutPanel _rootLayout = null!;
     private TableLayoutPanel _transferHeader = null!;
     private ToolStripButton _compactButton = null!;
-    private ToolStripButton _fullscreenButton = null!;
     private bool _compactView;
     /// <summary>Arranque en la bandeja: la ventana no debe mostrarse hasta que el usuario la pida.</summary>
     private bool _startHidden;
@@ -382,37 +381,6 @@ public sealed partial class MainForm : Form
 
     private void ToggleCompactView() => ApplyCompactView(!_compactView, persist: true);
 
-    /// <summary>
-    /// Pantalla completa: si la ventana ya está maximizada, vuelve al tamaño anterior; si no, la
-    /// maximiza. La vista reducida tiene tope de alto, así que antes se pasa a la vista completa.
-    /// </summary>
-    private void ToggleFullScreen()
-    {
-        if (WindowState == FormWindowState.Maximized)
-        {
-            WindowState = FormWindowState.Normal;
-        }
-        else
-        {
-            if (_compactView) ApplyCompactView(false, persist: false);
-            WindowState = FormWindowState.Maximized;
-        }
-        RefreshFullScreenButton();
-    }
-
-    /// <summary>El botón enseña lo que hará al pulsarlo: «Pantalla completa» o «Salir de pantalla completa».</summary>
-    private void RefreshFullScreenButton()
-    {
-        if (_fullscreenButton is null) return;
-        var full = WindowState == FormWindowState.Maximized;
-        _fullscreenButton.Image = Icons.Glyph(full ? Icons.ExitFullScreen : Icons.FullScreen, _palette.Text, 16);
-        _fullscreenButton.Text = full ? "Salir de pantalla completa" : "Pantalla completa";
-        _fullscreenButton.ToolTipText = full
-            ? "Salir de pantalla completa (vuelve al tamaño anterior)"
-            : "Poner la ventana en pantalla completa";
-        _fullscreenButton.AccessibleName = _fullscreenButton.ToolTipText;
-    }
-
     // Alturas fijas de las franjas de la ventana (en píxeles de cliente).
     private const int RowMenuHeight = 24;
     private const int RowToolbarHeight = 48;
@@ -620,9 +588,15 @@ public sealed partial class MainForm : Form
         {
             MaximumSize = CompactMaximum();
         }
-        else
+        else if (MaximumSize != Size.Empty)
         {
-            if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
+            // Si venía maximizada con el tope de la banda, Windows guarda el cambio del tope y NO
+            // reajusta la ventana: se quedaba con la altura de la banda y no llenaba la pantalla.
+            // Por eso se sale de maximizado, se quita el tope y se vuelve a maximizar.
+            var estabaMaximizada = WindowState == FormWindowState.Maximized;
+            if (estabaMaximizada) WindowState = FormWindowState.Normal;
+            MaximumSize = Size.Empty;
+            if (estabaMaximizada) WindowState = FormWindowState.Maximized;
         }
         if (!MaximizeBox) MaximizeBox = true;
 
@@ -999,13 +973,7 @@ public sealed partial class MainForm : Form
             Renderer = new DarkMenuRenderer(_palette),
             Padding = new Padding(0)
         };
-        // Pantalla completa: el texto y el icono dicen lo que va a pasar al pulsarlo.
-        _fullscreenButton = BarButton("Pantalla completa", Icons.FullScreen, (_, _) => ToggleFullScreen());
-        _fullscreenButton.AutoSize = false;
-        _fullscreenButton.Size = new Size(BarLabelWidth(40, "Pantalla completa", "Salir de pantalla completa"), 36);
-        _fullscreenButton.Margin = new Padding(0, 0, 3, 0);
-        RefreshFullScreenButton();
-        right.Items.AddRange(new ToolStripItem[] { _multiThreadButton, _fullscreenButton, _compactButton, _optionsButton });
+        right.Items.AddRange(new ToolStripItem[] { _multiThreadButton, _compactButton, _optionsButton });
 
         bar.Controls.Add(left, 0, 0);
         bar.Controls.Add(right, 1, 0);
@@ -4285,7 +4253,8 @@ public sealed partial class MainForm : Form
             RunRequeueFixes285(report, Check);
             RunPerItemRoot285(folder, report, Check);
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
-            RunFullScreenButton290(report, Check);
+            RunNativeMaximize290(report, Check);
+            RunAppendRoots290(report, Check);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
         }
@@ -4513,39 +4482,128 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// Prueba de 2.8.5: el botón de pantalla completa pone la ventana a pantalla completa y dice
-    /// «Salir de pantalla completa»; otra pulsación la devuelve al tamaño normal y dice «Pantalla completa».
+    /// Prueba de 2.8.5: el botón de maximizar de Windows (el de la barra del título) deja la ventana
+    /// maximizada con TODO el contenido dentro, también desde la vista reducida, y la vista reducida
+    /// pasa a completa. Mide el borde inferior del contenido visible.
     /// </summary>
-    private void RunFullScreenButton290(List<string> report, Action<bool, string> Check)
+    private void RunNativeMaximize290(List<string> report, Action<bool, string> Check)
     {
-        var estadoAntes = WindowState;
+        void Pump(int milliseconds)
+        {
+            var hasta = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < hasta)
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+        int InferiorVisible(Control padre, int desplazamiento)
+        {
+            var mayor = int.MinValue;
+            foreach (Control hijo in padre.Controls)
+            {
+                if (!hijo.Visible) continue;
+                mayor = Math.Max(mayor, desplazamiento + hijo.Bottom);
+                mayor = Math.Max(mayor, InferiorVisible(hijo, desplazamiento + hijo.Top));
+            }
+            return mayor;
+        }
+
+        var compactaAntes = _compactView;
         try
         {
-            // Con la vista reducida también se puede maximizar: el botón de maximizar no se quita.
-            ApplyCompactView(true, persist: false);
-            Check(MaximizeBox, "en la vista reducida falta el botón de maximizar");
             ApplyCompactView(false, persist: false);
-            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
-            RefreshFullScreenButton();
-            Check(_fullscreenButton.Text == "Pantalla completa",
-                $"con la ventana normal, el botón dice «{_fullscreenButton.Text}»");
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            WindowState = FormWindowState.Maximized;
+            Pump(500);
+            var inferior = InferiorVisible(this, 0);
+            Check(WindowState == FormWindowState.Maximized, "el botón de maximizar no dejó la ventana maximizada");
+            Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
+                $"maximizada en vista completa, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
 
-            ToggleFullScreen();
-            Check(WindowState == FormWindowState.Maximized, "el botón no puso la ventana a pantalla completa");
-            Check(_fullscreenButton.Text == "Salir de pantalla completa",
-                $"a pantalla completa, el botón dice «{_fullscreenButton.Text}»");
-
-            ToggleFullScreen();
-            Check(WindowState == FormWindowState.Normal, "el botón no sacó la ventana de pantalla completa");
-            Check(_fullscreenButton.Text == "Pantalla completa",
-                $"tras salir, el botón dice «{_fullscreenButton.Text}»");
-            report.Add($"pantalla_completa_ok={WindowState},texto={_fullscreenButton.Text}");
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            ApplyCompactView(true, persist: false);
+            Pump(200);
+            WindowState = FormWindowState.Maximized;
+            Pump(700);
+            inferior = InferiorVisible(this, 0);
+            Check(!_compactView, "maximizar desde la vista reducida no pasó a la vista completa");
+            Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
+                $"maximizada desde la vista reducida, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
+            report.Add($"maximizar_nativo=estado:{WindowState},compacta:{_compactView},inferior:{inferior},alto:{ClientSize.Height}");
         }
         finally
         {
-            WindowState = estadoAntes == FormWindowState.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
-            RefreshFullScreenButton();
+            WindowState = FormWindowState.Normal;
+            Pump(200);
+            ApplyCompactView(compactaAntes, persist: false);
         }
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.5: con la copia EN MARCHA, lo que se añade lleva SU destino. Una carpeta con
+    /// destino propio manda ese destino a sus archivos; un archivo con destino propio va a su carpeta;
+    /// un archivo sin destino propio va a la carpeta de la lista.
+    /// </summary>
+    private void RunAppendRoots290(List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-anadir290");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dirB = Path.Combine(origen, "carpB");
+        var dX = Path.Combine(raiz, "dX");
+        var dY = Path.Combine(raiz, "dY");
+        var dZ = Path.Combine(raiz, "dZ");
+        Directory.CreateDirectory(dirB);
+        Directory.CreateDirectory(dX);
+        Directory.CreateDirectory(dY);
+        Directory.CreateDirectory(dZ);
+        var grande = Path.Combine(origen, "grande.bin");
+        var c = Path.Combine(dirB, "c.bin");
+        var s = Path.Combine(origen, "s.bin");
+        var n = Path.Combine(origen, "n.bin");
+        File.WriteAllBytes(grande, new byte[24 * 1024 * 1024]);
+        File.WriteAllBytes(c, new byte[1024]);
+        File.WriteAllBytes(s, new byte[1024]);
+        File.WriteAllBytes(n, new byte[1024]);
+
+        var grandeItem = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = grande, RelativePath = "grande.bin", SizeBytes = 24 * 1024 * 1024, State = ItemState.Pending };
+        var engine = new CopyEngine();
+        var started = engine.Start(new[] { grandeItem }, new EngineOptions
+        {
+            Destination = dX,
+            Conflict = ConflictPolicy.Rename,
+            OnError = ErrorPolicy.Abort,
+            Parallelism = 1,
+            PreserveTimestamps = false,
+            SpeedLimitBytesPerSecond = 4 * 1024 * 1024
+        });
+        // Espera a que la copia grande esté de verdad en marcha (ya escribe en el destino) antes de añadir.
+        var inicio = Environment.TickCount64;
+        while (started && engine.IsRunning && !Directory.EnumerateFileSystemEntries(dX).Any()
+               && Environment.TickCount64 - inicio < 15000) System.Threading.Thread.Sleep(20);
+
+        var carpeta = new TransferItem { Kind = ItemKind.Folder, SourcePath = dirB, RelativePath = "carpB", State = ItemState.Pending, DestinationRoot = dY };
+        var hijo = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = c, RelativePath = Path.Combine("carpB", "c.bin"), SizeBytes = 1024, ParentId = carpeta.Id, Depth = 1, State = ItemState.Pending };
+        var suelto = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = s, RelativePath = "s.bin", SizeBytes = 1024, DestinationRoot = dZ, State = ItemState.Pending };
+        var deLista = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = n, RelativePath = "n.bin", SizeBytes = 1024, State = ItemState.Pending };
+        var aniadido = started && engine.IsRunning && engine.TryAppend(new[] { hijo, suelto, deLista }, OperationType.Copy, new[] { carpeta });
+
+        var fin = Environment.TickCount64;
+        while (started && engine.IsRunning && Environment.TickCount64 - fin < 90000) System.Threading.Thread.Sleep(50);
+        var enY = File.Exists(Path.Combine(dY, "carpB", "c.bin"));
+        var enX = File.Exists(Path.Combine(dX, "carpB", "c.bin"));
+        var sEnZ = File.Exists(Path.Combine(dZ, "s.bin"));
+        var sEnX = File.Exists(Path.Combine(dX, "s.bin"));
+        var nEnX = File.Exists(Path.Combine(dX, "n.bin"));
+        report.Add($"anadir_destinos=inicio:{started},anadido:{aniadido},carpeta_en_destino_propio:{enY},carpeta_en_lista:{enX},suelto_en_destino_propio:{sEnZ},suelto_en_lista:{sEnX},sin_destino_en_lista:{nEnX}");
+        Check(started, "la copia de prueba no arrancó");
+        Check(aniadido, "con la copia en marcha, el motor no aceptó lo añadido");
+        Check(enY && !enX, $"un archivo de una carpeta con destino propio no fue a ese destino (en el propio: {enY}, en la lista: {enX})");
+        Check(sEnZ && !sEnX, $"un archivo con destino propio no fue a ese destino (en el propio: {sEnZ}, en la lista: {sEnX})");
+        Check(nEnX, "un archivo sin destino propio no fue a la carpeta de la lista");
     }
 
     private void RunPerItemRoot285(string folder, List<string> report, Action<bool, string> Check)

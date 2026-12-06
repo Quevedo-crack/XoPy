@@ -87,7 +87,42 @@ public sealed partial class MainForm
             SetStatus("No se eligió nada.");
             return;
         }
-        _ = AddPathsAsync(paths);
+        _ = AddPickedToActiveList(paths);
+    }
+
+    /// <summary>
+    /// Añadir con la copia EN MARCHA: lo elegido se pregunta igual que al arrastrar (mismo destino
+    /// u otro, y copiar o cortar) y entra en el motor con SU destino y SU acción. Así cada elemento
+    /// puede llevar su destino aunque el resto de la lista vaya a otro.
+    /// </summary>
+    private async Task AddPickedToActiveList(List<string> paths)
+    {
+        var list = _activeList;
+        if (list is null || !IsListRunning(list))
+        {
+            await AddPathsAsync(paths);
+            return;
+        }
+        var plan = AskDropDestinationAndOperation(list, move: false);
+        if (plan is null)
+        {
+            SetStatus("Cancelado: no se ha añadido nada.");
+            return;
+        }
+        var target = plan.Value.Target;
+        var before = IdsOf(target);
+        var operation = plan.Value.Move ? OperationType.Move : OperationType.Copy;
+        await AddPathsAsync(paths, target, askDestination: false, coexistWithCopies: plan.Value.Move);
+        if (plan.Value.PerItem)
+        {
+            foreach (var nuevo in target.Items.Where(item => !before.Contains(item.Id)))
+                nuevo.DestinationRoot = plan.Value.Destination;
+        }
+        var enCola = QueueIntoRunningList(target, before, operation);
+        var verbo = operation == OperationType.Move ? "cortar" : "copiar";
+        SetStatus(enCola
+            ? $"Añadido a «{target.DisplayName}» para {verbo} en {plan.Value.Destination}. Se hace en el orden de la lista."
+            : $"Añadido a «{target.DisplayName}» para {verbo} en {plan.Value.Destination} al terminar la tanda de ahora.");
     }
 
     /// <summary>La última carpeta que se miró en el buscador de «Añadir».</summary>
@@ -354,7 +389,8 @@ public sealed partial class MainForm
                            && (item.Kind == ItemKind.File || item.Kind == ItemKind.DirectoryEntry))
             .ToList();
         var engine = EngineOf(target);
-        if (engine.TryAppend(nuevos, operation))
+        var padres = target.Items.Where(item => item.Kind == ItemKind.Folder).ToList();
+        if (engine.TryAppend(nuevos, operation, padres))
         {
             ApplyOrderToEngine(target);
             return true;
@@ -7456,21 +7492,32 @@ public sealed partial class MainForm
         Close();
     }
 
+    /// <summary>Evita que al pasar de la vista reducida a la completa en maximizado se vuelva a entrar.</summary>
+    private bool _leavingCompactView;
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
         // El reparto de franjas (barra, cabecera, pestañas, lista y pie) se recalcula aquí
         // mismo: esperar al temporizador dejaba el pie fuera de sitio durante el arrastre.
         try { LayoutRootRows(); } catch { }
-        try { RefreshFullScreenButton(); } catch { }
 
         // MAXIMIZAR CON LA LISTA ESCONDIDA ENSEÑA LA LISTA. Si no, la pantalla se llena de
         // un rectángulo vacío con una cabecera arriba: la vista reducida es una banda, y
         // quien maximiza está pidiendo ver el contenido.
-        if (_uiReady && _compactView && WindowState == FormWindowState.Maximized)
+        if (_uiReady && _compactView && WindowState == FormWindowState.Maximized && !_leavingCompactView)
         {
-            try { BeginInvoke(new Action(() => { if (_compactView) ApplyCompactView(false, persist: true); })); }
+            // Se pasa a la vista completa EN ESTE MISMO PASO y luego se recoloca todo. Antes se
+            // hacía con BeginInvoke: un instante con la banda reducida dentro de la ventana maximizada,
+            // y el contenido se quedaba sin llegar al borde inferior.
+            _leavingCompactView = true;
+            try
+            {
+                ApplyCompactView(false, persist: true);
+                LayoutRootRows();
+            }
             catch { }
+            finally { _leavingCompactView = false; }
             return;
         }
         if (WindowState != FormWindowState.Minimized || !_settings.MinimizeToTray || _exitRequested) return;
