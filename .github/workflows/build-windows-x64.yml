@@ -406,7 +406,7 @@ jobs:
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
-          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
           # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo

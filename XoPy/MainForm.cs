@@ -4696,10 +4696,9 @@ public sealed partial class MainForm : Form
         {
             AddNewList(dA);
             listaA = _activeList!;
-            // Copia larga en marcha: límite de velocidad para que dure mientras se añade y se detiene.
-            _settings.SpeedLimitMiB = 1;
-            for (var i = 1; i <= 8; i++) File.WriteAllBytes(Path.Combine(origen, $"g{i:00}.bin"), new byte[1024 * 1024]);
-            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "g*.bin"), askDestination: false));
+            // Copia larga en marcha: un archivo grande primero y muchos pequeños detrás. Sin límite de
+            // velocidad (ya no existe), así que lo que sigue en cola al detener es lo que queda CANCELADO.
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "g", 64 * 1024 * 1024, 1000), askDestination: false));
             StartTransfer(OperationType.Copy);
             var arranco = EsperarHasta(() => ViewEngine.IsRunning, 15000);
 
@@ -4716,7 +4715,7 @@ public sealed partial class MainForm : Form
             Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no usó el destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
 
             // 2) Detener y volver a añadir un archivo que se quedó cancelado: vuelve a copiarse, sin duplicarse.
-            EsperarHasta(() => false, 1500);
+            EsperarHasta(() => false, 300);
             StopTransfer();
             WaitForEngineIdle(60000);
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
@@ -4736,17 +4735,10 @@ public sealed partial class MainForm : Form
             }
 
             // 3) Pegar y arrastrar con la lista DETENIDA. Antes no hacían nada.
-            var h = new List<string>();
-            for (var i = 1; i <= 4; i++)
-            {
-                var ruta = Path.Combine(origen, $"h{i:00}.bin");
-                File.WriteAllBytes(ruta, new byte[1024 * 1024]);
-                h.Add(ruta);
-            }
-            WaitForQueueTask(AddPathsAsync(h, askDestination: false));
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "h", 64 * 1024 * 1024, 1000), askDestination: false));
             StartTransfer(OperationType.Copy);
             EsperarHasta(() => ViewEngine.IsRunning, 15000);
-            EsperarHasta(() => false, 1500);
+            EsperarHasta(() => false, 300);
             StopTransfer();
             WaitForEngineIdle(60000);
 
@@ -4758,17 +4750,11 @@ public sealed partial class MainForm : Form
             report.Add($"pegar_tras_detener={pegadoEnA}");
             Check(pegadoEnA, "tras Detener, pegar un archivo no lo copió");
 
-            // Detener otra vez y arrastrar: con la lista detenida, arrastrar pide copiar y lo copia.
-            for (var i = 5; i <= 8; i++)
-            {
-                var ruta = Path.Combine(origen, $"h{i:00}.bin");
-                File.WriteAllBytes(ruta, new byte[1024 * 1024]);
-                h.Add(ruta);
-            }
-            WaitForQueueTask(AddPathsAsync(h.Skip(4), askDestination: false));
+            // Otra parada y arrastrar: con la lista detenida, arrastrar pide copiar y lo copia.
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "k", 64 * 1024 * 1024, 1000), askDestination: false));
             StartTransfer(OperationType.Copy);
             EsperarHasta(() => ViewEngine.IsRunning, 15000);
-            EsperarHasta(() => false, 1500);
+            EsperarHasta(() => false, 300);
             StopTransfer();
             WaitForEngineIdle(60000);
 
@@ -4796,6 +4782,26 @@ public sealed partial class MainForm : Form
             _listDecisionForTest = testAntes;
             _dropPlanForTest = planAntes;
         }
+    }
+
+    /// <summary>Crea un archivo grande seguido de muchos pequeños (para que una parada deje trabajo cancelado).</summary>
+    private static List<string> CrearLoteAnadir285(string carpeta, string prefijo, int bytesGrande, int pequenos)
+    {
+        var lote = new List<string>();
+        var grande = Path.Combine(carpeta, prefijo + "-grande.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write))
+        {
+            var bloque = new byte[1024 * 1024];
+            for (var escrito = 0; escrito < bytesGrande; escrito += bloque.Length) fs.Write(bloque, 0, bloque.Length);
+        }
+        lote.Add(grande);
+        for (var i = 1; i <= pequenos; i++)
+        {
+            var ruta = Path.Combine(carpeta, $"{prefijo}{i:0000}.bin");
+            File.WriteAllBytes(ruta, new byte[2048]);
+            lote.Add(ruta);
+        }
+        return lote;
     }
 
     /// <summary>Espera a una condición bombeando mensajes de la ventana. Devuelve si se cumplió.</summary>
