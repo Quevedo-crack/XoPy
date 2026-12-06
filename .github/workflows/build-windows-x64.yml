@@ -420,6 +420,8 @@ jobs:
           }
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
+          # El diagnóstico del Historial va al final del informe, que se recorta: se publica aparte, línea a línea.
+          $lines | Where-Object { $_ -like 'diag_hist*' } | ForEach-Object { Write-Host ("::notice title=Historial diagnóstico::" + ($_ -replace '%','%25')) }
 
       # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
       # demás sigue copiándose (el caso «pego cortado en la misma lista»).
