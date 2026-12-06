@@ -5295,7 +5295,7 @@ public sealed partial class MainForm : Form
         };
         // Destino y copiar/cortar: se queda el destino de la lista y la operación de la llamada.
         var preguntasDestino = 0;
-        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination); };
+        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination, lista); };
         _settings.AskWhenBusy = true;
 
         string Archivo(string nombre, int kib)
@@ -7869,18 +7869,19 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
-    private Func<TransferList, bool, (bool Move, string Destination)?>? _dropPlanForTest;
+    private Func<TransferList, bool, (bool Move, string Destination, TransferList Target)?>? _dropPlanForTest;
 
     /// <summary>
     /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
     /// Antes se añadía con el destino de la lista y el «copiar» de siempre, sin preguntar.
     /// Null = cancelado.
     /// </summary>
-    private (bool Move, string Destination)? AskDropDestinationAndOperation(TransferList target, bool move)
+    private (bool Move, string Destination, TransferList Target)? AskDropDestinationAndOperation(TransferList target, bool move)
     {
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
 
         var actual = target.Destination?.Trim() ?? string.Empty;
+        var destinoFinal = target;
         if (actual.Length == 0)
         {
             if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
@@ -7892,17 +7893,23 @@ public sealed partial class MainForm : Form
                 $"La lista «{target.DisplayName}» copia en:", actual + "\n\n¿Quieres el mismo destino o otro?",
                 new[] { "Mismo destino", "Otro destino…", "Cancelar" });
             if (donde == 2) return null;
-            if (donde == 1
-                && (!PromptDestinationForList(target, sayNothingIfCancelled: true)
-                    || string.IsNullOrWhiteSpace(target.Destination))) return null;
+            if (donde == 1)
+            {
+                // CON LA LISTA COPIANDO, otro destino NO cambia el de la copia en marcha: va a una
+                // lista nueva con ese destino. Así la copia que sigue no cambia de carpeta a mitad.
+                var listaDestino = IsListRunning(target) ? NewSideList(string.Empty) : target;
+                if (!PromptDestinationForList(listaDestino, sayNothingIfCancelled: true)
+                    || string.IsNullOrWhiteSpace(listaDestino.Destination)) return null;
+                destinoFinal = listaDestino;
+            }
         }
 
         var que = PromptDialog.Ask(this, _palette, move ? "¿Cortar?" : "¿Copiar o cortar?",
             "Los archivos que sueltas van a esta carpeta:",
-            $"Destino: {target.Destination}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
+            $"Destino: {destinoFinal.Destination}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
             new[] { "Copiar", "Cortar", "Cancelar" });
         if (que is not (0 or 1)) return null;
-        return (que == 1, target.Destination.Trim());
+        return (que == 1, destinoFinal.Destination.Trim(), destinoFinal);
     }
 
     /// <summary>
@@ -8200,6 +8207,7 @@ public sealed partial class MainForm : Form
                     return;
                 }
                 move = plan.Value.Move;
+                target = plan.Value.Target;
                 resolvedDestination = plan.Value.Destination;
                 changeDestination = false;   // PromptDestinationForList ya dejó el destino en la lista
             }
