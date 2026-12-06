@@ -156,6 +156,10 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Arrastrar con lista abierta: destino y copiar o cortar.** Tras elegir la lista, XoPy pregunta el destino (el mismo de la lista u otro) y después si copiar o cortar. Antes añadía con el destino de la lista y sin preguntar.
 - **Icono de bandeja apagado también durante las copias.** Con el copiador desactivado, el icono de progreso de la bandeja sale en gris; al activarlo vuelve a color.
 - **Devolver una copia parada desde el historial.** Pregunta si quieres la lista tal como quedó (lo copiado en Finalizados, lo que faltaba en Pendientes) o la lista inicial. Solo pregunta en copias detenidas, con pendientes o con errores.
+- **Volver a copiar finalizados.** En el menú de la lista, «Volver a copiar los finalizados seleccionados» pone otra vez en la cola los archivos ya copiados (no con la lista copiando).
+- **El historial nombra los errores.** Una copia con errores guarda qué orígenes fallaron, y el cuadro de devolver los muestra.
+- **Arrastre con la lista copiando.** «Otro destino» abre una lista nueva con ese destino y no cambia la carpeta de la copia en marcha.
+- **USB de uno en uno.** Un disco USB externo (aunque Windows lo marque como fijo) copia con un solo hilo, igual que una memoria extraíble. Un origen USB limita a dos.
 - **Versión 2.8.4** en el ejecutable, el instalador y los metadatos (`2.8.4.0`).
 
 ## Novedades de la versión 2.8.3
