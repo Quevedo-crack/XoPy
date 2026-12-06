@@ -4241,6 +4241,7 @@ public sealed partial class MainForm : Form
             RunListFixes2780(folder, report, Check, Pump, WaitUntil);
             RunDropFixes2830(folder, report, Check, Pump, WaitUntil);
             RunTrayFixes283(report, Check);
+            RunRequeueFixes285(report, Check);
         }
         catch (Exception ex)
         {
@@ -4252,6 +4253,23 @@ public sealed partial class MainForm : Form
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
         try { File.WriteAllLines(reportPath, report); } catch { }
         return ok;
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.4: «volver a copiar los finalizados» solo reabre lo COMPLETADO (archivos),
+    /// deja como estaba lo fallido y las carpetas, y limpia el progreso de lo reabierto.
+    /// </summary>
+    private void RunRequeueFixes285(List<string> report, Action<bool, string> Check)
+    {
+        var terminado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\x\a.bin", RelativePath = "a.bin", State = ItemState.Completed, TransferredBytes = 10, Error = null };
+        var fallido = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\x\b.bin", RelativePath = "b.bin", State = ItemState.Failed, Error = "error" };
+        var carpeta = new TransferItem { Kind = ItemKind.Folder, SourcePath = @"C:\x\c", RelativePath = "c", State = ItemState.Completed };
+        var reabiertos = ReopenFinished(new[] { terminado, fallido, carpeta });
+        report.Add($"reabiertos={reabiertos.Count},estado_a={terminado.State},error_b={fallido.State}");
+        Check(reabiertos.Count == 1 && reabiertos[0] == terminado, "solo el archivo completado debe reabrirse");
+        Check(terminado.State == ItemState.Pending && terminado.TransferredBytes == 0, "el archivo reabierto debe quedar pendiente y sin progreso");
+        Check(fallido.State == ItemState.Failed && fallido.Error == "error", "un archivo fallido no debe tocarse al volver a copiar finalizados");
+        Check(carpeta.State == ItemState.Completed, "una carpeta no debe reabrirse con los archivos");
     }
 
     /// <summary>

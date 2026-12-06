@@ -2764,8 +2764,8 @@ public sealed partial class MainForm
     /// </summary>
     private void RequeueSelectedFinished()
     {
-        var finalizados = SelectedItems().Where(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed).ToList();
-        if (finalizados.Count == 0)
+        var candidatos = SelectedItems().Where(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed).ToList();
+        if (candidatos.Count == 0)
         {
             SetStatus("Selecciona archivos finalizados para volver a ponerlos en la cola.");
             return;
@@ -2775,7 +2775,22 @@ public sealed partial class MainForm
             SetStatus("La lista está copiando: pausa la copia o espera a que termine para volver a encolar.");
             return;
         }
-        foreach (var item in finalizados)
+        var finalizados = ReopenFinished(candidatos);
+        SyncRows();
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+        SetStatus($"{Format.Files(finalizados.Count)} de vuelta en la cola para copiarlos otra vez.");
+    }
+
+    /// <summary>
+    /// Devuelve a PENDIENTE los archivos que estaban COMPLETADOS (carpetas y fallidos no se tocan).
+    /// Lo usa «Volver a copiar los finalizados» y lo comprueba la prueba de CI 2850.
+    /// </summary>
+    internal static List<TransferItem> ReopenFinished(IEnumerable<TransferItem> items)
+    {
+        var reabiertos = items.Where(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed).ToList();
+        foreach (var item in reabiertos)
         {
             item.State = ItemState.Pending;
             item.Error = null;
@@ -2783,11 +2798,7 @@ public sealed partial class MainForm
             item.HashSource = null;
             item.HashTarget = null;
         }
-        SyncRows();
-        UpdateJobs();
-        UpdateFooter();
-        UpdateButtons();
-        SetStatus($"{Format.Files(finalizados.Count)} de vuelta en la cola para copiarlos otra vez.");
+        return reabiertos;
     }
 
     private void RetryFailed()
