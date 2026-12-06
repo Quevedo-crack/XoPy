@@ -4298,7 +4298,7 @@ public sealed partial class MainForm : Form
         }
 
         // Abre el cuadro real, elige la lista «objetivo» y pulsa «Añadir». Devuelve si salió y cuántos clics.
-        (bool visto, int clics) Ronda(TransferList objetivo, string archivo)
+        (bool visto, int clics) Ronda(TransferList objetivo, string archivo, string destinoDetectado)
         {
             var clics = 0;
             var visto = false;
@@ -4336,7 +4336,7 @@ public sealed partial class MainForm : Form
             temporizador.Start();
             try
             {
-                var tarea = HandleExternalFiles(new[] { archivo }, destB, false, isPaste: true);
+                var tarea = HandleExternalFiles(new[] { archivo }, destinoDetectado, false, isPaste: true);
                 WaitForQueueTask(tarea);
             }
             finally
@@ -4370,7 +4370,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { Path.Combine(origen, "a01.bin") }, askDestination: false));
 
             // RONDA 1: elegir B (en espera).
-            var (visto1, clics1) = Ronda(listaB, nuevo1);
+            var (visto1, clics1) = Ronda(listaB, nuevo1, destB);
             var enB1 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
             var enA1 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
             report.Add($"dialogo_real_B_visto={visto1},clics={clics1},en_B={enB1},en_A={enA1}");
@@ -4383,13 +4383,32 @@ public sealed partial class MainForm : Form
             var bCopiandoAntes2 = EngineOf(listaB).IsRunning;
             report.Add($"antes_ronda2_A_copiando={aCopiandoAntes2},B_copiando={bCopiandoAntes2}");
             Check(aCopiandoAntes2, "la lista A dejó de copiar antes de la segunda ronda (la prueba no tiene sentido)");
-            var (visto2, clics2) = Ronda(listaA, nuevo2);
+            var (visto2, clics2) = Ronda(listaA, nuevo2, destB);
             var enA2 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
             var enB2 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
             report.Add($"dialogo_real_A_visto={visto2},clics={clics2},en_A={enA2},en_B={enB2}");
             Check(visto2, "el cuadro real no salió en la segunda ronda (con una lista copiando)");
             Check(clics2 == 1, $"la segunda ronda no recibió exactamente un «Añadir» (clics: {clics2})");
             Check(enA2 && !enB2, "con la lista que copia elegida, «Añadir» no dejó el archivo en esa lista");
+
+            // RONDA 3 (punto c): pegar en la lista que copia desde OTRA carpeta. El archivo lleva
+            // esa carpeta como destino propio y la lista conserva la suya.
+            var destC = Path.Combine(raiz, "destinoC");
+            Directory.CreateDirectory(destC);
+            var nuevo3 = Path.Combine(origen, "nuevo292.bin");
+            File.WriteAllBytes(nuevo3, new byte[2048]);
+            var destinoListaAntes3 = listaA.Destination;
+            var (visto3, clics3) = Ronda(listaA, nuevo3, destC);
+            var item3 = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo3, StringComparison.OrdinalIgnoreCase));
+            var raiz3 = item3?.DestinationRoot ?? string.Empty;
+            report.Add($"pegado_otra_carpeta_visto={visto3},clics={clics3},en_A={item3 is not null}," +
+                       $"destino_propio={raiz3},destino_lista={listaA.Destination}");
+            Check(visto3 && clics3 == 1, "pegar en la lista que copia desde otra carpeta no mostró el cuadro o no se pulsó «Añadir»");
+            Check(item3 is not null, "el archivo pegado desde otra carpeta no entró en la lista que copia");
+            Check(string.Equals(raiz3, destC, StringComparison.OrdinalIgnoreCase),
+                $"el archivo pegado no lleva la carpeta donde se pegó (lleva «{raiz3}»)");
+            Check(string.Equals(listaA.Destination, destinoListaAntes3, StringComparison.OrdinalIgnoreCase),
+                "pegar desde otra carpeta cambió el destino de la lista que copia");
         }
         finally
         {
