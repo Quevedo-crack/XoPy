@@ -2205,11 +2205,6 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// Al seleccionar una fila con error se muestra el motivo completo en la barra de estado.
-    /// Antes el texto solo estaba en el tooltip y era difícil de encontrar cuando la lista
-    /// entera estaba en «Error» al 0 %.
-    /// </summary>
-    /// <summary>
     /// Deja la ventana en la vista reducida y con el ancho mínimo que pide la barra de botones.
     /// Si está maximizada, ApplyCompactView ya la saca de maximizado y la coloca en su banda.
     /// </summary>
@@ -2220,6 +2215,11 @@ public sealed partial class MainForm
         Bounds = new Rectangle(Left, Top, CompactMinimumWidth(), CompactWindowHeight());
     }
 
+    /// <summary>
+    /// Al seleccionar una fila con error se muestra el motivo completo en la barra de estado.
+    /// Antes el texto solo estaba en el tooltip y era difícil de encontrar cuando la lista
+    /// entera estaba en «Error» al 0 %.
+    /// </summary>
     private void ShowSelectedError()
     {
         if (_list is null || _statusLabel is null) return;
@@ -3995,8 +3995,11 @@ public sealed partial class MainForm
         // La ventana de copia SIEMPRE arranca en su tamaño mínimo (el que deja ver todos los
         // botones), también si ya estaba delante: antes conservaba el ancho que tuviera.
         // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no un gusto.
-        if (_windowFollowsCopies && !_startupRequest.Screenshot)
+        // Cada copia nueva vuelve a seguir la ventana: arranca en el mínimo aunque antes el
+        // usuario hubiera estirado la ventana (el seguimiento se apagaba con esas acciones).
+        if (!_startupRequest.Screenshot)
         {
+            _windowFollowsCopies = true;
             try { ShrinkToCopyMinimum(); } catch { }
         }
 
@@ -7429,6 +7432,7 @@ public sealed partial class MainForm
         // El reparto de franjas (barra, cabecera, pestañas, lista y pie) se recalcula aquí
         // mismo: esperar al temporizador dejaba el pie fuera de sitio durante el arrastre.
         try { LayoutRootRows(); } catch { }
+        try { RefreshFullScreenButton(); } catch { }
 
         // MAXIMIZAR CON LA LISTA ESCONDIDA ENSEÑA LA LISTA. Si no, la pantalla se llena de
         // un rectángulo vacío con una cabecera arriba: la vista reducida es una banda, y

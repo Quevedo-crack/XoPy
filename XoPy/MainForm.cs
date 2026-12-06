@@ -113,6 +113,7 @@ public sealed partial class MainForm : Form
     private TableLayoutPanel _rootLayout = null!;
     private TableLayoutPanel _transferHeader = null!;
     private ToolStripButton _compactButton = null!;
+    private ToolStripButton _fullscreenButton = null!;
     private bool _compactView;
     /// <summary>Arranque en la bandeja: la ventana no debe mostrarse hasta que el usuario la pida.</summary>
     private bool _startHidden;
@@ -380,6 +381,37 @@ public sealed partial class MainForm : Form
     }
 
     private void ToggleCompactView() => ApplyCompactView(!_compactView, persist: true);
+
+    /// <summary>
+    /// Pantalla completa: si la ventana ya está maximizada, vuelve al tamaño anterior; si no, la
+    /// maximiza. La vista reducida tiene tope de alto, así que antes se pasa a la vista completa.
+    /// </summary>
+    private void ToggleFullScreen()
+    {
+        if (WindowState == FormWindowState.Maximized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+        else
+        {
+            if (_compactView) ApplyCompactView(false, persist: false);
+            WindowState = FormWindowState.Maximized;
+        }
+        RefreshFullScreenButton();
+    }
+
+    /// <summary>El botón enseña lo que hará al pulsarlo: «Pantalla completa» o «Salir de pantalla completa».</summary>
+    private void RefreshFullScreenButton()
+    {
+        if (_fullscreenButton is null) return;
+        var full = WindowState == FormWindowState.Maximized;
+        _fullscreenButton.Image = Icons.Glyph(full ? Icons.ExitFullScreen : Icons.FullScreen, _palette.Text, 16);
+        _fullscreenButton.Text = full ? "Salir de pantalla completa" : "Pantalla completa";
+        _fullscreenButton.ToolTipText = full
+            ? "Salir de pantalla completa (vuelve al tamaño anterior)"
+            : "Poner la ventana en pantalla completa";
+        _fullscreenButton.AccessibleName = _fullscreenButton.ToolTipText;
+    }
 
     // Alturas fijas de las franjas de la ventana (en píxeles de cliente).
     private const int RowMenuHeight = 24;
@@ -967,7 +999,13 @@ public sealed partial class MainForm : Form
             Renderer = new DarkMenuRenderer(_palette),
             Padding = new Padding(0)
         };
-        right.Items.AddRange(new ToolStripItem[] { _multiThreadButton, _compactButton, _optionsButton });
+        // Pantalla completa: el texto y el icono dicen lo que va a pasar al pulsarlo.
+        _fullscreenButton = BarButton("Pantalla completa", Icons.FullScreen, (_, _) => ToggleFullScreen());
+        _fullscreenButton.AutoSize = false;
+        _fullscreenButton.Size = new Size(BarLabelWidth(40, "Pantalla completa", "Salir de pantalla completa"), 36);
+        _fullscreenButton.Margin = new Padding(0, 0, 3, 0);
+        RefreshFullScreenButton();
+        right.Items.AddRange(new ToolStripItem[] { _multiThreadButton, _fullscreenButton, _compactButton, _optionsButton });
 
         bar.Controls.Add(left, 0, 0);
         bar.Controls.Add(right, 1, 0);
@@ -4247,6 +4285,7 @@ public sealed partial class MainForm : Form
             RunRequeueFixes285(report, Check);
             RunPerItemRoot285(folder, report, Check);
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
+            RunFullScreenButton290(report, Check);
         }
         catch (Exception ex)
         {
@@ -4433,6 +4472,38 @@ public sealed partial class MainForm : Form
                 WaitForEngineIdle(180000);
             }
             catch { }
+        }
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.5: el botón de pantalla completa pone la ventana a pantalla completa y dice
+    /// «Salir de pantalla completa»; otra pulsación la devuelve al tamaño normal y dice «Pantalla completa».
+    /// </summary>
+    private void RunFullScreenButton290(List<string> report, Action<bool, string> Check)
+    {
+        var estadoAntes = WindowState;
+        try
+        {
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+            RefreshFullScreenButton();
+            Check(_fullscreenButton.Text == "Pantalla completa",
+                $"con la ventana normal, el botón dice «{_fullscreenButton.Text}»");
+
+            ToggleFullScreen();
+            Check(WindowState == FormWindowState.Maximized, "el botón no puso la ventana a pantalla completa");
+            Check(_fullscreenButton.Text == "Salir de pantalla completa",
+                $"a pantalla completa, el botón dice «{_fullscreenButton.Text}»");
+
+            ToggleFullScreen();
+            Check(WindowState == FormWindowState.Normal, "el botón no sacó la ventana de pantalla completa");
+            Check(_fullscreenButton.Text == "Pantalla completa",
+                $"tras salir, el botón dice «{_fullscreenButton.Text}»");
+            report.Add($"pantalla_completa_ok={WindowState},texto={_fullscreenButton.Text}");
+        }
+        finally
+        {
+            WindowState = estadoAntes == FormWindowState.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
+            RefreshFullScreenButton();
         }
     }
 
