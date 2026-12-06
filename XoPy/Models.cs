@@ -469,6 +469,12 @@ public sealed class QueueSnapshot
     public OperationType Operation { get; set; }
     public List<string> Sources { get; set; } = new();
 
+    /// <summary>
+    /// Carpeta propia de cada origen (misma posición que Sources; vacío = la de la lista). Así una
+    /// lista guardada conserva el destino de cada elemento. Las listas antiguas no lo traen.
+    /// </summary>
+    public List<string> SourceDestinations { get; set; } = new();
+
     /// <summary>Nombre de la lista guardada, para reconocerla al volver a abrirla.</summary>
     public string Name { get; set; } = string.Empty;
     public List<string> ExtraDestinations { get; set; } = new();

@@ -6443,7 +6443,13 @@ public sealed partial class MainForm : Form
         }
         WaitForQueueTask(AddPathsAsync(guardados, askDestination: false));
         var archivoLista = Path.Combine(raiz, "mi-lista.xopyq");
+        // Un origen con carpeta PROPIA: al guardar debe quedar anotada en la misma posición (SourceDestinations).
+        var propioGuardado = Path.Combine(raiz, "destino-propio-guardado");
+        var primeroGuardado = _items.FirstOrDefault(item => item.ParentId is null
+            && string.Equals(item.SourcePath, guardados[0], StringComparison.OrdinalIgnoreCase));
+        if (primeroGuardado is not null) primeroGuardado.DestinationRoot = propioGuardado;
         SaveQueueFile(archivoLista, silent: true);
+        if (primeroGuardado is not null) primeroGuardado.DestinationRoot = null;
         var guardadoOk = File.Exists(archivoLista);
 
         // Al abrirla NO se toca la lista de ahora: se crea otra.
@@ -6456,6 +6462,12 @@ public sealed partial class MainForm : Form
             $"la lista guardada apuntó {snapshot?.Sources.Count} orígenes en vez de 5");
         Check(snapshot is not null && !string.IsNullOrWhiteSpace(snapshot.Destination),
             "la lista guardada no apuntó la carpeta de destino");
+        var indiceGuardado = snapshot?.Sources.FindIndex(path => string.Equals(path, guardados[0], StringComparison.OrdinalIgnoreCase)) ?? -1;
+        var propioEnArchivo = snapshot is not null && primeroGuardado is not null && indiceGuardado >= 0
+            && snapshot.SourceDestinations.Count == snapshot.Sources.Count
+            && string.Equals(snapshot.SourceDestinations[indiceGuardado], propioGuardado, StringComparison.OrdinalIgnoreCase);
+        report.Add($"lista_guardada_destino_propio={propioEnArchivo}");
+        Check(propioEnArchivo, "la lista guardada perdió la carpeta propia de un elemento");
         Check(_lists.Count == listasAntesAbrir && archivosDeLaDeAhora == 5,
             "guardar la lista cambió la lista que se estaba mirando");
         if (listaGuardar is not null) DeleteLists(new[] { listaGuardar }, ask: false);

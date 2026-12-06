@@ -130,6 +130,25 @@ public sealed partial class MainForm
             : $"Añadido a «{target.DisplayName}» para {verbo} en {plan.Value.Destination} al terminar la tanda de ahora.");
     }
 
+    /// <summary>
+    /// Añade los orígenes de una lista guardada y devuelve a cada uno su carpeta propia (si la tenía).
+    /// Va por posición: destinations[i] corresponde a sources[i]. Vacío o ausente = la de la lista.
+    /// </summary>
+    private async Task AddSnapshotSourcesAsync(IReadOnlyList<string> sources, IReadOnlyList<string> destinations)
+    {
+        await AddPathsAsync(sources, askDestination: false);
+        var lista = _activeList;
+        if (lista is null) return;
+        for (var i = 0; i < sources.Count && i < destinations.Count; i++)
+        {
+            var propia = destinations[i];
+            if (string.IsNullOrWhiteSpace(propia)) continue;
+            var item = lista.Items.FirstOrDefault(candidate => candidate.ParentId is null
+                && string.Equals(candidate.SourcePath, sources[i], StringComparison.OrdinalIgnoreCase));
+            if (item is not null) item.DestinationRoot = propia;
+        }
+    }
+
     /// <summary>La última carpeta que se miró en el buscador de «Añadir».</summary>
     private string? _lastBrowsedFolder;
 
@@ -6744,6 +6763,8 @@ public sealed partial class MainForm
                 // lista colocada a mano y recuperarla descolocada no servía de nada.
                 Sources = VisualItems().Where(item => item.ParentId is null)
                     .Select(item => item.SourcePath).ToList(),
+                SourceDestinations = VisualItems().Where(item => item.ParentId is null)
+                    .Select(item => item.DestinationRoot ?? string.Empty).ToList(),
                 ExtraDestinations = _settings.ExtraDestinations.ToList(),
                 VerifyAfterCopy = _settings.VerifyAfterCopy,
                 Verify = _settings.Verify,
@@ -6842,7 +6863,7 @@ public sealed partial class MainForm
             _verifyCheck.Checked = snapshot.VerifyAfterCopy;
             if (startAfterLoad) _settings.Verify = snapshot.Verify;
 
-            _ = AddPathsAsync(snapshot.Sources, askDestination: false);
+            _ = AddSnapshotSourcesAsync(snapshot.Sources, snapshot.SourceDestinations);
             if (startAfterLoad)
             {
                 SetStatus("Reanudando la cola guardada…");
