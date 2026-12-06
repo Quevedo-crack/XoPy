@@ -4723,7 +4723,14 @@ public sealed partial class MainForm : Form
                 _list.SelectedIndices.Clear();
                 _list.Items[fila].Selected = true;
                 MoveSelectedToEdge(top: true);
-                Pump(200);
+                // El motor aplica el nuevo orden un poco después de pulsar (no siempre en 200 ms):
+                // se espera hasta 3 s a que suba a la cabeza, o a que ya haya empezado.
+                WaitUntil(() =>
+                {
+                    var cola = ViewEngine.PendingSnapshot().Select(item => Path.GetFileName(item.SourcePath)).ToList();
+                    var indice = cola.IndexOf(nombreUltimo);
+                    return indice <= 0;
+                }, 3000);
                 var pendiente = ViewEngine.PendingSnapshot()
                     .Select(item => Path.GetFileName(item.SourcePath)).ToList();
                 var posición = pendiente.IndexOf(nombreUltimo);
