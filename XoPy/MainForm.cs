@@ -4321,9 +4321,10 @@ public sealed partial class MainForm : Form
                 var controles = Walk(dlg).ToList();
                 var radio = controles.OfType<RadioButton>()
                     .FirstOrDefault(rb => rb.Text.Contains(objetivo.DisplayName, StringComparison.Ordinal));
+                if (radio is not null) radio.Checked = true;
+                // El botón cambia de texto al marcar la opción: se busca DESPUÉS de marcarla.
                 var botonAñadir = controles.OfType<Button>()
                     .FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
-                if (radio is not null) radio.Checked = true;
                 diagnostico = "opciones=" + string.Join(" ¦ ", controles.OfType<RadioButton>().Select(rb => rb.Text))
                     + " || botones=" + string.Join(" ¦ ", controles.OfType<Button>().Select(b => b.Text))
                     + " || buscado=" + objetivo.DisplayName;
@@ -4364,6 +4365,7 @@ public sealed partial class MainForm : Form
         {
             AddNewList(destA);
             listaA = _activeList!;
+            listaA.Name = "PruebaA290";
             WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "a*.bin"), askDestination: false));
             StartTransfer(OperationType.Copy);
             WaitUntil(() => EngineOf(listaA).IsRunning, 15000);
@@ -4371,6 +4373,7 @@ public sealed partial class MainForm : Form
 
             AddNewList(destB);
             listaB = _activeList!;
+            listaB.Name = "PruebaB290";
             WaitForQueueTask(AddPathsAsync(new[] { Path.Combine(origen, "a01.bin") }, askDestination: false));
 
             // RONDA 1: elegir B (en espera).
