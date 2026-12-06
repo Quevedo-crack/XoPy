@@ -614,17 +614,17 @@ public sealed partial class MainForm : Form
         // …Y EL MÁXIMO, EL MISMO. La vista reducida es una banda: si se puede estirar hacia
         // abajo, debajo de la cabecera queda un rectángulo negro enorme con nada dentro
         // (lo que el usuario fotografió). Se bloquea el alto —el ancho se sigue pudiendo
-        // cambiar— y se quita el botón de maximizar, que hacía lo mismo de un clic.
+        // cambiar—. El botón de maximizar SE QUEDA (2.8.5): quitarlo dejaba sin el botón de
+        // siempre; si se maximiza desde la vista reducida, OnResize pasa a la vista completa.
         if (compact)
         {
             MaximumSize = CompactMaximum();
-            if (MaximizeBox) MaximizeBox = false;
         }
         else
         {
             if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
-            if (!MaximizeBox) MaximizeBox = true;
         }
+        if (!MaximizeBox) MaximizeBox = true;
 
         // Ya en ventana normal y con los topes puestos: la banda se coloca donde estaba la
         // ventana grande. Esto se hace SIEMPRE que se venía de maximizado, se guarde el
@@ -4287,6 +4287,7 @@ public sealed partial class MainForm : Form
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
             RunFullScreenButton290(report, Check);
             RunHistorialDiag285(report);
+            RunRestoreChoice285(report, Check);
         }
         catch (Exception ex)
         {
@@ -4520,6 +4521,10 @@ public sealed partial class MainForm : Form
         var estadoAntes = WindowState;
         try
         {
+            // Con la vista reducida también se puede maximizar: el botón de maximizar no se quita.
+            ApplyCompactView(true, persist: false);
+            Check(MaximizeBox, "en la vista reducida falta el botón de maximizar");
+            ApplyCompactView(false, persist: false);
             if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
             RefreshFullScreenButton();
             Check(_fullscreenButton.Text == "Pantalla completa",
@@ -4583,6 +4588,70 @@ public sealed partial class MainForm : Form
     /// Prueba de 2.8.4: «volver a copiar los finalizados» solo reabre lo COMPLETADO (archivos),
     /// deja como estaba lo fallido y las carpetas, y limpia el progreso de lo reabierto.
     /// </summary>
+    /// <summary>
+    /// Prueba de 2.8.5: al devolver una copia del historial SIEMPRE sale el cuadro «Tal como
+    /// quedó / La lista inicial». «Tal como quedó» deja lo copiado en Finalizados; «La lista
+    /// inicial» vuelve a poner todo en la cola; «Cancelar» no añade nada.
+    /// </summary>
+    private void RunRestoreChoice285(List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-restaurar285");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        Directory.CreateDirectory(origen);
+        var uno = Path.Combine(origen, "uno.bin");
+        var dos = Path.Combine(origen, "dos.bin");
+        File.WriteAllBytes(uno, new byte[1024]);
+        File.WriteAllBytes(dos, new byte[1024]);
+        var entrada = new HistoryEntry
+        {
+            Operation = OperationType.Copy,
+            Destination = Path.Combine(raiz, "destino"),
+            Name = "PruebaRestaurar285",
+            Sources = new List<string> { uno, dos },
+            Finished = new List<string> { uno },
+            FileCount = 1,
+            Pending = 1,
+            Stopped = true
+        };
+        var preguntas = 0;
+        var respuesta = 0;
+        _restoreChoiceForTest = _ => { preguntas++; return respuesta; };
+        try
+        {
+            var listasAntes = _lists.Count;
+
+            respuesta = 0;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            var tal = _activeList;
+            var completadosTal = tal?.Items.Count(item => item.State == ItemState.Completed) ?? -1;
+            report.Add($"restaurar_tal_como_quedo=completados:{completadosTal},preguntas:{preguntas}");
+            Check(preguntas == 1, "al devolver una copia no salió el cuadro «Tal como quedó / La lista inicial»");
+            Check(completadosTal == 1, $"«Tal como quedó» debía dejar 1 archivo copiado y deja {completadosTal}");
+
+            respuesta = 1;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            var inicial = _activeList;
+            var completadosInicial = inicial?.Items.Count(item => item.State == ItemState.Completed) ?? -1;
+            report.Add($"restaurar_lista_inicial=completados:{completadosInicial},preguntas:{preguntas}");
+            Check(preguntas == 2, "«La lista inicial» no pasó por el cuadro");
+            Check(completadosInicial == 0, $"«La lista inicial» debía volver a poner todo en la cola y deja {completadosInicial} copiados");
+
+            respuesta = 2;
+            var listasCancelar = _lists.Count;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            report.Add($"restaurar_cancelar=listas:{listasCancelar}->{_lists.Count},preguntas:{preguntas}");
+            Check(_lists.Count == listasCancelar, "«Cancelar» añadió una lista igualmente");
+            Check(preguntas == 3, "«Cancelar» no pasó por el cuadro");
+            report.Add($"restaurar_listas_creadas={_lists.Count - listasAntes}");
+        }
+        finally
+        {
+            _restoreChoiceForTest = null;
+            try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        }
+    }
+
     private void RunRequeueFixes285(List<string> report, Action<bool, string> Check)
     {
         var terminado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\x\a.bin", RelativePath = "a.bin", State = ItemState.Completed, TransferredBytes = 10, Error = null };
@@ -4627,8 +4696,12 @@ public sealed partial class MainForm : Form
 
             _settings.ReplaceWindowsCopier = true;
             ApplyTrayCopierIcon();
-            // Lo normal es el icono de progreso si hay una copia, o el base si no la hay.
-            Check(ReferenceEquals(_tray.Icon, _percentIcon ?? _baseIcon), "al activar el copiador el icono de la bandeja no vuelve al normal");
+            // Sin copia en marcha lo normal es el icono BASE de XoPy. Antes se aceptaba también
+            // el último icono de progreso (_percentIcon), que no se borraba al acabar la copia.
+            RestoreBaseTrayIcon();
+            Check(ReferenceEquals(_tray.Icon, _baseIcon),
+                "al terminar la copia y activar el copiador, el icono de la bandeja no es el normal de XoPy (queda el de progreso)");
+            Check(_percentIcon is null, "el icono de progreso de la última copia sigue guardado tras terminarla");
         }
         finally
         {

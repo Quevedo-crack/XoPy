@@ -1112,6 +1112,10 @@ public sealed partial class MainForm
         _visualOrder.RemoveAll(id => !byId.ContainsKey(id));
         var present = _visualOrder.ToHashSet();
 
+        // La tabla de posiciones se construye UNA vez y se mantiene mientras lo nuevo se añade
+        // al final (el caso normal de una copia). Antes se reconstruía en cada tramo nuevo:
+        // con muchos tramos, el coste era cuadrático y la ventana se quedaba parada al final.
+        Dictionary<Guid, int>? position = null;
         for (var index = 0; index < _items.Count;)
         {
             if (present.Contains(_items[index].Id))
@@ -1132,8 +1136,11 @@ public sealed partial class MainForm
             // DÓNDE ENCAJA LO NUEVO. Se busca por tabla, no con IndexOf: buscar la posición
             // recorriendo la lista una vez por cada archivo recién añadido era la otra
             // cuadrática que dejaba la ventana colgada al soltar una carpeta grande.
-            var position = new Dictionary<Guid, int>(_visualOrder.Count);
-            for (var i = 0; i < _visualOrder.Count; i++) position[_visualOrder[i]] = i;
+            if (position is null)
+            {
+                position = new Dictionary<Guid, int>(_visualOrder.Count);
+                for (var i = 0; i < _visualOrder.Count; i++) position[_visualOrder[i]] = i;
+            }
 
             var insertAt = -1;
             for (var previous = start - 1; previous >= 0; previous--)
@@ -1156,6 +1163,16 @@ public sealed partial class MainForm
             // eso un corte añadido con la copia en marcha podía salir el primero.
             if (index >= _items.Count) insertAt = _visualOrder.Count;
             if (insertAt < 0) insertAt = _visualOrder.Count;
+            if (insertAt == _visualOrder.Count)
+            {
+                // Al final no se mueve nada: la tabla se amplía sin reconstruirla.
+                for (var k = 0; k < additions.Count; k++) position[additions[k]] = _visualOrder.Count + k;
+            }
+            else
+            {
+                // En medio sí se desplazan posiciones: la tabla se rehace en el próximo tramo.
+                position = null;
+            }
             _visualOrder.InsertRange(insertAt, additions);
         }
 
@@ -4413,6 +4430,9 @@ public sealed partial class MainForm
     /// Lo que ya estuviera copiado en el destino se salta solo, así que reanudar una copia
     /// detenida sigue por donde iba en vez de empezar de cero.
     /// </summary>
+    /// <summary>SOLO PARA LAS PRUEBAS DE CI: responde al cuadro «Tal como quedó / La lista inicial» (0, 1 o 2 = cancelar).</summary>
+    internal Func<HistoryEntry, int>? _restoreChoiceForTest;
+
     private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
     {
         var existentes = entry.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
@@ -4425,12 +4445,17 @@ public sealed partial class MainForm
         // UNA COPIA PARADA O A MEDIAS: ¿la lista de cuando empezó, o la lista tal como quedó?
         // «Tal como quedó» trae lo copiado a Finalizados y lo que faltaba (y lo que dio error)
         // a Pendientes. «La inicial» vuelve a poner todo el origen en la cola.
+        // SIEMPRE se pregunta (2.8.5): también una copia que terminó bien, porque «tal como
+        // quedó» y «la inicial» son cosas distintas (la inicial vuelve a copiarlo todo).
         var finalizados = entry.Finished;
-        if (entry.Stopped || entry.Pending > 0 || entry.Errors > 0)
+        if (entry.Sources.Count > 0)
         {
-            var eleccion = PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+            var estado = entry.Stopped ? "se detuvo"
+                : entry.Pending > 0 || entry.Errors > 0 ? "quedó a medias"
+                : "terminó";
+            var eleccion = _restoreChoiceForTest is { } respuesta ? respuesta(entry) : PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
                 $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
-                $"{(entry.Stopped ? "se detuvo" : "quedó a medias")}.",
+                $"{estado}.",
                 $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
                 $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}" +
                 (entry.Failed.Count > 0 ? $"\nCon error: {string.Join(", ", entry.Failed.Take(5).Select(ruta => Path.GetFileName(ruta)))}{(entry.Failed.Count > 5 ? "…" : string.Empty)}" : string.Empty) + "\n\n" +
@@ -5833,7 +5858,12 @@ public sealed partial class MainForm
         ClearJobTrays();
         try
         {
+            // El icono de progreso de la copia que acaba de terminar ya no es «lo normal»: se
+            // suelta para que el icono de reposo sea el de XoPy (antes quedaba el último porcentaje).
+            var progreso = _percentIcon;
+            _percentIcon = null;
             ApplyTrayCopierIcon();
+            try { progreso?.Dispose(); } catch { }
             _tray.Text = TrayBaseText;
             _trayPercent = -1;
             _trayJobs = 0;
