@@ -4715,9 +4715,7 @@ public sealed partial class MainForm : Form
             Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no usó el destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
 
             // 2) Detener y volver a añadir un archivo que se quedó cancelado: vuelve a copiarse, sin duplicarse.
-            EsperarHasta(() => false, 300);
-            StopTransfer();
-            WaitForEngineIdle(60000);
+            PararConTrabajoPendiente285();
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
             report.Add($"detener_cancelados={cancelados.Count}");
             Check(cancelados.Count > 0, "la parada no dejó archivos cancelados: la prueba no es válida");
@@ -4738,9 +4736,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "h", 64 * 1024 * 1024, 1000), askDestination: false));
             StartTransfer(OperationType.Copy);
             EsperarHasta(() => ViewEngine.IsRunning, 15000);
-            EsperarHasta(() => false, 300);
-            StopTransfer();
-            WaitForEngineIdle(60000);
+            PararConTrabajoPendiente285();
 
             var pegado = Path.Combine(raiz, "pegado285.bin");
             File.WriteAllBytes(pegado, new byte[2048]);
@@ -4754,9 +4750,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "k", 64 * 1024 * 1024, 1000), askDestination: false));
             StartTransfer(OperationType.Copy);
             EsperarHasta(() => ViewEngine.IsRunning, 15000);
-            EsperarHasta(() => false, 300);
-            StopTransfer();
-            WaitForEngineIdle(60000);
+            PararConTrabajoPendiente285();
 
             var arrastrado = Path.Combine(raiz, "arrastrado285.bin");
             File.WriteAllBytes(arrastrado, new byte[2048]);
@@ -4782,6 +4776,18 @@ public sealed partial class MainForm : Form
             _listDecisionForTest = testAntes;
             _dropPlanForTest = planAntes;
         }
+    }
+
+    /// <summary>
+    /// Pausa antes de parar: lo que aún no ha empezado queda pendiente y la parada lo deja CANCELADO.
+    /// Sin la pausa, con archivos pequeños la copia puede terminar antes de que llegue la parada.
+    /// </summary>
+    private void PararConTrabajoPendiente285()
+    {
+        if (ViewEngine.IsRunning && !ViewEngine.IsPaused) TogglePause();
+        EsperarHasta(() => ViewEngine.IsPaused, 5000);
+        StopTransfer();
+        WaitForEngineIdle(60000);
     }
 
     /// <summary>Crea un archivo grande seguido de muchos pequeños (para que una parada deje trabajo cancelado).</summary>
