@@ -666,9 +666,9 @@ public sealed class CopyEngine
     /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
     private void RebuildSiblingIndexLocked()
     {
-        var index = new Dictionary<Guid, TransferItem>(_current.Count);
-        foreach (var item in _current) index.TryAdd(item.Id, item);
-        _byIdIndex = index;
+        var byId = new Dictionary<Guid, TransferItem>(_current.Count);
+        foreach (var item in _current) byId.TryAdd(item.Id, item);
+        _byIdIndex = byId;
         var index = new Dictionary<string, List<TransferItem>>(StringComparer.OrdinalIgnoreCase);
         var moveSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in _current)
