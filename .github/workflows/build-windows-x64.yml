@@ -413,6 +413,9 @@ jobs:
           # son 50 como máximo y los avisos de «Arreglos» las agotan).
           $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'maximizar_*' -or $_ -like 'anadir_*' }) -join ' | '
           if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
+          # Aviso propio para lo de 2.8.5 (maximizar y añadir): no compite con el de arriba por el espacio.
+          $mx = ($lines | Where-Object { $_ -like 'maximizar_*' -or $_ -like 'anadir_*' -or $_ -like 'resultado=*' -or $_ -like 'excepcion=*' }) -join ' | '
+          if ($mx) { Write-Host ("::notice title=Maximizar y añadir 2.8.5::" + ($mx.Substring(0, [Math]::Min(3500, $mx.Length)) -replace '%','%25')) }
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
           # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.

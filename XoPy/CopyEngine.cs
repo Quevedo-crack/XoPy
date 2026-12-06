@@ -598,6 +598,12 @@ public sealed class CopyEngine
     }
 
     /// <summary>
+    /// Carpetas de los elementos añadidos con la copia en marcha. No entran en la cola, pero hacen
+    /// falta para que sus archivos hereden la carpeta de destino propia (RootFor sube por ellas).
+    /// </summary>
+    private readonly Dictionary<Guid, TransferItem> _extraParents = new();
+
+    /// <summary>
     /// AÑADE ELEMENTOS A LA COLA VIVA. Lo que llega mientras la lista copia entra al final de
     /// la cola del motor, con su operación, y después <see cref="Reorder"/> lo coloca en el
     /// orden visual de la lista: un archivo puesto al principio se copia en cuanto haya hueco,
@@ -605,12 +611,6 @@ public sealed class CopyEngine
     /// se canceló o está a punto de acabar): entonces el llamador lo deja para la tanda
     /// siguiente, como antes.
     /// </summary>
-    /// <summary>
-    /// Carpetas de los elementos añadidos con la copia en marcha. No entran en la cola, pero hacen
-    /// falta para que sus archivos hereden la carpeta de destino propia (RootFor sube por ellas).
-    /// </summary>
-    private readonly Dictionary<Guid, TransferItem> _extraParents = new();
-
     public bool TryAppend(IReadOnlyList<TransferItem> nuevos, OperationType fallback, IReadOnlyList<TransferItem>? padres = null)
     {
         if (!IsRunning) return false;
