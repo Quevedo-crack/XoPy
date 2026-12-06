@@ -4298,10 +4298,11 @@ public sealed partial class MainForm : Form
         }
 
         // Abre el cuadro real, elige la lista «objetivo» y pulsa «Añadir». Devuelve si salió y cuántos clics.
-        (bool visto, int clics) Ronda(TransferList objetivo, string archivo, string destinoDetectado)
+        (bool visto, int clics, string diagnostico) Ronda(TransferList objetivo, string archivo, string destinoDetectado)
         {
             var clics = 0;
             var visto = false;
+            var diagnostico = string.Empty;
             var ticks = 0;
             var temporizador = new System.Windows.Forms.Timer { Interval = 300 };
             temporizador.Tick += (_, _) =>
@@ -4323,6 +4324,9 @@ public sealed partial class MainForm : Form
                 var botonAñadir = controles.OfType<Button>()
                     .FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
                 if (radio is not null) radio.Checked = true;
+                diagnostico = "opciones=" + string.Join(" ¦ ", controles.OfType<RadioButton>().Select(rb => rb.Text))
+                    + " || botones=" + string.Join(" ¦ ", controles.OfType<Button>().Select(b => b.Text))
+                    + " || buscado=" + objetivo.DisplayName;
                 if (botonAñadir is not null)
                 {
                     clics++;
@@ -4345,7 +4349,7 @@ public sealed partial class MainForm : Form
                 temporizador.Dispose();
             }
             Pump(300);
-            return (visto, clics);
+            return (visto, clics, diagnostico);
         }
 
         var testAntes = _listDecisionForTest;
@@ -4370,7 +4374,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { Path.Combine(origen, "a01.bin") }, askDestination: false));
 
             // RONDA 1: elegir B (en espera).
-            var (visto1, clics1) = Ronda(listaB, nuevo1, destB);
+            var (visto1, clics1, _) = Ronda(listaB, nuevo1, destB);
             var enB1 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
             var enA1 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
             report.Add($"dialogo_real_B_visto={visto1},clics={clics1},en_B={enB1},en_A={enA1}");
@@ -4383,7 +4387,7 @@ public sealed partial class MainForm : Form
             var bCopiandoAntes2 = EngineOf(listaB).IsRunning;
             report.Add($"antes_ronda2_A_copiando={aCopiandoAntes2},B_copiando={bCopiandoAntes2}");
             Check(aCopiandoAntes2, "la lista A dejó de copiar antes de la segunda ronda (la prueba no tiene sentido)");
-            var (visto2, clics2) = Ronda(listaA, nuevo2, destB);
+            var (visto2, clics2, _) = Ronda(listaA, nuevo2, destB);
             var enA2 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
             var enB2 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
             report.Add($"dialogo_real_A_visto={visto2},clics={clics2},en_A={enA2},en_B={enB2}");
@@ -4398,12 +4402,13 @@ public sealed partial class MainForm : Form
             var nuevo3 = Path.Combine(origen, "nuevo292.bin");
             File.WriteAllBytes(nuevo3, new byte[2048]);
             var destinoListaAntes3 = listaA.Destination;
-            var (visto3, clics3) = Ronda(listaA, nuevo3, destC);
+            var (visto3, clics3, diag3) = Ronda(listaA, nuevo3, destC);
+            report.Add($"ronda3_{diag3}");
             var item3 = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo3, StringComparison.OrdinalIgnoreCase));
             var raiz3 = item3?.DestinationRoot ?? string.Empty;
             report.Add($"pegado_otra_carpeta_visto={visto3},clics={clics3},en_A={item3 is not null}," +
                        $"destino_propio={raiz3},destino_lista={listaA.Destination}");
-            Check(visto3 && clics3 == 1, "pegar en la lista que copia desde otra carpeta no mostró el cuadro o no se pulsó «Añadir»");
+            Check(visto3 && clics3 == 1, $"pegar en la lista que copia desde otra carpeta no mostró el cuadro o no se pulsó «Añadir» (visto={visto3}, clics={clics3}; {diag3})");
             Check(item3 is not null, "el archivo pegado desde otra carpeta no entró en la lista que copia");
             Check(string.Equals(raiz3, destC, StringComparison.OrdinalIgnoreCase),
                 $"el archivo pegado no lleva la carpeta donde se pegó (lleva «{raiz3}»)");
