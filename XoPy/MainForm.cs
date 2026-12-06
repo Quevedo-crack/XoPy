@@ -4702,6 +4702,7 @@ public sealed partial class MainForm : Form
             Check(ReferenceEquals(_tray.Icon, _baseIcon),
                 "al terminar la copia y activar el copiador, el icono de la bandeja no es el normal de XoPy (queda el de progreso)");
             Check(_percentIcon is null, "el icono de progreso de la última copia sigue guardado tras terminarla");
+            report.Add($"bandeja_normal_tras_copia={ReferenceEquals(_tray.Icon, _baseIcon)},progreso_guardado={_percentIcon is not null}");
         }
         finally
         {
