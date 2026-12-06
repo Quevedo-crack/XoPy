@@ -4281,8 +4281,8 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(origen);
         Directory.CreateDirectory(destA);
         Directory.CreateDirectory(destB);
-        // 20 × 2 MiB con freno de 1 MiB/s: la copia de A dura de sobra para las dos rondas.
-        for (var n = 1; n <= 20; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[2 * 1024 * 1024]);
+        // 40 × 3 MiB con freno de 1 MiB/s: la copia de A dura más que las tres rondas.
+        for (var n = 1; n <= 40; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[3 * 1024 * 1024]);
         var nuevo1 = Path.Combine(origen, "nuevo290.bin");
         var nuevo2 = Path.Combine(origen, "nuevo291.bin");
         File.WriteAllBytes(nuevo1, new byte[2048]);
@@ -4404,6 +4404,9 @@ public sealed partial class MainForm : Form
             Directory.CreateDirectory(destC);
             var nuevo3 = Path.Combine(origen, "nuevo292.bin");
             File.WriteAllBytes(nuevo3, new byte[2048]);
+            var aCopiandoAntes3 = EngineOf(listaA).IsRunning;
+            report.Add($"antes_ronda3_A_copiando={aCopiandoAntes3}");
+            Check(aCopiandoAntes3, "la lista A dejó de copiar antes de la tercera ronda (la prueba no tiene sentido)");
             var destinoListaAntes3 = listaA.Destination;
             var (visto3, clics3, diag3) = Ronda(listaA, nuevo3, destC);
             report.Add($"ronda3_{diag3}");
