@@ -4556,6 +4556,8 @@ public sealed partial class MainForm : Form
         var dX = Path.Combine(raiz, "dX");
         var dY = Path.Combine(raiz, "dY");
         var dZ = Path.Combine(raiz, "dZ");
+        var dM = Path.Combine(raiz, "dM");
+        Directory.CreateDirectory(dM);
         Directory.CreateDirectory(dirB);
         Directory.CreateDirectory(dX);
         Directory.CreateDirectory(dY);
@@ -4568,6 +4570,10 @@ public sealed partial class MainForm : Form
         File.WriteAllBytes(c, new byte[1024]);
         File.WriteAllBytes(s, new byte[1024]);
         File.WriteAllBytes(n, new byte[1024]);
+        var mv = Path.Combine(origen, "mv.bin");
+        File.WriteAllBytes(mv, new byte[1024]);
+        // Un CORTE con destino propio: debe salir de su origen y llegar a dM, no a la carpeta de la lista.
+        var mvItem = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, RequestedOperation = OperationType.Move, SourcePath = mv, RelativePath = "mv.bin", SizeBytes = 1024, DestinationRoot = dM, State = ItemState.Pending };
 
         var grandeItem = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = grande, RelativePath = "grande.bin", SizeBytes = 24 * 1024 * 1024, State = ItemState.Pending };
         var engine = new CopyEngine();
@@ -4589,7 +4595,7 @@ public sealed partial class MainForm : Form
         var hijo = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = c, RelativePath = Path.Combine("carpB", "c.bin"), SizeBytes = 1024, ParentId = carpeta.Id, Depth = 1, State = ItemState.Pending };
         var suelto = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = s, RelativePath = "s.bin", SizeBytes = 1024, DestinationRoot = dZ, State = ItemState.Pending };
         var deLista = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = n, RelativePath = "n.bin", SizeBytes = 1024, State = ItemState.Pending };
-        var aniadido = started && engine.IsRunning && engine.TryAppend(new[] { hijo, suelto, deLista }, OperationType.Copy, new[] { carpeta });
+        var aniadido = started && engine.IsRunning && engine.TryAppend(new[] { hijo, suelto, deLista, mvItem }, OperationType.Copy, new[] { carpeta });
 
         var fin = Environment.TickCount64;
         while (started && engine.IsRunning && Environment.TickCount64 - fin < 90000) System.Threading.Thread.Sleep(50);
@@ -4598,12 +4604,17 @@ public sealed partial class MainForm : Form
         var sEnZ = File.Exists(Path.Combine(dZ, "s.bin"));
         var sEnX = File.Exists(Path.Combine(dX, "s.bin"));
         var nEnX = File.Exists(Path.Combine(dX, "n.bin"));
-        report.Add($"anadir_destinos=inicio:{started},anadido:{aniadido},carpeta_en_destino_propio:{enY},carpeta_en_lista:{enX},suelto_en_destino_propio:{sEnZ},suelto_en_lista:{sEnX},sin_destino_en_lista:{nEnX}");
+        var mvEnM = File.Exists(Path.Combine(dM, "mv.bin"));
+        var mvEnX = File.Exists(Path.Combine(dX, "mv.bin"));
+        var mvQuedaEnOrigen = File.Exists(mv);
+        report.Add($"anadir_destinos=inicio:{started},anadido:{aniadido},carpeta_en_destino_propio:{enY},carpeta_en_lista:{enX},suelto_en_destino_propio:{sEnZ},suelto_en_lista:{sEnX},sin_destino_en_lista:{nEnX},corte_en_destino_propio:{mvEnM},corte_en_lista:{mvEnX},corte_origen_queda:{mvQuedaEnOrigen}");
         Check(started, "la copia de prueba no arrancó");
         Check(aniadido, "con la copia en marcha, el motor no aceptó lo añadido");
         Check(enY && !enX, $"un archivo de una carpeta con destino propio no fue a ese destino (en el propio: {enY}, en la lista: {enX})");
         Check(sEnZ && !sEnX, $"un archivo con destino propio no fue a ese destino (en el propio: {sEnZ}, en la lista: {sEnX})");
         Check(nEnX, "un archivo sin destino propio no fue a la carpeta de la lista");
+        Check(mvEnM && !mvEnX, $"un CORTE con destino propio no llegó a su destino (en el propio: {mvEnM}, en la lista: {mvEnX})");
+        Check(!mvQuedaEnOrigen, "el origen del corte no se borró al terminar de moverlo");
     }
 
     private void RunPerItemRoot285(string folder, List<string> report, Action<bool, string> Check)

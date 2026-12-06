@@ -3853,7 +3853,8 @@ public sealed partial class MainForm
                     leaf.Error = "El archivo de origen ya no existe (se movió o se borró). Añádelo de nuevo.";
                     continue;
                 }
-                var expected = Path.Combine(destination, leaf.RelativePath);
+                // Con carpeta propia, lo que cuenta es esa carpeta, no la de la lista.
+                var expected = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destination : leaf.DestinationRoot, leaf.RelativePath);
                 if (string.Equals(leaf.DestinationPath, expected, StringComparison.OrdinalIgnoreCase) && File.Exists(expected))
                 {
                     skippedAlreadyThere++;
