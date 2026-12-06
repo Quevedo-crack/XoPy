@@ -4286,6 +4286,7 @@ public sealed partial class MainForm : Form
             RunPerItemRoot285(folder, report, Check);
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
             RunFullScreenButton290(report, Check);
+            RunHistorialDiag285(report);
         }
         catch (Exception ex)
         {
@@ -4473,6 +4474,41 @@ public sealed partial class MainForm : Form
             }
             catch { }
         }
+    }
+
+    /// <summary>
+    /// Diagnóstico (2.8.5): busca en el árbol de controles todo lo que diga «istorial» y todo lo
+    /// visible dentro del panel TRABAJOS, con tipo, texto, posición y padre. Sirve para localizar el
+    /// «Historial» que aparece duplicado en la captura del informe (los datos salen en CI).
+    /// </summary>
+    private void RunHistorialDiag285(List<string> report)
+    {
+        var lineas = new List<string>();
+        void Elemento(ToolStripItem item, string ruta)
+        {
+            if ((item.Text ?? string.Empty).Contains("istorial") || (item.ToolTipText ?? string.Empty).Contains("istorial"))
+                lineas.Add($"{item.GetType().Name} text='{item.Text}' vis={item.Visible} bounds={item.Bounds} ruta={ruta}");
+            if (item is ToolStripDropDownItem dropDown)
+                foreach (ToolStripItem sub in dropDown.DropDownItems) Elemento(sub, ruta + ">" + item.Text);
+        }
+        void Visitar(Control padre, string ruta, bool enPanel)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                var nombre = hijo.GetType().Name + (string.IsNullOrEmpty(hijo.Name) ? string.Empty : "#" + hijo.Name);
+                var ruta2 = ruta + ">" + nombre;
+                var dentro = enPanel || ReferenceEquals(hijo, _jobsPanel);
+                var texto = (hijo.Text ?? string.Empty) + " " + (hijo.AccessibleName ?? string.Empty);
+                if (texto.Contains("istorial") || (dentro && hijo.Visible))
+                    lineas.Add($"{nombre} text='{hijo.Text}' acc='{hijo.AccessibleName}' vis={hijo.Visible} bounds={hijo.Bounds} padre={padre.GetType().Name}");
+                if (hijo is ToolStrip strip)
+                    foreach (ToolStripItem item in strip.Items) Elemento(item, ruta2);
+                Visitar(hijo, ruta2, dentro);
+            }
+        }
+        Visitar(this, "form", false);
+        report.Add($"diag_hist_lineas={lineas.Count}");
+        foreach (var linea in lineas.Take(25)) report.Add("diag_hist=" + linea);
     }
 
     /// <summary>

@@ -802,6 +802,18 @@ jobs:
           }
           $lineas | Set-Content SHA256.txt -Encoding utf8
 
+      # Con el paquete alternativo (carpeta) y las huellas SHA-256 en los artefactos del PR,
+      # no solo en la release: así se puede comprobar la descarga y hay plan B si el
+      # ejecutable único no arranca.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XoPy-Alternativa-y-SHA256-win-x64
+          path: |
+            XoPy-portable-carpeta-win-x64.zip
+            SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publicar en GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         shell: pwsh
