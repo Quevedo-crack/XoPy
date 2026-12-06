@@ -4284,7 +4284,8 @@ public sealed partial class MainForm : Form
 
             _settings.ReplaceWindowsCopier = true;
             ApplyTrayCopierIcon();
-            Check(ReferenceEquals(_tray.Icon, _baseIcon), "al activar el copiador el icono de la bandeja no vuelve al normal");
+            // Lo normal es el icono de progreso si hay una copia, o el base si no la hay.
+            Check(ReferenceEquals(_tray.Icon, _percentIcon ?? _baseIcon), "al activar el copiador el icono de la bandeja no vuelve al normal");
         }
         finally
         {
