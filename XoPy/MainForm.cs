@@ -4282,6 +4282,7 @@ public sealed partial class MainForm : Form
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
             RunNativeMaximize290(report, Check);
             RunAppendRoots290(report, Check);
+            RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
         }
@@ -4583,6 +4584,80 @@ public sealed partial class MainForm : Form
             WindowState = FormWindowState.Normal;
             Pump(200);
             ApplyCompactView(compactaAntes, persist: false);
+        }
+    }
+
+    /// <summary>
+    /// Prueba del CORTE ARRASTRADO con la lista COPIANDO y con OTRO destino elegido: el archivo cortado
+    /// debe llegar a su destino propio, salir de su origen y NO aparecer en la carpeta de la lista.
+    /// Va por el camino real de arrastre (DropIntoCopier → HandleExternalFiles).
+    /// </summary>
+    private void RunCutOwnDestination290(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote290-corte");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dB = Path.Combine(raiz, "dB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var preguntarAntes = _settings.AskWhenBusy;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        TransferList? respuestaLista = null;
+        _listDecisionForTest = (files, detected, move) =>
+        {
+            if (respuestaLista is null) return null;
+            return (respuestaLista, false);
+        };
+        var planPedido = 0;
+        // Corte (Mover) a OTRA carpeta, por elemento: es lo que elige el usuario en el cuadro.
+        _dropPlanForTest = (lista, mover) => { planPedido++; return (true, dB, lista, true); };
+        _settings.AskWhenBusy = true;
+        var listaA = (TransferList?)null;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            // Copia larga en marcha (límite de velocidad para que dure mientras se suelta el archivo).
+            _settings.SpeedLimitMiB = 1;
+            for (var i = 1; i <= 8; i++) File.WriteAllBytes(Path.Combine(origen, $"g{i:00}.bin"), new byte[1024 * 1024]);
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 15000);
+
+            var cortado = Path.Combine(raiz, "cortado290.bin");
+            File.WriteAllBytes(cortado, new byte[2048]);
+            respuestaLista = listaA;
+            WaitForQueueTask(DropIntoCopier(new[] { cortado }, move: true));
+
+            var enDestinoPropio = Path.Combine(dB, "cortado290.bin");
+            var llego = WaitUntil(() => File.Exists(enDestinoPropio), 90000);
+            var quedaEnOrigen = File.Exists(cortado);
+            var enLista = File.Exists(Path.Combine(dA, "cortado290.bin"));
+            report.Add($"corte_arrastre_destino_propio=planes:{planPedido},llego:{llego},queda_en_origen:{quedaEnOrigen},en_lista:{enLista}");
+            Check(planPedido >= 1, "al soltar el corte no se preguntó el destino");
+            Check(llego, "el corte arrastrado con la lista copiando no llegó a su destino propio");
+            Check(!enLista, "el corte arrastrado fue también a la carpeta de la lista (se ignoró el destino elegido)");
+            Check(!quedaEnOrigen || !llego, "el origen del corte no se borró");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
+            }
+            _settings.SpeedLimitMiB = frenoAntes;
+            _settings.AskWhenBusy = preguntarAntes;
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
         }
     }
 
