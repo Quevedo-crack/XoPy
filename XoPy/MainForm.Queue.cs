@@ -100,9 +100,11 @@ public sealed partial class MainForm
         var list = _activeList;
         if (list is null || !IsListRunning(list))
         {
-            await AddPathsAsync(paths);
-            // Lista DETENIDA: añadir es pedir que se copie. Se reanuda sola (lo cancelado vuelve a pendiente).
-            if (list is not null && list.Detenida && _activeList == list && !IsListRunning(list))
+            // Lista DETENIDA: ya tiene su destino, así que no se vuelve a preguntar la carpeta. Añadir
+            // es pedir que se copie: lo cancelado vuelve a pendiente y la lista se reanuda sola.
+            var detenida = list is not null && list.Detenida;
+            await AddPathsAsync(paths, askDestination: !detenida);
+            if (detenida && _activeList == list && !IsListRunning(list))
                 ResumeStoppedList();
             return;
         }
