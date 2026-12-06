@@ -859,12 +859,12 @@ public sealed class CopyEngine
             // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
             // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
             // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
-            if (Storage.IsRemovable(destination)) return Math.Min(requested, 1);
+            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
             if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
 
             var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
             var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source)) return Math.Min(requested, 2);
+            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
             return requested;
         }
         catch { return 2; }
@@ -2931,6 +2931,67 @@ public static class Storage
         catch { return false; }
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> UsbCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// true si el disco de esa ruta va por bus USB. Un disco USB externo casi siempre sale como
+    /// «fijo» (no «extraíble»), así que la comprobación de DriveType no lo veía: copiaba con varios
+    /// hilos y era más lento que con uno. Aquí se pregunta el tipo de bus de verdad.
+    /// </summary>
+    public static bool IsUsbBus(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            return UsbCache.GetOrAdd(root, ProbeUsb);
+        }
+        catch { return false; }
+    }
+
+    private static bool ProbeUsb(string root)
+    {
+        try
+        {
+            var letter = root.TrimEnd('\\');
+            if (letter.Length < 2) return false;
+            using var handle = NativeMethods.CreateFileW("\\\\.\\" + letter, 0,
+                NativeMethods.FileShareAll, IntPtr.Zero, NativeMethods.OpenExisting, 0, IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+
+            var query = new NativeMethods.StoragePropertyQuery
+            {
+                PropertyId = NativeMethods.StorageDeviceProperty,
+                QueryType = NativeMethods.PropertyStandardQuery,
+                AdditionalParameters = new byte[1]
+            };
+            var querySize = Marshal.SizeOf<NativeMethods.StoragePropertyQuery>();
+            const int resultSize = 1024;
+            var queryPtr = Marshal.AllocHGlobal(querySize);
+            var resultPtr = Marshal.AllocHGlobal(resultSize);
+            try
+            {
+                Marshal.StructureToPtr(query, queryPtr, false);
+                for (var i = 0; i < resultSize; i += 4) Marshal.WriteInt32(resultPtr, i, 0);
+                var ok = NativeMethods.DeviceIoControl(handle, NativeMethods.IoctlStorageQueryProperty,
+                    queryPtr, (uint)querySize, resultPtr, (uint)resultSize, out _, IntPtr.Zero);
+                if (!ok) return false;
+                // STORAGE_DEVICE_DESCRIPTOR: el campo BusType va en el desplazamiento 28.
+                var busType = Marshal.ReadInt32(resultPtr, 28);
+                var usb = busType == NativeMethods.BusTypeUsb;
+                FileLog.Write($"Unidad {root}: bus {busType}{(usb ? " (USB: de uno en uno)" : string.Empty)}.");
+                return usb;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(queryPtr);
+                Marshal.FreeHGlobal(resultPtr);
+            }
+        }
+        catch { return false; }
+    }
+
     private static bool Probe(string root)
     {
         try
@@ -2998,6 +3059,8 @@ internal static class NativeMethods
     // ── Saber si una unidad es mecánica o de estado sólido ──────────────────────────
     public const uint IoctlStorageQueryProperty = 0x002D1400;
     public const uint StorageDeviceSeekPenaltyProperty = 7;
+    public const uint StorageDeviceProperty = 0;
+    public const int BusTypeUsb = 7;
     public const uint PropertyStandardQuery = 0;
 
     [StructLayout(LayoutKind.Sequential)]
