@@ -409,9 +409,19 @@ jobs:
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
+          # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo
+          # son 50 como máximo y los avisos de «Arreglos» las agotan).
+          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'boton_max*' }) -join ' | '
+          if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Arreglos::" + (($lines -join ' | ') -replace '%','%25'))
+          # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.
+          $texto = $lines -join ' | '
+          $trozo = 3500
+          for ($i = 0; $i -lt $texto.Length; $i += $trozo) {
+            $parte = $texto.Substring($i, [Math]::Min($trozo, $texto.Length - $i)) -replace '%','%25'
+            Write-Host ("::notice title=Arreglos " + ([int]($i / $trozo) + 1) + "::" + $parte)
+          }
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
 
@@ -432,6 +442,40 @@ jobs:
           Write-Host ("::notice title=Operación mixta::" + (($lines -join ' | ') -replace '%','%25'))
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Operación mixta::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
+
+      # Cola viva: un archivo añadido al principio de una lista que copia se copia en cuanto
+      # hay hueco (no al terminar la tanda). Sin ese arreglo esta prueba falla.
+      - name: Probar cola viva (archivo puesto al principio mientras la lista copia)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-cola-viva.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cola-viva', $report) -PassThru
+          if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'La prueba de cola viva no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de cola viva no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Cola viva::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cola viva::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de cola viva falló: $($lines -join ' | ')" }
+
+      # Despliegue: plegar y desplegar carpetas en una lista de 22.000 filas debe dejar la lista
+      # igual que una reconstrucción completa (y se usa el camino parcial, que es el que no congela).
+      - name: Probar despliegue de carpetas en lista grande
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-desplegar.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-desplegar', $report) -PassThru
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de despliegue no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de despliegue no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Despliegue::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
       # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
@@ -761,6 +805,18 @@ jobs:
             }
           }
           $lineas | Set-Content SHA256.txt -Encoding utf8
+
+      # Con el paquete alternativo (carpeta) y las huellas SHA-256 en los artefactos del PR,
+      # no solo en la release: así se puede comprobar la descarga y hay plan B si el
+      # ejecutable único no arranca.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XoPy-Alternativa-y-SHA256-win-x64
+          path: |
+            XoPy-portable-carpeta-win-x64.zip
+            SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publicar en GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
