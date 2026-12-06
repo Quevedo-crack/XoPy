@@ -5741,7 +5741,10 @@ public sealed partial class MainForm
                 };
                 _jobTrays[list.Id] = icon;
             }
-            var state = $"{percent}:{paused}:{error}:{number}/{total}";
+            // Con el copiador desactivado, el icono de cada copia también va apagado (y se repinta
+            // al volver a activarlo: el estado de «activo» forma parte de la clave).
+            var activo = _settings.ReplaceWindowsCopier;
+            var state = $"{percent}:{paused}:{error}:{number}/{total}:{activo}";
             if (_jobTrayState.TryGetValue(list.Id, out var before) && string.Equals(before, state, StringComparison.Ordinal))
             {
                 icon.Visible = true;
@@ -5749,8 +5752,17 @@ public sealed partial class MainForm
             }
             _jobTrayState[list.Id] = state;
             var previous = icon.Icon;
-            icon.Icon = Icons.ProgressIcon(percent, _settings.DarkTheme, paused, error, percent >= 100,
+            var progreso = Icons.ProgressIcon(percent, _settings.DarkTheme, paused, error, percent >= 100,
                 total > 1 ? number : 0);
+            if (activo)
+            {
+                icon.Icon = progreso;
+            }
+            else
+            {
+                icon.Icon = TrayIcons.Disabled(progreso);
+                try { progreso.Dispose(); } catch { }
+            }
             icon.Text = Trim63($"XoPy — copia {number}: {percent} %" + (paused ? " · en pausa" : string.Empty));
             icon.Visible = true;
             try { previous?.Dispose(); } catch { }
