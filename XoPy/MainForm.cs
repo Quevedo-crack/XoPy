@@ -2226,6 +2226,7 @@ public sealed partial class MainForm : Form
         _listMenu.Items.Add(new ToolStripSeparator());
         _listMenu.Items.Add("Quitar de la lista (Supr)", null, (_, _) => RemoveSelected());
         _listMenu.Items.Add("Reintentar los fallidos", null, (_, _) => RetryFailed());
+        _listMenu.Items.Add("Volver a copiar los finalizados seleccionados", null, (_, _) => RequeueSelectedFinished());
         _listMenu.Items.Add(new ToolStripSeparator());
         // Ordenar desde el propio menú del botón derecho, con LAS MISMAS opciones que el
         // menú Cola y el botón «Ordenar» de la lista (ver FillSortItems).

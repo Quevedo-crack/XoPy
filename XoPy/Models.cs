@@ -178,6 +178,9 @@ public sealed class HistoryEntry
     /// </summary>
     public List<string> Finished { get; set; } = new();
 
+    /// <summary>Orígenes que tenían algún archivo con error al terminar (2.8.4).</summary>
+    public List<string> Failed { get; set; } = new();
+
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 

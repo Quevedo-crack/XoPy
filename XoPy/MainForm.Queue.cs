@@ -2757,6 +2757,39 @@ public sealed partial class MainForm
         SetStatus("Lista vacía.");
     }
 
+    /// <summary>
+    /// Trae de vuelta a la cola los archivos FINALIZADOS que estén seleccionados, para copiarlos
+    /// otra vez. Con la lista copiando no se tocan: se pide pausar o esperar al final, para no
+    /// alterar la tanda que está en marcha.
+    /// </summary>
+    private void RequeueSelectedFinished()
+    {
+        var finalizados = SelectedItems().Where(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed).ToList();
+        if (finalizados.Count == 0)
+        {
+            SetStatus("Selecciona archivos finalizados para volver a ponerlos en la cola.");
+            return;
+        }
+        if (_activeList is not null && IsListRunning(_activeList))
+        {
+            SetStatus("La lista está copiando: pausa la copia o espera a que termine para volver a encolar.");
+            return;
+        }
+        foreach (var item in finalizados)
+        {
+            item.State = ItemState.Pending;
+            item.Error = null;
+            item.TransferredBytes = 0;
+            item.HashSource = null;
+            item.HashTarget = null;
+        }
+        SyncRows();
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+        SetStatus($"{Format.Files(finalizados.Count)} de vuelta en la cola para copiarlos otra vez.");
+    }
+
     private void RetryFailed()
     {
         var failed = _items.Where(item => item.State is ItemState.Failed or ItemState.Cancelled or ItemState.Skipped).ToList();
@@ -4385,7 +4418,8 @@ public sealed partial class MainForm
                 $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
                 $"{(entry.Stopped ? "se detuvo" : "quedó a medias")}.",
                 $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
-                $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}\n\n" +
+                $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}" +
+                (entry.Failed.Count > 0 ? $"\nCon error: {string.Join(", ", entry.Failed.Take(5).Select(ruta => Path.GetFileName(ruta)))}{(entry.Failed.Count > 5 ? "…" : string.Empty)}" : string.Empty) + "\n\n" +
                 "· Tal como quedó: lo copiado va a Finalizados y lo que faltaba, a Pendientes.\n" +
                 "· La lista inicial: todo el origen otra vez en la cola.",
                 new[] { "Tal como quedó", "La lista inicial", "Cancelar" });
@@ -4958,6 +4992,13 @@ public sealed partial class MainForm
             return hijos.Count > 0 && hijos.All(hijo => hijo.State == ItemState.Completed);
         }).Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _runSources.Remove(finishedList?.Id ?? Guid.Empty);
+        // Orígenes con algún archivo en ERROR: el historial los guarda para que al devolver la
+        // copia se sepa cuáles fallaron (vuelven a Pendientes, no a Finalizados).
+        var conError = tops.Where(item =>
+        {
+            if (item.Kind != ItemKind.Folder) return item.State == ItemState.Failed;
+            return DescendantsWith(childIndexDeLaLista, item).Any(hijo => hijo.Kind == ItemKind.File && hijo.State == ItemState.Failed);
+        }).Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         // ¿ESTA LISTA LA PARÓ EL USUARIO? Se mira (y se tacha de la lista de paradas) UNA
         // sola vez: hace falta dos veces más abajo —para apuntarlo en el Historial y para
         // decidir si la lista se archiva— y si se consultara otra vez ya no estaría.
@@ -4977,6 +5018,7 @@ public sealed partial class MainForm
             // puede DEVOLVER A TRABAJOS y seguir donde se dejó.
             Sources = sourcesDeLaTanda,
             Finished = terminados,
+            Failed = conError,
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
             Stopped = laParoElUsuario,
