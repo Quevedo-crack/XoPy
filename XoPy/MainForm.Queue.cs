@@ -101,6 +101,9 @@ public sealed partial class MainForm
         if (list is null || !IsListRunning(list))
         {
             await AddPathsAsync(paths);
+            // Lista DETENIDA: añadir es pedir que se copie. Se reanuda sola (lo cancelado vuelve a pendiente).
+            if (list is not null && list.Detenida && _activeList == list && !IsListRunning(list))
+                ResumeStoppedList();
             return;
         }
         var plan = AskDropDestinationAndOperation(list, move: false);
@@ -613,6 +616,7 @@ public sealed partial class MainForm
             var scans = new List<Task>();
             var files = new List<TransferItem>();
             var yaEstaban = 0;
+            var reencolados = 0;
 
             foreach (var raw in paths)
             {
@@ -623,10 +627,25 @@ public sealed partial class MainForm
                     if (path.Length == 0) continue;
                     // Un archivo cortado puede entrar aunque el mismo ya esté COPIÁNDOSE en la lista
                     // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
-                    if (_items.Any(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
-                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy)))
+                    var existente = _items.FirstOrDefault(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
+                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy));
+                    if (existente is not null)
                     {
-                        // Antes se descartaba en silencio: «no hace nada». Ahora se dice.
+                        // Lo que se quedó sin copiar (cancelado por una parada o fallido) vuelve a la cola al añadirlo otra vez. Antes se decía «ya estaba» y no pasaba nada:
+                        // tras detener, volver a pegarlo no copiaba ni añadía nada.
+                        // Solo archivos cancelados (parada) o fallidos. Lo pendiente ya está en cola; lo omitido
+                        // puede ser «ya está en ese destino», y una carpeta vuelve con sus archivos, no sola.
+                        var sinCopiar = existente.Kind == ItemKind.File
+                                        && existente.State is ItemState.Cancelled or ItemState.Failed;
+                        if (sinCopiar && !IsListRunning(_activeList))
+                        {
+                            existente.State = ItemState.Pending;
+                            existente.TransferredBytes = 0;
+                            existente.Error = null;
+                            existente.CopiedTargets = null;
+                            reencolados++;
+                            continue;
+                        }
                         yaEstaban++;
                         continue;
                     }
@@ -681,6 +700,16 @@ public sealed partial class MainForm
                 // carpeta en la lista lo añadido salía arriba del todo, sobre todo al añadir con una
                 // copia en marcha. El que añade va detrás de lo que ya hay; el orden se cambia a mano.
                 _items.AddRange(files);
+            }
+
+            if (reencolados > 0 && files.Count == 0 && scans.Count == 0)
+            {
+                RebuildRows();
+                UpdateFooter();
+                UpdateButtons();
+                SetStatus(reencolados == 1
+                    ? "Ese archivo vuelve a la cola para copiarse."
+                    : $"{Format.Files(reencolados)} vuelven a la cola para copiarse.");
             }
 
             if (files.Count == 0 && scans.Count == 0 && yaEstaban > 0)

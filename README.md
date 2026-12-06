@@ -151,6 +151,13 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.5
+
+- **«Añadir» con la copia en marcha usa el destino elegido.** Con «Otro destino», el archivo va a esa carpeta y no a la de la lista. Cada elemento lleva su destino y su acción (copiar o cortar), y en la misma lista se mezclan orígenes y destinos.
+- **Tras Detener, volver a añadir funciona.** Un archivo que se quedó sin copiar vuelve a la cola al añadirlo otra vez, sin duplicarse. Pegar o arrastrar a la ventana con la lista detenida la reanuda y copia lo nuevo.
+- **Arrastrar y pegar tras Detener.** Antes no hacían nada; ahora se copian (o se cortan, si se eligió cortar).
+- **Versión 2.8.5** en el ejecutable, el instalador y los metadatos (`2.8.5.0`).
+
 ## Novedades de la versión 2.8.4
 
 - **Arrastrar con lista abierta: destino y copiar o cortar.** Tras elegir la lista, XoPy pregunta el destino (el mismo de la lista u otro) y después si copiar o cortar. Antes añadía con el destino de la lista y sin preguntar.
