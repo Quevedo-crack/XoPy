@@ -58,6 +58,13 @@ public sealed class TransferItem
     public string SourcePath { get; set; } = string.Empty;
     public string RelativePath { get; set; } = string.Empty;
     public string DestinationPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Carpeta de destino PROPIA de este elemento (2.8.4). Lo que se añade a una lista que ya copia
+    /// con otro destino va a esta carpeta, sin cambiar la de la lista. Si está vacía, manda la
+    /// carpeta de su carpeta padre o, en último caso, la de la lista.
+    /// </summary>
+    public string? DestinationRoot { get; set; }
     public OperationType Operation { get; set; }
 
     /// <summary>

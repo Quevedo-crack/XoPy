@@ -1526,6 +1526,9 @@ public sealed partial class MainForm : Form
             var dest = destinoLista.Length == 0 ? "sin destino" : destinoLista;
             return $"Añadir a «{nombre}»  [{estado}]  ·  " + (same ? $"mismo destino: {dest}" : $"destino actual: {dest}");
         }
+        // Con la lista copiando o en pausa, lo añadido va a ese destino y la lista conserva el suyo.
+        if (estado is "Copiando ahora" or "En pausa")
+            return $"Añadir a «{nombre}»  [{estado}]  ·  los nuevos se copian en: {detectado} (la lista sigue en {destinoLista})";
         return $"Añadir a «{nombre}»  [{estado}]  ·  pasa a copiar en: {detectado}";
     }
 
@@ -4242,6 +4245,7 @@ public sealed partial class MainForm : Form
             RunDropFixes2830(folder, report, Check, Pump, WaitUntil);
             RunTrayFixes283(report, Check);
             RunRequeueFixes285(report, Check);
+            RunPerItemRoot285(folder, report, Check);
         }
         catch (Exception ex)
         {
@@ -4253,6 +4257,46 @@ public sealed partial class MainForm : Form
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
         try { File.WriteAllLines(reportPath, report); } catch { }
         return ok;
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.4: un elemento con carpeta PROPIA se copia a esa carpeta, y el resto a la de la
+    /// lista. Es lo que pasa al añadir con otro destino una lista que ya está copiando.
+    /// </summary>
+    private void RunPerItemRoot285(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "lote2850-destino");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dB = Path.Combine(raiz, "dB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var a = Path.Combine(origen, "a.bin");
+        var b = Path.Combine(origen, "b.bin");
+        File.WriteAllBytes(a, new byte[2048]);
+        File.WriteAllBytes(b, new byte[4096]);
+        var itemA = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = a, RelativePath = "a.bin", SizeBytes = 2048, State = ItemState.Pending };
+        var itemB = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = b, RelativePath = "b.bin", SizeBytes = 4096, State = ItemState.Pending, DestinationRoot = dB };
+        var engine = new CopyEngine();
+        var started = engine.Start(new[] { itemA, itemB }, new EngineOptions
+        {
+            Destination = dA,
+            Conflict = ConflictPolicy.Rename,
+            OnError = ErrorPolicy.Abort,
+            Parallelism = 1,
+            PreserveTimestamps = false
+        });
+        var inicio = Environment.TickCount64;
+        while (started && engine.IsRunning && Environment.TickCount64 - inicio < 30000) System.Threading.Thread.Sleep(50);
+        var ended = started && !engine.IsRunning;
+        var enA = File.Exists(Path.Combine(dA, "a.bin"));
+        var enB = File.Exists(Path.Combine(dB, "b.bin"));
+        var enAOtra = File.Exists(Path.Combine(dA, "b.bin"));
+        report.Add($"carpeta_propia_inicio={started},fin={ended},a_en_lista={enA},b_en_propia={enB},b_en_lista={enAOtra}");
+        Check(ended && enA, "el elemento sin carpeta propia no se copió a la carpeta de la lista");
+        Check(enB && !enAOtra, "el elemento con carpeta propia no se copió a su carpeta (o se copió también a la de la lista)");
     }
 
     /// <summary>
@@ -5295,7 +5339,7 @@ public sealed partial class MainForm : Form
         };
         // Destino y copiar/cortar: se queda el destino de la lista y la operación de la llamada.
         var preguntasDestino = 0;
-        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination, lista); };
+        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination, lista, false); };
         _settings.AskWhenBusy = true;
 
         string Archivo(string nombre, int kib)
@@ -5324,7 +5368,7 @@ public sealed partial class MainForm : Form
             var t3 = ListOptionText("Lista", "Preparada", "E:\\destino", string.Empty);
             report.Add($"texto_mismo={t1} | texto_otro={t2} | texto_sin_detectar={t3}");
             Check(t1.Contains("mismo destino: E:\\destino"), $"con el mismo destino el texto dice «{t1}»");
-            Check(t2.Contains("pasa a copiar en: F:\\otro"), $"con otro destino el texto dice «{t2}»");
+            Check(t2.Contains("F:\\otro") && t2.Contains("la lista sigue en E:\\destino"), $"con otro destino el texto dice «{t2}»");
             Check(t3.Contains("destino actual: E:\\destino"), $"sin destino detectado el texto dice «{t3}»");
 
             // ── 1a. Arrastrar con la lista SIN copia (con archivos sin copiar) ──
@@ -7869,23 +7913,25 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
-    private Func<TransferList, bool, (bool Move, string Destination, TransferList Target)?>? _dropPlanForTest;
+    private Func<TransferList, bool, (bool Move, string Destination, TransferList Target, bool PerItem)?>? _dropPlanForTest;
 
     /// <summary>
     /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
     /// Antes se añadía con el destino de la lista y el «copiar» de siempre, sin preguntar.
     /// Null = cancelado.
     /// </summary>
-    private (bool Move, string Destination, TransferList Target)? AskDropDestinationAndOperation(TransferList target, bool move)
+    private (bool Move, string Destination, TransferList Target, bool PerItem)? AskDropDestinationAndOperation(TransferList target, bool move)
     {
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
 
         var actual = target.Destination?.Trim() ?? string.Empty;
-        var destinoFinal = target;
+        var destino = actual;
+        var porElemento = false;
         if (actual.Length == 0)
         {
             if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
                 || string.IsNullOrWhiteSpace(target.Destination)) return null;
+            destino = target.Destination.Trim();
         }
         else
         {
@@ -7895,21 +7941,29 @@ public sealed partial class MainForm : Form
             if (donde == 2) return null;
             if (donde == 1)
             {
-                // CON LA LISTA COPIANDO, otro destino NO cambia el de la copia en marcha: va a una
-                // lista nueva con ese destino. Así la copia que sigue no cambia de carpeta a mitad.
-                var listaDestino = IsListRunning(target) ? NewSideList(string.Empty) : target;
-                if (!PromptDestinationForList(listaDestino, sayNothingIfCancelled: true)
-                    || string.IsNullOrWhiteSpace(listaDestino.Destination)) return null;
-                destinoFinal = listaDestino;
+                // Se elige la carpeta en un contenedor temporal: la lista conserva SU destino. Si la
+                // lista está copiando, lo elegido va a cada elemento nuevo (ver HandleExternalFiles).
+                var eleccion = new TransferList { Name = target.Name };
+                if (!PromptDestinationForList(eleccion, sayNothingIfCancelled: true)
+                    || string.IsNullOrWhiteSpace(eleccion.Destination)) return null;
+                destino = eleccion.Destination.Trim();
+                porElemento = IsListRunning(target);
+                if (!porElemento)
+                {
+                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
+                    target.Destination = destino;
+                    if (target == _activeList) _destination.Text = destino;
+                    UpdateTargetTab();
+                }
             }
         }
 
         var que = PromptDialog.Ask(this, _palette, move ? "¿Cortar?" : "¿Copiar o cortar?",
             "Los archivos que sueltas van a esta carpeta:",
-            $"Destino: {destinoFinal.Destination}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
+            $"Destino: {destino}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
             new[] { "Copiar", "Cortar", "Cancelar" });
         if (que is not (0 or 1)) return null;
-        return (que == 1, destinoFinal.Destination.Trim(), destinoFinal);
+        return (que == 1, destino, target, porElemento);
     }
 
     /// <summary>
@@ -8209,7 +8263,8 @@ public sealed partial class MainForm : Form
                 move = plan.Value.Move;
                 target = plan.Value.Target;
                 resolvedDestination = plan.Value.Destination;
-                changeDestination = false;   // PromptDestinationForList ya dejó el destino en la lista
+                // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
+                changeDestination = plan.Value.PerItem;
             }
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
@@ -8230,7 +8285,13 @@ public sealed partial class MainForm : Form
         // se reanude. La decisión automática ya abre una lista nueva cuando corresponde.
 
         SwitchToList(target);
-        if (changeDestination && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
+        // DESTINO DISTINTO CON LA LISTA COPIANDO: no se cambia el destino de la lista (la copia en
+        // marcha seguiría su carpeta). Lo que se añade lleva su propia carpeta, y el motor la usa.
+        var carpetaPropia = changeDestination && !string.IsNullOrEmpty(resolvedDestination)
+                            && target is not null && IsListRunning(target)
+                            && !string.Equals(target.Destination?.Trim(), resolvedDestination, StringComparison.OrdinalIgnoreCase)
+            ? resolvedDestination : null;
+        if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
@@ -8249,6 +8310,12 @@ public sealed partial class MainForm : Form
         var idsAntesDeAnadir = IdsOf(target);
         // Un corte puede entrar aunque el mismo archivo ya se esté copiando en esta lista.
         await AddPathsAsync(files, target, askDestination: false, coexistWithCopies: move);
+        if (!string.IsNullOrEmpty(carpetaPropia) && target is not null)
+        {
+            // Solo lo NUEVO lleva la carpeta elegida; lo que ya estaba en la lista sigue como estaba.
+            foreach (var nuevo in target.Items.Where(item => !idsAntesDeAnadir.Contains(item.Id)))
+                nuevo.DestinationRoot = carpetaPropia;
+        }
         if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
             PromptDestinationForList(target, sayNothingIfCancelled: true);

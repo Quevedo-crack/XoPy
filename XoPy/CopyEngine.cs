@@ -640,9 +640,35 @@ public sealed class CopyEngine
         return true;
     }
 
+    /// <summary>Índice id → elemento de la tanda, para subir por las carpetas padre. Se reemplaza entero.</summary>
+    private Dictionary<Guid, TransferItem> _byIdIndex = new();
+
+    /// <summary>Carpeta propia del elemento: la suya, la de su carpeta padre o null (= la de la lista).</summary>
+    private string? RootFor(TransferItem item)
+    {
+        var cursor = item;
+        for (var guard = 0; cursor is not null && guard < 64; guard++)
+        {
+            if (!string.IsNullOrWhiteSpace(cursor.DestinationRoot)) return cursor.DestinationRoot;
+            if (cursor.ParentId is null) return null;
+            cursor = _byIdIndex.TryGetValue(cursor.ParentId.Value, out var padre) ? padre : null;
+        }
+        return null;
+    }
+
+    /// <summary>Destinos de un elemento: su carpeta propia si la tiene; si no, los de la lista.</summary>
+    private List<string> DestinationsFor(TransferItem item, EngineOptions options)
+    {
+        var propia = RootFor(item);
+        return string.IsNullOrWhiteSpace(propia) ? DestinationList(options) : new List<string> { propia };
+    }
+
     /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
     private void RebuildSiblingIndexLocked()
     {
+        var index = new Dictionary<Guid, TransferItem>(_current.Count);
+        foreach (var item in _current) index.TryAdd(item.Id, item);
+        _byIdIndex = index;
         var index = new Dictionary<string, List<TransferItem>>(StringComparer.OrdinalIgnoreCase);
         var moveSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in _current)
@@ -1184,7 +1210,7 @@ public sealed class CopyEngine
 
         if (item.Kind == ItemKind.DirectoryEntry)
         {
-            var destinations = DestinationList(options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+            var destinations = DestinationsFor(item, options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
             if (destinations.Count == 0) throw new IOException("No hay ninguna carpeta de destino.");
             foreach (var destination in destinations)
             {
@@ -1209,7 +1235,7 @@ public sealed class CopyEngine
         var source = Path.GetFullPath(item.SourcePath);
         if (!File.Exists(source)) throw new FileNotFoundException("No se encontró el archivo: " + source, source);
 
-        var destinations = DestinationList(options);
+        var destinations = DestinationsFor(item, options);
         if (destinations.Count == 0 && !string.IsNullOrWhiteSpace(item.DestinationPath))
         {
             var folder = Path.GetDirectoryName(item.DestinationPath);
@@ -2156,7 +2182,7 @@ public sealed class CopyEngine
         var algorithm = options.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : options.Verify;
         if (!File.Exists(source)) throw new FileNotFoundException("No se encontró el archivo: " + source, source);
 
-        var destinations = DestinationList(options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+        var destinations = DestinationsFor(item, options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
         if (destinations.Count == 0 && !string.IsNullOrWhiteSpace(item.DestinationPath))
         {
             var folder = Path.GetDirectoryName(item.DestinationPath);
