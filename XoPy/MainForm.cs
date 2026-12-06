@@ -452,6 +452,31 @@ public sealed partial class MainForm : Form
         _rootLayout.ResumeLayout(changed);
     }
 
+    private const int WmSysCommand = 0x0112;
+    private const int ScMaximize = 0xF030;
+
+    /// <summary>
+    /// Botón de maximizar de Windows (WM_SYSCOMMAND/SC_MAXIMIZE). En vista completa se quita antes
+    /// cualquier tope de tamaño que hubiera quedado de la banda, y si Windows no deja la ventana
+    /// maximizada se maximiza aquí. En vista reducida el mensaje se ignora.
+    /// </summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmSysCommand && (m.WParam.ToInt64() & 0xFFF0) == ScMaximize)
+        {
+            if (_compactView) return;
+            if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
+            base.WndProc(ref m);
+            if (!_compactView && WindowState != FormWindowState.Maximized)
+            {
+                try { WindowState = FormWindowState.Maximized; }
+                catch { }
+            }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
     private void ApplyCompactView(bool compact, bool persist)
     {
         _compactView = compact;
@@ -598,7 +623,9 @@ public sealed partial class MainForm : Form
             MaximumSize = Size.Empty;
             if (estabaMaximizada) WindowState = FormWindowState.Maximized;
         }
-        if (!MaximizeBox) MaximizeBox = true;
+        // Botón de maximizar de la ventana: APAGADO en la vista reducida (la banda no se maximiza) y
+        // ENCENDIDO en la vista completa.
+        MaximizeBox = !compact;
 
         // Ya en ventana normal y con los topes puestos: la banda se coloca donde estaba la
         // ventana grande. Esto se hace SIEMPRE que se venía de maximizado, se guarde el
@@ -4482,9 +4509,10 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
-    /// Prueba de 2.8.5: el botón de maximizar de Windows (el de la barra del título) deja la ventana
-    /// maximizada con TODO el contenido dentro, también desde la vista reducida, y la vista reducida
-    /// pasa a completa. Mide el borde inferior del contenido visible.
+    /// Prueba del botón de maximizar de Windows, con el MENSAJE REAL (WM_SYSCOMMAND/SC_MAXIMIZE) y no
+    /// asignando WindowState por código. Vista reducida: el botón está apagado y no maximiza. Vista
+    /// completa con la lista visible: maximiza y el contenido llega al borde. Informa de los límites de
+    /// tamaño para que, si falla, el informe diga por qué.
     /// </summary>
     private void RunNativeMaximize290(List<string> report, Action<bool, string> Check)
     {
@@ -4508,31 +4536,43 @@ public sealed partial class MainForm : Form
             }
             return mayor;
         }
+        void BotonMaximizar()
+        {
+            SendMessage(Handle, WmSysCommand, new IntPtr(ScMaximize), IntPtr.Zero);
+            Pump(600);
+        }
+        string Limites() => $"min={MinimumSize.Width}x{MinimumSize.Height},max={MaximumSize.Width}x{MaximumSize.Height},botonMax={MaximizeBox},cliente={ClientSize.Width}x{ClientSize.Height}";
 
         var compactaAntes = _compactView;
         try
         {
-            ApplyCompactView(false, persist: false);
-            WindowState = FormWindowState.Normal;
-            Pump(300);
-            WindowState = FormWindowState.Maximized;
-            Pump(500);
-            var inferior = InferiorVisible(this, 0);
-            Check(WindowState == FormWindowState.Maximized, "el botón de maximizar no dejó la ventana maximizada");
-            Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
-                $"maximizada en vista completa, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
-
-            WindowState = FormWindowState.Normal;
-            Pump(300);
+            // 1) Vista reducida: el botón de maximizar debe estar apagado y no debe maximizar.
             ApplyCompactView(true, persist: false);
+            Pump(300);
+            Check(!MaximizeBox, "en la vista reducida el botón de maximizar está encendido");
+            WindowState = FormWindowState.Normal;
             Pump(200);
-            WindowState = FormWindowState.Maximized;
-            Pump(700);
-            inferior = InferiorVisible(this, 0);
-            Check(!_compactView, "maximizar desde la vista reducida no pasó a la vista completa");
+            BotonMaximizar();
+            Check(WindowState == FormWindowState.Normal, "en la vista reducida el botón de Windows maximizó la banda");
+
+            // 2) Vista completa con la lista visible: el botón debe maximizar a toda la pantalla.
+            ApplyCompactView(false, persist: false);
+            Pump(300);
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            var antes = Limites();
+            BotonMaximizar();
+            var inferior = InferiorVisible(this, 0);
+            var despues = Limites();
+            report.Add($"maximizar_vista_completa=estado:{WindowState},inferior:{inferior},antes:[{antes}],despues:[{despues}]");
+            Check(WindowState == FormWindowState.Maximized, $"en vista completa el botón de Windows no maximizó ({antes})");
             Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
-                $"maximizada desde la vista reducida, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
-            report.Add($"maximizar_nativo=estado:{WindowState},compacta:{_compactView},inferior:{inferior},alto:{ClientSize.Height}");
+                $"maximizada, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
+
+            // 3) Desde la maximizada, la vista reducida vuelve a apagar el botón.
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            report.Add($"maximizar_compacta=botonMax:{MaximizeBox}");
         }
         finally
         {

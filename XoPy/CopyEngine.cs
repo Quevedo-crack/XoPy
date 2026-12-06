@@ -577,6 +577,12 @@ public sealed class CopyEngine
             FileLog.Write($"Archivos a la vez (automático): {decided} (lo pedido era {options.Parallelism}).");
             options.Parallelism = decided;
         }
+        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations)
+            && Storage.IsSpinningDisk(options.Destinations.FirstOrDefault()))
+        {
+            FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): origen y destino en la misma unidad MECÁNICA.");
+            options.Parallelism = 1;
+        }
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -877,11 +883,28 @@ public sealed class CopyEngine
     }
 
     /// <summary>
-    /// Archivos a la vez con el modo automático. SIN RESTRICCIONES: se usa siempre lo que pidió el
-    /// usuario, sea cual sea el tipo de disco (mecánico, USB, extraíble o SSD). Antes bajaba a 1 o 2
-    /// según el disco; el usuario pidió que la velocidad no tenga ninguna limitación.
+    /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
+    /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
     /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested) => requested;
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
+    {
+        try
+        {
+            var destination = destinations.FirstOrDefault();
+            var destinationSpinning = Storage.IsSpinningDisk(destination);
+            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
+            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
+            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
+            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
+            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
+
+            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
+            var sourceSpinning = Storage.IsSpinningDisk(source);
+            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
+            return requested;
+        }
+        catch { return 2; }
+    }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
     {

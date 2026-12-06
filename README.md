@@ -161,7 +161,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Arrastre con la lista copiando.** «Otro destino» abre una lista nueva con ese destino y no cambia la carpeta de la copia en marcha.
 - **USB de uno en uno.** Un disco USB externo (aunque Windows lo marque como fijo) copia con un solo hilo, igual que una memoria extraíble. Un origen USB limita a dos.
 - **Añadir con la copia en marcha pregunta destino y acción.** Con una lista copiando o en pausa, «Añadir» pregunta la lista, el destino (el mismo u otro) y si copiar o cortar, igual que al arrastrar. Cada elemento lleva su propio destino y acción, y una carpeta con destino propio pasa ese destino a sus archivos.
-- **Maximizar con el botón de Windows funciona en vista completa y en la reducida.** Desde la vista reducida pasa a la completa y ocupa toda la pantalla; al salir de la vista reducida maximizada ya no se queda con la altura de la banda.
+- **Maximizar con el botón de Windows en la vista completa.** Con la lista visible, el botón maximiza la ventana a toda la pantalla. En la vista reducida el botón de maximizar queda apagado, como antes.
 - **Sin botón de pantalla completa.** Se quita el botón de la barra; para ocupar la pantalla se usa el botón de maximizar de la ventana.
 - **Versión 2.8.4** en el ejecutable, el instalador y los metadatos (`2.8.4.0`).
 
