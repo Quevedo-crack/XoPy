@@ -4246,6 +4246,7 @@ public sealed partial class MainForm : Form
             RunTrayFixes283(report, Check);
             RunRequeueFixes285(report, Check);
             RunPerItemRoot285(folder, report, Check);
+            RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
         }
         catch (Exception ex)
         {
@@ -4263,6 +4264,127 @@ public sealed partial class MainForm : Form
     /// Prueba de 2.8.4: un elemento con carpeta PROPIA se copia a esa carpeta, y el resto a la de la
     /// lista. Es lo que pasa al añadir con otro destino una lista que ya está copiando.
     /// </summary>
+    /// <summary>
+    /// Prueba de 2.8.5 con el CUADRO REAL (no el de prueba): dos listas, A copiando y B esperando.
+    /// Un temporizador hace de usuario: elige B en el cuadro y pulsa «Añadir a …». El archivo que
+    /// se pega debe acabar en B y no en A. Si el cuadro no sale, se cierra solo (no se cuelga).
+    /// </summary>
+    private void RunRealDialogTwoLists290(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "dialogo2listas290");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var destA = Path.Combine(raiz, "destinoA");
+        var destB = Path.Combine(raiz, "destinoB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(destA);
+        Directory.CreateDirectory(destB);
+        for (var i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(origen, $"a{i:00}.bin"), new byte[1024 * 1024]);
+        var nuevo = Path.Combine(origen, "nuevo290.bin");
+        File.WriteAllBytes(nuevo, new byte[2048]);
+
+        IEnumerable<Control> Walk(Control padre)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                yield return hijo;
+                foreach (var nieto in Walk(hijo)) yield return nieto;
+            }
+        }
+
+        var testAntes = _listDecisionForTest;
+        var preguntarAntes = _settings.AskWhenPasting;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        _listDecisionForTest = null;
+        _settings.AskWhenPasting = true;
+        _settings.SpeedLimitMiB = 1;
+        var clics = 0;
+        var dialogoVisto = false;
+        var enA = false;
+        var enB = false;
+        TransferList? listaA = null;
+        TransferList? listaB = null;
+        try
+        {
+            AddNewList(destA);
+            listaA = _activeList!;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "a*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => EngineOf(listaA).IsRunning, 15000);
+            Check(EngineOf(listaA).IsRunning, "la lista A no arrancó para la prueba del cuadro real");
+
+            AddNewList(destB);
+            listaB = _activeList!;
+            WaitForQueueTask(AddPathsAsync(new[] { Path.Combine(origen, "a01.bin") }, askDestination: false));
+
+            var ticks = 0;
+            var temporizador = new System.Windows.Forms.Timer { Interval = 300 };
+            temporizador.Tick += (_, _) =>
+            {
+                ticks++;
+                var dlg = Application.OpenForms.OfType<Form>().FirstOrDefault(f =>
+                    f.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
+                if (dlg is null)
+                {
+                    if (ticks > 60) temporizador.Stop();
+                    return;
+                }
+                dialogoVisto = true;
+                temporizador.Stop();
+                var controles = Walk(dlg).ToList();
+                var radioB = controles.OfType<RadioButton>()
+                    .FirstOrDefault(rb => rb.Text.Contains(listaB!.DisplayName, StringComparison.Ordinal));
+                var botonAñadir = controles.OfType<Button>()
+                    .FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
+                if (radioB is not null) radioB.Checked = true;
+                if (botonAñadir is not null)
+                {
+                    clics++;
+                    botonAñadir.PerformClick();
+                }
+                else
+                {
+                    dlg.Close();
+                }
+            };
+            temporizador.Start();
+            try
+            {
+                var tarea = HandleExternalFiles(new[] { nuevo }, destB, false, isPaste: true);
+                WaitForQueueTask(tarea);
+            }
+            finally
+            {
+                temporizador.Stop();
+                temporizador.Dispose();
+            }
+
+            Pump(300);
+            enB = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo, StringComparison.OrdinalIgnoreCase));
+            enA = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo, StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            report.Add($"dialogo_real_visto={dialogoVisto},clics={clics},en_B={enB},en_A={enA}");
+            Check(dialogoVisto, "el cuadro real «Hay otra copia» no salió al pegar con dos listas");
+            Check(clics == 1, $"el cuadro real no recibió exactamente un «Añadir» (clics: {clics})");
+            Check(enB && !enA, "con dos listas, «Añadir» no dejó el archivo en la lista elegida");
+
+            _listDecisionForTest = testAntes;
+            _settings.AskWhenPasting = preguntarAntes;
+            _settings.SpeedLimitMiB = frenoAntes;
+            try
+            {
+                if (listaA is not null) SwitchToList(listaA);
+                StopTransfer();
+                WaitForEngineIdle(180000);
+            }
+            catch { }
+        }
+    }
+
     private void RunPerItemRoot285(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "lote2850-destino");
