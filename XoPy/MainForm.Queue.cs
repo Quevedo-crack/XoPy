@@ -407,6 +407,7 @@ public sealed partial class MainForm
     /// </summary>
     private bool QueueIntoRunningList(TransferList target, HashSet<Guid> before, OperationType operation)
     {
+        MaterializeOwnRoots(target.Items);
         MarkAddedItems(target, before, operation);
         var nuevos = target.Items
             .Where(item => !before.Contains(item.Id) && item.State != ItemState.Completed
@@ -2256,6 +2257,32 @@ public sealed partial class MainForm
     /// dentro de la carpeta de origen. Las carpetas muestran su carpeta contenedora.
     /// </summary>
     /// <summary>
+    /// Copia a cada elemento la carpeta propia que hereda de su carpeta padre. El motor solo conoce
+    /// los padres mientras la tanda que los trae está en marcha: una tanda SIGUIENTE (la que arranca
+    /// cuando la anterior termina) no los trae, y sus archivos caían en la carpeta de la lista.
+    /// Así cada elemento lleva la suya y el motor la lee directamente. Una pasada con diccionario.
+    /// </summary>
+    private void MaterializeOwnRoots(IEnumerable<TransferItem> items)
+    {
+        var todos = items.ToList();
+        var porId = new Dictionary<Guid, TransferItem>(todos.Count);
+        foreach (var item in todos) porId.TryAdd(item.Id, item);
+        foreach (var item in todos)
+        {
+            if (!string.IsNullOrWhiteSpace(item.DestinationRoot) || item.ParentId is null) continue;
+            string? propia = null;
+            var cursor = item;
+            for (var guard = 0; cursor is not null && guard < 64; guard++)
+            {
+                if (!string.IsNullOrWhiteSpace(cursor.DestinationRoot)) { propia = cursor.DestinationRoot; break; }
+                if (cursor.ParentId is null) break;
+                cursor = porId.TryGetValue(cursor.ParentId.Value, out var padre) ? padre : null;
+            }
+            if (!string.IsNullOrWhiteSpace(propia)) item.DestinationRoot = propia;
+        }
+    }
+
+    /// <summary>
     /// Carpeta de destino propia del elemento: la suya o la de su carpeta padre (subiendo por
     /// ParentId). Null = usa la de la lista. Es la misma regla que usa el motor (RootFor).
     /// </summary>
@@ -4002,6 +4029,10 @@ public sealed partial class MainForm
             }
             catch { }
         }
+
+        // La carpeta propia se copia a cada elemento ANTES de arrancar: el motor no conoce a los
+        // padres en una tanda siguiente (ver MaterializeOwnRoots).
+        MaterializeOwnRoots(list is null ? _items : list.Items);
 
         foreach (var leaf in leaves)
         {
