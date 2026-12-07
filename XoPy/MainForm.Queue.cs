@@ -1794,6 +1794,14 @@ public sealed partial class MainForm
         // el bloqueo exterior evita que ese EndUpdate encienda el dibujo en mitad del rebuild.
         _list.BeginUpdate();
         try { RebuildRowsCore(keepVisible, preserveTopItem); }
+        catch (Exception ex)
+        {
+            // Antes un fallo aquí dejaba la lista EN BLANCO sin decir nada (los archivos seguían en
+            // la cola y solo volvían al cambiar de pestaña). Ahora queda registrado; SyncRows lo rehace.
+            FileLog.Write("Error al repintar la lista: " + ex);
+            _repaintPending = true;
+            _lastFullRepaint = 0;
+        }
         finally { _list.EndUpdate(); }
     }
 
@@ -2117,10 +2125,25 @@ public sealed partial class MainForm
     private long _lastFullRepaint;
     private bool _repaintPending;
 
+    /// <summary>Último rehacer por lista vacía con archivos en cola (con freno: una vez cada 5 s).</summary>
+    private long _lastEmptyRepair;
+
     private void SyncRows()
     {
         if (_list is null || !IsHandleCreated) return;
         RefreshFolders();
+
+        // RED DE SEGURIDAD: lista VACÍA con archivos pendientes en «En cola». Se rehace (con freno)
+        // y queda anotado en el registro, para no volver a ver la cola en blanco sin explicación.
+        if (_queueView == QueueView.Queued && _list.Items.Count == 0
+            && Environment.TickCount64 - _lastEmptyRepair > 5000
+            && _items.Any(item => item.Kind != ItemKind.Folder && ViewOf(item) == QueueView.Queued))
+        {
+            _lastEmptyRepair = Environment.TickCount64;
+            FileLog.Write("En cola: la lista salió vacía con archivos pendientes; se vuelve a pintar.");
+            _repaintPending = true;
+            _lastFullRepaint = 0;
+        }
 
         // Los archivos que terminan SALEN de la vista «En cola» y aparecen en «Finalizados»
         // en cuanto se completan, sin esperar a que acabe la copia entera.

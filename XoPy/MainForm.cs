@@ -1634,17 +1634,21 @@ public sealed partial class MainForm : Form
             new Rectangle(left + width - stateWidth, card.Y + 6, stateWidth, 18), StageColor(line.Stage),
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
-        // ── barra de avance ────────────────────────────────────────────────────────
-        var barTop = card.Y + 28;
+        // ── BARRA DE DESTINO: la carpeta de destino va DENTRO de la barra. Su relleno es el avance ──
+        var barTop = card.Y + 25;
+        const int barHeight = 16;
         using (var track = new SolidBrush(_palette.Raised))
-            graphics.FillRectangle(track, left, barTop, width, 5);
+            graphics.FillRectangle(track, left, barTop, width, barHeight);
         var fill = (int)Math.Round(width * Math.Clamp(line.Percent, 0, 100) / 100d);
         if (fill > 0)
             using (var done = new SolidBrush(line.Running
                        ? (line.Paused ? _palette.Warning : _palette.Accent)
                        : line.Stage == ListStage.ConErrores ? _palette.Danger
                        : line.Stage == ListStage.Terminada ? _palette.Success : _palette.Muted))
-                graphics.FillRectangle(done, left, barTop, fill, 5);
+                graphics.FillRectangle(done, left, barTop, fill, barHeight);
+        TextRenderer.DrawText(graphics, "→ " + line.Destination, small,
+            new Rectangle(left + 5, barTop, Math.Max(10, width - 10), barHeight), text,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
 
         // ── líneas 2 y 3: de dónde sale y a dónde va, con las cifras a la derecha ──
         void Row(int y, string path, string number, Color color)
@@ -1657,8 +1661,8 @@ public sealed partial class MainForm : Form
                 new Rectangle(left + width - numberWidth, y, numberWidth, 16), color,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
-        Row(card.Y + 38, line.Source, line.Right1, muted);
-        Row(card.Y + 55, line.Destination, line.Right2, line.Running && !line.Paused ? _palette.Accent : muted);
+        Row(card.Y + 44, line.Source, line.Right1, muted);
+        Row(card.Y + 57, string.Empty, line.Right2, line.Running && !line.Paused ? _palette.Accent : muted);
 
         // Línea de separación entre tarjetas.
         using (var pen = new Pen(_palette.Border))
@@ -4704,7 +4708,16 @@ public sealed partial class MainForm : Form
             // 1) «Añadir» (botón) con la copia en marcha, destino = subcarpeta nueva.
             var uno = Path.Combine(raiz, "uno291.bin");
             File.WriteAllBytes(uno, new byte[2048]);
+            // Con la copia EN PAUSA (como en el caso real) y archivos en cola, la lista debe mostrarlos.
+            if (ViewEngine.IsRunning && !ViewEngine.IsPaused) TogglePause();
+            EsperarHasta(() => ViewEngine.IsPaused, 5000);
             WaitForQueueTask(AddPickedToActiveList(new List<string> { uno }));
+            var pendientesAhora = listaA.Items.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) == QueueView.Queued);
+            Pump(3000);
+            var filasEnCola = _list.Items.Count;
+            report.Add($"en_cola_pausa=pendientes:{pendientesAhora},filas:{filasEnCola}");
+            Check(pendientesAhora == 0 || filasEnCola > 0, "con la copia en pausa y archivos en cola, la lista se quedó en blanco");
+            if (ViewEngine.IsPaused) TogglePause();
 
             // 2) PEGAR (Ctrl+V en la subcarpeta nueva), eligiendo «añadir a la lista».
             var dos = Path.Combine(raiz, "dos291.bin");
