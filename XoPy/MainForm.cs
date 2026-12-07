@@ -4283,6 +4283,7 @@ public sealed partial class MainForm : Form
             RunNativeMaximize290(report, Check);
             RunAppendRoots290(report, Check);
             RunAddUi285(folder, report, Check);
+            RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4667,6 +4668,82 @@ public sealed partial class MainForm : Form
     /// destino; tras Detener, volver a añadir un archivo cancelado sin duplicarlo; pegar y arrastrar
     /// con la lista detenida. Los cuadros se sustituyen por sus respuestas (hooks de prueba).
     /// </summary>
+    /// <summary>
+    /// Escenario REAL reportado: copia en marcha hacia una carpeta A; luego se añade, pega o corta un
+    /// archivo con destino una subcarpeta NUEVA dentro de A. Debe acabar dentro de esa subcarpeta, no en A.
+    /// </summary>
+    private void RunSubcarpeta291(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "subcarpeta291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dN = Path.Combine(dA, "nueva");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dN);
+
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var preguntarAntes = _settings.AskWhenBusy;
+        var preguntarPegarAntes = _settings.AskWhenPasting;
+        TransferList? listaA = null;
+        _dropPlanForTest = (lista, mover) => (false, dN, lista, true);
+        _listDecisionForTest = (files, detected, move) => listaA is null ? null : (listaA, true);
+        _settings.AskWhenBusy = true;
+        _settings.AskWhenPasting = true;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "g", 64 * 1024 * 1024, 1000), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => ViewEngine.IsRunning, 15000);
+
+            // 1) «Añadir» (botón) con la copia en marcha, destino = subcarpeta nueva.
+            var uno = Path.Combine(raiz, "uno291.bin");
+            File.WriteAllBytes(uno, new byte[2048]);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { uno }));
+
+            // 2) PEGAR (Ctrl+V en la subcarpeta nueva), eligiendo «añadir a la lista».
+            var dos = Path.Combine(raiz, "dos291.bin");
+            File.WriteAllBytes(dos, new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { dos }, dN, false, isPaste: true));
+
+            // 3) CORTAR y pegar en la subcarpeta nueva.
+            var tres = Path.Combine(raiz, "tres291.bin");
+            File.WriteAllBytes(tres, new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { tres }, dN, true, isPaste: true));
+
+            var unoEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "uno291.bin")), 90000);
+            var dosEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "dos291.bin")), 90000);
+            var tresEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "tres291.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var enRaiz = File.Exists(Path.Combine(dA, "uno291.bin")) || File.Exists(Path.Combine(dA, "dos291.bin"))
+                         || File.Exists(Path.Combine(dA, "tres291.bin"));
+            var tresQuedaEnOrigen = File.Exists(tres);
+            report.Add($"subcarpeta291=arranco:{arranco},add:{unoEnN},pegar:{dosEnN},cortar:{tresEnN},en_raiz_de_lista:{enRaiz},corte_origen_queda:{tresQuedaEnOrigen}");
+            Check(unoEnN, "«Añadir» con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(dosEnN, "pegar con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(tresEnN, "cortar con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(!enRaiz, "un archivo elegido para una subcarpeta acabó en la carpeta de la lista");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
+            }
+            _settings.AskWhenBusy = preguntarAntes;
+            _settings.AskWhenPasting = preguntarPegarAntes;
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
+        }
+    }
+
     private void RunAddUi285(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "anadir-ui285");
