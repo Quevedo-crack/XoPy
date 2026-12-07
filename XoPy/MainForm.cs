@@ -4715,6 +4715,18 @@ public sealed partial class MainForm : Form
             File.WriteAllBytes(tres, new byte[2048]);
             WaitForQueueTask(HandleExternalFiles(new[] { tres }, dN, true, isPaste: true));
 
+            // 4) PEGAR UNA CARPETA (el caso «copio carpeta 1»): sus archivos deben acabar dentro de la subcarpeta nueva.
+            var cp = Path.Combine(raiz, "carpetaP");
+            Directory.CreateDirectory(cp);
+            for (var k = 1; k <= 3; k++) File.WriteAllBytes(Path.Combine(cp, "f" + k + ".bin"), new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { cp }, dN, false, isPaste: true));
+            var carpetaEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "carpetaP", "f3.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var carpetaEnRaiz = File.Exists(Path.Combine(dA, "carpetaP", "f1.bin")) || File.Exists(Path.Combine(dA, "carpetaP", "f2.bin"))
+                                || File.Exists(Path.Combine(dA, "carpetaP", "f3.bin"));
+            report.Add($"carpeta291=en_subcarpeta:{carpetaEnN},en_raiz_de_lista:{carpetaEnRaiz}");
+            Check(carpetaEnN && !carpetaEnRaiz, "al pegar una carpeta con la copia en marcha, sus archivos no acabaron en la subcarpeta elegida");
+
             var unoEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "uno291.bin")), 90000);
             var dosEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "dos291.bin")), 90000);
             var tresEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "tres291.bin")), 90000);
