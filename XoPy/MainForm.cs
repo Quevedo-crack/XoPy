@@ -4284,6 +4284,7 @@ public sealed partial class MainForm : Form
             RunAppendRoots290(report, Check);
             RunAddUi285(folder, report, Check);
             RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
+            RunTandaSiguiente291(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4753,6 +4754,52 @@ public sealed partial class MainForm : Form
             _settings.AskWhenPasting = preguntarPegarAntes;
             _listDecisionForTest = testAntes;
             _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// Tanda SIGUIENTE (lo que pasa cuando se pega mientras la copia termina): una carpeta con destino
+    /// propio cuyos archivos se preparan y arrancan como tanda nueva. Sus archivos deben ir a la subcarpeta.
+    /// </summary>
+    private void RunTandaSiguiente291(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "tanda291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var dA = Path.Combine(raiz, "dA");
+        var dN = Path.Combine(dA, "nueva");
+        var cp = Path.Combine(raiz, "carpetaS");
+        Directory.CreateDirectory(dN);
+        Directory.CreateDirectory(cp);
+        for (var k = 1; k <= 3; k++) File.WriteAllBytes(Path.Combine(cp, "s" + k + ".bin"), new byte[2048]);
+
+        TransferList? lista = null;
+        try
+        {
+            AddNewList(dA);
+            lista = _activeList!;
+            WaitForQueueTask(AddPathsAsync(new[] { cp }, askDestination: false));
+            EsperarHasta(() => lista.Items.Any(item => item.ParentId is not null), 30000);
+            var carpeta = lista.Items.FirstOrDefault(item => item.Kind == ItemKind.Folder
+                && string.Equals(item.SourcePath, cp, StringComparison.OrdinalIgnoreCase));
+            if (carpeta is not null) carpeta.DestinationRoot = dN;
+            StartTransfer(OperationType.Copy);
+            EsperarHasta(() => ViewEngine.IsRunning, 15000);
+            var enN = EsperarHasta(() => File.Exists(Path.Combine(dN, "carpetaS", "s3.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var enRaiz = File.Exists(Path.Combine(dA, "carpetaS", "s1.bin")) || File.Exists(Path.Combine(dA, "carpetaS", "s2.bin"))
+                         || File.Exists(Path.Combine(dA, "carpetaS", "s3.bin"));
+            report.Add($"tanda291=en_subcarpeta:{enN},en_raiz_de_lista:{enRaiz}");
+            Check(enN && !enRaiz, "en la tanda siguiente, los archivos de una carpeta con destino propio fueron a la carpeta de la lista");
+        }
+        finally
+        {
+            if (lista is not null)
+            {
+                SwitchToList(lista);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(lista)) DeleteLists(new List<TransferList> { lista }, ask: false);
+            }
         }
     }
 
