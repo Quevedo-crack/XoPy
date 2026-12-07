@@ -4289,6 +4289,7 @@ public sealed partial class MainForm : Form
             RunAddUi285(folder, report, Check);
             RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
             RunTandaSiguiente291(folder, report, Check);
+            RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4315,6 +4316,119 @@ public sealed partial class MainForm : Form
     /// Ronda 1: se elige B (en espera). Ronda 2: se elige A (la que copia). Cada archivo debe
     /// acabar en la lista elegida y en ninguna otra. Si el cuadro no sale, se cierra solo.
     /// </summary>
+    /// <summary>
+    /// CASO REAL REPORTADO (2.8.5): copia en marcha hacia la carpeta A; se pega un archivo desde OTRA carpeta C
+    /// con el CUADRO REAL «¿A qué lista?» (se pulsa «Añadir a A»). Al terminar, el archivo tiene que estar en C
+    /// y NO en A. Se comprueba en DISCO, no solo el metadato.
+    /// </summary>
+    private void RunPegadoRealEnDisco291(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "pegado-real291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destinoA");
+        var dC = Path.Combine(raiz, "destinoC");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dC);
+        for (var n = 1; n <= 20; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[1024 * 1024]);
+        var nuevo = Path.Combine(raiz, "nuevo291.bin");
+        File.WriteAllBytes(nuevo, new byte[2048]);
+
+        IEnumerable<Control> Walk(Control padre)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                yield return hijo;
+                foreach (var nieto in Walk(hijo)) yield return nieto;
+            }
+        }
+
+        var testAntes = _listDecisionForTest;
+        var preguntarAntes = _settings.AskWhenPasting;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        _listDecisionForTest = null;
+        _settings.AskWhenPasting = true;
+        _settings.SpeedLimitMiB = 1;
+        TransferList? listaA = null;
+        var visto = false;
+        var clics = 0;
+        var diagnostico = string.Empty;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            listaA.Name = "PruebaPegado291";
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "a*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => EngineOf(listaA).IsRunning, 15000);
+            Check(EngineOf(listaA).IsRunning, "la copia de prueba no arrancó");
+
+            // Temporizador que hace de usuario: marca la lista A en el cuadro real y pulsa «Añadir».
+            var ticks = 0;
+            var temporizador = new System.Windows.Forms.Timer { Interval = 300 };
+            temporizador.Tick += (_, _) =>
+            {
+                ticks++;
+                var dlg = Application.OpenForms.OfType<Form>().FirstOrDefault(f =>
+                    f.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
+                if (dlg is null)
+                {
+                    if (ticks > 60) temporizador.Stop();
+                    return;
+                }
+                visto = true;
+                temporizador.Stop();
+                var controles = Walk(dlg).ToList();
+                var radio = controles.OfType<RadioButton>().FirstOrDefault(rb => rb.Text.Contains(listaA.DisplayName, StringComparison.Ordinal));
+                if (radio is not null) radio.Checked = true;
+                var boton = controles.OfType<Button>().FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
+                diagnostico = "opciones=" + string.Join(" ¦ ", controles.OfType<RadioButton>().Select(rb => rb.Text))
+                    + " || botones=" + string.Join(" ¦ ", controles.OfType<Button>().Select(b => b.Text));
+                if (boton is not null) { clics++; boton.PerformClick(); }
+                else dlg.Close();
+            };
+            temporizador.Start();
+            try
+            {
+                // Se pega DESDE la carpeta C: el destino detectado es C.
+                WaitForQueueTask(HandleExternalFiles(new[] { nuevo }, dC, false, isPaste: true));
+            }
+            finally
+            {
+                temporizador.Stop();
+                temporizador.Dispose();
+            }
+            Pump(300);
+            var item = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo, StringComparison.OrdinalIgnoreCase));
+            report.Add($"pegado_real_cuadro={visto},clics={clics},en_lista={item is not null},raiz_propia={item?.DestinationRoot},lista_destino={listaA.Destination}");
+            report.Add($"pegado_real_diag={diagnostico}");
+            Check(visto && clics == 1, "el cuadro real «¿A qué lista?» no salió o no se pulsó «Añadir»");
+            Check(item is not null, "el archivo pegado no entró en la lista que copia");
+
+            var enC = EsperarHasta(() => File.Exists(Path.Combine(dC, "nuevo291.bin")), 180000);
+            WaitForEngineIdle(180000);
+            var enA = File.Exists(Path.Combine(dA, "nuevo291.bin"));
+            report.Add($"pegado_real_en_disco=en_destino_pegado:{enC},en_lista:{enA}");
+            Check(enC && !enA, $"el archivo pegado desde C acabó en la carpeta de la lista (en C: {enC}, en la lista: {enA})");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new[] { listaA }, ask: false);
+            }
+            _listDecisionForTest = testAntes;
+            _settings.AskWhenPasting = preguntarAntes;
+            _settings.SpeedLimitMiB = frenoAntes;
+        }
+    }
+
     private void RunRealDialogTwoLists290(string folder, List<string> report, Action<bool, string> Check,
         Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
     {
