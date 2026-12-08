@@ -4294,6 +4294,7 @@ public sealed partial class MainForm : Form
             RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
             RunDestinoFisico292(folder, report, Check);
             RunColaVisible293(folder, report, Check);
+            RunDestinoListaCambiada294(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4361,6 +4362,89 @@ public sealed partial class MainForm : Form
         var plegadas = _items.Count(i => i.Kind == ItemKind.Folder && !i.IsExpanded);
         report.Add($"cola293_archivos={archivosEnCola},filas_archivo={filasArchivo},carpetas_plegadas={plegadas},total_elementos={_items.Count}");
         Check(filasArchivo >= 2000, $"«En cola» no enseña los archivos: {filasArchivo} filas de archivo para {archivosEnCola} en cola (carpetas plegadas: {plegadas})");
+    }
+
+    /// <summary>
+    /// PRUEBA DEL DESTINO QUE CAMBIA (2.8.6). Copia en marcha hacia la carpeta inicial; luego el cuadro de
+    /// destino pasa a otra carpeta y se añade un archivo y una carpeta; luego el MISMO archivo otra vez hacia
+    /// la inicial (debe entrar como elemento nuevo) y de nuevo hacia la nueva (debe ignorarse, ya está).
+    /// Cada cosa tiene que acabar en SU carpeta: lo que se añadió antes no se mueve, lo nuevo va a la nueva.
+    /// </summary>
+    private void RunDestinoListaCambiada294(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "destino-cambiado294");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "inicial");
+        var dB = Path.Combine(raiz, "nueva");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var grande = Path.Combine(origen, "grande294.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
+        var pick = Path.Combine(origen, "pick294.bin");
+        File.WriteAllBytes(pick, new byte[4096]);
+        var carpeta = Path.Combine(origen, "carpeta294");
+        Directory.CreateDirectory(carpeta);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(carpeta, $"p{n}.bin"), new byte[64 * 1024]);
+
+        var planAntes = _dropPlanForTest;
+        try
+        {
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            // La lista de la prueba: destino inicial dA (el cuadro de destino fija la lista).
+            _destination.Text = dA;
+            WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
+            var lista = _activeList!;
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            var enPausa = arranco && EngineOf(lista).IsPaused;
+            Check(enPausa, "la copia grande no quedó en pausa: la prueba del destino que cambia no tiene sentido");
+
+            // El usuario cambia el cuadro de destino a «nueva» y añade un archivo y una carpeta (lista en marcha).
+            _destination.Text = dB;
+            _dropPlanForTest = (l, mover) => (false, dB, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpeta }));
+            // El MISMO archivo, pero hacia la inicial: otro destino, así que entra como elemento nuevo.
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            // Y otra vez hacia «nueva»: ya está ahí, no se añade de nuevo.
+            _dropPlanForTest = (l, mover) => (false, dB, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            var copiasPick = lista.Items.Count(i => i.Kind == ItemKind.File && i.ParentId is null && string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var rootGrande = lista.Items.FirstOrDefault(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, grande, StringComparison.OrdinalIgnoreCase))?.DestinationRoot ?? "-";
+            report.Add($"destino294_antes={enPausa},copias_pick={copiasPick},raiz_grande={rootGrande.Replace(',', ';')},lista_destino={(lista.Destination ?? string.Empty).Replace(',', ';')}");
+            Check(copiasPick == 2, $"el mismo archivo con otro destino no entró como elemento nuevo (copias: {copiasPick}; con el mismo destino debe ignorarse)");
+
+            // Se reanuda y se espera a que todo acabe en su sitio.
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
+            EsperarHasta(() => File.Exists(Path.Combine(dA, "grande294.bin")) && File.Exists(Path.Combine(dA, "pick294.bin"))
+                && File.Exists(Path.Combine(dB, "pick294.bin")) && Directory.Exists(Path.Combine(dB, "carpeta294"))
+                && Directory.GetFiles(Path.Combine(dB, "carpeta294")).Length == 3, 240000);
+
+            var grandeEnA = File.Exists(Path.Combine(dA, "grande294.bin"));
+            var grandeEnB = File.Exists(Path.Combine(dB, "grande294.bin"));
+            var pickEnA = File.Exists(Path.Combine(dA, "pick294.bin"));
+            var pickEnB = File.Exists(Path.Combine(dB, "pick294.bin"));
+            var carpetaEnB = Directory.Exists(Path.Combine(dB, "carpeta294")) && Directory.GetFiles(Path.Combine(dB, "carpeta294")).Length == 3;
+            report.Add($"destino294_disco=grande_en_inicial:{grandeEnA},grande_en_nueva:{grandeEnB},pick_en_inicial:{pickEnA},pick_en_nueva:{pickEnB},carpeta_en_nueva:{carpetaEnB}");
+            Check(grandeEnA && !grandeEnB, "el archivo grande, añadido ANTES del cambio de destino, no acabó en la carpeta inicial");
+            Check(pickEnB, "el archivo añadido con el destino nuevo no acabó en la carpeta nueva");
+            Check(carpetaEnB, "la carpeta añadida con el destino nuevo no acabó en la carpeta nueva");
+            Check(pickEnA, "el mismo archivo añadido hacia la carpeta inicial no se copió ahí (se descartó)");
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+        }
     }
 
     private void RunDestinoFisico292(string folder, List<string> report, Action<bool, string> Check)
@@ -9139,6 +9223,8 @@ public sealed partial class MainForm : Form
                 if (!porElemento)
                 {
                     // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
+                    // Lo que ya está en la lista conserva el destino que tenía (no cambia con el nuevo).
+                    PinUnpinnedItems(target.Items, actual);
                     target.Destination = destino;
                     if (target == _activeList) _destination.Text = destino;
                     UpdateTargetTab();

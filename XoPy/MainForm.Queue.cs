@@ -117,7 +117,7 @@ public sealed partial class MainForm
         var target = plan.Value.Target;
         var before = IdsOf(target);
         var operation = plan.Value.Move ? OperationType.Move : OperationType.Copy;
-        await AddPathsAsync(paths, target, askDestination: false, coexistWithCopies: plan.Value.Move);
+        await AddPathsAsync(paths, target, askDestination: false, coexistWithCopies: plan.Value.Move, destinoNuevo: plan.Value.Destination);
         if (plan.Value.PerItem)
         {
             foreach (var nuevo in target.Items.Where(item => !before.Contains(item.Id)))
@@ -413,6 +413,7 @@ public sealed partial class MainForm
             .Where(item => !before.Contains(item.Id) && item.State != ItemState.Completed
                            && (item.Kind == ItemKind.File || item.Kind == ItemKind.DirectoryEntry))
             .ToList();
+        PinUnpinnedItems(target.Items.Where(item => !before.Contains(item.Id)), target.Destination);
         var engine = EngineOf(target);
         var padres = target.Items.Where(item => item.Kind == ItemKind.Folder).ToList();
         if (engine.TryAppend(nuevos, operation, padres))
@@ -652,7 +653,7 @@ public sealed partial class MainForm
     /// (pegado desde el Explorador, --to, «Enviar a»), para no preguntar dos veces.
     /// </param>
     private async Task AddPathsAsync(IEnumerable<string> paths, TransferList? targetList = null, bool askDestination = true,
-        bool coexistWithCopies = false)
+        bool coexistWithCopies = false, string? destinoNuevo = null)
     {
         try
         {
@@ -663,6 +664,8 @@ public sealed partial class MainForm
             var files = new List<TransferItem>();
             var yaEstaban = 0;
             var reencolados = 0;
+            // Destino con el que entran los nuevos: el elegido en el cuadro, o (sin preguntar) el de la lista.
+            var pinear = destinoNuevo ?? (askDestination ? null : (targetList ?? _activeList)?.Destination);
 
             foreach (var raw in paths)
             {
@@ -673,8 +676,11 @@ public sealed partial class MainForm
                     if (path.Length == 0) continue;
                     // Un archivo cortado puede entrar aunque el mismo ya esté COPIÁNDOSE en la lista
                     // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
+                    // La MISMA ruta con OTRO destino es otro elemento: una lista puede tener el mismo archivo
+                    // o carpeta dos veces, cada una a su carpeta. Solo es «ya estaba» si va al mismo destino.
                     var existente = _items.FirstOrDefault(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
-                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy));
+                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy)
+                                               && MismoDestino(OwnRootOf(existing) ?? (targetList ?? _activeList)?.Destination, pinear));
                     // VOLVER A COPIAR UN ARCHIVO YA COPIADO (2.8.5). Antes, añadirlo otra vez decía «ya estaba»
                     // y no hacía nada. Ahora el elemento terminado sale de la lista y entra uno NUEVO (pendiente,
                     // al final), que el motor copia otra vez; si el destino ya tiene ese archivo, se aplica la
@@ -718,7 +724,8 @@ public sealed partial class MainForm
                             RelativePath = info.Name,
                             SizeBytes = info.Length,
                             SizeKnown = true,
-                            State = ItemState.Pending
+                            State = ItemState.Pending,
+                            DestinationRoot = string.IsNullOrWhiteSpace(pinear) ? null : pinear.Trim()
                         });
                     }
                     else if (Directory.Exists(path))
@@ -731,7 +738,8 @@ public sealed partial class MainForm
                             RelativePath = Path.GetFileName(path),
                             SizeKnown = false,
                             State = ItemState.Measuring,
-                            IsExpanded = false
+                            IsExpanded = false,
+                            DestinationRoot = string.IsNullOrWhiteSpace(pinear) ? null : pinear.Trim()
                         };
                         _items.Add(folder);
                         var scan = ScanAndApplyAsync(folder);
@@ -2366,6 +2374,29 @@ public sealed partial class MainForm
             cursor = _items.FirstOrDefault(candidate => candidate.Id == parentId);
         }
         return null;
+    }
+
+    /// <summary>
+    /// FIJA EL DESTINO A LOS ELEMENTOS QUE AÚN NO LO TIENEN. Cada elemento copia a la carpeta con la que
+    /// entró en la lista y ya no cambia cuando luego cambian el cuadro de destino o la lista. Antes el motor
+    /// usaba la carpeta de ARRANQUE y la pantalla la de AHORA: lo que ponía «Destino» no era lo que se escribía.
+    /// </summary>
+    private static void PinUnpinnedItems(IEnumerable<TransferItem> items, string? destination)
+    {
+        if (string.IsNullOrWhiteSpace(destination)) return;
+        var limpio = destination.Trim();
+        foreach (var item in items)
+        {
+            if (item.State == ItemState.Completed || !string.IsNullOrWhiteSpace(item.DestinationRoot)) continue;
+            item.DestinationRoot = limpio;
+        }
+    }
+
+    /// <summary>¿Dos carpetas de destino son la misma? (sin distinguir mayúsculas ni la barra final). Si una no se sabe, se considera la misma.</summary>
+    private static bool MismoDestino(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return true;
+        return string.Equals(a.Trim().TrimEnd('\\', '/'), b.Trim().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
     }
 
     private string DestinationText(TransferItem item)
@@ -4181,6 +4212,8 @@ public sealed partial class MainForm
 
         // El motor de ESTA lista. Quién está copiando y quién no se sabe preguntándole a
         // cada lista por el suyo (IsListRunning), así que no hay nada que apuntar aparte.
+        // Cada elemento se queda con la carpeta que muestra la lista AHORA (ver PinUnpinnedItems).
+        PinUnpinnedItems(list is null ? _items : list.Items, destination);
         var engine = EngineOf(list);
         if (list is not null) list.Queued = false;
 
