@@ -4383,7 +4383,7 @@ public sealed partial class MainForm : Form
             // PAUSA mientras se añade: la copia sigue viva (la pausa cuenta como copia en marcha para «Añadir»)
             // y el resultado no depende de lo rápido que copie el disco del runner (un archivo grande puede
             // acabar antes de que el sondeo lo vea). Se reanuda antes de esperar al final.
-            if (arranco && EngineOf(lista).IsRunning) { TogglePause(); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
             var enPausa = EngineOf(lista).IsRunning && EngineOf(lista).IsPaused;
             report.Add($"arranque292={arranco},pausa={enPausa},items={lista.Items.Count},destino={lista.Destination},estado={lista.Stage(EngineOf(lista).IsRunning, EngineOf(lista).IsPaused)}");
             Check(arranco && enPausa, "la copia grande no arrancó o terminó antes de pausarla: la prueba de «Añadir con la copia en marcha» no tiene sentido");
@@ -4410,7 +4410,7 @@ public sealed partial class MainForm : Form
                 $"la fila del archivo no enseña su destino (muestra «{textoFila}»)");
 
             // 3) Se reanuda la copia y, cuando termina, el archivo está en el destino elegido y NO en la lista.
-            if (EngineOf(lista).IsPaused) TogglePause();
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
             var llego = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick292.bin")), 240000);
             EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
             WaitForEngineIdle(60000);
