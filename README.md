@@ -157,6 +157,10 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Añadir no cambia los destinos de lo que ya estaba.** Cada elemento conserva su carpeta, también al añadir con la copia en marcha o en pausa.
 - **Todas las formas de añadir usan la lista:** arrastrar a la ventana, copiar y pegar, «Enviar a» y el botón «Añadir». Copiar, cortar y mover trabajan con lo que haya en la lista.
 - **Prueba automática de 2, 3, 4 y 5 archivos** añadidos por esas vías, con la copia en marcha y en pausa, y del repetido con otro destino.
+- **La carpeta que se muestra es la que se escribe.** Con la copia en marcha, cada archivo enseña la carpeta donde va a parar (la de arranque, o la suya propia si se añadió con otro destino). Antes, al añadir o enviar, la fila podía enseñar una carpeta distinta de la del disco.
+- **«Enviar a» con la copia en marcha** solo cambia los archivos que aún no han empezado; lo que ya se copia o se copió se queda donde estaba y la lista conserva su destino.
+- **La tanda siguiente copia toda la lista pendiente**, aunque haya filas seleccionadas. Antes, si había una fila marcada al terminar la copia, solo se copiaba esa y el resto se quedaba pendiente.
+- **Prueba de arrastre** con la copia en pausa, además de pegar, «Enviar a» y «Añadir».
 - Versión **2.8.6** en el ejecutable, el instalador y los metadatos (`2.8.6.0`).
 
 ## Novedades de la versión 2.8.5
