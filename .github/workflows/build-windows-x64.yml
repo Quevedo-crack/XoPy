@@ -406,7 +406,9 @@ jobs:
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
-          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
+          # Límite de 25 min: la prueba de arreglos crece con cada prueba nueva (copias grandes y esperas).
+          # Con 600 000 ms se cortaba sin dejar informe (runs 47713031854 y 48078002064).
+          if (-not $process.WaitForExit(1500000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
           # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo

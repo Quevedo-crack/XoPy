@@ -4341,7 +4341,7 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(dA);
         Directory.CreateDirectory(dB);
         var grande = Path.Combine(origen, "grande292.bin");
-        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(256L * 1024 * 1024);
         var pick = Path.Combine(origen, "pick292.bin");
         File.WriteAllBytes(pick, new byte[4096]);
         // Una CARPETA con tres archivos, añadida en el mismo paso que el archivo suelto.
