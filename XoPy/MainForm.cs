@@ -176,7 +176,6 @@ public sealed partial class MainForm : Form
     private bool _trayBuilt;
     private Icon? _percentIcon;
     private bool _exitRequested;
-    private bool _loadingUi;
     private bool _shown;
     /// <summary>La interfaz está construida y los controles existen (fin de OnShown).</summary>
     private volatile bool _uiReady;
@@ -8192,9 +8191,6 @@ public sealed partial class MainForm : Form
 
     private void LoadSettingsIntoUi()
     {
-        _loadingUi = true;
-        try
-        {
         // El destino NUNCA se rellena solo: el usuario lo elige al añadir o al copiar.
         // (Antes se pintaba el último destino guardado y por eso aparecía «Descargas».)
         if (_activeList is not null && string.IsNullOrWhiteSpace(_activeList.Destination))
@@ -8214,11 +8210,6 @@ public sealed partial class MainForm : Form
             ? $"Verificar ({Format.Algorithm(_settings.Verify)})"
             : "Verificar";
         SyncQuickOptions();
-        }
-        finally
-        {
-            _loadingUi = false;
-        }
     }
 
     private void AddFavorite()
