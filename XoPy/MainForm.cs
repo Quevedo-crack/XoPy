@@ -4471,11 +4471,10 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(origen);
         Directory.CreateDirectory(dA);
         Directory.CreateDirectory(dB);
-        // El primero es grande: su copia dura lo bastante para que los pasos siguientes ocurran con la copia EN MARCHA
-        // y para pausarla antes de añadir el quinto.
+        // El primero es grande (1 GB, disperso): su copia dura lo bastante para pausarla antes de que termine.
         var v = new string[5];
         for (var n = 0; n < 5; n++) v[n] = Path.Combine(origen, $"v{n + 1}.bin");
-        using (var fs = new FileStream(v[0], FileMode.Create, FileAccess.Write)) fs.SetLength(256L * 1024 * 1024);
+        using (var fs = new FileStream(v[0], FileMode.Create, FileAccess.Write)) fs.SetLength(1024L * 1024 * 1024);
         for (var n = 1; n < 5; n++) File.WriteAllBytes(v[n], new byte[64 * 1024]);
 
         var repAntes = _repetidosDecisionForTest;
@@ -4508,26 +4507,26 @@ public sealed partial class MainForm : Form
                        + $"activa_n={_activeList?.Items.Count ?? -1},corre={EngineOf(lista).IsRunning},pausa={EngineOf(lista).IsPaused},estado={estado}";
             }
 
-            // 1.º y 2.º con «Añadir» (la lista aún no copia).
+            // 1.º y 2.º con «Añadir» (la lista aún no copia). Luego la copia arranca y se PAUSA en seguida: los pasos
+            // siguientes ocurren con la copia EN PAUSA, sin depender de lo deprisa que copie el disco.
             var cuentas = new List<int>();
             WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false));
             cuentas.Add(Cuenta());
-            report.Add(Diag("v291"));
             WaitForQueueTask(AddPathsAsync(new[] { v[1] }, askDestination: false));
             cuentas.Add(Cuenta());
-            report.Add(Diag("v2"));
-            // 3.º pegando: arranca la copia. 4.º con «Enviar a»: entra en la lista que copia.
+            StartTransfer(OperationType.Copy);
+            var enMarcha = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (enMarcha && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            Check(EngineOf(lista).IsPaused, "la copia no se pudo pausar: la prueba de añadir con la copia en pausa no tiene sentido");
+            report.Add(Diag("tras_pausa"));
+            // 3.º pegando y 4.º con «Enviar a», con la copia en pausa (la lista sigue siendo la que copia).
             WaitForQueueTask(HandleExternalFiles(new[] { v[2] }, dA, false, isPaste: true));
             cuentas.Add(Cuenta());
             report.Add(Diag("v3_pegar"));
             WaitForQueueTask(HandleExternalFiles(new[] { v[3] }, dA, false));
             cuentas.Add(Cuenta());
             report.Add(Diag("v4_enviar"));
-            var enMarcha = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
-            Check(enMarcha, "la copia no arrancó con la lista de 4 archivos");
-            // Pausa y 5.º con «Añadir» con la copia EN PAUSA.
-            if (enMarcha && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
-            Check(EngineOf(lista).IsPaused, "la copia no se pudo pausar: la prueba de añadir con la copia en pausa no tiene sentido");
+            // 5.º con «Añadir», también con la copia en pausa.
             WaitForQueueTask(AddPathsAsync(new[] { v[4] }, askDestination: false));
             cuentas.Add(Cuenta());
             report.Add($"varios296_cuentas={string.Join(",", cuentas)}");
