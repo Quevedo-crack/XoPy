@@ -4344,7 +4344,15 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(dir);
         for (var n = 1; n <= 2000; n++) File.WriteAllBytes(Path.Combine(dir, $"f{n:D4}.bin"), new byte[1024]);
         WaitForEngineIdle(120000);
-        WaitForQueueTask(AddPickedToActiveList(new List<string> { dir }), 120000);
+        // Se llama a AddPathsAsync DIRECTAMENTE sobre la lista activa: AddPickedToActiveList abriría el
+        // cuadro de carpeta (modal) si la lista no copia, y la prueba se quedaba colgada esperándolo.
+        var lista = _activeList;
+        if (lista is null)
+        {
+            Check(false, "no hay lista activa para la prueba de «En cola»");
+            return;
+        }
+        WaitForQueueTask(AddPathsAsync(new List<string> { dir }, lista, askDestination: false), 120000);
         _queueView = QueueView.Queued;
         EsperarHasta(() => _items.Count(i => i.Kind != ItemKind.Folder) >= 2000, 60000);
         RebuildRows();
