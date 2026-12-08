@@ -4344,6 +4344,12 @@ public sealed partial class MainForm : Form
         using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
         var pick = Path.Combine(origen, "pick292.bin");
         File.WriteAllBytes(pick, new byte[4096]);
+        // Una CARPETA con tres archivos, añadida en el mismo paso que el archivo suelto.
+        var carpetaOrigen = Path.Combine(origen, "carpeta292");
+        Directory.CreateDirectory(carpetaOrigen);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(carpetaOrigen, $"p{n}.bin"), new byte[64 * 1024]);
+        var carpetaB = Path.Combine(dB, "carpeta292");
+        var carpetaA = Path.Combine(dA, "carpeta292");
 
         var planAntes = _dropPlanForTest;
         var propioAntes = _settings.ShowFullPath;
@@ -4360,7 +4366,7 @@ public sealed partial class MainForm : Form
             Check(arranco, "la copia grande no arrancó: la prueba de «Añadir con la copia en marcha» no tiene sentido");
 
             // 1) «Añadir» con la copia EN MARCHA y OTRO destino.
-            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpetaOrigen }));
             var item = lista.Items.FirstOrDefault(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
             var propioB = item is not null && string.Equals(item.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
 
@@ -4390,6 +4396,15 @@ public sealed partial class MainForm : Form
             Check(llego && enB && !enA,
                 $"el archivo añadido con otro destino no acabó en ese destino (en elegido: {enB}, en la lista: {enA})");
             Check(grandeEnA, "la copia grande de la lista no se completó");
+
+            // 3b) La carpeta añadida con otro destino acaba entera en ese destino, no en la lista.
+            var carpetaLlego = EsperarHasta(() => Directory.Exists(carpetaB) && Directory.GetFiles(carpetaB).Length == 3, 240000);
+            WaitForEngineIdle(60000);
+            var hijosB = Directory.Exists(carpetaB) ? Directory.GetFiles(carpetaB).Length : 0;
+            var hijosA = Directory.Exists(carpetaA) ? Directory.GetFiles(carpetaA).Length : 0;
+            report.Add($"carpeta292_disco=en_elegido:{hijosB}de3,en_lista:{hijosA}");
+            Check(carpetaLlego && hijosB == 3 && hijosA == 0,
+                $"la carpeta añadida con otro destino no acabó en ese destino (en elegido: {hijosB}/3, en la lista: {hijosA})");
 
             // 4) VOLVER A AÑADIR el archivo ya copiado: debe volver a copiarse.
             WaitForQueueTask(AddPathsAsync(new[] { pick }, askDestination: false));

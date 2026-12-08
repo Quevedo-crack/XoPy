@@ -2460,7 +2460,8 @@ public sealed partial class MainForm
 
         // 8 (margen) + 16 (flecha) + 22 (icono) + 8 (margen derecho) = 54 px de adornos.
         widths[0] = Math.Max(widths[0], Measure(nombreLargo, _list.Font) + sangriaLarga + 54);
-        if (_list.Columns[1].Width > 0) widths[1] = Math.Max(widths[1], Measure(subLarga, _list.Font) + 18);
+        // Destino: tope de 320 px (la ruta completa sale en el globo de ayuda y se recorta con «…»).
+        if (_list.Columns[1].Width > 0) widths[1] = Math.Min(Math.Max(widths[1], Measure(subLarga, _list.Font) + 18), 320);
         if (_list.Columns[2].Width > 0) widths[2] = Math.Max(widths[2], Measure(tamanoLargo, _list.Font) + 20);
         if (_list.Columns[3].Width > 0) widths[3] = Math.Max(widths[3], Measure(estadoLargo, _list.Font) + 34);
         // Progreso: barra (mínimo 90) + hueco + «100 %».
