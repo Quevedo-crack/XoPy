@@ -3201,9 +3201,9 @@ public sealed partial class MainForm : Form
 
         var watchdog = new Thread(() =>
         {
-            // 700 s, no 420: con el cuarto lote de arreglos (2.7.7) y una copia de 3 MiB
-            // dentro, el reloj de seguridad saltaba antes de que terminaran las pruebas.
-            Thread.Sleep(700000);
+            // 1200 s (antes 700): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
+            // ya tarda más de 700 s y el reloj cortaba la prueba a medias. El paso de CI espera 1500 s.
+            Thread.Sleep(1200000);
             if (finished) return;
             try
             {
@@ -4357,12 +4357,24 @@ public sealed partial class MainForm : Form
         try
         {
             _dropPlanForTest = (l, mover) => (false, dB, l, true);
+            // Con otra copia en marcha, StartTransfer deja esta lista esperando turno y no arranca:
+            // se espera a que terminen las de antes, y si siguen, se paran.
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            report.Add($"antes292_otra_copia_viva={AnyEngineRunning}");
             AddNewList(dA);
             lista = _activeList!;
             lista.Name = "Fisico292";
             WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
             StartTransfer(OperationType.Copy);
             var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            report.Add($"arranque292={arranco},items={lista.Items.Count},destino={lista.Destination},estado={lista.Stage(EngineOf(lista).IsRunning, false)}");
             Check(arranco, "la copia grande no arrancó: la prueba de «Añadir con la copia en marcha» no tiene sentido");
 
             // 1) «Añadir» con la copia EN MARCHA y OTRO destino.
