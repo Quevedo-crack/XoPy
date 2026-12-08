@@ -9,6 +9,9 @@ on:
         default: ""
   pull_request:
     branches: [main]
+    # Los commits del bot con capturas (docs/) no compilan nada: no disparan un build que luego pide aprobación.
+    paths-ignore:
+      - "docs/**"
   push:
     branches: [main]
     tags: ["v*"]
