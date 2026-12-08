@@ -2453,6 +2453,13 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// ¿Aún no ha empezado a escribirse? Con la copia en pausa los pendientes pasan a «Paused» sin bytes;
+    /// un archivo a medias (con bytes escritos) no cuenta: se queda donde está.
+    /// </summary>
+    private static bool NoEmpezado(TransferItem item)
+        => item.State == ItemState.Pending || (item.State == ItemState.Paused && item.TransferredBytes == 0);
+
+    /// <summary>
     /// La carpeta donde se ESCRIBE la lista. Si está copiando, es la de arranque (el motor no cambia de
     /// carpeta a mitad); si está parada, la que tenga ahora. Así la fila y el disco coinciden siempre.
     /// </summary>
@@ -6531,7 +6538,7 @@ public sealed partial class MainForm
             {
                 if (leaf.Kind != ItemKind.File) continue;
                 if (!seenLeaves.Add(leaf.Id)) continue;
-                if (enMarcha && leaf.State != ItemState.Pending) { yaEnCurso++; continue; }
+                if (enMarcha && !NoEmpezado(leaf)) { yaEnCurso++; continue; }
                 // La ruta relativa se CONSERVA tal cual (incluye sus subcarpetas). Solo se
                 // rellena con el nombre si viniera vacía.
                 if (string.IsNullOrWhiteSpace(leaf.RelativePath)) leaf.RelativePath = leaf.Name;

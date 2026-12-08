@@ -4561,7 +4561,9 @@ public sealed partial class MainForm : Form
             // la lista conserva A y lo que ya se copia no se mueve. Así la fila y el disco siguen coincidiendo.
             var dC = Path.Combine(raiz, "destinoC");
             Directory.CreateDirectory(dC);
-            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && i.State == ItemState.Pending && i.DestinationRoot is null);
+            report.Add("varios296_enviar_estados=" + string.Join(",", lista.Items.Where(i => i.Kind == ItemKind.File)
+                .GroupBy(i => i.State).Select(g => $"{g.Key}:{g.Count()}")));
+            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i) && i.DestinationRoot is null);
             if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
             {
                 _list.SelectedItems.Clear();
