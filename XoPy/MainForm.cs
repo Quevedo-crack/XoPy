@@ -4481,9 +4481,14 @@ public sealed partial class MainForm : Form
 
         var repAntes = _repetidosDecisionForTest;
         var listaAntes = _listDecisionForTest;
+        var busyAntes = _settings.AskWhenBusy;
+        var pegarAntes = _settings.AskWhenPasting;
         var preguntas = 0;
         try
         {
+            // Con la copia en marcha, «Enviar a» y pegar preguntan a qué lista van (el gancho de abajo responde).
+            _settings.AskWhenBusy = true;
+            _settings.AskWhenPasting = true;
             WaitForEngineIdle(120000);
             if (AnyEngineRunning && FirstRunningList() is { } otraViva)
             {
@@ -4550,6 +4555,8 @@ public sealed partial class MainForm : Form
         {
             _repetidosDecisionForTest = repAntes;
             _listDecisionForTest = listaAntes;
+            _settings.AskWhenBusy = busyAntes;
+            _settings.AskWhenPasting = pegarAntes;
         }
     }
 
