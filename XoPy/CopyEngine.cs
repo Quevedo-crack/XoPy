@@ -669,11 +669,7 @@ public sealed class CopyEngine
     private List<string> DestinationsFor(TransferItem item, EngineOptions options)
     {
         var propia = RootFor(item);
-        if (string.IsNullOrWhiteSpace(propia)) return DestinationList(options);
-        // Carpeta propia del elemento + los destinos adicionales de la lista (copia a varios destinos).
-        var todos = new List<string> { propia };
-        if (options.Destinations is not null) todos.AddRange(options.Destinations);
-        return todos.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return string.IsNullOrWhiteSpace(propia) ? DestinationList(options) : new List<string> { propia };
     }
 
     /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
