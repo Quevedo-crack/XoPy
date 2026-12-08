@@ -4298,6 +4298,7 @@ public sealed partial class MainForm : Form
             RunDestinoFisico292(folder, report, Check);
             RunColaVisible293(folder, report, Check);
             RunDestinoListaCambiada294(folder, report, Check);
+            RunOrdenSubido295(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4443,6 +4444,70 @@ public sealed partial class MainForm : Form
             Check(pickEnB, "el archivo añadido con el destino nuevo no acabó en la carpeta nueva");
             Check(carpetaEnB, "la carpeta añadida con el destino nuevo no acabó en la carpeta nueva");
             Check(pickEnA, "el mismo archivo añadido hacia la carpeta inicial no se copió ahí (se descartó)");
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// PRUEBA DEL ORDEN (2.8.6). Con la copia en pausa y una carpeta de 40 archivos en la lista, se añade un
+    /// archivo (queda al final), se sube a la primera posición y se reordena el motor. Lo primero que el motor
+    /// tiene por empezar tiene que ser ese archivo. Pausada, no depende de la velocidad del disco.
+    /// </summary>
+    private void RunOrdenSubido295(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "orden295");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destino");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        var carpeta = Path.Combine(origen, "muchos295");
+        Directory.CreateDirectory(carpeta);
+        for (var n = 1; n <= 40; n++) File.WriteAllBytes(Path.Combine(carpeta, $"f{n:D2}.bin"), new byte[256 * 1024]);
+        var x = Path.Combine(origen, "x295.bin");
+        File.WriteAllBytes(x, new byte[4096]);
+
+        var planAntes = _dropPlanForTest;
+        try
+        {
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            _destination.Text = dA;
+            WaitForQueueTask(AddPathsAsync(new[] { carpeta }, askDestination: false));
+            var lista = _activeList!;
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            Check(arranco && EngineOf(lista).IsPaused, "la copia de la carpeta no arrancó o no se pudo pausar: la prueba del orden no tiene sentido");
+
+            // Se añade el archivo con la copia en marcha: queda AL FINAL de la lista.
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { x }));
+            var item = lista.Items.FirstOrDefault(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, x, StringComparison.OrdinalIgnoreCase));
+            Check(item is not null, "el archivo añadido con la copia en marcha no está en la lista");
+            if (item is null) return;
+            // Se sube a la PRIMERA posición de la lista y se reordena el motor (como al arrastrarlo).
+            lista.Items.Remove(item);
+            lista.Items.Insert(0, item);
+            RebuildRows();
+            ApplyOrderToEngine(lista);
+            var pendientes = EngineOf(lista).PendingSnapshot();
+            var primero = pendientes.FirstOrDefault(i => i.Kind == ItemKind.File);
+            var primeroNombre = primero is null ? "-" : Path.GetFileName(primero.SourcePath);
+            report.Add($"orden295_primero_pendiente={primeroNombre},pendientes={pendientes.Count},subido_en_lista={lista.Items.IndexOf(item)}");
+            Check(primero is not null && ReferenceEquals(primero, item),
+                $"el archivo subido a la primera posición no es el siguiente en copiarse (sale: {primeroNombre})");
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
+            EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
         }
         finally
         {
