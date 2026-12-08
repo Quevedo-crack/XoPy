@@ -4557,6 +4557,26 @@ public sealed partial class MainForm : Form
             report.Add($"varios296_filas_destino={lista.Items.Count(i => i.Kind == ItemKind.File)},mal_mostradas={filasMal}");
             Check(filasMal == 0, $"{filasMal} filas muestran una carpeta distinta de la que se escribe");
 
+            // «ENVIAR A» CON LA COPIA EN MARCHA: solo el elemento pendiente cambia de carpeta (su propia carpeta C);
+            // la lista conserva A y lo que ya se copia no se mueve. Así la fila y el disco siguen coincidiendo.
+            var dC = Path.Combine(raiz, "destinoC");
+            Directory.CreateDirectory(dC);
+            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && i.State == ItemState.Pending && i.DestinationRoot is null);
+            if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
+            {
+                _list.SelectedItems.Clear();
+                fila.Selected = true;
+                SendSelectionTo(dC);
+            }
+            var enviadoAC = pendiente is not null && string.Equals(pendiente.DestinationRoot, dC, StringComparison.OrdinalIgnoreCase);
+            var listaEnA = string.Equals(lista.Destination, dA, StringComparison.OrdinalIgnoreCase);
+            var mal2 = lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Count(i => !string.Equals((DestinationText(i) ?? string.Empty).TrimEnd('\\'),
+                    i.DestinationRoot ?? dA, StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_enviar_en_marcha=pendiente_a_C:{enviadoAC},lista_sigue_en_A:{listaEnA},mal_mostradas={mal2}");
+            Check(pendiente is not null && enviadoAC && listaEnA && mal2 == 0,
+                $"«Enviar a» con la copia en marcha: pendiente_a_C={enviadoAC}, lista_en_A={listaEnA}, filas_mal={mal2}");
+
             // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
             _repetidosDecisionForTest = null;
             // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.
@@ -4568,8 +4588,11 @@ public sealed partial class MainForm : Form
                 .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}")));
             var enA = Enumerable.Range(1, 5).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
             var enB = File.Exists(Path.Combine(dB, "v1.bin"));
-            report.Add($"varios296_copia=destinoA:{enA}/5,destinoB:{enB}");
-            Check(enA == 5, $"no llegaron los 5 archivos de la lista a su carpeta (llegaron {enA})");
+            var enC = pendiente is not null && File.Exists(Path.Combine(dC, Path.GetFileName(pendiente.SourcePath)));
+            var esperadosA = pendiente is not null && enviadoAC ? 4 : 5;
+            report.Add($"varios296_copia=destinoA:{enA}/{esperadosA},destinoB:{enB},destinoC:{enC}");
+            Check(enA == esperadosA, $"no llegaron a su carpeta los archivos de la lista (A: {enA} de {esperadosA})");
+            Check(!enviadoAC || enC, "el archivo enviado con «Enviar a» no llegó a la carpeta nueva");
             Check(enB, "el archivo repetido con otro destino no llegó a su carpeta");
         }
         finally
