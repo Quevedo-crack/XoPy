@@ -421,7 +421,31 @@ public sealed partial class MainForm
             return true;
         }
         SetFollowUp(target, BatchOperationOf(target));
+        RelaunchIfStranded(target);
         return false;
+    }
+
+    /// <summary>
+    /// RESCATE DE LO AÑADIDO JUSTO AL TERMINAR LA COPIA (2.8.5). Si la copia termina mientras se añade,
+    /// OnEngineFinished ya pasó y nadie recoge el apunte de «seguimiento»: los archivos se quedaban en
+    /// «Pendiente» hasta pulsar Copiar. Si la lista ya no copia y tiene pendientes, arranca sola.
+    /// </summary>
+    private void RelaunchIfStranded(TransferList? list)
+    {
+        if (list is null || IsListRunning(list)) return;
+        if (!_followUps.TryGetValue(list.Id, out var operation)) return;
+        if (!list.Items.Any(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending)) return;
+        _followUps.Remove(list.Id);
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed || !_lists.Contains(list) || IsListRunning(list)) return;
+                if (!ReferenceEquals(list, _activeList)) SwitchToList(list);
+                StartTransfer(operation);
+            }));
+        }
+        catch { }
     }
 
     /// <summary>
@@ -794,6 +818,8 @@ public sealed partial class MainForm
             // para siempre y parecía que «Añadir» no hacía nada.
             if ((files.Count > 0 || scans.Count > 0) && IsListRunning(targetList ?? _activeList))
                 SetFollowUp(targetList ?? _activeList, OperationType.Copy);
+            // Si la copia terminó mientras se añadía (escaneo de carpetas), el apunte de arriba ya no lo recoge nadie.
+            RelaunchIfStranded(targetList ?? _activeList);
 
             UpdateJobs();
         }
