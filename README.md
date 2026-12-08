@@ -157,6 +157,8 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Tras Detener, volver a añadir funciona.** Un archivo que se quedó sin copiar vuelve a la cola al añadirlo otra vez, sin duplicarse. Pegar o arrastrar a la ventana con la lista detenida la reanuda y copia lo nuevo.
 - **Arrastrar y pegar tras Detener.** Antes no hacían nada; ahora se copian (o se cortan, si se eligió cortar).
 - **Cada elemento de la cola conserva su destino.** La columna Destino y la preparación de una tanda usan la carpeta propia del elemento (la que se eligió al añadir o arrastrar), no la de la lista. «Guardar lista» también la guarda, y al abrirla cada elemento vuelve a su carpeta.
+- **Columna «Destino» en la lista.** Cada fila enseña la carpeta donde va ese archivo (la suya si tiene carpeta propia, si no la de la lista). Antes se llamaba «Subcarpeta» y, con la ruta completa (el valor por defecto), se ocultaba en ventanas estrechas.
+- **Volver a añadir un archivo ya copiado.** Si lo añades otra vez, vuelve a la cola y se copia de nuevo. Si el destino ya tiene ese archivo, se aplica la política de conflictos de siempre (preguntar, renombrar, etc.). Solo archivos sueltos: los de dentro de una carpeta copiada se vuelven a añadir eligiendo la carpeta.
 - **Archivos de una carpeta pegada con destino propio.** Si pegas o arrastras una carpeta a una subcarpeta nueva mientras otra copia está en marcha, sus archivos van a esa subcarpeta y no a la carpeta de la lista, aunque el pegado caiga en la tanda siguiente.
 - **Maximizar también en la vista compacta.** El botón de maximizar de Windows funciona en la vista completa y en la compacta.
 - **Versión 2.8.5** en el ejecutable, el instalador y los metadatos (`2.8.5.0`).

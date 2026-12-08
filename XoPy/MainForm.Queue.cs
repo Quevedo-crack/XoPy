@@ -651,6 +651,17 @@ public sealed partial class MainForm
                     // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
                     var existente = _items.FirstOrDefault(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
                                                && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy));
+                    // VOLVER A COPIAR UN ARCHIVO YA COPIADO (2.8.5). Antes, añadirlo otra vez decía «ya estaba»
+                    // y no hacía nada. Ahora el elemento terminado sale de la lista y entra uno NUEVO (pendiente,
+                    // al final), que el motor copia otra vez; si el destino ya tiene ese archivo, se aplica la
+                    // política de conflictos de siempre (preguntar, renombrar…). Solo archivos sueltos: los de
+                    // dentro de una carpeta vuelven con su carpeta.
+                    if (existente is not null && existente.Kind == ItemKind.File && existente.ParentId is null
+                        && existente.State == ItemState.Completed && File.Exists(path))
+                    {
+                        _items.Remove(existente);
+                        existente = null;
+                    }
                     if (existente is not null)
                     {
                         // Lo que se quedó sin copiar (cancelado por una parada o fallido) vuelve a la cola al añadirlo otra vez. Antes se decía «ya estaba» y no pasaba nada:
@@ -1644,7 +1655,7 @@ public sealed partial class MainForm
         // Una carpeta partida sale una vez por tramo. Para que nadie crea que la
         // lista se ha duplicado, los tramos siguientes lo dicen.
         var label = entry.Continuation ? item.Name + "   (continuación)" : item.Name;
-        return new ListViewItem(new[] { label, RelativeTargetText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
+        return new ListViewItem(new[] { label, DestinationText(item), item.SizeText, item.StateText, string.Empty, string.Empty, string.Empty })
         {
             Tag = item,
             ToolTipText = entry.Continuation
@@ -2222,7 +2233,7 @@ public sealed partial class MainForm
                 var count = ChildCount(item);
                 if (count > 0) state += $" · {count}";
             }
-            Apuntar(row, 1, RelativeTargetText(item));
+            Apuntar(row, 1, DestinationText(item));
             Apuntar(row, 2, item.SizeText);
             Apuntar(row, 3, state);
             Apuntar(row, 4, $"{RowPercent(item):0} %");

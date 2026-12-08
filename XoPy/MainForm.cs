@@ -2098,8 +2098,10 @@ public sealed partial class MainForm : Form
             GridLines = false
         };
         _list.Columns.Add(_settings.ShowFullPath ? "Archivo y ruta" : "Nombre", 380);
-        // «Subcarpeta», no «Destino»: la carpeta de destino sale una sola vez, en la cabecera.
-        _list.Columns.Add("Subcarpeta", 150);
+        // DESTINO POR ELEMENTO (2.8.5): cada fila enseña la carpeta donde va ESE archivo (la suya si
+        // tiene carpeta propia; si no, la de la lista). Antes se llamaba «Subcarpeta» y solo mostraba
+        // la parte relativa, así que el destino no se veía en ninguna parte.
+        _list.Columns.Add("Destino", 150);
         _list.Columns.Add("Tamaño", 92, HorizontalAlignment.Right);
         _list.Columns.Add("Estado", 128);
         _list.Columns.Add("Progreso", 190);
@@ -4290,6 +4292,7 @@ public sealed partial class MainForm : Form
             RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
             RunTandaSiguiente291(folder, report, Check);
             RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
+            RunDestinoFisico292(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4321,6 +4324,99 @@ public sealed partial class MainForm : Form
     /// con el CUADRO REAL «¿A qué lista?» (se pulsa «Añadir a A»). Al terminar, el archivo tiene que estar en C
     /// y NO en A. Se comprueba en DISCO, no solo el metadato.
     /// </summary>
+    /// <summary>
+    /// 2.8.5 · PRUEBA FÍSICA de «Añadir» (no solo de los datos). Mira el DISCO:
+    /// 1) con una copia larga en marcha hacia la lista, «Añadir» con OTRO destino → el archivo acaba en ese destino;
+    /// 2) la columna «Destino» existe, no se oculta con la ruta completa y enseña ese destino en su fila;
+    /// 3) volver a añadir un archivo YA COPIADO → se vuelve a copiar (antes decía «ya estaba» y no hacía nada).
+    /// </summary>
+    private void RunDestinoFisico292(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "destino-fisico292");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "listaDestino");
+        var dB = Path.Combine(raiz, "otroDestino");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var grande = Path.Combine(origen, "grande292.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
+        var pick = Path.Combine(origen, "pick292.bin");
+        File.WriteAllBytes(pick, new byte[4096]);
+
+        var planAntes = _dropPlanForTest;
+        var propioAntes = _settings.ShowFullPath;
+        TransferList? lista = null;
+        try
+        {
+            _dropPlanForTest = (l, mover) => (false, dB, l, true);
+            AddNewList(dA);
+            lista = _activeList!;
+            lista.Name = "Fisico292";
+            WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            Check(arranco, "la copia grande no arrancó: la prueba de «Añadir con la copia en marcha» no tiene sentido");
+
+            // 1) «Añadir» con la copia EN MARCHA y OTRO destino.
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            var item = lista.Items.FirstOrDefault(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var propioB = item is not null && string.Equals(item.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
+
+            // 2) La columna «Destino», con la ruta completa encendida (es el valor por defecto).
+            _settings.ShowFullPath = true;
+            SwitchToList(lista);
+            RebuildRows();
+            EsperarHasta(() => false, 300);
+            var columna = _list.Columns[1];
+            var fila = _list.Items.Cast<ListViewItem>().FirstOrDefault(r => ReferenceEquals(r.Tag, item));
+            var textoFila = fila is null ? "(sin fila)" : fila.SubItems[1].Text;
+            report.Add($"destino292_propio={propioB},columna={columna.Text},ancho={columna.Width},fila={textoFila}");
+            Check(propioB, "«Añadir» con la copia en marcha y otro destino no guardó ese destino en el elemento");
+            Check(columna.Text == "Destino" && columna.Width > 0,
+                $"la columna de destino no se ve (título «{columna.Text}», ancho {columna.Width})");
+            Check(fila is not null && fila.SubItems[1].Text.Contains("otroDestino", StringComparison.OrdinalIgnoreCase),
+                $"la fila del archivo no enseña su destino (muestra «{textoFila}»)");
+
+            // 3) Cuando termina, el archivo está en el destino elegido y NO en la carpeta de la lista.
+            var llego = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick292.bin")), 240000);
+            EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
+            WaitForEngineIdle(60000);
+            var enB = File.Exists(Path.Combine(dB, "pick292.bin"));
+            var enA = File.Exists(Path.Combine(dA, "pick292.bin"));
+            var grandeEnA = File.Exists(Path.Combine(dA, "grande292.bin"));
+            report.Add($"destino292_disco=en_elegido:{enB},en_lista:{enA},grande_en_lista:{grandeEnA}");
+            Check(llego && enB && !enA,
+                $"el archivo añadido con otro destino no acabó en ese destino (en elegido: {enB}, en la lista: {enA})");
+            Check(grandeEnA, "la copia grande de la lista no se completó");
+
+            // 4) VOLVER A AÑADIR el archivo ya copiado: debe volver a copiarse.
+            WaitForQueueTask(AddPathsAsync(new[] { pick }, askDestination: false));
+            var otra = lista.Items.Where(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase)).ToList();
+            var puesto = otra.Count == 1 && otra[0].State == ItemState.Pending;
+            report.Add($"readd292_items={otra.Count},estado={string.Join("/", otra.Select(i => i.State))}");
+            Check(puesto, "volver a añadir un archivo ya copiado no lo volvió a poner en cola");
+            StartTransfer(OperationType.Copy);
+            var copiadoOtra = EsperarHasta(() => File.Exists(Path.Combine(dA, "pick292.bin")), 240000);
+            WaitForEngineIdle(60000);
+            report.Add($"readd292_disco=copiado_otra_vez:{copiadoOtra}");
+            Check(copiadoOtra, "el archivo ya copiado no se volvió a copiar al añadirlo otra vez");
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+            _settings.ShowFullPath = propioAntes;
+            if (lista is not null)
+            {
+                SwitchToList(lista);
+                if (EngineOf(lista).IsPaused) TogglePause();
+                if (EngineOf(lista).IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(lista)) DeleteList(lista, ask: false);
+            }
+        }
+    }
+
     private void RunPegadoRealEnDisco291(string folder, List<string> report, Action<bool, string> Check,
         Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
     {

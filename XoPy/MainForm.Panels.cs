@@ -1603,7 +1603,7 @@ public sealed partial class MainForm
         if (_list.Columns.Count < 7) return;
         var wideEnough = _list.ClientSize.Width >= 900;
         var show = wideEnough && _settings.ShowHashes && (_settings.VerifyAfterCopy || _lastOperation == OperationType.Test);
-        // 0 = Nombre · 1 = Subcarpeta · 2 = Tamaño · 3 = Estado · 4 = Progreso · 5/6 = hashes
+        // 0 = Nombre · 1 = Destino · 2 = Tamaño · 3 = Estado · 4 = Progreso · 5/6 = hashes
         // La subcarpeta es corta (normalmente «—»): el espacio que antes se llevaba repetir
         // la ruta de destino se lo queda la columna del nombre, donde está el árbol.
         // Con la ruta completa a la vista, el resto de columnas ceden ancho: lo que importa
@@ -2221,11 +2221,11 @@ public sealed partial class MainForm
             }
             case 1:
             {
-                // Subcarpeta DENTRO del destino. La carpeta de destino completa está en la
-                // cabecera de la ventana: repetirla en cada fila era uno de los duplicados.
-                var relative = RelativeTargetText(item);
+                // DESTINO de este elemento (su carpeta propia o la de la lista), con puntos suspensivos
+                // por la izquierda si es larga. La ruta completa sale en el globo de ayuda de la fila.
+                var relative = DestinationText(item);
                 var color = item.State == ItemState.Failed ? _palette.Danger
-                    : relative == "—" ? _palette.Muted
+                    : string.IsNullOrEmpty(relative) ? _palette.Muted
                     : _palette.Text;
                 TextRenderer.DrawText(e.Graphics, relative, _list.Font,
                     new Rectangle(e.Bounds.Left + 4, top, Math.Max(0, e.Bounds.Width - 10), height),
@@ -2449,7 +2449,7 @@ public sealed partial class MainForm
                 sangriaLarga = sangria;
             }
 
-            var sub = RelativeTargetText(item);
+            var sub = DestinationText(item);
             if (sub.Length > subLarga.Length) subLarga = sub;
             var tamano = item.SizeText;
             if (tamano.Length > tamanoLargo.Length) tamanoLargo = tamano;
@@ -2509,10 +2509,9 @@ public sealed partial class MainForm
             if (available < 300 && !HasManualWidths())
             {
                 // En ventanas pequeñas se reduce el resto para que quepa el nombre. Con la
-                // ruta completa encendida, la columna «Subcarpeta» se retira del todo: su
-                // dato (la subcarpeta DENTRO del destino) sigue en el globo de ayuda de la
-                // fila, y ese ancho es lo que permite leer la ruta de origen entera.
-                SetWidth(_list.Columns[1], _settings.ShowFullPath ? 0 : 110);
+                // La columna «Destino» NUNCA se oculta (antes, con la ruta completa, desaparecía en
+                // ventanas estrechas y no se veía a dónde iba cada archivo). Se reduce hasta 110 px.
+                SetWidth(_list.Columns[1], 110);
                 SetWidth(_list.Columns[2], 74);
                 SetWidth(_list.Columns[3], _settings.ShowFullPath ? 104 : 112);
                 SetWidth(_list.Columns[4], _settings.ShowFullPath ? 116 : 124);
