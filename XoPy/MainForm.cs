@@ -4351,9 +4351,15 @@ public sealed partial class MainForm : Form
         var carpetaB = Path.Combine(dB, "carpeta292");
         var carpetaA = Path.Combine(dA, "carpeta292");
 
+        TransferList? lista = null;
+        string Diag292(string etiqueta)
+        {
+            var filas = lista!.Items.Select(i => $"{Path.GetFileName(i.SourcePath)}/{i.State}/{(i.Error ?? "-").Replace(',', ';').Replace('|', '/')}/{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}");
+            return $"{etiqueta}: {string.Join(" ~ ", filas)} || seguimiento={_followUps.ContainsKey(lista.Id)},en_marcha={EngineOf(lista).IsRunning},barra={(_currentStatus ?? "-").Replace(',', ';').Replace('|', '/')}";
+        }
+
         var planAntes = _dropPlanForTest;
         var propioAntes = _settings.ShowFullPath;
-        TransferList? lista = null;
         try
         {
             _dropPlanForTest = (l, mover) => (false, dB, l, true);
@@ -4380,6 +4386,7 @@ public sealed partial class MainForm : Form
             // 1) «Añadir» con la copia EN MARCHA y OTRO destino.
             WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpetaOrigen }));
             var item = lista.Items.FirstOrDefault(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            report.Add(Diag292("diag292_tras_anadir"));
             var propioB = item is not null && string.Equals(item.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
 
             // 2) La columna «Destino», con la ruta completa encendida (es el valor por defecto).
@@ -4404,6 +4411,7 @@ public sealed partial class MainForm : Form
             var enB = File.Exists(Path.Combine(dB, "pick292.bin"));
             var enA = File.Exists(Path.Combine(dA, "pick292.bin"));
             var grandeEnA = File.Exists(Path.Combine(dA, "grande292.bin"));
+            report.Add(Diag292("diag292_tras_copia"));
             report.Add($"destino292_disco=en_elegido:{enB},en_lista:{enA},grande_en_lista:{grandeEnA}");
             Check(llego && enB && !enA,
                 $"el archivo añadido con otro destino no acabó en ese destino (en elegido: {enB}, en la lista: {enA})");
@@ -4420,13 +4428,17 @@ public sealed partial class MainForm : Form
 
             // 4) VOLVER A AÑADIR el archivo ya copiado: debe volver a copiarse.
             WaitForQueueTask(AddPathsAsync(new[] { pick }, askDestination: false));
+            report.Add(Diag292("diag292_readd_antes"));
             var otra = lista.Items.Where(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase)).ToList();
             var puesto = otra.Count == 1 && otra[0].State == ItemState.Pending;
             report.Add($"readd292_items={otra.Count},estado={string.Join("/", otra.Select(i => i.State))}");
             Check(puesto, "volver a añadir un archivo ya copiado no lo volvió a poner en cola");
             StartTransfer(OperationType.Copy);
+            EsperarHasta(() => false, 500);
+            report.Add(Diag292("diag292_readd_tras_start"));
             var copiadoOtra = EsperarHasta(() => File.Exists(Path.Combine(dA, "pick292.bin")), 240000);
             WaitForEngineIdle(60000);
+            report.Add(Diag292("diag292_readd_fin"));
             report.Add($"readd292_disco=copiado_otra_vez:{copiadoOtra}");
             Check(copiadoOtra, "el archivo ya copiado no se volvió a copiar al añadirlo otra vez");
         }
