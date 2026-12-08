@@ -4563,7 +4563,8 @@ public sealed partial class MainForm : Form
             Directory.CreateDirectory(dC);
             report.Add("varios296_enviar_estados=" + string.Join(",", lista.Items.Where(i => i.Kind == ItemKind.File)
                 .GroupBy(i => i.State).Select(g => $"{g.Key}:{g.Count()}")));
-            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i) && i.DestinationRoot is null);
+            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i)
+                && string.Equals(i.DestinationRoot ?? dA, dA, StringComparison.OrdinalIgnoreCase));
             if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
             {
                 _list.SelectedItems.Clear();
