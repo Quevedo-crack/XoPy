@@ -4588,7 +4588,9 @@ public sealed partial class MainForm : Form
             WaitForEngineIdle(120000);
             report.Add(Diag("varios296_tras"));
             report.Add("varios296_estados=" + string.Join(";", lista.Items.Where(i => i.Kind == ItemKind.File)
-                .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}")));
+                .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}"
+                    + (string.IsNullOrEmpty(i.Error) ? "" : $"[{i.Error.Replace(';', ',').Replace('|', '/')}]"))));
+            report.Add($"varios296_seguimiento={_followUps.ContainsKey(lista.Id)},lista_en_marcha={EngineOf(lista).IsRunning},encolada={lista.Queued}");
             var enA = Enumerable.Range(1, 5).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
             var enB = File.Exists(Path.Combine(dB, "v1.bin"));
             var enC = pendiente is not null && File.Exists(Path.Combine(dC, Path.GetFileName(pendiente.SourcePath)));
