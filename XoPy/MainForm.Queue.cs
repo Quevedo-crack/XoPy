@@ -1093,6 +1093,8 @@ public sealed partial class MainForm
     /// No es ni se usa como límite de cantidad para ordenar o transferir archivos.
     /// </summary>
     private const int AutoExpandFolderRowLimit = 1500;
+    /// <summary>Tope de archivos pendientes que se abren solos al añadir (por encima, la carpeta sigue plegada).</summary>
+    private const int AutoExpandQueuedRowLimit = 8000;
 
     /// <summary>
     /// Deja el árbol abierto para que se vea la estructura real (carpeta → subcarpeta →
@@ -1103,7 +1105,14 @@ public sealed partial class MainForm
     {
         // Las filas nacen plegadas; aquí solo se ABREN. Nunca se pliega nada por las malas:
         // si la lista es enorme se deja como está y el usuario abre lo que le interese.
-        if (_items.Count > AutoExpandFolderRowLimit) return;
+        // Se mide por lo que se DIBUJA en «En cola» (los archivos pendientes), no por el total: con más de
+        // 1.500 elementos la carpeta se quedaba plegada y la tabla salía vacía aunque hubiera 6.417 en cola.
+        var pendientes = _items.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) == QueueView.Queued);
+        if (pendientes > AutoExpandQueuedRowLimit)
+        {
+            SetStatus($"{Format.Files(pendientes)} en cola: las carpetas se abren con su flecha (o con Ver → Expandir todo) para no congelar la ventana.");
+            return;
+        }
         foreach (var item in _items)
         {
             if (item.Kind != ItemKind.Folder) continue;
