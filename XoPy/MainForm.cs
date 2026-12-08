@@ -4341,7 +4341,7 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(dA);
         Directory.CreateDirectory(dB);
         var grande = Path.Combine(origen, "grande292.bin");
-        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(256L * 1024 * 1024);
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
         var pick = Path.Combine(origen, "pick292.bin");
         File.WriteAllBytes(pick, new byte[4096]);
         // Una CARPETA con tres archivos, añadida en el mismo paso que el archivo suelto.
@@ -4380,11 +4380,16 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
             StartTransfer(OperationType.Copy);
             var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
-            report.Add($"arranque292={arranco},items={lista.Items.Count},destino={lista.Destination},estado={lista.Stage(EngineOf(lista).IsRunning, false)}");
-            Check(arranco, "la copia grande no arrancó: la prueba de «Añadir con la copia en marcha» no tiene sentido");
+            // PAUSA mientras se añade: la copia sigue viva (la pausa cuenta como copia en marcha para «Añadir»)
+            // y el resultado no depende de lo rápido que copie el disco del runner (un archivo grande puede
+            // acabar antes de que el sondeo lo vea). Se reanuda antes de esperar al final.
+            if (arranco && EngineOf(lista).IsRunning) { TogglePause(); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            var enPausa = EngineOf(lista).IsRunning && EngineOf(lista).IsPaused;
+            report.Add($"arranque292={arranco},pausa={enPausa},items={lista.Items.Count},destino={lista.Destination},estado={lista.Stage(EngineOf(lista).IsRunning, EngineOf(lista).IsPaused)}");
+            Check(arranco && enPausa, "la copia grande no arrancó o terminó antes de pausarla: la prueba de «Añadir con la copia en marcha» no tiene sentido");
 
-            // 1) «Añadir» con la copia EN MARCHA y OTRO destino.
-            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpetaOrigen }));
+            // 1) «Añadir» con la copia EN MARCHA (en pausa) y OTRO destino.
+            if (enPausa) WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpetaOrigen }));
             var item = lista.Items.FirstOrDefault(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
             report.Add(Diag292("diag292_tras_anadir"));
             var propioB = item is not null && string.Equals(item.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
@@ -4404,7 +4409,8 @@ public sealed partial class MainForm : Form
             Check(fila is not null && fila.SubItems[1].Text.Contains("otroDestino", StringComparison.OrdinalIgnoreCase),
                 $"la fila del archivo no enseña su destino (muestra «{textoFila}»)");
 
-            // 3) Cuando termina, el archivo está en el destino elegido y NO en la carpeta de la lista.
+            // 3) Se reanuda la copia y, cuando termina, el archivo está en el destino elegido y NO en la lista.
+            if (EngineOf(lista).IsPaused) TogglePause();
             var llego = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick292.bin")), 240000);
             EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
             WaitForEngineIdle(60000);
