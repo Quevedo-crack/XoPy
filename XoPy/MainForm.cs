@@ -1204,7 +1204,10 @@ public sealed partial class MainForm : Form
         _destination = new TextBox { Text = string.Empty };
         _destination.TextChanged += (_, _) =>
         {
-            if (_activeList is not null) _activeList.Destination = _destination.Text.Trim();
+            // MIENTRAS LA LISTA COPIA su destino es el de esa copia: lo que se escribe en el cuadro vale para lo que
+            // se añada después («Otro destino») y para la próxima copia, pero no cambia a lo que ya va en la lista.
+            // Antes el cambio se aplicaba a la lista entera y lo añadido salía en la carpeta de arranque.
+            if (_activeList is not null && !IsListRunning(_activeList)) _activeList.Destination = _destination.Text.Trim();
             UpdateFooter();
             UpdateTargetTab();
         };
@@ -9223,8 +9226,6 @@ public sealed partial class MainForm : Form
                 if (!porElemento)
                 {
                     // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
-                    // Lo que ya está en la lista conserva el destino que tenía (no cambia con el nuevo).
-                    PinUnpinnedItems(target.Items, actual);
                     target.Destination = destino;
                     if (target == _activeList) _destination.Text = destino;
                     UpdateTargetTab();

@@ -665,7 +665,11 @@ public sealed partial class MainForm
             var yaEstaban = 0;
             var reencolados = 0;
             // Destino con el que entran los nuevos: el elegido en el cuadro, o (sin preguntar) el de la lista.
-            var pinear = destinoNuevo ?? (askDestination ? null : (targetList ?? _activeList)?.Destination);
+            // Solo se fija a los elementos que entran en una lista EN MARCHA (ver PinUnpinnedItems). En las demás,
+            // lo que manda es el destino de la próxima copia o movimiento.
+            var pinear = IsListRunning(targetList ?? _activeList)
+                ? destinoNuevo ?? (askDestination ? null : (targetList ?? _activeList)?.Destination)
+                : null;
 
             foreach (var raw in paths)
             {
@@ -4212,8 +4216,6 @@ public sealed partial class MainForm
 
         // El motor de ESTA lista. Quién está copiando y quién no se sabe preguntándole a
         // cada lista por el suyo (IsListRunning), así que no hay nada que apuntar aparte.
-        // Cada elemento se queda con la carpeta que muestra la lista AHORA (ver PinUnpinnedItems).
-        PinUnpinnedItems(list is null ? _items : list.Items, destination);
         var engine = EngineOf(list);
         if (list is not null) list.Queued = false;
 
