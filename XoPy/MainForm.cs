@@ -4549,6 +4549,14 @@ public sealed partial class MainForm : Form
             report.Add($"varios296_repetidos=preguntas:{preguntas},v5_en_lista:{vecesV5},con_destino_b:{conDestinoB}");
             Check(preguntas == 2 && vecesV5 == 1, $"el mismo archivo con el mismo destino se añadió sin preguntar o se duplicó (preguntas={preguntas}, veces={vecesV5})");
 
+            // LO QUE SE MUESTRA ES LO QUE SE ESCRIBE: con la copia en pausa, cada fila de archivo enseña la carpeta
+            // donde va a parar (la de arranque, A, o la propia, B) aunque la lista tenga ya otro destino en el cuadro.
+            var filasMal = lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Count(i => !string.Equals((DestinationText(i) ?? string.Empty).TrimEnd('\\'),
+                    i.DestinationRoot ?? dA, StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_filas_destino={lista.Items.Count(i => i.Kind == ItemKind.File)},mal_mostradas={filasMal}");
+            Check(filasMal == 0, $"{filasMal} filas muestran una carpeta distinta de la que se escribe");
+
             // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
             _repetidosDecisionForTest = null;
             // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.

@@ -171,6 +171,9 @@ public sealed class CopyEngine
     private readonly object _parallelismLock = new();
     private TaskCompletionSource _parallelismChanged = NewSignal();
     private EngineOptions? _activeOptions;
+    /// <summary>Carpeta principal con la que arrancó la copia en marcha: la que se escribe en disco.</summary>
+    private volatile string _runDestination = string.Empty;
+    public string RunDestination => _runDestination;
     private int _parallelism = 1;
     // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
     // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
@@ -548,6 +551,7 @@ public sealed class CopyEngine
         lock (_parallelismLock)
         {
             _activeOptions = options;
+            _runDestination = options.Destination ?? string.Empty;
             Volatile.Write(ref _parallelism, options.Parallelism);
             _speedSampleTicks = 0;
             _speedSampleBytes = 0;

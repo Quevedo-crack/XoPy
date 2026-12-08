@@ -2452,12 +2452,24 @@ public sealed partial class MainForm
         return string.Equals(a.Trim().TrimEnd('\\', '/'), b.Trim().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// La carpeta donde se ESCRIBE la lista. Si está copiando, es la de arranque (el motor no cambia de
+    /// carpeta a mitad); si está parada, la que tenga ahora. Así la fila y el disco coinciden siempre.
+    /// </summary>
+    private string DestinationOfList(TransferList? list)
+    {
+        if (list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning
+            && !string.IsNullOrWhiteSpace(engine.RunDestination))
+            return engine.RunDestination;
+        return list?.Destination ?? string.Empty;
+    }
+
     private string DestinationText(TransferItem item)
     {
         // El destino mostrado es el que se usará al copiar: el de la lista activa (que
         // refleja el cuadro de destino) o, si aún no hay, el último usado. Los elementos
         // ya copiados muestran su ruta real vía DestinationPath.
-        var baseDestination = _activeList?.Destination ?? string.Empty;
+        var baseDestination = DestinationOfList(_activeList);
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = (_destination?.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = _lastDestination;
         // Con carpeta propia (arrastre o añadido con la copia en marcha) se muestra esa, no la de la lista.
@@ -6498,6 +6510,10 @@ public sealed partial class MainForm
 
         var destination = folder!;
         try { Directory.CreateDirectory(destination); } catch { }
+        // Con la copia en marcha la carpeta de la lista NO cambia: lo que ya se copia o se copió
+        // se queda donde estaba, y lo pendiente sale a la nueva carpeta con su propia carpeta.
+        var enMarcha = IsListRunning(_activeList);
+        var yaEnCurso = 0;
 
         // Se recogen TODOS los archivos afectados: los seleccionados y, si se seleccionó una
         // carpeta, todo su contenido. Antes, al seleccionar archivos sueltos de una subcarpeta
@@ -6515,14 +6531,16 @@ public sealed partial class MainForm
             {
                 if (leaf.Kind != ItemKind.File) continue;
                 if (!seenLeaves.Add(leaf.Id)) continue;
+                if (enMarcha && leaf.State != ItemState.Pending) { yaEnCurso++; continue; }
                 // La ruta relativa se CONSERVA tal cual (incluye sus subcarpetas). Solo se
                 // rellena con el nombre si viniera vacía.
                 if (string.IsNullOrWhiteSpace(leaf.RelativePath)) leaf.RelativePath = leaf.Name;
+                if (enMarcha) leaf.DestinationRoot = destination;
                 leaf.DestinationPath = Path.Combine(OwnRootOf(leaf) ?? destination, leaf.RelativePath);
             }
         }
 
-        if (_activeList is not null)
+        if (!enMarcha && _activeList is not null)
         {
             _activeList.Destination = destination;
             if (_destination is not null) _destination.Text = destination;
@@ -6532,7 +6550,9 @@ public sealed partial class MainForm
         RebuildRows();
         UpdateTargetTab();
         UpdateFooter();
-        SetStatus($"Destino cambiado: {destination}");
+        SetStatus(enMarcha
+            ? $"Pendientes enviados a {destination}. {Format.Files(yaEnCurso)} ya se copiaban o se copiaron: siguen en su carpeta."
+            : $"Destino cambiado: {destination}");
     }
 
     private static string ShortPath(string path)
