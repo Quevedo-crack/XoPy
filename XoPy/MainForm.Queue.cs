@@ -443,7 +443,7 @@ public sealed partial class MainForm
             {
                 if (IsDisposed || !_lists.Contains(list) || IsListRunning(list)) return;
                 if (!ReferenceEquals(list, _activeList)) SwitchToList(list);
-                StartTransfer(operation);
+                StartTransfer(operation, automatica: true);
             }));
         }
         catch { }
@@ -3372,11 +3372,11 @@ public sealed partial class MainForm
 
     // ---------------------------------------------------------------- transferencias
 
-    private async void StartTransfer(OperationType operation)
+    private async void StartTransfer(OperationType operation, bool automatica = false)
     {
         try
         {
-            await StartTransferAsync(operation);
+            await StartTransferAsync(operation, automatica);
         }
         catch (Exception ex)
         {
@@ -3649,7 +3649,7 @@ public sealed partial class MainForm
         }
     }
 
-    private async Task StartTransferAsync(OperationType operation)
+    private async Task StartTransferAsync(OperationType operation, bool automatica = false)
     {
         // Reservar la preparación ANTES del primer await evita que dos clics durante el
         // análisis de una carpeta preparen y arranquen dos veces la misma lista.
@@ -3666,7 +3666,7 @@ public sealed partial class MainForm
         try
         {
             UpdateButtons();
-            await StartTransferForListAsync(operation, list, preparation.Token);
+            await StartTransferForListAsync(operation, list, preparation.Token, automatica);
         }
         catch (OperationCanceledException) when (preparation.IsCancellationRequested)
         {
@@ -3683,7 +3683,11 @@ public sealed partial class MainForm
         }
     }
 
-    private async Task StartTransferForListAsync(OperationType operation, TransferList? list, CancellationToken preparationToken)
+    /// <param name="automatica">
+    /// true si la tanda la arranca XoPy sola (la siguiente de una lista que copia, o una lista que esperaba turno).
+    /// Entonces va TODA la lista pendiente: lo seleccionado no decide qué se copia.
+    /// </param>
+    private async Task StartTransferForListAsync(OperationType operation, TransferList? list, CancellationToken preparationToken, bool automatica = false)
     {
         // CADA LISTA, LO SUYO. Pulsar Copiar arranca LA LISTA QUE ESTÁS MIRANDO, esté
         // como esté el resto: si otra lista va copiando (o está en pausa), esta empieza a
@@ -3728,7 +3732,7 @@ public sealed partial class MainForm
 
         // Si mientras se analizaban las carpetas el usuario se ha ido a otra lista, se
         // sigue copiando LA QUE PULSÓ: sus elementos raíz, no lo que haya ahora delante.
-        var basis = ReferenceEquals(list, _activeList)
+        var basis = ReferenceEquals(list, _activeList) && !automatica
             ? BasisItems()
             : list?.Items.Where(item => item.ParentId is null).ToList() ?? new List<TransferItem>();
         if (basis.Count == 0)
@@ -5488,7 +5492,7 @@ public sealed partial class MainForm
                         // vuelve un momento a esta para lanzarla y ya está.
                         if (relanzar is not null && !ReferenceEquals(relanzar, _activeList) && _lists.Contains(relanzar))
                             SwitchToList(relanzar);
-                        StartTransfer(followUp);
+                        StartTransfer(followUp, automatica: true);
                     }));
                 }
                 catch { }
@@ -5719,7 +5723,7 @@ public sealed partial class MainForm
             {
                 SwitchToList(next);
                 SetStatus($"Empieza «{next.DisplayName}», que estaba esperando turno.");
-                StartTransfer(operation);
+                StartTransfer(operation, automatica: true);
             }
             catch (Exception ex)
             {

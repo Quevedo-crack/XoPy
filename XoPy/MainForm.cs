@@ -4584,7 +4584,10 @@ public sealed partial class MainForm : Form
             _repetidosDecisionForTest = null;
             // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.
             EngineOf(lista).SetPaused(false);
-            EsperarHasta(() => File.Exists(Path.Combine(dA, "v5.bin")) && File.Exists(Path.Combine(dB, "v1.bin")), 240000);
+            // Espera a que llegue lo último que se añadió: el pendiente enviado (a C o a A) y el repetido (a B).
+            var carpetaPendiente = enviadoAC ? dC : dA;
+            EsperarHasta(() => (pendiente is null || File.Exists(Path.Combine(carpetaPendiente, Path.GetFileName(pendiente.SourcePath))))
+                && File.Exists(Path.Combine(dB, "v1.bin")), 240000);
             WaitForEngineIdle(120000);
             report.Add(Diag("varios296_tras"));
             report.Add("varios296_estados=" + string.Join(";", lista.Items.Where(i => i.Kind == ItemKind.File)
