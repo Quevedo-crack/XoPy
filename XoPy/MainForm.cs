@@ -4472,10 +4472,10 @@ public sealed partial class MainForm : Form
         Directory.CreateDirectory(dA);
         Directory.CreateDirectory(dB);
         // El primero es grande (1 GB, disperso): su copia dura lo bastante para pausarla antes de que termine.
-        var v = new string[5];
-        for (var n = 0; n < 5; n++) v[n] = Path.Combine(origen, $"v{n + 1}.bin");
+        var v = new string[6];
+        for (var n = 0; n < 6; n++) v[n] = Path.Combine(origen, $"v{n + 1}.bin");
         using (var fs = new FileStream(v[0], FileMode.Create, FileAccess.Write)) fs.SetLength(1024L * 1024 * 1024);
-        for (var n = 1; n < 5; n++) File.WriteAllBytes(v[n], new byte[64 * 1024]);
+        for (var n = 1; n < 6; n++) File.WriteAllBytes(v[n], new byte[64 * 1024]);
 
         var repAntes = _repetidosDecisionForTest;
         var listaAntes = _listDecisionForTest;
@@ -4580,6 +4580,14 @@ public sealed partial class MainForm : Form
             Check(pendiente is not null && enviadoAC && listaEnA && mal2 == 0,
                 $"«Enviar a» con la copia en marcha: pendiente_a_C={enviadoAC}, lista_en_A={listaEnA}, filas_mal={mal2}");
 
+            // ARRASTRAR a la ventana con la copia EN PAUSA: el 6.º archivo entra en la misma lista, con la carpeta A.
+            var antesArrastre = Cuenta();
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(DropIntoCopier(new[] { v[5] }, move: false));
+            _dropPlanForTest = null;
+            report.Add($"varios296_arrastre=antes:{antesArrastre},despues:{Cuenta()}");
+            Check(Cuenta() == antesArrastre + 1, $"arrastrar con la copia en pausa no añadió el archivo ({antesArrastre} -> {Cuenta()})");
+
             // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
             _repetidosDecisionForTest = null;
             // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.
@@ -4594,10 +4602,11 @@ public sealed partial class MainForm : Form
                 .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}"
                     + (string.IsNullOrEmpty(i.Error) ? "" : $"[{i.Error.Replace(';', ',').Replace('|', '/')}]"))));
             report.Add($"varios296_seguimiento={_followUps.ContainsKey(lista.Id)},lista_en_marcha={EngineOf(lista).IsRunning},encolada={lista.Queued}");
-            var enA = Enumerable.Range(1, 5).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
+            var enA = Enumerable.Range(1, 6).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
             var enB = File.Exists(Path.Combine(dB, "v1.bin"));
             var enC = pendiente is not null && File.Exists(Path.Combine(dC, Path.GetFileName(pendiente.SourcePath)));
-            var esperadosA = pendiente is not null && enviadoAC ? 4 : 5;
+            // A recibe v1..v6 menos el pendiente que «Enviar a» llevó a C.
+            var esperadosA = pendiente is not null && enviadoAC ? 5 : 6;
             report.Add($"varios296_copia=destinoA:{enA}/{esperadosA},destinoB:{enB},destinoC:{enC}");
             Check(enA == esperadosA, $"no llegaron a su carpeta los archivos de la lista (A: {enA} de {esperadosA})");
             Check(!enviadoAC || enC, "el archivo enviado con «Enviar a» no llegó a la carpeta nueva");
