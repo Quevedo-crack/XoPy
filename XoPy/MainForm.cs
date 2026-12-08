@@ -4328,13 +4328,17 @@ public sealed partial class MainForm : Form
         try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "destinoA");
-        var dC = Path.Combine(raiz, "destinoC");
+        var dC = Path.Combine(raiz, "discoExterno");
+        // Como en el caso real: se pega una CARPETA dentro de una NUEVA carpeta del mismo disco.
+        var dN = Path.Combine(dC, "nueva carpeta");
         Directory.CreateDirectory(origen);
         Directory.CreateDirectory(dA);
-        Directory.CreateDirectory(dC);
+        Directory.CreateDirectory(dN);
         for (var n = 1; n <= 20; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[1024 * 1024]);
-        var nuevo = Path.Combine(raiz, "nuevo291.bin");
-        File.WriteAllBytes(nuevo, new byte[2048]);
+        var origenNuevo = Path.Combine(raiz, "origen2");
+        var nuevo = Path.Combine(origenNuevo, "carpetaPegada");
+        Directory.CreateDirectory(nuevo);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(nuevo, $"p{n}.bin"), new byte[64 * 1024]);
 
         IEnumerable<Control> Walk(Control padre)
         {
@@ -4394,7 +4398,7 @@ public sealed partial class MainForm : Form
             try
             {
                 // Se pega DESDE la carpeta C: el destino detectado es C.
-                WaitForQueueTask(HandleExternalFiles(new[] { nuevo }, dC, false, isPaste: true));
+                WaitForQueueTask(HandleExternalFiles(new[] { nuevo }, dN, false, isPaste: true));
             }
             finally
             {
@@ -4403,16 +4407,19 @@ public sealed partial class MainForm : Form
             }
             Pump(300);
             var item = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo, StringComparison.OrdinalIgnoreCase));
-            report.Add($"pegado_real_cuadro={visto},clics={clics},en_lista={item is not null},raiz_propia={item?.DestinationRoot},lista_destino={listaA.Destination}");
+            var hijos = listaA.Items.Count(i => i.SourcePath.StartsWith(nuevo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            report.Add($"pegado_real_cuadro={visto},clics={clics},en_lista={item is not null},hijos_en_lista={hijos},raiz_propia={item?.DestinationRoot},lista_destino={listaA.Destination}");
             report.Add($"pegado_real_diag={diagnostico}");
             Check(visto && clics == 1, "el cuadro real «¿A qué lista?» no salió o no se pulsó «Añadir»");
             Check(item is not null, "el archivo pegado no entró en la lista que copia");
 
-            var enC = EsperarHasta(() => File.Exists(Path.Combine(dC, "nuevo291.bin")), 180000);
             WaitForEngineIdle(180000);
-            var enA = File.Exists(Path.Combine(dA, "nuevo291.bin"));
-            report.Add($"pegado_real_en_disco=en_destino_pegado:{enC},en_lista:{enA}");
-            Check(enC && !enA, $"el archivo pegado desde C acabó en la carpeta de la lista (en C: {enC}, en la lista: {enA})");
+            var enNueva = Directory.Exists(dN) ? Directory.GetFiles(dN, "p*.bin", SearchOption.AllDirectories).Length : 0;
+            var enLista = Directory.Exists(dA) ? Directory.GetFiles(dA, "p*.bin", SearchOption.AllDirectories).Length : 0;
+            var enRaizDisco = Directory.GetFiles(dC, "p*.bin", SearchOption.TopDirectoryOnly).Length;
+            report.Add($"pegado_real_en_disco=en_nueva_carpeta:{enNueva}de3,en_lista:{enLista},en_raiz_disco:{enRaizDisco}");
+            Check(enNueva == 3 && enLista == 0 && enRaizDisco == 0,
+                $"la carpeta pegada no acabó en la nueva carpeta (nueva: {enNueva}/3, lista: {enLista}, raíz del disco: {enRaizDisco})");
         }
         finally
         {
