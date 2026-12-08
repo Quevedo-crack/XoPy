@@ -4496,14 +4496,15 @@ public sealed partial class MainForm : Form
             Check(item is not null, "el archivo añadido con la copia en marcha no está en la lista");
             if (item is null) return;
             // Se sube a la PRIMERA posición de la lista y se reordena el motor (como al arrastrarlo).
-            lista.Items.Remove(item);
-            lista.Items.Insert(0, item);
+            // Como la interfaz: se sube en el ORDEN VISUAL de la lista (VisualOrder), que es el que lee el motor.
+            lista.VisualOrder.Remove(item.Id);
+            lista.VisualOrder.Insert(0, item.Id);
             RebuildRows();
             ApplyOrderToEngine(lista);
             var pendientes = EngineOf(lista).PendingSnapshot();
             var primero = pendientes.FirstOrDefault(i => i.Kind == ItemKind.File);
             var primeroNombre = primero is null ? "-" : Path.GetFileName(primero.SourcePath);
-            report.Add($"orden295_primero_pendiente={primeroNombre},pendientes={pendientes.Count},subido_en_lista={lista.Items.IndexOf(item)}");
+            report.Add($"orden295_primero_pendiente={primeroNombre},pendientes={pendientes.Count},subido_en_lista={lista.VisualOrder.IndexOf(item.Id)}");
             Check(primero is not null && ReferenceEquals(primero, item),
                 $"el archivo subido a la primera posición no es el siguiente en copiarse (sale: {primeroNombre})");
             if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
