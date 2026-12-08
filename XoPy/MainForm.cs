@@ -4502,18 +4502,28 @@ public sealed partial class MainForm : Form
             var lista = _activeList!;
             _listDecisionForTest = (archivos, destino, mover) => (lista, false);
             int Cuenta() => lista.Items.Count(i => i.Kind == ItemKind.File);
+            string Diag(string etiqueta)
+            {
+                var estado = (_currentStatus ?? string.Empty).Replace(',', ';').Replace('|', '/');
+                return $"{etiqueta}:n={Cuenta()},activa={ReferenceEquals(_activeList, lista)},listas={_lists.Count},"
+                       + $"activa_n={_activeList?.Items.Count ?? -1},corre={EngineOf(lista).IsRunning},pausa={EngineOf(lista).IsPaused},estado={estado}";
+            }
 
             // 1.º y 2.º con «Añadir» (la lista aún no copia).
             var cuentas = new List<int>();
             WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false));
             cuentas.Add(Cuenta());
+            report.Add(Diag("v291"));
             WaitForQueueTask(AddPathsAsync(new[] { v[1] }, askDestination: false));
             cuentas.Add(Cuenta());
+            report.Add(Diag("v2"));
             // 3.º pegando: arranca la copia. 4.º con «Enviar a»: entra en la lista que copia.
             WaitForQueueTask(HandleExternalFiles(new[] { v[2] }, dA, false, isPaste: true));
             cuentas.Add(Cuenta());
+            report.Add(Diag("v3_pegar"));
             WaitForQueueTask(HandleExternalFiles(new[] { v[3] }, dA, false));
             cuentas.Add(Cuenta());
+            report.Add(Diag("v4_enviar"));
             var enMarcha = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
             Check(enMarcha, "la copia no arrancó con la lista de 4 archivos");
             // Pausa y 5.º con «Añadir» con la copia EN PAUSA.
