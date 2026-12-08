@@ -4293,6 +4293,7 @@ public sealed partial class MainForm : Form
             RunTandaSiguiente291(folder, report, Check);
             RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
             RunDestinoFisico292(folder, report, Check);
+            RunColaVisible293(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4330,6 +4331,30 @@ public sealed partial class MainForm : Form
     /// 2) la columna «Destino» existe, no se oculta con la ruta completa y enseña ese destino en su fila;
     /// 3) volver a añadir un archivo YA COPIADO → se vuelve a copiar (antes decía «ya estaba» y no hacía nada).
     /// </summary>
+    /// <summary>
+    /// PRUEBA DE «EN COLA» VACÍA (2.8.5). Con más de 1.500 elementos en la lista las carpetas nacen
+    /// plegadas (ExpandByDefault) y la vista «En cola» se queda sin filas aunque el contador diga 6.417.
+    /// Añade 2.000 archivos a la lista activa y comprueba que la tabla enseña esos archivos.
+    /// </summary>
+    private void RunColaVisible293(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "cola-visible293");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var dir = Path.Combine(raiz, "muchos293");
+        Directory.CreateDirectory(dir);
+        for (var n = 1; n <= 2000; n++) File.WriteAllBytes(Path.Combine(dir, $"f{n:D4}.bin"), new byte[1024]);
+        WaitForEngineIdle(120000);
+        WaitForQueueTask(AddPickedToActiveList(new List<string> { dir }), 120000);
+        _queueView = QueueView.Queued;
+        EsperarHasta(() => _items.Count(i => i.Kind != ItemKind.Folder) >= 2000, 60000);
+        RebuildRows();
+        var archivosEnCola = _items.Count(i => i.Kind != ItemKind.Folder && ViewOf(i) == QueueView.Queued);
+        var filasArchivo = _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem t && t.Kind != ItemKind.Folder);
+        var plegadas = _items.Count(i => i.Kind == ItemKind.Folder && !i.IsExpanded);
+        report.Add($"cola293_archivos={archivosEnCola},filas_archivo={filasArchivo},carpetas_plegadas={plegadas},total_elementos={_items.Count}");
+        Check(filasArchivo >= 2000, $"«En cola» no enseña los archivos: {filasArchivo} filas de archivo para {archivosEnCola} en cola (carpetas plegadas: {plegadas})");
+    }
+
     private void RunDestinoFisico292(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "destino-fisico292");
