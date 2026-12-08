@@ -4552,8 +4552,13 @@ public sealed partial class MainForm : Form
 
             // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
             _repetidosDecisionForTest = null;
+            // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.
             EngineOf(lista).SetPaused(false);
+            EsperarHasta(() => File.Exists(Path.Combine(dA, "v5.bin")) && File.Exists(Path.Combine(dB, "v1.bin")), 240000);
             WaitForEngineIdle(120000);
+            report.Add(Diag("varios296_tras"));
+            report.Add("varios296_estados=" + string.Join(";", lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}")));
             var enA = Enumerable.Range(1, 5).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
             var enB = File.Exists(Path.Combine(dB, "v1.bin"));
             report.Add($"varios296_copia=destinoA:{enA}/5,destinoB:{enB}");
