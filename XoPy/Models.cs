@@ -551,6 +551,10 @@ public sealed class StartupRequest
     /// la misma ventana, ancho de la ventana al mostrar la lista y un solo icono.
     /// </summary>
     public bool SelfTestFixes { get; set; }
+
+    /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
+    public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder
+                                 || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
     public bool VerifyAfterCopy { get; set; }

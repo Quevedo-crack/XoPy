@@ -652,6 +652,22 @@ public sealed partial class MainForm
     /// la lista ya tuviera un destino. Solo se pasa false cuando el destino es explícito
     /// (pegado desde el Explorador, --to, «Enviar a»), para no preguntar dos veces.
     /// </param>
+    /// <summary>Gancho de prueba: responde a «ya está en la lista» (true = añadir otra vez, false = no añadir).</summary>
+    private Func<IReadOnlyList<string>, bool?>? _repetidosDecisionForTest;
+
+    /// <summary>Avisa de que algo ya está en la lista y pregunta si se añade otra vez (con el destino nuevo).</summary>
+    private bool PreguntarRepetidos(IReadOnlyList<string> rutas, string? destinoNuevo)
+    {
+        var nombres = string.Join("\n", rutas.Take(6).Select(r => "• " + Path.GetFileName(r.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))));
+        if (rutas.Count > 6) nombres += $"\n… y {rutas.Count - 6} más";
+        var mensaje = rutas.Count == 1
+            ? "Eso ya está en la lista.\n\n¿Añadirlo otra vez?"
+            : $"{rutas.Count} elementos ya están en la lista.\n\n¿Añadirlos otra vez?";
+        var detalle = nombres + (string.IsNullOrWhiteSpace(destinoNuevo) ? string.Empty : $"\n\nDestino nuevo: {destinoNuevo}");
+        return PromptDialog.Ask(this, _palette, "Ya está en la lista", mensaje, detalle,
+            new[] { "Añadir otra vez", "No añadir" }) == 0;
+    }
+
     private async Task AddPathsAsync(IEnumerable<string> paths, TransferList? targetList = null, bool askDestination = true,
         bool coexistWithCopies = false, string? destinoNuevo = null)
     {
@@ -662,8 +678,11 @@ public sealed partial class MainForm
 
             var scans = new List<Task>();
             var files = new List<TransferItem>();
-            var yaEstaban = 0;
             var reencolados = 0;
+            // Lo que ya está en la lista (misma ruta). No se descarta en silencio: se avisa y se pregunta.
+            // El bool indica si está con OTRO destino (sin respuesta en pruebas, ese se añade y el mismo no).
+            var repetidos = new List<(string Ruta, bool OtroDestino)>();
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // Destino con el que entran los nuevos: el elegido en el cuadro, o (sin preguntar) el de la lista.
             // Solo se fija a los elementos que entran en una lista EN MARCHA (ver PinUnpinnedItems). En las demás,
             // lo que manda es el destino de la próxima copia o movimiento.
@@ -671,52 +690,10 @@ public sealed partial class MainForm
                 ? destinoNuevo ?? (askDestination ? null : (targetList ?? _activeList)?.Destination)
                 : null;
 
-            foreach (var raw in paths)
+            void Crear(string path)
             {
                 try
                 {
-                    if (string.IsNullOrWhiteSpace(raw)) continue;
-                    var path = Path.GetFullPath(raw.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                    if (path.Length == 0) continue;
-                    // Un archivo cortado puede entrar aunque el mismo ya esté COPIÁNDOSE en la lista
-                    // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
-                    // La MISMA ruta con OTRO destino es otro elemento: una lista puede tener el mismo archivo
-                    // o carpeta dos veces, cada una a su carpeta. Solo es «ya estaba» si va al mismo destino.
-                    var existente = _items.FirstOrDefault(existing => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
-                                               && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy)
-                                               && MismoDestino(OwnRootOf(existing) ?? (targetList ?? _activeList)?.Destination, pinear));
-                    // VOLVER A COPIAR UN ARCHIVO YA COPIADO (2.8.5). Antes, añadirlo otra vez decía «ya estaba»
-                    // y no hacía nada. Ahora el elemento terminado sale de la lista y entra uno NUEVO (pendiente,
-                    // al final), que el motor copia otra vez; si el destino ya tiene ese archivo, se aplica la
-                    // política de conflictos de siempre (preguntar, renombrar…). Solo archivos sueltos: los de
-                    // dentro de una carpeta vuelven con su carpeta.
-                    if (existente is not null && existente.Kind == ItemKind.File && existente.ParentId is null
-                        && existente.State == ItemState.Completed && File.Exists(path))
-                    {
-                        _items.Remove(existente);
-                        existente = null;
-                    }
-                    if (existente is not null)
-                    {
-                        // Lo que se quedó sin copiar (cancelado por una parada o fallido) vuelve a la cola al añadirlo otra vez. Antes se decía «ya estaba» y no pasaba nada:
-                        // tras detener, volver a pegarlo no copiaba ni añadía nada.
-                        // Solo archivos cancelados (parada) o fallidos. Lo pendiente ya está en cola; lo omitido
-                        // puede ser «ya está en ese destino», y una carpeta vuelve con sus archivos, no sola.
-                        var sinCopiar = existente.Kind == ItemKind.File
-                                        && existente.State is ItemState.Cancelled or ItemState.Failed;
-                        if (sinCopiar && !IsListRunning(_activeList))
-                        {
-                            existente.State = ItemState.Pending;
-                            existente.TransferredBytes = 0;
-                            existente.Error = null;
-                            existente.CopiedTargets = null;
-                            reencolados++;
-                            continue;
-                        }
-                        yaEstaban++;
-                        continue;
-                    }
-
                     if (File.Exists(path))
                     {
                         var info = new FileInfo(path);
@@ -758,7 +735,79 @@ public sealed partial class MainForm
                 }
                 catch (Exception ex)
                 {
+                    FileLog.Write("No se pudo añadir " + path + ": " + ex.Message);
+                }
+            }
+
+            foreach (var raw in paths)
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(raw)) continue;
+                    var path = Path.GetFullPath(raw.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (path.Length == 0 || !vistos.Add(path)) continue;
+                    // Un archivo cortado puede entrar aunque el mismo ya esté COPIÁNDOSE en la lista
+                    // (copiar a varios destinos y cortar después). Un segundo corte del mismo no.
+                    bool MismaRuta(TransferItem existing) => string.Equals(existing.SourcePath, path, StringComparison.OrdinalIgnoreCase)
+                                                             && !(coexistWithCopies && (existing.RequestedOperation ?? existing.Operation) == OperationType.Copy);
+                    var existente = _items.FirstOrDefault(existing => MismaRuta(existing)
+                                                                      && MismoDestino(OwnRootOf(existing) ?? (targetList ?? _activeList)?.Destination, pinear));
+                    // VOLVER A COPIAR UN ARCHIVO YA COPIADO (2.8.5). El elemento terminado sale de la lista y entra uno
+                    // NUEVO (pendiente, al final), que el motor copia otra vez; si el destino ya tiene ese archivo, se
+                    // aplica la política de conflictos de siempre. Solo archivos sueltos: los de dentro de una carpeta
+                    // vuelven con su carpeta.
+                    if (existente is not null && existente.Kind == ItemKind.File && existente.ParentId is null
+                        && existente.State == ItemState.Completed && File.Exists(path))
+                    {
+                        _items.Remove(existente);
+                        existente = null;
+                    }
+                    if (existente is not null)
+                    {
+                        // Lo cancelado por una parada o fallido vuelve a la cola al añadirlo otra vez (sin preguntar).
+                        // Lo pendiente ya está en cola; una carpeta vuelve con sus archivos, no sola.
+                        var sinCopiar = existente.Kind == ItemKind.File
+                                        && existente.State is ItemState.Cancelled or ItemState.Failed;
+                        if (sinCopiar && !IsListRunning(_activeList))
+                        {
+                            existente.State = ItemState.Pending;
+                            existente.TransferredBytes = 0;
+                            existente.Error = null;
+                            existente.CopiedTargets = null;
+                            reencolados++;
+                            continue;
+                        }
+                        repetidos.Add((path, false));
+                        continue;
+                    }
+                    if (_items.Any(MismaRuta))
+                    {
+                        repetidos.Add((path, true));
+                        continue;
+                    }
+                    Crear(path);
+                }
+                catch (Exception ex)
+                {
                     FileLog.Write("No se pudo añadir " + raw + ": " + ex.Message);
+                }
+            }
+
+            var omitidos = 0;
+            if (repetidos.Count > 0)
+            {
+                // AVISAR Y PREGUNTAR (2.8.6): el mismo archivo o carpeta ya está en la lista, con el mismo destino
+                // o con otro. Sí = se añade otra vez con el destino nuevo. En pruebas automáticas no se abre ningún
+                // cuadro: se añade lo que va a otro destino y se omite lo que va al mismo.
+                var rutas = repetidos.Select(r => r.Ruta).ToList();
+                bool? respuesta;
+                if (_repetidosDecisionForTest is { } decidir) respuesta = decidir(rutas);
+                else if (_startupRequest.EnAutopruebas) respuesta = null;
+                else respuesta = PreguntarRepetidos(rutas, pinear ?? (targetList ?? _activeList)?.Destination);
+                foreach (var repetido in repetidos)
+                {
+                    if (respuesta ?? repetido.OtroDestino) Crear(repetido.Ruta);
+                    else omitidos++;
                 }
             }
 
@@ -781,10 +830,10 @@ public sealed partial class MainForm
                     : $"{Format.Files(reencolados)} vuelven a la cola para copiarse.");
             }
 
-            if (files.Count == 0 && scans.Count == 0 && yaEstaban > 0)
-                SetStatus(yaEstaban == 1
+            if (files.Count == 0 && scans.Count == 0 && omitidos > 0)
+                SetStatus(omitidos == 1
                     ? "Eso ya estaba en la lista: no se añade otra vez."
-                    : $"{Format.Files(yaEstaban)} ya estaban en la lista: no se añaden otra vez.");
+                    : $"{Format.Files(omitidos)} ya estaban en la lista: no se añaden otra vez.");
 
             if (files.Count > 0 || scans.Count > 0)
             {

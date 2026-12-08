@@ -4299,6 +4299,7 @@ public sealed partial class MainForm : Form
             RunColaVisible293(folder, report, Check);
             RunDestinoListaCambiada294(folder, report, Check);
             RunOrdenSubido295(folder, report, Check);
+            RunVarios296(folder, report, Check);
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
             RunHistorialDiag285(report);
             RunRestoreChoice285(report, Check);
@@ -4456,6 +4457,106 @@ public sealed partial class MainForm : Form
     /// archivo (queda al final), se sube a la primera posición y se reordena el motor. Lo primero que el motor
     /// tiene por empezar tiene que ser ese archivo. Pausada, no depende de la velocidad del disco.
     /// </summary>
+    /// <summary>
+    /// Prueba de varios archivos (2.8.6): 2, 3, 4 y 5 archivos entran a la lista por cada vía (añadir, pegar,
+    /// «Enviar a», añadir con la copia en pausa); la copia usa lo que hay en la lista; lo que ya está en la lista
+    /// se pregunta y no se ignora, y el mismo archivo puede ir a otro destino.
+    /// </summary>
+    private void RunVarios296(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "varios296");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destinoA");
+        var dB = Path.Combine(raiz, "destinoB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var v = new string[5];
+        for (var n = 0; n < 4; n++)
+        {
+            v[n] = Path.Combine(origen, $"v{n + 1}.bin");
+            File.WriteAllBytes(v[n], new byte[64 * 1024]);
+        }
+        // El quinto es grande: la copia dura lo bastante para pausarla y añadir con la copia en pausa.
+        v[4] = Path.Combine(origen, "v5.bin");
+        using (var fs = new FileStream(v[4], FileMode.Create, FileAccess.Write)) fs.SetLength(256L * 1024 * 1024);
+
+        var repAntes = _repetidosDecisionForTest;
+        var listaAntes = _listDecisionForTest;
+        var preguntas = 0;
+        try
+        {
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            AddNewList(dA);
+            _destination.Text = dA;
+            var lista = _activeList!;
+            _listDecisionForTest = (archivos, destino, mover) => (lista, false);
+            int Cuenta() => lista.Items.Count(i => i.Kind == ItemKind.File);
+
+            // Uno a uno, por cada vía: el 1.º y el 2.º con «Añadir», el 3.º pegando, el 4.º con «Enviar a»,
+            // el 5.º (grande) con «Añadir» otra vez. La lista debe crecer de uno en uno.
+            var cuentas = new List<int>();
+            WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            WaitForQueueTask(AddPathsAsync(new[] { v[1] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            WaitForQueueTask(HandleExternalFiles(new[] { v[2] }, dA, false, isPaste: true));
+            cuentas.Add(Cuenta());
+            WaitForQueueTask(HandleExternalFiles(new[] { v[3] }, dA, false));
+            cuentas.Add(Cuenta());
+            WaitForQueueTask(AddPathsAsync(new[] { v[4] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            report.Add($"varios296_cuentas={string.Join(",", cuentas)}");
+            Check(cuentas.SequenceEqual(new[] { 1, 2, 3, 4, 5 }),
+                "al añadir 1, 2, 3, 4 y 5 archivos la lista no creció de uno en uno: " + string.Join(",", cuentas));
+
+            // Copia en marcha y luego en pausa: añadir con la copia en pausa.
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            Check(EngineOf(lista).IsPaused, "la copia no se pudo pausar: la prueba de añadir con la copia en pausa no tiene sentido");
+
+            // El 1.º con OTRO destino (dB): ya está en la lista, así que se avisa y se pregunta; «sí» lo añade con dB.
+            _repetidosDecisionForTest = rutas => { preguntas++; return true; };
+            WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false, destinoNuevo: dB));
+            var conDestinoB = lista.Items.Count(i => i.Kind == ItemKind.File
+                && string.Equals(i.SourcePath, v[0], StringComparison.OrdinalIgnoreCase)
+                && string.Equals(i.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase));
+            Check(preguntas == 1 && conDestinoB == 1,
+                $"el mismo archivo con otro destino no se preguntó o no se añadió (preguntas={preguntas}, con_destino_b={conDestinoB})");
+
+            // El 5.º con el MISMO destino (aún sin copiar): se pregunta; «no» lo omite.
+            _repetidosDecisionForTest = rutas => { preguntas++; return false; };
+            WaitForQueueTask(AddPathsAsync(new[] { v[4] }, askDestination: false));
+            var vecesV5 = lista.Items.Count(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, v[4], StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_repetidos=preguntas:{preguntas},v5_en_lista:{vecesV5},con_destino_b:{conDestinoB}");
+            Check(preguntas == 2 && vecesV5 == 1, $"el mismo archivo con el mismo destino se añadió sin preguntar o se duplicó (preguntas={preguntas}, veces={vecesV5})");
+
+            // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
+            _repetidosDecisionForTest = null;
+            EngineOf(lista).SetPaused(false);
+            WaitForEngineIdle(120000);
+            var enA = Enumerable.Range(1, 5).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
+            var enB = File.Exists(Path.Combine(dB, "v1.bin"));
+            report.Add($"varios296_copia=destinoA:{enA}/5,destinoB:{enB}");
+            Check(enA == 5, $"no llegaron los 5 archivos de la lista a su carpeta (llegaron {enA})");
+            Check(enB, "el archivo repetido con otro destino no llegó a su carpeta");
+        }
+        finally
+        {
+            _repetidosDecisionForTest = repAntes;
+            _listDecisionForTest = listaAntes;
+        }
+    }
+
     private void RunOrdenSubido295(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "orden295");
