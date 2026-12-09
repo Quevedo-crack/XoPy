@@ -53,7 +53,8 @@ public static class ShellIntegration
         @"Directory\Background\shell\XoPyOpen",
         @"Directory\Background\shellex\ContextMenuHandlers\XoPyPaste",
         @"Directory\shellex\ContextMenuHandlers\XoPyPaste",
-        @"*\shellex\ContextMenuHandlers\XoPyPaste"
+        @"*\shellex\ContextMenuHandlers\XoPyPaste",
+        @"DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste"
     };
 
     private const string LegacyPasteClsid = @"Software\Classes\CLSID\{3B1E92A7-7AD6-4E71-A218-75449CE13061}";
@@ -183,32 +184,6 @@ public static class ShellIntegration
         }
     }
 
-    /// <summary>Borra la clave APPROVED y la DLL asociada al desinstalar la integración.</summary>
-    public static void RemovePasteExtension()
-    {
-        try { Registry.CurrentUser.DeleteSubKeyTree(LegacyPasteClsid, false); } catch { }
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true);
-            key?.DeleteValue("{3B1E92A7-7AD6-4E71-A218-75449CE13061}", false);
-        }
-        catch { }
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste", false);
-        }
-        catch { }
-        foreach (var target in new[] { "Directory", "Drive", "Folder" })
-        {
-            try
-            {
-                Registry.CurrentUser.DeleteSubKeyTree(
-                    ClassesRoot + @"\" + target + @"\shellex\DragDropHandlers\XoPyCopier", false);
-            }
-            catch { }
-        }
-    }
-
     /// <summary>Borra las integraciones antiguas y registra la ruta de la aplicación.</summary>
     public static void Cleanup()
     {
@@ -333,7 +308,7 @@ public static class ShellIntegration
         // instalador y la que hace que Ctrl+V abra XoPy.
         // TAMPOCO se borra «Approved»: sin esa aprobación el Explorador NO muestra la entrada
         // «Pegar con XoPy» del menú contextual (por eso el pegado del menú no funcionaba y
-        // acababa copiando Windows). Solo se quita al desinstalar (RemovePasteExtension).
+        // acababa copiando Windows). Al desinstalar lo quita el instalador (UnregisterShellExtension).
     }
 
     public static void SetAutoStart(bool enabled)

@@ -8990,11 +8990,17 @@ public sealed partial class MainForm : Form
 
         // El destino pedido con --to se aplica a la lista y al cuadro de destino antes de
         // añadir los archivos, para que la transferencia arranque sin preguntar nada.
+        // CON LA COPIA EN MARCHA NO SE TOCA EL DESTINO DE LA LISTA: el de la copia que corre ya
+        // está escrito en disco y cambiarlo haría que la siguiente tanda (o la lista) lo heredara
+        // sin que el usuario lo eligiera. Lo que llega con --to va a sus propios archivos.
         if (!string.IsNullOrWhiteSpace(request.Destination))
         {
             EnsureDefaultList();
-            if (_activeList is not null) _activeList.Destination = request.Destination!;
-            if (_destination is not null) _destination.Text = request.Destination!;
+            if (_activeList is not null && !IsListRunning(_activeList))
+            {
+                _activeList.Destination = request.Destination!;
+                if (_destination is not null) _destination.Text = request.Destination!;
+            }
         }
 
         // Las opciones de la línea de comandos (--overwrite, --skip, --algo…) se aplican
@@ -9011,7 +9017,8 @@ public sealed partial class MainForm : Form
             // Mismo cuidado que arriba: con la ventana a medio construir esto era un
             // «Object reference not set» y la pantalla se llenaba de cuadros de error
             // encima de una copia que ya estaba corriendo.
-            if (_destination is not null) _destination.Text = request.Destination!;
+            if (_destination is not null && (_activeList is null || !IsListRunning(_activeList)))
+                _destination.Text = request.Destination!;
             UpdateTargetTab();
         }
         if (request.PasteFromClipboard) await PasteFromClipboardAsync(request.Destination);
