@@ -2833,10 +2833,6 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// Lleva lo seleccionado al principio o al final de la lista de un golpe. Con listas
-    /// largas, pulsar ↑ cuarenta veces no es forma de trabajar.
-    /// </summary>
-    /// <summary>
     /// Tras mover filas con los botones o las teclas: la lista vuelve a la MISMA posición de antes
     /// (no salta al principio ni al final) y solo se desplaza lo justo para que se vea el elemento
     /// movido, si ha salido de la pantalla. Antes el desplazamiento por píxeles dejaba la lista arriba
@@ -2864,6 +2860,10 @@ public sealed partial class MainForm
         catch { }
     }
 
+    /// <summary>
+    /// Lleva lo seleccionado al principio o al final de la lista de un golpe. Con listas
+    /// largas, pulsar ↑ cuarenta veces no es forma de trabajar.
+    /// </summary>
     private void MoveSelectedToEdge(bool top)
     {
         var selected = SelectedItems();

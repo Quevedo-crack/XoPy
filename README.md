@@ -154,7 +154,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 ## Novedades de la versión 2.8.7
 
 - **La desinstalación no deja restos de XoPy.** Además de la carpeta del programa, el menú «Enviar a», el inicio automático y los menús del Explorador, ahora se borran las claves que XoPy escribe mientras funciona (`HKCU\Software\XoPy`, con la marca de copiador predeterminado) y las de los menús contextuales de versiones anteriores, aunque nunca se hubiera abierto la versión nueva. Los datos de `%LocalAppData%\XoPy` también se eliminan.
-- **La lista ya no salta al principio al mover un archivo.** Se conserva la posición de la lista y el archivo movido.
+- **La lista ya no salta al principio al mover un archivo.** Se conserva la posición de la lista y el archivo movido queda a la vista. Está comprobado con una carpeta desplegada de 80 archivos, subiendo y bajando el mismo archivo con los botones.
 - **Con la copia en pausa, el orden de la lista manda.** Antes, al pausar, XoPy dejaba listos hasta el número de hilos de archivos que se copiaban en cuanto se reanudara; ahora no se toma nada nuevo mientras está en pausa, y reordenar afecta a todo lo que falta por copiar.
 - **«Preparando la transferencia…» solo sale cuando de verdad no hay archivo en curso.** La cabecera toma el archivo que el motor está copiando, también al eliminar elementos de la lista durante la copia.
 - **Aviso de espacio al añadir.** Al añadir archivos o carpetas a cualquier lista (lista nueva, lista en marcha o en pausa), XoPy compara lo que falta por copiar con el espacio libre del destino y avisa si no cabe. Se respeta el ajuste de comprobación de espacio.
