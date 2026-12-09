@@ -675,6 +675,15 @@ jobs:
             'datos' | Set-Content (Join-Path $dataDir 'transfer.log')
             "datos_antes=$(Test-Path $dataDir)" | Add-Content $log
 
+            # Claves que XoPy escribe mientras funciona (HKCU\Software\XoPy) y menús de versiones
+            # anteriores (*\shell\XoPyCopy, Directory\Background\shell\XoPyOpen). Se crean aquí
+            # para comprobar que la desinstalación también las borra. Se usa la API del registro
+            # porque en PowerShell el * de la ruta actúa como comodín.
+            $hkcu = [Microsoft.Win32.Registry]::CurrentUser
+            $hkcu.CreateSubKey('Software\XoPy') | Out-Null
+            $hkcu.CreateSubKey('Software\Classes\*\shell\XoPyCopy') | Out-Null
+            $hkcu.CreateSubKey('Software\Classes\Directory\Background\shell\XoPyOpen') | Out-Null
+
             $uninstaller = Join-Path $env:ProgramFiles 'XoPy\unins000.exe'
             "desinstalador=$(Test-Path $uninstaller)" | Add-Content $log
             if (Test-Path $uninstaller) {
@@ -701,6 +710,11 @@ jobs:
             $sendToRestos = @(Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue)
             "sendto_restos=$($sendToRestos.Count)" | Add-Content $log
             if ($sendToRestos.Count -gt 0) { $restos += 'sendto' }
+            # Claves de la app y de menús antiguos: no deben sobrevivir a la desinstalación (2.8.7).
+            $hkcuTras = [Microsoft.Win32.Registry]::CurrentUser
+            if ($null -ne $hkcuTras.OpenSubKey('Software\XoPy')) { $restos += 'registro_xopy' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\*\shell\XoPyCopy')) { $restos += 'menu_antiguo' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\Background\shell\XoPyOpen')) { $restos += 'menu_antiguo' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva
