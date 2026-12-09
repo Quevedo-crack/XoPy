@@ -869,10 +869,6 @@ public sealed partial class MainForm : Form
         return menu;
     }
 
-    /// <summary>Texto de cada opción del selector de modo de copia.</summary>
-    private static string ModeLabel(bool multi, int threads) =>
-        multi ? $"{threads} archivos a la vez" : "Un archivo cada vez";
-
     private static ToolStripMenuItem SubMenu(string text) => new(text);
 
     private static ToolStripMenuItem MenuItem(string text, EventHandler handler, Keys shortcut = Keys.None)
@@ -2422,22 +2418,6 @@ public sealed partial class MainForm : Form
             }
         }
     }
-
-    /// <summary>Selecciona una pestaña (0 Lista, 1 Destino, 2 Opciones, 3 Estado, 4 Registro).</summary>
-    public void ShowTab(int index) => SelectTab(index);
-
-    /// <summary>Construye el menú «Menú» de la barra (usado por las capturas automáticas).</summary>
-    public ContextMenuStrip BuildMainMenuForShot() => BuildMainMenu();
-
-    /// <summary>Abre el menú «Transferencia» de la barra de menús (usado por las capturas automáticas).</summary>
-    public ToolStripDropDown? OpenTransferMenu()
-    {
-        if (_menu.Items.Count < 2 || _menu.Items[1] is not ToolStripMenuItem item) return null;
-        item.ShowDropDown();
-        return item.DropDown;
-    }
-
-    public int TabCount => _pages.Length;
 
     // ═══════════ LA RUEDA DEL RATÓN DESPLAZA LO QUE HAY DEBAJO DEL PUNTERO ═══════════
     // Windows manda la rueda al control QUE TIENE EL FOCO, no al que se está señalando:

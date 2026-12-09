@@ -154,7 +154,6 @@ public sealed class TransferItem
         ? (SizeKnown ? Format.Bytes(SizeBytes) : "—")
         : Format.Bytes(SizeBytes);
 
-    public TransferItem CloneShallow() => (TransferItem)MemberwiseClone();
 }
 
 public sealed class HistoryEntry
@@ -455,12 +454,6 @@ public sealed class AppSettings
     public string SlowDevices { get; set; } = string.Empty;
     public string Language { get; set; } = "es";
 
-    public static string DefaultDestination()
-    {
-        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        if (Directory.Exists(downloads)) return downloads;
-        return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-    }
 }
 
 public sealed class QueueSnapshot
@@ -877,18 +870,6 @@ public static class PathTools
         return null;
     }
 
-    /// <summary>¿Esta ruta se puede usar como carpeta de destino sin que Windows proteste?</summary>
-    public static bool LooksUsable(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        if (FirstForbiddenChar(path) is not null) return false;
-        try
-        {
-            _ = Path.GetFullPath(path);
-            return true;
-        }
-        catch { return false; }
-    }
 }
 
 public static class Format
@@ -1023,18 +1004,6 @@ public sealed class TransferList
         ListStage.Terminada => "Terminada",
         ListStage.ConErrores => "Terminada con errores",
         _ => "Preparada"
-    };
-
-    public static string StageGlyph(ListStage stage) => stage switch
-    {
-        ListStage.Activa => "\u25B6",        // ▶
-        ListStage.Pausada => "\u275A\u275A", // ❚❚
-        ListStage.AMedias => "\u25D0",        // ◐
-        ListStage.EnEspera => "\u2026",
-        ListStage.Detenida => "\u25A0",       // …
-        ListStage.Terminada => "\u2713",      // ✓
-        ListStage.ConErrores => "!",
-        _ => "\u25CF"                         // ●
     };
 
     [JsonIgnore]

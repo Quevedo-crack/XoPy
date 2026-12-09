@@ -896,9 +896,6 @@ public sealed class CopyEngine
         return false;
     }
 
-    /// <summary>Marca para saltar un archivo concreto (menú de la lista).</summary>
-    public void SkipItem(TransferItem item) => _skipIds[item.Id] = 1;
-
     private bool ShouldSkip(TransferItem item) => !_skipIds.IsEmpty && _skipIds.ContainsKey(item.Id);
 
     private bool TakeSkip(TransferItem item) => _skipIds.TryRemove(item.Id, out _);

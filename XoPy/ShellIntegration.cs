@@ -75,9 +75,6 @@ public static class ShellIntegration
         return false;
     }
 
-    /// <summary>Indica si queda una integración antigua registrada.</summary>
-    public static bool IsEnabled() => HasLegacyEntries();
-
     /// <summary>
     /// Aplica la integración con el Explorador. Con <paramref name="enabled"/> se deja XoPy
     /// como gestor de copias: NO se borra la extensión «Pegar» (eso la rompía y el Ctrl+V
@@ -183,23 +180,6 @@ public static class ShellIntegration
         finally
         {
             if (module != IntPtr.Zero) FreeLibrary(module);
-        }
-    }
-
-    /// <summary>¿Está activa la sustitución del copiador (extensión + DLL en su sitio)?</summary>
-    public static bool IsPasteExtensionInstalled()
-    {
-        try
-        {
-            var dll = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty, "XoPyShell.dll");
-            if (!File.Exists(dll)) return false;
-            using var key = Registry.CurrentUser.OpenSubKey(LegacyPasteClsid + @"\InprocServer32");
-            var value = key?.GetValue(null) as string;
-            return !string.IsNullOrEmpty(value) && File.Exists(value);
-        }
-        catch
-        {
-            return false;
         }
     }
 

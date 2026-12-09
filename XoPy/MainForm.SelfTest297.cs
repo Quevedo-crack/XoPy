@@ -76,7 +76,12 @@ public sealed partial class MainForm
             WaitForQueueTask(AddPathsAsync(new[] { primero }, lista, askDestination: false));
             WaitForQueueTask(AddPathsAsync(resto, lista, askDestination: false));
             StartTransfer(OperationType.Copy);
-            Check(EsperarHasta(() => engine.IsRunning, 15000), "la copia no arrancó");
+            // 60 s y no 15: en un runner lento la preparación puede tardar más, y la copia arranca
+            // después. Si aun así no arranca, el informe dice en qué estado quedó el motor.
+            var arrancoAVarios = EsperarHasta(() => engine.IsRunning, 60000);
+            if (!arrancoAVarios)
+                report.Add($"prueba297_no_arranco=estado:{_currentStatus},pendientes_scan={_pendingScans.Count},motor_pendientes={engine.PendingSnapshot().Count}");
+            Check(arrancoAVarios, "la copia no arrancó");
 
             // La cabecera debe encontrar el archivo en curso (antes decía «Preparando…»).
             TransferItem? curso = null;
@@ -203,7 +208,7 @@ public sealed partial class MainForm
         }
         finally
         {
-            if (lista is not null) DeleteLists(new[] { lista }, ask: false);
+            if (lista is not null && _lists.Contains(lista)) DeleteLists(new List<TransferList> { lista }, ask: false);
         }
     }
 }

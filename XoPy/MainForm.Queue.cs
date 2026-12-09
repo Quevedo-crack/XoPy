@@ -1347,25 +1347,8 @@ public sealed partial class MainForm
     private IEnumerable<TransferItem> Descendants(TransferItem parent)
         => DescendantsWith(ChildIndex(_items), parent);
 
-    /// <summary>
-    /// Lo que cuelga de un elemento DENTRO DE SU LISTA. <see cref="Descendants"/> mira
-    /// siempre la lista que se está viendo: con varias listas abiertas (una copiando y
-    /// otra delante), eso devolvía cero hijos y la copia de la otra lista salía vacía.
-    /// </summary>
-    private IEnumerable<TransferItem> DescendantsOf(TransferItem parent, TransferList? list)
-    {
-        var source = list is null || ReferenceEquals(list, _activeList) ? _items : list.Items;
-        return DescendantsIn(source, parent);
-    }
-
     private static IEnumerable<TransferItem> DescendantsIn(List<TransferItem> source, TransferItem parent)
         => DescendantsWith(ChildIndex(source), parent);
-
-    private IEnumerable<TransferItem> BlockOf(TransferItem item)
-    {
-        yield return item;
-        foreach (var child in Children(item)) yield return child;
-    }
 
     private List<TransferItem> RootItems() => _items.Where(item => item.ParentId is null).ToList();
 
@@ -2577,27 +2560,6 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// Subcarpeta DENTRO del destino a la que va este elemento. La carpeta de destino sale ya
-    /// en la cabecera de la ventana: repetirla en las 6.000 filas de la lista era uno de los
-    /// duplicados de los que se quejaba el usuario. Aquí solo se muestra lo que cambia de una
-    /// fila a otra: «—» si va a la raíz del destino, o «\\subcarpeta» si va dentro.
-    /// </summary>
-    private static string RelativeTargetText(TransferItem item)
-    {
-        string? folder = null;
-        if (!string.IsNullOrWhiteSpace(item.RelativePath))
-        {
-            folder = item.Kind == ItemKind.File
-                ? Path.GetDirectoryName(item.RelativePath)
-                : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(item.RelativePath));
-        }
-        if (item.Kind != ItemKind.File && !string.IsNullOrWhiteSpace(item.RelativePath))
-            folder = Path.TrimEndingDirectorySeparator(item.RelativePath);
-        if (string.IsNullOrWhiteSpace(folder)) return "—";
-        return Path.DirectorySeparatorChar + folder;
-    }
-
-    /// <summary>
     /// Deja la ventana en la vista reducida y con el ancho mínimo que pide la barra de botones.
     /// Si está maximizada, ApplyCompactView ya la saca de maximizado y la coloca en su banda.
     /// </summary>
@@ -3492,23 +3454,6 @@ public sealed partial class MainForm
         }
     }
 
-    /// <summary>
-    /// Nombre de la lista SIN TERMINAR a la que se pueden añadir archivos: la que está
-    /// copiando (o en pausa) y, si no hubiera ninguna, la primera que tenga archivos
-    /// pendientes. Una lista ya terminada nunca se ofrece.
-    /// </summary>
-    private string UnfinishedListName()
-    {
-        if (FirstRunningList() is { } runningNow) return runningNow.DisplayName;
-        foreach (var list in _lists)
-        {
-            if (list == _activeList) continue;
-            if (list.Items.Any(item => item.Kind != ItemKind.Folder && !IsFinished(item)))
-                return list.DisplayName;
-        }
-        return "la copia en curso";
-    }
-
     /// <summary>Deja la lista esperando turno; se lanzará sola al terminar la que va delante.</summary>
     private void QueueListForLater(OperationType operation)
     {
@@ -3521,25 +3466,6 @@ public sealed partial class MainForm
         SetStatus(EngineOf(FirstRunningList()).IsPaused
             ? $"«{_activeList.DisplayName}» esperará turno. Ojo: la copia de delante está EN PAUSA y no arrancará nada hasta que la reanudes."
             : $"«{_activeList.DisplayName}» esperará turno: arrancará al terminar la copia actual.");
-    }
-
-    /// <summary>Mueve los archivos de la lista que se está viendo a la que se está copiando.</summary>
-    private void MergeIntoRunningList(OperationType operation)
-    {
-        var target = FirstRunningList();
-        if (target is null || _activeList is null || ReferenceEquals(target, _activeList))
-        {
-            SetFollowUp(_activeList ?? target, operation);
-            SetStatus("Se copiarán en cuanto termine la transferencia en curso.");
-            return;
-        }
-
-        var moved = _activeList.Items.ToList();
-        _activeList.Items.Clear();
-        target.Items.AddRange(moved);
-        SetFollowUp(target, operation);
-        SwitchToList(target);
-        SetStatus($"{moved.Count} elemento(s) añadidos a «{target.DisplayName}»; se copiarán al llegarles el turno.");
     }
 
     /// <summary>
@@ -3584,65 +3510,6 @@ public sealed partial class MainForm
         var tail = 0;
         while (tail < text.Length && text[text.Length - 1 - tail] == '\\') tail++;
         return '"' + text + new string('\\', tail) + '"';
-    }
-
-    private void LaunchSeparateWindow(OperationType operation)
-    {
-        // SIEMPRE LA LISTA ENTERA, nunca lo seleccionado. Con BasisItems(), si había una
-        // fila marcada la ventana nueva copiaba SOLO ese archivo y el resto de la lista se
-        // borraba aquí al vaciarla: justo el fallo de «la segunda copia copia un archivo».
-        var sources = RootItems().Select(item => item.SourcePath)
-            .Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
-        if (sources.Count == 0)
-        {
-            SetStatus("No hay nada que copiar en otra ventana.");
-            return;
-        }
-
-        var arguments = new StringBuilder("--multi ");
-        arguments.Append(operation switch
-        {
-            OperationType.Move => "--move ",
-            OperationType.Test => "--test ",
-            OperationType.Delete => "--delete ",
-            _ => "--copy "
-        });
-        var destination = _destination.Text.Trim();
-        if (destination.Length > 0) arguments.Append("--to ").Append(Quote(destination)).Append(' ');
-        if (_settings.VerifyAfterCopy) arguments.Append("--verify ");
-        foreach (var source in sources) arguments.Append(Quote(source)).Append(' ');
-
-        try
-        {
-            var started = Process.Start(new ProcessStartInfo(Application.ExecutablePath, arguments.ToString())
-            {
-                UseShellExecute = false
-            });
-            if (started is null) throw new InvalidOperationException("Windows no devolvió el proceso.");
-
-            // LOS ARCHIVOS SE VAN CON LA OTRA VENTANA. Si se quedaran aquí, el usuario
-            // terminaría con la misma copia en dos sitios: la de verdad corriendo en la
-            // ventana nueva y una lista huérfana aquí que no arranca nunca (y que al
-            // pulsar Copiar volvería a preguntar lo mismo).
-            if (_activeList is not null && !IsListRunning(_activeList))
-            {
-                var name = _activeList.DisplayName;
-                _activeList.Items.Clear();
-                _activeList.Queued = false;
-                RebuildRows();
-                UpdateFooter();
-                if (_lists.Count > 1) DeleteList(_activeList, ask: false);
-                SetStatus($"«{name}» se copia en una ventana aparte, a la vez que «{FirstRunningList()?.DisplayName ?? "la copia en curso"}».");
-            }
-            else
-            {
-                SetStatus("Abriendo otra ventana de XoPy para copiar en paralelo…");
-            }
-        }
-        catch (Exception ex)
-        {
-            SetStatus("No se pudo abrir otra ventana: " + CopyEngine.Describe(ex));
-        }
     }
 
     /// <summary>
@@ -7157,14 +7024,6 @@ public sealed partial class MainForm
                   + (string.IsNullOrWhiteSpace(lista.Destination)
                       ? ". Elige el destino y pulsa Copiar."
                       : $" → {lista.Destination}. Pulsa Copiar cuando quieras."));
-    }
-
-    private void LoadQueueFile()
-    {
-        if (AnyEngineRunning) { SetStatus("Detén la transferencia antes de abrir otra cola."); return; }
-        if (_loadQueue.ShowDialog(this) != DialogResult.OK) return;
-        var loaded = LoadQueueSnapshot(_loadQueue.FileName);
-        if (loaded) SetStatus("Cola cargada.");
     }
 
     private bool LoadQueueSnapshot(string file, bool startAfterLoad = false)
