@@ -131,4 +131,79 @@ public sealed partial class MainForm
             try { if (_activeList is not null) EngineOf(_activeList).SetPaused(false); } catch { }
         }
     }
+
+    /// <summary>
+    /// Prueba de la 2.8.7 con la lista DESPLEGADA (carpeta expandida, como en el caso del usuario):
+    /// subir y bajar un archivo con los botones no debe llevar la lista al principio ni al final, y
+    /// el archivo movido debe quedar visible.
+    /// </summary>
+    private void RunScrollCarpeta297(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "scroll297");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "carpeta");
+        Directory.CreateDirectory(origen);
+        for (var n = 1; n <= 80; n++) File.WriteAllBytes(Path.Combine(origen, $"s{n:00}.bin"), new byte[1024]);
+
+        void Pausa(int ms)
+        {
+            var hasta = Environment.TickCount64 + ms;
+            while (Environment.TickCount64 < hasta) { Application.DoEvents(); Thread.Sleep(10); }
+        }
+        int FilaDe(Guid id)
+        {
+            for (var index = 0; index < _list.Items.Count; index++)
+                if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) return index;
+            return -1;
+        }
+
+        var lista = (TransferList?)null;
+        try
+        {
+            AddNewList(Path.Combine(raiz, "destino"));
+            lista = _activeList;
+            WaitForQueueTask(AddPathsAsync(new[] { origen }, askDestination: false));
+            Pausa(200);
+            ExpandAll(true);
+            RebuildRows();
+            Pausa(200);
+            Check(_list.Items.Count > 40, $"la lista desplegada tiene solo {_list.Items.Count} filas para la prueba");
+
+            ScrollToRow(30);
+            Pausa(150);
+            var arriba = CurrentTopIndex();
+            // Un archivo (no carpeta) que se vea unas filas más abajo de la parte superior.
+            var fila = -1;
+            for (var index = arriba + 3; index < _list.Items.Count; index++)
+            {
+                if (_list.Items[index].Tag is TransferItem t && t.Kind == ItemKind.File) { fila = index; break; }
+            }
+            Check(fila >= 0, "no hay un archivo visible para mover");
+            if (fila < 0) return;
+            var id = ((TransferItem)_list.Items[fila].Tag!).Id;
+            _list.SelectedIndices.Clear();
+            _list.Items[fila].Selected = true;
+
+            // Subir y bajar varias veces: la posición de la lista no cambia y el archivo queda a la vista.
+            var pasos = new[] { -1, -1, 1, 1, 1, -1 };
+            foreach (var paso in pasos)
+            {
+                MoveSelected(paso);
+                Pausa(200);
+                var top = CurrentTopIndex();
+                var at = FilaDe(id);
+                var rowH = Math.Max(1, _list.Items[Math.Clamp(top, 0, _list.Items.Count - 1)].Bounds.Height);
+                var visibles = Math.Max(1, _list.ClientSize.Height / rowH - 1);
+                report.Add($"scroll_carpeta297_paso={paso}:top={arriba}->{top},fila={at},visibles={visibles}");
+                Check(top == arriba,
+                    $"mover {(paso < 0 ? "hacia arriba" : "hacia abajo")} llevó la lista de la fila {arriba} a la {top}");
+                Check(at >= top && at < top + visibles,
+                    $"el archivo movido quedó fuera de la vista (fila {at}, vista desde {top})");
+            }
+        }
+        finally
+        {
+            if (lista is not null) DeleteLists(new[] { lista }, ask: false);
+        }
+    }
 }

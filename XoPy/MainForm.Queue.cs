@@ -2857,8 +2857,13 @@ public sealed partial class MainForm
 
         // Se pasa el elemento que sí se movió para que la lista NO salte a otra parte:
         // conserva la selección y el foco, y solo se desplaza si salió de la pantalla.
-        RebuildRows(keepFocused ?? ordered[0].Id);
+        // La fila de arriba se apunta ANTES de rehacer la lista (con la lista ya repintada
+        // no se puede leer con fiabilidad) y se vuelve a ella después.
+        var topAntes = CurrentTopIndex();
+        var movido = keepFocused ?? ordered[0].Id;
+        RebuildRows(movido);
         var recolocados = ApplyOrderToEngine();
+        RestoreViewAfterMove(topAntes, movido);
         UpdateFooter();
         UpdateButtons();
         SetStatus("Orden de la cola actualizado."
@@ -2869,6 +2874,34 @@ public sealed partial class MainForm
     /// Lleva lo seleccionado al principio o al final de la lista de un golpe. Con listas
     /// largas, pulsar ↑ cuarenta veces no es forma de trabajar.
     /// </summary>
+    /// <summary>
+    /// Tras mover filas con los botones o las teclas: la lista vuelve a la MISMA posición de antes
+    /// (no salta al principio ni al final) y solo se desplaza lo justo para que se vea el elemento
+    /// movido, si ha salido de la pantalla. Antes el desplazamiento por píxeles dejaba la lista arriba
+    /// o abajo del todo, y el archivo seleccionado quedaba fuera de vista.
+    /// </summary>
+    private void RestoreViewAfterMove(int topBefore, Guid? movedId)
+    {
+        if (_list is null || !_list.IsHandleCreated || _list.Items.Count == 0) return;
+        try
+        {
+            var top = Math.Clamp(topBefore, 0, _list.Items.Count - 1);
+            _list.TopItem = _list.Items[top];
+            if (movedId is { } id)
+            {
+                // Se busca la fila REAL del elemento en el ListView (no el índice guardado): una fila
+                // guardada antes de rehacer la lista puede apuntar a otra posición.
+                var at = -1;
+                for (var index = 0; index < _list.Items.Count; index++)
+                {
+                    if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) { at = index; break; }
+                }
+                if (at >= 0) _list.EnsureVisible(at);
+            }
+        }
+        catch { }
+    }
+
     private void MoveSelectedToEdge(bool top)
     {
         var selected = SelectedItems();
@@ -2899,8 +2932,11 @@ public sealed partial class MainForm
         }
 
         if (moved == 0) { SetStatus(top ? "Ya está al principio de la lista." : "Ya está al final de la lista."); return; }
-        RebuildRows(keepFocused ?? order[0].Id);
+        var topAntes = CurrentTopIndex();
+        var movido = keepFocused ?? order[0].Id;
+        RebuildRows(movido);
         var llevados = ApplyOrderToEngine();
+        RestoreViewAfterMove(topAntes, movido);
         UpdateFooter();
         UpdateButtons();
         SetStatus((top ? "Llevado al principio de la lista." : "Llevado al final de la lista.")
