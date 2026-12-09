@@ -536,7 +536,7 @@ public sealed partial class MainForm
                 return;
             }
             StartTransfer(move ? OperationType.Move : OperationType.Copy);
-            SetStatus(IsListRunning(current)
+            SetStatus(current is not null && IsListRunning(current)
                 ? $"«{nueva.DisplayName}» copiando a la vez que «{current.DisplayName}» → {nueva.Destination}"
                 : $"«{nueva.DisplayName}» copiando → {nueva.Destination}");
             return;
@@ -1606,7 +1606,7 @@ public sealed partial class MainForm
             var prefix = emptyPath;
             while (byId.TryGetValue(currentId, out var folder) && folder.Kind == ItemKind.Folder)
             {
-                if (folderPaths.TryGetValue(currentId, out prefix)) break;
+                if (folderPaths.TryGetValue(currentId, out var conocido)) { prefix = conocido; break; }
                 pendingFolders.Push(folder);
                 if (folder.ParentId is not { } parentId
                     || !byId.TryGetValue(parentId, out var parent)
@@ -4053,7 +4053,7 @@ public sealed partial class MainForm
                     // trajeran comillas («Copiar como ruta de acceso» del Explorador), un
                     // espacio o un punto al final, barras repetidas o un %VARIABLE% sin
                     // resolver para que Path.GetFullPath contestara «parámetro no válido».
-                    var cleaned = PathTools.CleanFolder(destination);
+                    var cleaned = PathTools.CleanFolder(destination ?? string.Empty);
                     if (cleaned.Length > 0) destination = cleaned;
                     destination = Path.GetFullPath(destination);
                     if (operation is OperationType.Copy or OperationType.Move &&
@@ -4089,7 +4089,7 @@ public sealed partial class MainForm
                 {
                     // El aviso dice la RUTA EXACTA y, si hay un carácter prohibido, cuál es:
                     // «no es válida» a secas no dejaba ni saber qué mirar.
-                    var culprit = PathTools.FirstForbiddenChar(destination);
+                    var culprit = PathTools.FirstForbiddenChar(destination ?? string.Empty);
                     var reason = culprit is null
                         ? CopyEngine.Describe(ex, null, destination)
                         : $"El nombre lleva el carácter «{culprit}», que Windows no admite en rutas.";
@@ -4159,7 +4159,7 @@ public sealed partial class MainForm
                 {
                     _pickDestination.Description = "Elige otra carpeta de destino";
                     if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-                    destination = PathTools.CleanFolder(_pickDestination.SelectedPath);
+                    destination = PathTools.CleanFolder(_pickDestination.SelectedPath ?? string.Empty);
                     try { Directory.CreateDirectory(destination); } catch { }
                     if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
                     if (list is not null) list.Destination = destination;

@@ -7147,7 +7147,7 @@ public sealed partial class MainForm : Form
         for (var i = 1; i <= 12; i++)
             File.WriteAllBytes(Path.Combine(origenParar, $"p{i:00}.bin"), new byte[2 * 1024 * 1024]);
         AddNewList(Path.Combine(raiz, "destinoParar"));
-        var listaParar = _activeList;
+        var listaParar = _activeList!;
         _destination.Text = Path.Combine(raiz, "destinoParar");
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenParar), askDestination: false));
         var historialAntes = _history.Count;
@@ -8639,7 +8639,7 @@ public sealed partial class MainForm : Form
         {
             Program.Log("MF-FormClosing: Cancel=" + ce.Cancel + " Reason=" + ce.CloseReason);
         };
-        Closed += (_, _) =>
+        FormClosed += (_, _) =>
         {
             Program.Log("MF-Closed: formulario cerrado");
         };
