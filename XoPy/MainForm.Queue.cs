@@ -690,8 +690,22 @@ public sealed partial class MainForm
     /// </summary>
     private void AvisarSiNoCabe(HashSet<Guid> antes)
     {
-        if (!_settings.CheckFreeSpace) return;
+        var avisos = AvisosDeEspacio(antes);
+        if (avisos.Count == 0) return;
+        SetStatus("Espacio insuficiente en el destino para lo que hay en la lista.");
+        // En autopruebas no se abre ningún cuadro (bloquearía la prueba).
+        if (_startupRequest.EnAutopruebas) return;
+        MessageBox.Show(this,
+            string.Join("\n", avisos) + "\n\nQuita elementos de la lista o libera espacio. " +
+            "Al arrancar la copia, XoPy volverá a preguntar qué hacer.",
+            "XoPy — Espacio insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    /// <summary>Textos de las listas tocadas cuyo pendiente no cabe en su destino (vacío = todo cabe).</summary>
+    private List<string> AvisosDeEspacio(HashSet<Guid> antes)
+    {
         var avisos = new List<string>();
+        if (!_settings.CheckFreeSpace) return avisos;
         foreach (var list in _lists.ToList())
         {
             if (!list.Items.Any(item => !antes.Contains(item.Id))) continue;
@@ -722,14 +736,7 @@ public sealed partial class MainForm
                 catch { }
             }
         }
-        if (avisos.Count == 0) return;
-        SetStatus("Espacio insuficiente en el destino para lo que hay en la lista.");
-        // En autopruebas no se abre ningún cuadro (bloquearía la prueba).
-        if (_startupRequest.EnAutopruebas) return;
-        MessageBox.Show(this,
-            string.Join("\n", avisos) + "\n\nQuita elementos de la lista o libera espacio. " +
-            "Al arrancar la copia, XoPy volverá a preguntar qué hacer.",
-            "XoPy — Espacio insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        return avisos;
     }
 
     private async Task AddPathsCoreAsync(IEnumerable<string> paths, TransferList? targetList, bool askDestination,
