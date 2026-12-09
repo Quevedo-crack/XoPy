@@ -151,6 +151,15 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.7
+
+- **La desinstalación no deja restos de XoPy.** Además de la carpeta del programa, el menú «Enviar a», el inicio automático y los menús del Explorador, ahora se borran las claves que XoPy escribe mientras funciona (`HKCU\Software\XoPy`, con la marca de copiador predeterminado) y las de los menús contextuales de versiones anteriores, aunque nunca se hubiera abierto la versión nueva. Los datos de `%LocalAppData%\XoPy` también se eliminan.
+- **La lista ya no salta al principio al mover un archivo.** Se conserva la posición de la lista y el archivo movido.
+- **Con la copia en pausa, el orden de la lista manda.** Antes, al pausar, XoPy dejaba listos hasta el número de hilos de archivos que se copiaban en cuanto se reanudara; ahora no se toma nada nuevo mientras está en pausa, y reordenar afecta a todo lo que falta por copiar.
+- **«Preparando la transferencia…» solo sale cuando de verdad no hay archivo en curso.** La cabecera toma el archivo que el motor está copiando, también al eliminar elementos de la lista durante la copia.
+- **Aviso de espacio al añadir.** Al añadir archivos o carpetas a cualquier lista (lista nueva, lista en marcha o en pausa), XoPy compara lo que falta por copiar con el espacio libre del destino y avisa si no cabe. Se respeta el ajuste de comprobación de espacio.
+- Versión **2.8.7** en el ejecutable, el instalador y los metadatos (`2.8.7.0`).
+
 ## Novedades de la versión 2.8.6
 
 - **La misma carpeta o archivo puede estar dos veces en la lista, con destinos distintos.** Si ya está en la lista, XoPy avisa y pregunta si lo añade otra vez (antes lo ignoraba en silencio). El destino que se muestra es el que se escribe en disco.

@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=2.8.6
-AppVerName=XoPy 2.8.6
+AppVersion=2.8.7
+AppVerName=XoPy 2.8.7
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 2.8.6
+UninstallDisplayName=XoPy 2.8.7
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,8 +37,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=2.8.6.0
-VersionInfoProductVersion=2.8.6.0
+VersionInfoVersion=2.8.7.0
+VersionInfoProductVersion=2.8.7.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -312,6 +312,32 @@ begin
   Result := '';
 end;
 
+// Claves que XoPy escribe en tiempo de ejecución (no las crea el instalador) y los menús
+// contextuales de versiones anteriores. XoPy los borra al arrancar, pero si el usuario
+// desinstala sin haber abierto la versión nueva, se quedaban en el registro (HKCU).
+procedure RemoveRuntimeRegistry();
+begin
+  // Indicador «copiador predeterminado» (HKCU\Software\XoPy, lo escribe la app).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\XoPy');
+  // Menús contextuales de archivos y carpetas de versiones anteriores.
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyCopy');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyCopyTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyMove');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyMoveTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyVerify');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyCopy');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyCopyTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyMove');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyMoveTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyVerify');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\XoPyOpen');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
+end;
+
 function InitializeUninstall(): Boolean;
 var
   ResultCode: Integer;
@@ -414,6 +440,8 @@ begin
     // «Enviar a → XoPy»: la búsqueda por nombre borra también accesos obsoletos, no solo
     // el XoPy.lnk que crea la versión actual. Se revisan las dos rutas posibles del perfil.
     RemoveAllXoPySendToEntries();
+    // Claves de la app en tiempo de ejecución y menús de versiones anteriores.
+    RemoveRuntimeRegistry();
     // NO se lanza explorer.exe: abriría una ventana nueva («Este equipo») al desinstalar.
   end;
 end;

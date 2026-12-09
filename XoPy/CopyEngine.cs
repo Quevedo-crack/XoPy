@@ -785,6 +785,28 @@ public sealed class CopyEngine
     }
 
     /// <summary>
+    /// El elemento que el motor está copiando ahora mismo, leído de su propia cola. La cabecera
+    /// de la ventana lo usa cuando la lista visible no marca ninguno como «en curso»: antes decía
+    /// «Preparando la transferencia…» mientras la barra avanzaba.
+    /// </summary>
+    public TransferItem? ItemInProgress()
+    {
+        lock (_queueLock)
+        {
+            TransferItem? partial = null;
+            foreach (var item in _current)
+            {
+                if (item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused or ItemState.Measuring)
+                    return item;
+                if (partial is null && item.TransferredBytes > 0 && item.TransferredBytes < item.SizeBytes
+                    && item.State is ItemState.Pending)
+                    partial = item;
+            }
+            return partial;
+        }
+    }
+
+    /// <summary>
     /// Lo que al motor le queda POR EMPEZAR, en su orden real. Lo usan las autopruebas
     /// para comprobar que reordenar la lista reordena de verdad la copia.
     /// </summary>
@@ -931,7 +953,11 @@ public sealed class CopyEngine
                     for (; next < items.Count; next++) items[next].State = ItemState.Cancelled;
 
                 var snapshot = ConcurrencySnapshot();
-                while (next < items.Count && active.Count < snapshot.Limit && !token.IsCancellationRequested)
+                // EN PAUSA NO SE DESPACHA NADA NUEVO. Antes el bucle seguía tomando archivos hasta
+                // el límite de hilos y los dejaba esperando dentro de la pausa: quedaban por delante
+                // de la cola (marcados como ya empezados) y reordenar la lista no podía moverlos,
+                // así que el primero de la lista no era el primero que se copiaba.
+                while (next < items.Count && active.Count < snapshot.Limit && !token.IsCancellationRequested && !_paused)
                 {
                     // El siguiente archivo se saca CON EL CERROJO: mientras tanto nadie
                     // puede recolocar la cola, así que reordenar la lista durante la copia
@@ -958,12 +984,19 @@ public sealed class CopyEngine
                 {
                     if (next < items.Count && !token.IsCancellationRequested)
                     {
-                        idleWaits++;
+                        // Parado no es «esperar al corte»: al reanudar no debe forzarse nada.
+                        if (_paused) idleWaits = 0; else idleWaits++;
                         await Task.Delay(40).ConfigureAwait(false);
                     }
                     continue;
                 }
-                if (next < items.Count && active.Count >= snapshot.Limit)
+                if (_paused)
+                {
+                    // Con la copia parada solo quedan archivos ya empezados (esperando a la
+                    // reanudación): se vuelve a mirar cada décima de segundo para retomar el despacho.
+                    await Task.WhenAny(active.Append(Task.Delay(100))).ConfigureAwait(false);
+                }
+                else if (next < items.Count && active.Count >= snapshot.Limit)
                     await Task.WhenAny(active.Append(snapshot.Changed)).ConfigureAwait(false);
                 else
                     await Task.WhenAny(active).ConfigureAwait(false);

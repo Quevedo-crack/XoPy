@@ -671,6 +671,70 @@ public sealed partial class MainForm
     private async Task AddPathsAsync(IEnumerable<string> paths, TransferList? targetList = null, bool askDestination = true,
         bool coexistWithCopies = false, string? destinoNuevo = null)
     {
+        // Se apunta lo que ya había en TODAS las listas: al terminar, lo nuevo es lo que no estaba.
+        var antes = new HashSet<Guid>();
+        foreach (var list in _lists)
+            foreach (var item in list.Items) antes.Add(item.Id);
+        await AddPathsCoreAsync(paths, targetList, askDestination, coexistWithCopies, destinoNuevo);
+        // Las carpetas se analizan en segundo plano: hasta que acaben, sus archivos no están en la lista.
+        try { if (_pendingScans.Count > 0) await Task.WhenAll(_pendingScans.ToArray()); }
+        catch { }
+        AvisarSiNoCabe(antes);
+    }
+
+    /// <summary>
+    /// AVISA SI LO QUE HAY EN UNA LISTA NO CABE EN SU DESTINO (2.8.7). La comprobación de espacio
+    /// solo se hacía al ARRANCAR la copia: al añadir a una lista nueva o a una que ya copiaba, una
+    /// carpeta que no cabía entraba sin decir nada. Ahora, tras cada añadido, se suma lo que falta
+    /// por copiar de cada lista tocada y se compara con el espacio libre de su destino.
+    /// </summary>
+    private void AvisarSiNoCabe(HashSet<Guid> antes)
+    {
+        if (!_settings.CheckFreeSpace) return;
+        var avisos = new List<string>();
+        foreach (var list in _lists.ToList())
+        {
+            if (!list.Items.Any(item => !antes.Contains(item.Id))) continue;
+            var porUnidad = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in list.Items)
+            {
+                if (item.Kind != ItemKind.File) continue;
+                if (item.State is ItemState.Completed or ItemState.Skipped or ItemState.Failed or ItemState.Cancelled) continue;
+                var destino = item.DestinationRoot
+                              ?? (ReferenceEquals(list, _activeList) ? OwnRootOf(item) : null)
+                              ?? list.Destination;
+                var unidad = UnidadDe(destino);
+                if (string.IsNullOrEmpty(unidad)) continue;
+                var falta = Math.Max(0, item.SizeBytes - Math.Max(0, item.TransferredBytes));
+                porUnidad[unidad] = porUnidad.TryGetValue(unidad, out var acumulado) ? acumulado + falta : falta;
+            }
+            foreach (var pair in porUnidad)
+            {
+                try
+                {
+                    var disco = new DriveInfo(pair.Key);
+                    if (!disco.IsReady || pair.Value <= 0) continue;
+                    var libre = disco.AvailableFreeSpace;
+                    if (pair.Value <= libre) continue;
+                    avisos.Add($"«{list.DisplayName}» necesita {Format.Bytes(pair.Value)} en {pair.Key} y quedan " +
+                               $"{Format.Bytes(libre)} (faltan {Format.Bytes(pair.Value - libre)}).");
+                }
+                catch { }
+            }
+        }
+        if (avisos.Count == 0) return;
+        SetStatus("Espacio insuficiente en el destino para lo que hay en la lista.");
+        // En autopruebas no se abre ningún cuadro (bloquearía la prueba).
+        if (_startupRequest.EnAutopruebas) return;
+        MessageBox.Show(this,
+            string.Join("\n", avisos) + "\n\nQuita elementos de la lista o libera espacio. " +
+            "Al arrancar la copia, XoPy volverá a preguntar qué hacer.",
+            "XoPy — Espacio insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private async Task AddPathsCoreAsync(IEnumerable<string> paths, TransferList? targetList, bool askDestination,
+        bool coexistWithCopies, string? destinoNuevo)
+    {
         try
         {
             if (targetList is not null && targetList != _activeList) SwitchToList(targetList);
@@ -6319,6 +6383,10 @@ public sealed partial class MainForm
             }
             if (runningLeaf is null && item.State is ItemState.Running or ItemState.Verifying) runningLeaf = item;
         }
+
+        // LA CABECERA SIGUE AL MOTOR. Si ninguna fila visible está «en curso» pero la copia avanza,
+        // se toma el archivo que el motor tiene abierto. Antes se quedaba en «Preparando la transferencia…».
+        if (runningLeaf is null && ViewEngine.IsRunning) runningLeaf = ViewEngine.ItemInProgress();
 
         long total;
         long done;
