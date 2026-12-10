@@ -794,8 +794,11 @@ public sealed partial class MainForm
         if (string.IsNullOrWhiteSpace(current) && !string.IsNullOrWhiteSpace(runningLeaf?.CurrentFile))
             current = runningLeaf!.CurrentFile;
         _hdrTargetPath.Text = string.IsNullOrWhiteSpace(current)
-            ? (running ? "Preparando la transferencia…" : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first
-                ? first : "—")
+            // Entre un archivo y otro no hay ninguno «en curso»: se muestra el siguiente pendiente
+            // (lo que se copia ahora mismo). «Preparando» solo si de verdad no queda nada que mostrar.
+            ? (running ? (_items.FirstOrDefault(item => item.State == ItemState.Pending && item.Kind != ItemKind.Folder)?.SourcePath
+                          ?? "Preparando la transferencia…")
+                : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first ? first : "—")
             : current;
         if (leafCount == 0)
         {

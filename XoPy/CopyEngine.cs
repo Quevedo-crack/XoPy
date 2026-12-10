@@ -896,6 +896,23 @@ public sealed class CopyEngine
         return false;
     }
 
+    /// <summary>
+    /// Saca de la copia en marcha los elementos que el usuario ha quitado de la lista. Un archivo
+    /// que aún no se ha abierto ya no se abre; uno que se está copiando se corta. Antes la lista
+    /// solo quitaba las filas y el motor seguía copiando su instantánea.
+    /// </summary>
+    public int ForgetItems(IEnumerable<Guid> ids)
+    {
+        if (!IsRunning) return 0;
+        var marked = 0;
+        foreach (var id in ids)
+        {
+            _skipIds[id] = 1;
+            marked++;
+        }
+        return marked;
+    }
+
     private bool ShouldSkip(TransferItem item) => !_skipIds.IsEmpty && _skipIds.ContainsKey(item.Id);
 
     private bool TakeSkip(TransferItem item) => _skipIds.TryRemove(item.Id, out _);
@@ -2671,6 +2688,23 @@ public sealed class CopyEngine
             catch { }
         }
         return false;
+    }
+
+    /// <summary>
+    /// True si la carpeta está en Windows o en Archivos de programa: ahí el usuario normal no puede
+    /// escribir y hace falta ejecutar XoPy como administrador o elegir otra carpeta.
+    /// </summary>
+    public static bool IsProtectedSystemFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return false;
+        try
+        {
+            var full = Path.GetFullPath(folder);
+            return IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.Windows) ||
+                   IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFiles) ||
+                   IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFilesX86);
+        }
+        catch { return false; }
     }
 
     private static bool IsInside(string folder, Environment.SpecialFolder special)

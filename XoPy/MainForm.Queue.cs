@@ -2823,9 +2823,18 @@ public sealed partial class MainForm
         // no se puede leer con fiabilidad) y se vuelve a ella después.
         var topAntes = CurrentTopIndex();
         var movido = keepFocused ?? ordered[0].Id;
-        RebuildRows(movido);
-        var recolocados = ApplyOrderToEngine();
-        RestoreViewAfterMove(topAntes, movido);
+        // CON EL DIBUJO CONGELADO: si la lista se repinta a mitad, se ve el salto arriba y vuelta
+        // (lo que pidió el usuario). Se reconstruye, se pone la vista en su sitio y solo al final
+        // se repinta una vez.
+        var recolocados = 0;
+        FreezeList(true);
+        try
+        {
+            RebuildRows(movido);
+            recolocados = ApplyOrderToEngine();
+            RestoreViewAfterMove(topAntes, movido);
+        }
+        finally { FreezeList(false); }
         UpdateFooter();
         UpdateButtons();
         SetStatus("Orden de la cola actualizado."
@@ -2843,19 +2852,22 @@ public sealed partial class MainForm
         if (_list is null || !_list.IsHandleCreated || _list.Items.Count == 0) return;
         try
         {
+            // Por mensaje (ScrollToRow): con el dibujo congelado, asignar TopItem no movía nada.
             var top = Math.Clamp(topBefore, 0, _list.Items.Count - 1);
-            _list.TopItem = _list.Items[top];
-            if (movedId is { } id)
+            ScrollToRow(top);
+            if (movedId is not { } id) return;
+            var at = -1;
+            for (var index = 0; index < _list.Items.Count; index++)
             {
-                // Se busca la fila REAL del elemento en el ListView (no el índice guardado): una fila
-                // guardada antes de rehacer la lista puede apuntar a otra posición.
-                var at = -1;
-                for (var index = 0; index < _list.Items.Count; index++)
-                {
-                    if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) { at = index; break; }
-                }
-                if (at >= 0) _list.EnsureVisible(at);
+                if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) { at = index; break; }
             }
+            if (at < 0) return;
+            // Solo se desplaza si el elemento movido ha salido de la pantalla.
+            var first = CurrentTopIndex();
+            var rowHeight = _list.Items[0].Bounds.Height > 0 ? _list.Items[0].Bounds.Height : _list.Font.Height + 4;
+            var visibles = Math.Max(1, _list.ClientSize.Height / Math.Max(1, rowHeight) - 1);
+            if (at < first) ScrollToRow(at);
+            else if (at >= first + visibles) ScrollToRow(at - visibles + 1);
         }
         catch { }
     }
@@ -2896,9 +2908,15 @@ public sealed partial class MainForm
         if (moved == 0) { SetStatus(top ? "Ya está al principio de la lista." : "Ya está al final de la lista."); return; }
         var topAntes = CurrentTopIndex();
         var movido = keepFocused ?? order[0].Id;
-        RebuildRows(movido);
-        var llevados = ApplyOrderToEngine();
-        RestoreViewAfterMove(topAntes, movido);
+        var llevados = 0;
+        FreezeList(true);
+        try
+        {
+            RebuildRows(movido);
+            llevados = ApplyOrderToEngine();
+            RestoreViewAfterMove(topAntes, movido);
+        }
+        finally { FreezeList(false); }
         UpdateFooter();
         UpdateButtons();
         SetStatus((top ? "Llevado al principio de la lista." : "Llevado al final de la lista.")
@@ -3126,6 +3144,9 @@ public sealed partial class MainForm
         }
 
         var count = remove.Count;
+        // Lo que ya está en el motor (copiando o en pausa) se saca también de la copia: si solo se
+        // quitaba la fila, el motor seguía copiando lo que el usuario había quitado.
+        if (_activeList is not null) EngineOf(_activeList).ForgetItems(remove);
         _items.RemoveAll(item => remove.Contains(item.Id) || (item.ParentId is Guid parentId && remove.Contains(parentId)));
         RebuildRows();
         UpdateFooter();
@@ -3945,6 +3966,26 @@ public sealed partial class MainForm
                     // sobre una carpeta protegida (acceso controlado a carpetas, carpeta de
                     // red con permisos justos) puede fallar y disparaba el aviso «Carpeta de
                     // destino no válida» aunque el destino fuese correcto.
+                    // CARPETA DEL SISTEMA: el usuario normal no puede escribir en Windows ni en Archivos
+                    // de programa. En vez de dejar que falle con «Acceso denegado (error 5)» en cada
+                    // archivo, se ofrece lo que sí sirve: reiniciar como administrador o elegir otra.
+                    if (operation != OperationType.Test && CopyEngine.IsProtectedSystemFolder(destination))
+                    {
+                        var eleccion = PromptDialog.Ask(this, _palette, "Carpeta protegida del sistema",
+                            "El destino es una carpeta del sistema y tu usuario no puede escribir en ella:\n" + destination,
+                            "Para copiar ahí hace falta XoPy como administrador. ¿Qué quieres hacer?",
+                            new[] { "Reiniciar como administrador", "Elegir otra carpeta…", "Cancelar" });
+                        if (eleccion == 0) { RestartElevated(); return; }
+                        if (eleccion == 1)
+                        {
+                            _pickDestination.Description = "Elige otra carpeta de destino";
+                            if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
+                            destination = _pickDestination.SelectedPath ?? string.Empty;
+                            overlapConfirmed = false;
+                            continue;
+                        }
+                        return;
+                    }
                     if (!Directory.Exists(destination))
                     {
                         if (operation != OperationType.Test) Directory.CreateDirectory(destination);

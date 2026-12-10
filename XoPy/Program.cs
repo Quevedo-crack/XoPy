@@ -38,6 +38,17 @@ internal static class Program
             Log("2. ApplicationConfiguration.Initialize");
             ApplicationConfiguration.Initialize();
 
+            // Un destino relativo se resuelve contra el directorio ACTUAL del proceso. Al arrancar con
+            // Windows ese directorio suele ser C:\Windows\System32: sin esto, una ruta relativa acababa
+            // escribiendo en una carpeta del sistema. Se cambia a la carpeta del usuario.
+            try
+            {
+                var actual = Environment.CurrentDirectory;
+                if (CopyEngine.IsProtectedSystemFolder(actual))
+                    Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            }
+            catch { }
+
             // MODO OSCURO DE WINDOWS PARA LAS PARTES QUE PINTA EL SISTEMA. Las barras de
             // desplazamiento, los menús nativos y los bordes internos los dibuja Windows,
             // y salen BLANCOS mientras la aplicación no diga que prefiere el modo oscuro.
