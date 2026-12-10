@@ -3922,7 +3922,7 @@ public sealed partial class MainForm
                     // resolver para que Path.GetFullPath contestara «parámetro no válido».
                     var cleaned = PathTools.CleanFolder(destination ?? string.Empty);
                     if (cleaned.Length > 0) destination = cleaned;
-                    destination = Path.GetFullPath(destination);
+                    destination = Path.GetFullPath(destination ?? string.Empty);
                     if (operation is OperationType.Copy or OperationType.Move &&
                         FindNestedSourceOverlap(destination, basis) is { } overlappingSource && !overlapConfirmed)
                     {
@@ -3969,7 +3969,7 @@ public sealed partial class MainForm
                     if (choice == 2) return;
                     if (choice == 1)
                     {
-                        try { Directory.CreateDirectory(destination); }
+                        try { Directory.CreateDirectory(destination ?? string.Empty); }
                         catch { /* se vuelve a preguntar */ }
                         continue;
                     }
