@@ -1,5 +1,5 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 106 ms).
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 99 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
@@ -9,7 +9,7 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:04.33
+Time Elapsed 00:00:05.69
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -21,31 +21,31 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (32604 bytes)
-FILE: arreglos.txt (182620 bytes)
+FILE: advanced.png (35854 bytes)
+FILE: arreglos.txt (182365 bytes)
 FILE: cola.txt (1220 bytes)
-FILE: compacta.png (11407 bytes)
+FILE: compacta.png (14160 bytes)
 FILE: conflict.png (16574 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
 FILE: grande.bin (25165824 bytes)
-FILE: history.png (31227 bytes)
+FILE: history.png (31806 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (8845 bytes)
-FILE: menu-menu.png (26428 bytes)
+FILE: menu-menu.png (26686 bytes)
 FILE: mismacarpeta.txt (59 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (53961 bytes)
+FILE: options.png (56943 bytes)
 FILE: pequeno.bin (300000 bytes)
 FILE: perf.txt (175 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
 FILE: repeticion.txt (480 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (38038 bytes)
-FILE: verify.png (32845 bytes)
+FILE: shot.png (38305 bytes)
+FILE: verify.png (33115 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -104,7 +104,7 @@ espacio_fit=orden:True,con_cero:1 dentro/2 fuera
 mover_misma_ruta=inició:True,fin:True,estado:Skipped,ok:True
 mover_destino_mismo_mas_adicional=inició:True,fin:True,estado:Completed,ok:True
 mover_conflicto_resuelto=inició:True,fin:True,estado:Completed,ok:True
-orden_escala=137399,ms:330,orden:True,filas_visibles:1,selección:True
+orden_escala=137399,ms:369,orden:True,filas_visibles:1,selección:True
 resultado=OK
 --- C:\xopytest\robocopytest.txt
 robocopy_copiado=True
@@ -191,123 +191,123 @@ MinimizeToTray icono_visible=True
 MinimizeToTray icono_visible=True
 MinimizeToTray icono_visible=True
 --- transfer.log (últimas 120 líneas)
-2026-12-10 22:32:07.277  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f17.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f17.bin
-2026-12-10 22:32:07.277  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f18.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f18.bin
-2026-12-10 22:32:07.278  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f19.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f19.bin
-2026-12-10 22:32:07.278  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f20.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f20.bin
-2026-12-10 22:32:07.279  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f21.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f21.bin
-2026-12-10 22:32:07.280  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f22.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f22.bin
-2026-12-10 22:32:07.280  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f23.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f23.bin
-2026-12-10 22:32:07.281  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f24.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f24.bin
-2026-12-10 22:32:07.282  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f25.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f25.bin
-2026-12-10 22:32:07.282  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f26.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f26.bin
-2026-12-10 22:32:07.282  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f27.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f27.bin
-2026-12-10 22:32:07.283  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f29.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f29.bin
-2026-12-10 22:32:07.283  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f28.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f28.bin
-2026-12-10 22:32:07.284  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f30.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f30.bin
-2026-12-10 22:32:07.285  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f32.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f32.bin
-2026-12-10 22:32:07.285  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f31.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f31.bin
-2026-12-10 22:32:07.286  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f33.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f33.bin
-2026-12-10 22:32:07.287  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f35.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f35.bin
-2026-12-10 22:32:07.287  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f34.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f34.bin
-2026-12-10 22:32:07.287  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f36.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f36.bin
-2026-12-10 22:32:07.291  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f38.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f38.bin
-2026-12-10 22:32:07.291  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f39.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f39.bin
-2026-12-10 22:32:07.292  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f37.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f37.bin
-2026-12-10 22:32:07.292  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f40.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f40.bin
-2026-12-10 22:32:07.411  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destino-cambiado294\origen\grande294.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\grande294.bin
-2026-12-10 22:32:07.411  Fin: 844320768 bytes en 2.6s de copia, 2.7s de reloj (pausas y esperas: 0.2s), errores=0
-2026-12-10 22:32:08.384  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-10 22:32:08.384  Inicio: 2 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA, verificar=False (Sha256), reanudar=True
-2026-12-10 22:32:08.386  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v2.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v2.bin
-2026-12-10 22:32:08.484  Pausa de la copia (22:32:08).
-2026-12-10 22:32:09.416  Reanudada la copia (22:32:09).
-2026-12-10 22:32:19.193  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v1.bin
-2026-12-10 22:32:19.195  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v3.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v3.bin
-2026-12-10 22:32:19.195  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v4.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v4.bin
-2026-12-10 22:32:19.195  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v6.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v6.bin
-2026-12-10 22:32:19.195  Fin: 1074003968 bytes en 9.9s de copia, 10.8s de reloj (pausas y esperas: 0.9s), errores=0
-2026-12-10 22:32:20.204  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-10 22:32:20.205  Inicio: 2 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA, verificar=False (Sha256), reanudar=True
-2026-12-10 22:32:20.207  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v5.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoC\v5.bin
-2026-12-10 22:32:35.356  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoB\v1.bin
-2026-12-10 22:32:35.356  Fin: 1073807360 bytes en 15.2s de copia, 15.2s de reloj (pausas y esperas: 0.0s), errores=0
-2026-12-10 22:32:37.127  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-10 22:32:37.127  Inicio: 62 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino, verificar=False (Sha256), reanudar=True
-2026-12-10 22:32:37.130  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b000.bin
-2026-12-10 22:32:37.136  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b002.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b002.bin
-2026-12-10 22:32:37.141  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b003.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b003.bin
-2026-12-10 22:32:37.150  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b004.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b004.bin
-2026-12-10 22:32:37.153  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b005.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b005.bin
-2026-12-10 22:32:37.156  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b006.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b006.bin
-2026-12-10 22:32:37.159  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b007.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b007.bin
-2026-12-10 22:32:37.163  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b008.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b008.bin
-2026-12-10 22:32:37.165  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\pequeno.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\pequeno.bin
-2026-12-10 22:32:37.166  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b009.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b009.bin
-2026-12-10 22:32:37.168  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b011.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b011.bin
-2026-12-10 22:32:37.171  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b012.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b012.bin
-2026-12-10 22:32:37.173  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b013.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b013.bin
-2026-12-10 22:32:37.177  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b014.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b014.bin
-2026-12-10 22:32:37.180  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b015.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b015.bin
-2026-12-10 22:32:37.182  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b016.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b016.bin
-2026-12-10 22:32:37.184  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b010.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b010.bin
-2026-12-10 22:32:37.185  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b017.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b017.bin
-2026-12-10 22:32:37.186  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b018.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b018.bin
-2026-12-10 22:32:37.189  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b020.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b020.bin
-2026-12-10 22:32:37.189  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b019.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b019.bin
-2026-12-10 22:32:37.194  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b022.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b022.bin
-2026-12-10 22:32:37.198  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b021.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b021.bin
-2026-12-10 22:32:37.198  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b023.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b023.bin
-2026-12-10 22:32:37.201  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b025.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b025.bin
-2026-12-10 22:32:37.204  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b026.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b026.bin
-2026-12-10 22:32:37.207  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b027.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b027.bin
-2026-12-10 22:32:37.211  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b028.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b028.bin
-2026-12-10 22:32:37.214  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b029.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b029.bin
-2026-12-10 22:32:37.217  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b030.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b030.bin
-2026-12-10 22:32:37.220  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b031.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b031.bin
-2026-12-10 22:32:37.223  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b032.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b032.bin
-2026-12-10 22:32:37.227  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b033.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b033.bin
-2026-12-10 22:32:37.228  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\a000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\a000.bin
-2026-12-10 22:32:37.229  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b001.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b001.bin
-2026-12-10 22:32:37.229  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b034.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b034.bin
-2026-12-10 22:32:37.233  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b024.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b024.bin
-2026-12-10 22:32:37.233  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b036.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b036.bin
-2026-12-10 22:32:37.234  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b037.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b037.bin
-2026-12-10 22:32:37.235  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b039.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b039.bin
-2026-12-10 22:32:37.236  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b040.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b040.bin
-2026-12-10 22:32:37.237  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b041.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b041.bin
-2026-12-10 22:32:37.238  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b042.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b042.bin
-2026-12-10 22:32:37.240  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b043.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b043.bin
-2026-12-10 22:32:37.240  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b035.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b035.bin
-2026-12-10 22:32:37.240  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b044.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b044.bin
-2026-12-10 22:32:37.243  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b045.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b045.bin
-2026-12-10 22:32:37.243  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b047.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b047.bin
-2026-12-10 22:32:37.243  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b038.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b038.bin
-2026-12-10 22:32:37.246  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b048.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b048.bin
-2026-12-10 22:32:37.246  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b050.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b050.bin
-2026-12-10 22:32:37.246  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b046.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b046.bin
-2026-12-10 22:32:37.248  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b051.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b051.bin
-2026-12-10 22:32:37.249  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b053.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b053.bin
-2026-12-10 22:32:37.250  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b052.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b052.bin
-2026-12-10 22:32:37.253  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b055.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b055.bin
-2026-12-10 22:32:37.253  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b049.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b049.bin
-2026-12-10 22:32:37.253  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b054.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b054.bin
-2026-12-10 22:32:37.255  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b056.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b056.bin
-2026-12-10 22:32:37.256  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b059.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b059.bin
-2026-12-10 22:32:37.256  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b058.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b058.bin
-2026-12-10 22:32:37.257  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b057.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b057.bin
-2026-12-10 22:32:37.257  Fin: 335548416 bytes en 0.1s de copia, 0.1s de reloj (pausas y esperas: 0.0s), errores=0
-2026-12-10 22:33:37.259  Pausa de la copia (22:33:37).
-2026-12-10 22:33:38.777  Reanudada la copia (22:33:38).
-2026-12-10 22:33:41.265  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-10 22:33:41.265  Inicio: 8 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA, verificar=False (Sha256), reanudar=True
-2026-12-10 22:33:41.471  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g01.bin
-2026-12-10 22:33:41.471  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g04.bin
-2026-12-10 22:33:41.471  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g02.bin
-2026-12-10 22:33:41.472  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g03.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g03.bin
-2026-12-10 22:33:41.674  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g07.bin
-2026-12-10 22:33:41.680  Movido en el mismo disco (renombrado): C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\cortado290.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dB\cortado290.bin
-2026-12-10 22:33:41.680  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g08.bin
-2026-12-10 22:33:41.688  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g06.bin
-2026-12-10 22:33:41.688  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g05.bin
-2026-12-10 22:33:41.688  Fin: 8390656 bytes en 0.4s de copia, 0.4s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-10 22:45:47.093  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f19.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f19.bin
+2026-12-10 22:45:47.094  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f21.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f21.bin
+2026-12-10 22:45:47.095  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f22.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f22.bin
+2026-12-10 22:45:47.096  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f24.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f24.bin
+2026-12-10 22:45:47.097  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f23.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f23.bin
+2026-12-10 22:45:47.097  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f25.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f25.bin
+2026-12-10 22:45:47.098  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f27.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f27.bin
+2026-12-10 22:45:47.099  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f28.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f28.bin
+2026-12-10 22:45:47.101  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f29.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f29.bin
+2026-12-10 22:45:47.101  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f30.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f30.bin
+2026-12-10 22:45:47.103  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f32.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f32.bin
+2026-12-10 22:45:47.104  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f26.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f26.bin
+2026-12-10 22:45:47.104  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f33.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f33.bin
+2026-12-10 22:45:47.106  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f34.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f34.bin
+2026-12-10 22:45:47.106  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f35.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f35.bin
+2026-12-10 22:45:47.107  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f31.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f31.bin
+2026-12-10 22:45:47.108  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f36.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f36.bin
+2026-12-10 22:45:47.109  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f37.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f37.bin
+2026-12-10 22:45:47.109  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f38.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f38.bin
+2026-12-10 22:45:47.110  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f39.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f39.bin
+2026-12-10 22:45:47.111  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\origen\muchos295\f40.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\muchos295\f40.bin
+2026-12-10 22:45:47.263  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\destino-cambiado294\origen\grande294.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\orden295\destino\grande294.bin
+2026-12-10 22:45:47.263  Fin: 844320768 bytes en 8.5s de copia, 8.6s de reloj (pausas y esperas: 0.2s), errores=0
+2026-12-10 22:45:47.879  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-10 22:45:47.880  Inicio: 2 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA, verificar=False (Sha256), reanudar=True
+2026-12-10 22:45:47.882  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v2.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v2.bin
+2026-12-10 22:45:48.033  Pausa de la copia (22:45:48).
+2026-12-10 22:45:49.337  Reanudada la copia (22:45:49).
+2026-12-10 22:45:51.852  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v1.bin
+2026-12-10 22:45:51.854  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v3.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v3.bin
+2026-12-10 22:45:51.854  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v4.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v4.bin
+2026-12-10 22:45:51.855  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v6.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA\v6.bin
+2026-12-10 22:45:51.855  Fin: 1074003968 bytes en 2.7s de copia, 4.0s de reloj (pausas y esperas: 1.3s), errores=0
+2026-12-10 22:45:52.756  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-10 22:45:52.757  Inicio: 2 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoA, verificar=False (Sha256), reanudar=True
+2026-12-10 22:45:52.759  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v5.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoC\v5.bin
+2026-12-10 22:45:59.849  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\origen\v1.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\varios296\destinoB\v1.bin
+2026-12-10 22:45:59.849  Fin: 1073807360 bytes en 7.1s de copia, 7.1s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-10 22:46:05.318  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-10 22:46:05.319  Inicio: 62 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino, verificar=False (Sha256), reanudar=True
+2026-12-10 22:46:16.920  Orden nuevo: se recolocan 62 archivo(s) pendientes.
+2026-12-10 22:46:16.920  Reanudada la copia (22:46:16).
+2026-12-10 22:46:16.942  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\pequeno.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\pequeno.bin
+2026-12-10 22:46:16.943  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b059.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b059.bin
+2026-12-10 22:46:16.943  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b000.bin
+2026-12-10 22:46:16.948  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b002.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b002.bin
+2026-12-10 22:46:16.949  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b001.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b001.bin
+2026-12-10 22:46:16.950  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b003.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b003.bin
+2026-12-10 22:46:16.954  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b005.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b005.bin
+2026-12-10 22:46:16.954  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b004.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b004.bin
+2026-12-10 22:46:16.956  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b006.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b006.bin
+2026-12-10 22:46:16.959  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b008.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b008.bin
+2026-12-10 22:46:16.959  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b009.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b009.bin
+2026-12-10 22:46:16.963  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b011.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b011.bin
+2026-12-10 22:46:16.964  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b010.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b010.bin
+2026-12-10 22:46:16.968  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b012.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b012.bin
+2026-12-10 22:46:16.969  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b013.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b013.bin
+2026-12-10 22:46:16.973  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b014.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b014.bin
+2026-12-10 22:46:16.974  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b015.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b015.bin
+2026-12-10 22:46:16.977  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b016.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b016.bin
+2026-12-10 22:46:16.979  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b017.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b017.bin
+2026-12-10 22:46:16.981  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b018.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b018.bin
+2026-12-10 22:46:16.984  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b019.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b019.bin
+2026-12-10 22:46:16.986  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b020.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b020.bin
+2026-12-10 22:46:16.989  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b022.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b022.bin
+2026-12-10 22:46:16.991  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b021.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b021.bin
+2026-12-10 22:46:16.992  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b023.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b023.bin
+2026-12-10 22:46:16.995  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b024.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b024.bin
+2026-12-10 22:46:16.996  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b025.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b025.bin
+2026-12-10 22:46:16.999  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b026.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b026.bin
+2026-12-10 22:46:17.000  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b027.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b027.bin
+2026-12-10 22:46:17.004  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b028.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b028.bin
+2026-12-10 22:46:17.004  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b029.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b029.bin
+2026-12-10 22:46:17.012  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b031.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b031.bin
+2026-12-10 22:46:17.016  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b032.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b032.bin
+2026-12-10 22:46:17.020  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b033.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b033.bin
+2026-12-10 22:46:17.024  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b030.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b030.bin
+2026-12-10 22:46:17.025  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b034.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b034.bin
+2026-12-10 22:46:17.025  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b007.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b007.bin
+2026-12-10 22:46:17.032  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b035.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b035.bin
+2026-12-10 22:46:17.033  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b037.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b037.bin
+2026-12-10 22:46:17.036  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b038.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b038.bin
+2026-12-10 22:46:17.039  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b039.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b039.bin
+2026-12-10 22:46:17.040  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b040.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b040.bin
+2026-12-10 22:46:17.042  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b041.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b041.bin
+2026-12-10 22:46:17.044  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b042.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b042.bin
+2026-12-10 22:46:17.048  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b043.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b043.bin
+2026-12-10 22:46:17.049  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b044.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b044.bin
+2026-12-10 22:46:17.054  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b046.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b046.bin
+2026-12-10 22:46:17.058  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b047.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b047.bin
+2026-12-10 22:46:17.061  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b048.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b048.bin
+2026-12-10 22:46:17.066  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b049.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b049.bin
+2026-12-10 22:46:17.072  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b050.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b050.bin
+2026-12-10 22:46:17.075  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b051.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b051.bin
+2026-12-10 22:46:17.076  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\a000.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\a000.bin
+2026-12-10 22:46:17.077  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b045.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b045.bin
+2026-12-10 22:46:17.077  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b036.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b036.bin
+2026-12-10 22:46:17.078  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b052.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b052.bin
+2026-12-10 22:46:17.080  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b055.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b055.bin
+2026-12-10 22:46:17.083  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b053.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b053.bin
+2026-12-10 22:46:17.084  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b054.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b054.bin
+2026-12-10 22:46:17.085  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b057.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b057.bin
+2026-12-10 22:46:17.086  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b056.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b056.bin
+2026-12-10 22:46:17.086  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\origen\b058.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\prueba297\destino\b058.bin
+2026-12-10 22:46:17.086  Fin: 335548416 bytes en 11.8s de copia, 11.8s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-10 22:46:19.997  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-10 22:46:19.997  Inicio: 8 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA, verificar=False (Sha256), reanudar=True
+2026-12-10 22:46:20.200  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g02.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g02.bin
+2026-12-10 22:46:20.202  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g03.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g03.bin
+2026-12-10 22:46:20.217  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g01.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g01.bin
+2026-12-10 22:46:20.218  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g04.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g04.bin
+2026-12-10 22:46:20.405  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g06.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g06.bin
+2026-12-10 22:46:20.405  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g05.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g05.bin
+2026-12-10 22:46:20.420  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g07.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g07.bin
+2026-12-10 22:46:20.437  Copia nativa: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\origen\g08.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA\g08.bin
+2026-12-10 22:46:20.437  Fin: 8388608 bytes en 0.4s de copia, 0.4s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-10 22:46:20.447  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-10 22:46:20.447  Inicio: 1 elementos, destinos=C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dA, verificar=False (Sha256), reanudar=True
+2026-12-10 22:46:20.455  Movido en el mismo disco (renombrado): C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\cortado290.bin -> C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\lote290-corte\dB\cortado290.bin
+2026-12-10 22:46:20.455  Fin: 2048 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
