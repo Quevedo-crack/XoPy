@@ -9819,46 +9819,47 @@ public sealed partial class MainForm : Form
 
         var operation = move ? OperationType.Move : OperationType.Copy;
         if (target is null) return;
+        TransferList lista = target;   // no nulo a partir de aquí
 
         // El análisis de carpetas puede haber cedido el hilo de la ventana. Volvemos a la
         // lista que el usuario eligió para que el destino y StartTransfer correspondan a esa
         // lista, no a otra que se haya seleccionado mientras se analizaba.
-        SwitchToList(target);
-        var addedItems = target.Items.Count > itemCountBeforeAdd;
+        SwitchToList(lista);
+        var addedItems = lista.Items.Count > itemCountBeforeAdd;
         // Lista detenida: pegar o arrastrar pide copiar. Se reanuda (lo cancelado vuelve a pendiente)
         // y así también cuenta lo que se volvió a poner en cola.
-        if (target is not null && target.Detenida && !IsListRunning(target))
+        if (lista.Detenida && !IsListRunning(lista))
         {
             // Lo nuevo lleva SU acción (cortar = mover) antes de que la reanudación lo tome.
-            MarkAddedItems(target, idsAntesDeAnadir, move ? OperationType.Move : OperationType.Copy);
+            MarkAddedItems(lista, idsAntesDeAnadir, move ? OperationType.Move : OperationType.Copy);
             ResumeStoppedList();
             return;
         }
         // Ya estaba en la lista y la copia sigue: no se vuelve a arrancar la lista (eso reordenaba
         // lo pendiente y el archivo volvía a salir el primero). AddPathsAsync ya avisó de «ya estaba».
-        if (!addedItems && IsListRunning(target)) return;
-        if (addedItems && IsListRunning(target))
+        if (!addedItems && IsListRunning(lista)) return;
+        if (addedItems && IsListRunning(lista))
         {
             // El motor tiene la instantánea de la tanda actual; lo nuevo queda para la
             // siguiente. Conservar aquí Copiar/Mover evita que un «Cortar y pegar» que se
             // añade a una lista activa pierda la operación al esperar a que termine.
             // Cada elemento conserva SU operación (cortado = mover). La tanda que sigue vuelve a
             // la operación con la que corrió la lista, para no mover también lo que se copiaba.
-            var enCola = QueueIntoRunningList(target, idsAntesDeAnadir, operation);
+            var enCola = QueueIntoRunningList(lista, idsAntesDeAnadir, operation);
             var verb = operation == OperationType.Move ? "moverán" : "copiarán";
-            SetStatus(EngineOf(target).IsPaused
-                ? $"{Format.Files(files.Count)} en «{target.DisplayName}» (EN PAUSA): se {verb} al reanudar."
+            SetStatus(EngineOf(lista).IsPaused
+                ? $"{Format.Files(files.Count)} en «{lista.DisplayName}» (EN PAUSA): se {verb} al reanudar."
                 : enCola
-                    ? $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} en el orden de la lista."
-                    : $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} al terminar la tanda de ahora.");
+                    ? $"{Format.Files(files.Count)} en «{lista.DisplayName}»: se {verb} en el orden de la lista."
+                    : $"{Format.Files(files.Count)} en «{lista.DisplayName}»: se {verb} al terminar la tanda de ahora.");
             return;
         }
 
-        target.Queued = false;
+        lista.Queued = false;
         var otras = RunningLists().Count;
         StartTransfer(operation);
         if (otras > 0)
-            SetStatus($"Copiando «{target.DisplayName}» a la vez que las otras {otras}.");
+            SetStatus($"Copiando «{lista.DisplayName}» a la vez que las otras {otras}.");
     }
 
     private void PromptDestinationAndStart(OperationType operation)

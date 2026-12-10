@@ -3935,7 +3935,7 @@ public sealed partial class MainForm
                         {
                             _pickDestination.Description = "Elige otra carpeta de destino";
                             if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-                            destination = _pickDestination.SelectedPath;
+                            destination = _pickDestination.SelectedPath ?? string.Empty;
                             overlapConfirmed = false;
                             continue;
                         }
@@ -3981,7 +3981,7 @@ public sealed partial class MainForm
                     catch { }
                     _pickDestination.Description = "Elige otra carpeta de destino";
                     if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-                    destination = _pickDestination.SelectedPath;
+                    destination = _pickDestination.SelectedPath ?? string.Empty;
                     overlapConfirmed = false;
                 }
             }
