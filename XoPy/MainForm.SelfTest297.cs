@@ -78,7 +78,9 @@ public sealed partial class MainForm
             StartTransfer(OperationType.Copy);
             // 60 s y no 15: en un runner lento la preparación puede tardar más, y la copia arranca
             // después. Si aun así no arranca, el informe dice en qué estado quedó el motor.
-            var arrancoAVarios = EsperarHasta(() => engine.IsRunning, 60000);
+            // SONDEO FINO (1 ms, no 20). Con 200 MB que se copian en menos de 20 ms, el sondeo
+            // normal llegaba cuando la copia ya había terminado y la prueba decía «no arrancó».
+            var arrancoAVarios = EsperarHastaRapido(() => engine.IsRunning, 60000);
             if (!arrancoAVarios)
                 report.Add($"prueba297_no_arranco=estado:{_currentStatus},pendientes_scan={_pendingScans.Count},motor_pendientes={engine.PendingSnapshot().Count}");
             Check(arrancoAVarios, "la copia no arrancó");

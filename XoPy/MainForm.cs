@@ -5568,6 +5568,17 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>Espera a una condición bombeando mensajes de la ventana. Devuelve si se cumplió.</summary>
+    private bool EsperarHastaRapido(Func<bool> condicion, int milisegundos)
+    {
+        var limite = Environment.TickCount64 + milisegundos;
+        while (!condicion() && Environment.TickCount64 < limite)
+        {
+            Application.DoEvents();
+            Thread.Sleep(1);
+        }
+        return condicion();
+    }
+
     private bool EsperarHasta(Func<bool> condicion, int milisegundos)
     {
         var limite = Environment.TickCount64 + milisegundos;

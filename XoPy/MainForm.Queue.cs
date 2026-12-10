@@ -3146,7 +3146,7 @@ public sealed partial class MainForm
         var count = remove.Count;
         // Lo que ya está en el motor (copiando o en pausa) se saca también de la copia: si solo se
         // quitaba la fila, el motor seguía copiando lo que el usuario había quitado.
-        if (_activeList is not null) EngineOf(_activeList).ForgetItems(remove);
+        if (_activeList is not null && _engines.TryGetValue(_activeList.Id, out var motor)) motor.ForgetItems(remove);
         _items.RemoveAll(item => remove.Contains(item.Id) || (item.ParentId is Guid parentId && remove.Contains(parentId)));
         RebuildRows();
         UpdateFooter();
