@@ -75,12 +75,13 @@ public sealed partial class MainForm
             // 2) COLA REAL: archivo grande + sesenta medianos; arranca la copia.
             WaitForQueueTask(AddPathsAsync(new[] { primero }, lista, askDestination: false));
             WaitForQueueTask(AddPathsAsync(resto, lista, askDestination: false));
-            StartTransfer(OperationType.Copy);
             // 60 s y no 15: en un runner lento la preparación puede tardar más, y la copia arranca
             // después. Si aun así no arranca, el informe dice en qué estado quedó el motor.
-            // SONDEO FINO (1 ms, no 20). Con 200 MB que se copian en menos de 20 ms, el sondeo
-            // normal llegaba cuando la copia ya había terminado y la prueba decía «no arrancó».
-            var arrancoAVarios = EsperarHastaRapido(() => engine.IsRunning, 60000);
+            // La copia arranca EN PAUSA (ver HoldOnNextStart): en este equipo la copia de 320 MB dura
+            // 0,1 s y terminaba antes de que la prueba pudiera pausarla.
+            engine.HoldOnNextStart();
+            StartTransfer(OperationType.Copy);
+            var arrancoAVarios = EsperarHasta(() => engine.IsRunning, 60000);
             if (!arrancoAVarios)
                 report.Add($"prueba297_no_arranco=estado:{_currentStatus},pendientes_scan={_pendingScans.Count},motor_pendientes={engine.PendingSnapshot().Count}");
             Check(arrancoAVarios, "la copia no arrancó");

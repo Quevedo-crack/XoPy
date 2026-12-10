@@ -495,9 +495,19 @@ public sealed class CopyEngine
         }
     }
 
+    /// <summary>
+    /// Para las pruebas: la PRÓXIMA copia arranca ya en pausa. Sin esto, en un equipo rápido la
+    /// copia terminaba antes de que la prueba pudiera pausarla (ocurría dentro del mismo hilo de la ventana).
+    /// </summary>
+    internal void HoldOnNextStart() => _holdOnStart = true;
+
+    private bool _holdOnStart;
+
     public bool Start(IEnumerable<TransferItem> items, EngineOptions options)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return false;
+        var hold = _holdOnStart;
+        _holdOnStart = false;
         // Una lista puede reintentarse cuando ya se transfirió entera (o después de mover: el
         // origen ya no existe). Antes se volvía a procesar todo y cada archivo acababa en
         // «Error» al 0 %. Se descartan los ya completados y los que no tienen origen.
@@ -530,9 +540,17 @@ public sealed class CopyEngine
 
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
-        _paused = false;
-        try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
-        _resumeSignal = CompletedSignal();
+        _paused = hold;
+        if (hold)
+        {
+            _resumeSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try { _resumeGate.Reset(); } catch (ObjectDisposedException) { }
+        }
+        else
+        {
+            try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
+            _resumeSignal = CompletedSignal();
+        }
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
         _skipIds.Clear();
