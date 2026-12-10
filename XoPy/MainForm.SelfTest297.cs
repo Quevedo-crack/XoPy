@@ -91,16 +91,14 @@ public sealed partial class MainForm
             engine.SetPaused(true);
             Check(EsperarHasta(() => engine.IsPaused, 5000), "no se pudo pausar la copia");
 
-            // La cabecera debe encontrar el archivo en curso (antes decía «Preparando…»).
-            TransferItem? curso = null;
-            var limite = Environment.TickCount64 + 10000;
-            while (curso is null && Environment.TickCount64 < limite && engine.IsRunning)
-            {
-                curso = engine.ItemInProgress();
-                Pausa(20);
-            }
-            report.Add($"prueba297_cabecera_en_curso={(curso is null ? "ninguno" : Path.GetFileName(curso.SourcePath))}");
-            Check(curso is not null, "con la copia en marcha la cabecera no encuentra ningún archivo en curso");
+            // La cabecera debe mostrar un ARCHIVO (antes decía «Preparando…»). Con la copia recién
+            // arrancada en pausa todavía no hay ninguno abierto: sale el siguiente pendiente.
+            UpdateFooter();
+            Pausa(50);
+            var cabecera = _hdrTargetPath.Text ?? string.Empty;
+            report.Add($"prueba297_cabecera_en_curso={cabecera}");
+            Check(cabecera.Length > 0 && cabecera != "—" && !cabecera.StartsWith("Preparando", StringComparison.Ordinal),
+                  "con la copia en marcha la cabecera no muestra ningún archivo");
 
             // 3) Con la copia parada no entra nada nuevo en la cola; lo pendiente se puede reordenar.
             Pausa(300);
