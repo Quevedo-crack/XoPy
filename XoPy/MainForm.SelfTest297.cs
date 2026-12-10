@@ -82,6 +82,11 @@ public sealed partial class MainForm
             if (!arrancoAVarios)
                 report.Add($"prueba297_no_arranco=estado:{_currentStatus},pendientes_scan={_pendingScans.Count},motor_pendientes={engine.PendingSnapshot().Count}");
             Check(arrancoAVarios, "la copia no arrancó");
+            // PAUSA AL ARRANCAR. Con la copia libre, un runner rápido terminaba los 320 MB antes de
+            // pausar (y la prueba de orden se quedaba sin pendientes). Pausada, lo que ya se copia
+            // sigue su camino y lo demás espera: el orden y la cola se miden siempre igual.
+            engine.SetPaused(true);
+            Check(EsperarHasta(() => engine.IsPaused, 5000), "no se pudo pausar la copia");
 
             // La cabecera debe encontrar el archivo en curso (antes decía «Preparando…»).
             TransferItem? curso = null;
@@ -94,9 +99,7 @@ public sealed partial class MainForm
             report.Add($"prueba297_cabecera_en_curso={(curso is null ? "ninguno" : Path.GetFileName(curso.SourcePath))}");
             Check(curso is not null, "con la copia en marcha la cabecera no encuentra ningún archivo en curso");
 
-            // 3) PAUSA. Con la copia parada no entra nada nuevo en la cola; lo pendiente se puede reordenar.
-            engine.SetPaused(true);
-            Check(EsperarHasta(() => engine.IsPaused, 5000), "no se pudo pausar la copia");
+            // 3) Con la copia parada no entra nada nuevo en la cola; lo pendiente se puede reordenar.
             Pausa(300);
             var pendientesAntes = engine.PendingSnapshot().Count;
             Pausa(1200);
