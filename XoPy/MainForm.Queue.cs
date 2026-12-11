@@ -4436,13 +4436,21 @@ public sealed partial class MainForm
         // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
         // como un borrón. Pedido expreso del usuario.
         if (!_settings.MultiThreadCopy) return "NO";
-        // ═══ EL BOTÓN DICE LO QUE DICE LA CONFIGURACIÓN ═══
-        // Antes enseñaba lo que estaba haciendo el motor de la lista que se está mirando.
-        // Resultado: ponía «1» mientras se copiaban cuatro archivos a la vez (eran cuatro
-        // listas, cada una con su motor de un hilo) y el usuario no entendía nada. El
-        // número del botón es ahora SIEMPRE el de Preferencias; lo que esté haciendo el
-        // motor en este instante se cuenta en el globo del ratón.
-        return Math.Max(1, _settings.Parallelism).ToString();
+        // ═══ EL NÚMERO DEL RAYO ES EL DE HILOS REALES EN USO ═══
+        // Copiando: los archivos que tienen un hilo ocupado AHORA, sumando todas las listas en marcha
+        // (dos listas con dos archivos cada una = 4). Sin copia: el que dice Preferencias, que es el que
+        // se usará al empezar.
+        var enUso = FilesCopyingNow();
+        return enUso > 0 ? enUso.ToString() : Math.Max(1, _settings.Parallelism).ToString();
+    }
+
+    /// <summary>Hilos ocupados ahora mismo en todos los motores en marcha.</summary>
+    private int FilesCopyingNow()
+    {
+        var total = 0;
+        foreach (var engine in _engines.Values)
+            if (engine.IsRunning) total += engine.FilesInFlight;
+        return total;
     }
 
     private string MultiThreadTooltip()
@@ -4450,16 +4458,16 @@ public sealed partial class MainForm
         if (!_settings.MultiThreadCopy)
             return "Un archivo cada vez. Pulsa para copiar varios a la vez: con discos rápidos o entre dos discos distintos va bastante más rápido.";
         var texto = $"Varios archivos a la vez: {_settings.Parallelism}, los que dice Preferencias.";
-        // Lo que está pasando AHORA, que puede no coincidir: XoPy baja a uno en los discos
-        // mecánicos, y con varias listas a la vez cada una lleva su propia cuenta.
+        // Lo que está pasando AHORA: hilos realmente ocupados. Puede ser menos que Preferencias
+        // (XoPy baja a uno en los discos mecánicos, o no hay tantos archivos pendientes).
         var enMarcha = RunningLists();
         if (enMarcha.Count > 0)
         {
-            var ahora = enMarcha.Sum(list => Math.Max(1, EngineOf(list).Parallelism));
+            var ahora = FilesCopyingNow();
             texto += enMarcha.Count > 1
-                ? $"\nAhora mismo hay {enMarcha.Count} listas copiando y, entre todas, {ahora} archivo(s) a la vez."
-                : $"\nAhora mismo esta copia lleva {ahora} archivo(s) a la vez"
-                  + (ahora < _settings.Parallelism ? " (XoPy ha bajado la cifra: origen y destino están en el mismo disco mecánico)." : ".");
+                ? $"\nAhora mismo hay {enMarcha.Count} listas copiando y {ahora} archivo(s) a la vez en total."
+                : $"\nAhora mismo esta copia tiene {ahora} archivo(s) a la vez"
+                  + (ahora < _settings.Parallelism ? " (puede ser menos de Preferencias: quedan pocos archivos o el disco es mecánico)." : ".");
         }
         return texto + "\nPulsa para dejarlo en uno.";
     }
@@ -5908,6 +5916,8 @@ public sealed partial class MainForm
 
     private void TimerTick()
     {
+        // El rayo muestra los hilos ocupados AHORA: se refresca con cada repaso.
+        UpdateMultiThreadButton();
         if (AnyEngineRunning)
         {
             // Con la lista escondida (vista reducida) no hay ninguna fila que mirar: dar

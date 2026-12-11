@@ -160,6 +160,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Con la copia en pausa, el orden de la lista manda.** Antes, al pausar, XoPy dejaba listos hasta el número de hilos de archivos que se copiaban en cuanto se reanudara; ahora no se toma nada nuevo mientras está en pausa, y reordenar afecta a todo lo que falta por copiar.
 - **«Preparando la transferencia…» solo sale cuando de verdad no hay archivo en curso.** La cabecera toma el archivo que el motor está copiando, también al eliminar elementos de la lista durante la copia.
 - **Aviso de espacio al añadir.** Al añadir archivos o carpetas a cualquier lista (lista nueva, lista en marcha o en pausa), XoPy compara lo que falta por copiar con el espacio libre del destino y avisa si no cabe. Se respeta el ajuste de comprobación de espacio.
+- **El rayo muestra los hilos reales.** Mientras copia, el número del rayo es la cantidad de archivos que se están copiando en ese momento, sumando todas las listas en marcha. Sin copia muestra el valor de Preferencias. Se actualiza cada décima de segundo y el aviso del ratón dice lo mismo.
 - Versión **2.8.7** en el ejecutable, el instalador y los metadatos (`2.8.7.0`).
 
 ## Novedades de la versión 2.8.6

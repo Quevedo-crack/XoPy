@@ -249,6 +249,24 @@ public sealed class CopyEngine
     public bool IsPaused => _paused;
 
     /// <summary>
+    /// Archivos que ESTÁN copiándose en este momento (hilos ocupados). Es la cifra real del rayo:
+    /// en pausa o entre archivos vale 0.
+    /// </summary>
+    public int FilesInFlight
+    {
+        get
+        {
+            lock (_queueLock)
+            {
+                var n = 0;
+                foreach (var item in _current)
+                    if (item.Kind != ItemKind.Folder && item.State is ItemState.Running or ItemState.Verifying) n++;
+                return n;
+            }
+        }
+    }
+
+    /// <summary>
     /// La copia está parada esperando que el usuario conteste a un cuadro (un conflicto o
     /// un error). Sin esto, la ventana enseñaba el mismo archivo congelado, «0 B/s» y
     /// «quedan 00:00», y parecía que XoPy se hubiera colgado.
