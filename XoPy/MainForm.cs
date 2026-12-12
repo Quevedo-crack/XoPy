@@ -3198,6 +3198,11 @@ public sealed partial class MainForm : Form
                 report.Add("error=Ctrl+A no marcó todas las filas de la carpeta grande");
                 ok = false;
             }
+            if (_planOf.Count > 1000)
+            {
+                report.Add($"error=Ctrl+A creó {_planOf.Count} filas de ListView (solo deben crearse las visibles)");
+                ok = false;
+            }
             if (todoMs > 3000)
             {
                 report.Add($"error=Ctrl+A tardó {todoMs} ms con 137.399 archivos");

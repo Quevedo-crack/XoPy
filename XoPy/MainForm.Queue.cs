@@ -1976,8 +1976,15 @@ public sealed partial class MainForm
     /// y al seleccionarla se marcan todas, pero es un solo elemento.
     /// </summary>
     private List<TransferItem> SelectedItems()
-        => SelectedRows().Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>()
-            .DistinctBy(item => item.Id).ToList();
+    {
+        // Se lee directamente del plan: no hace falta crear una fila de ListView por cada
+        // elemento seleccionado (con Ctrl+A en 137.000 archivos eso eran 137.000 objetos).
+        var items = new List<TransferItem>();
+        if (_list is null) return items;
+        foreach (int index in _list.SelectedIndices)
+            if (index >= 0 && index < _plan.Count && _plan[index].Item is { } item) items.Add(item);
+        return items.DistinctBy(item => item.Id).ToList();
+    }
 
     private List<TransferItem> BasisItems()
     {
