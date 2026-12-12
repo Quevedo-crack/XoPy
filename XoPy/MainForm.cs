@@ -3209,6 +3209,27 @@ public sealed partial class MainForm : Form
                 report.Add($"error=Ctrl+A tardó {todoMs} ms con 137.399 archivos");
                 ok = false;
             }
+            // Quitar tres filas de la carpeta enorme: deben salir de la lista sin crear filas en masa.
+            _list.SelectedIndices.Clear();
+            var quitar = new[] { 10, 11, 12 }.Select(i => _plan[i].Item).ToList();
+            foreach (var index in new[] { 10, 11, 12 }) _list.SelectedIndices.Add(index);
+            var antesQuitar = _items.Count;
+            var filasAntesQuitar = _planOf.Count;
+            var quitarClock = Stopwatch.StartNew();
+            RemoveSelected();
+            var quitarMs = quitarClock.ElapsedMilliseconds;
+            var salieron = quitar.Count(item => !_items.Contains(item));
+            report.Add($"quitar_grande_ms={quitarMs},quitadas={antesQuitar - _items.Count},salieron={salieron}/3,filas_creadas_quitar={_planOf.Count - filasAntesQuitar}");
+            if (salieron != 3)
+            {
+                report.Add("error=al quitar tres filas de la carpeta grande no salieron de la lista");
+                ok = false;
+            }
+            if (_planOf.Count - filasAntesQuitar > 1000)
+            {
+                report.Add("error=quitar en la carpeta grande creó filas de más");
+                ok = false;
+            }
             _list.SelectedIndices.Clear();
             largeFolder.IsExpanded = false;
             _items.Clear();
