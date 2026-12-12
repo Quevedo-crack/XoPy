@@ -53,7 +53,8 @@ public static class ShellIntegration
         @"Directory\Background\shell\XoPyOpen",
         @"Directory\Background\shellex\ContextMenuHandlers\XoPyPaste",
         @"Directory\shellex\ContextMenuHandlers\XoPyPaste",
-        @"*\shellex\ContextMenuHandlers\XoPyPaste"
+        @"*\shellex\ContextMenuHandlers\XoPyPaste",
+        @"DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste"
     };
 
     private const string LegacyPasteClsid = @"Software\Classes\CLSID\{3B1E92A7-7AD6-4E71-A218-75449CE13061}";
@@ -74,9 +75,6 @@ public static class ShellIntegration
         catch { }
         return false;
     }
-
-    /// <summary>Indica si queda una integración antigua registrada.</summary>
-    public static bool IsEnabled() => HasLegacyEntries();
 
     /// <summary>
     /// Aplica la integración con el Explorador. Con <paramref name="enabled"/> se deja XoPy
@@ -183,49 +181,6 @@ public static class ShellIntegration
         finally
         {
             if (module != IntPtr.Zero) FreeLibrary(module);
-        }
-    }
-
-    /// <summary>¿Está activa la sustitución del copiador (extensión + DLL en su sitio)?</summary>
-    public static bool IsPasteExtensionInstalled()
-    {
-        try
-        {
-            var dll = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty, "XoPyShell.dll");
-            if (!File.Exists(dll)) return false;
-            using var key = Registry.CurrentUser.OpenSubKey(LegacyPasteClsid + @"\InprocServer32");
-            var value = key?.GetValue(null) as string;
-            return !string.IsNullOrEmpty(value) && File.Exists(value);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Borra la clave APPROVED y la DLL asociada al desinstalar la integración.</summary>
-    public static void RemovePasteExtension()
-    {
-        try { Registry.CurrentUser.DeleteSubKeyTree(LegacyPasteClsid, false); } catch { }
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved", true);
-            key?.DeleteValue("{3B1E92A7-7AD6-4E71-A218-75449CE13061}", false);
-        }
-        catch { }
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste", false);
-        }
-        catch { }
-        foreach (var target in new[] { "Directory", "Drive", "Folder" })
-        {
-            try
-            {
-                Registry.CurrentUser.DeleteSubKeyTree(
-                    ClassesRoot + @"\" + target + @"\shellex\DragDropHandlers\XoPyCopier", false);
-            }
-            catch { }
         }
     }
 
@@ -353,19 +308,30 @@ public static class ShellIntegration
         // instalador y la que hace que Ctrl+V abra XoPy.
         // TAMPOCO se borra «Approved»: sin esa aprobación el Explorador NO muestra la entrada
         // «Pegar con XoPy» del menú contextual (por eso el pegado del menú no funcionaba y
-        // acababa copiando Windows). Solo se quita al desinstalar (RemovePasteExtension).
+        // acababa copiando Windows). Al desinstalar lo quita el instalador (UnregisterShellExtension).
     }
 
+    /// <summary>
+    /// La tarea XoPyInicio SIEMPRE existe (privilegios máximos, sin UAC): es la que arranca la instancia en
+    /// segundo plano cuando hace falta. «Inicio automático» solo decide si además arranca al iniciar sesión.
+    /// Sin inicio automático, la tarea queda con un disparador de fecha lejana, así que no se dispara sola.
+    /// La entrada Run antigua (que pedía UAC) se borra.
+    /// </summary>
     public static void SetAutoStart(bool enabled)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (key is null) return;
-            if (enabled) key.SetValue("XoPy", "\"" + Application.ExecutablePath + "\" --tray");
-            else key.DeleteValue("XoPy", false);
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            key?.DeleteValue("XoPy", false);
         }
         catch { }
+        var disparador = enabled
+            ? new[] { "/SC", "ONLOGON" }
+            : new[] { "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099" };
+        var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + Application.ExecutablePath + "\" --tray" };
+        args.AddRange(disparador);
+        args.AddRange(new[] { "/RL", "HIGHEST", "/F" });
+        Ipc.RunSchtasks(args.ToArray());
     }
 
     private static void RegisterAppPath(string exe)

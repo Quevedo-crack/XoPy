@@ -1648,3 +1648,31 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
 
     public void Dispose() => Detach();
 }
+
+/// <summary>Icono de la bandeja apagado: el mismo dibujo en gris, para cuando el copiador está desactivado.</summary>
+internal static class TrayIcons
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr handle);
+
+    public static Icon Disabled(Icon source)
+    {
+        using var original = source.ToBitmap();
+        using var bitmap = new Bitmap(original.Width, original.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        for (var y = 0; y < bitmap.Height; y++)
+        {
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var c = original.GetPixel(x, y);
+                var gris = (int)(c.R * 0.3 + c.G * 0.59 + c.B * 0.11);
+                var tono = System.Math.Min(255, (int)(gris * 0.45 + 60));
+                bitmap.SetPixel(x, y, Color.FromArgb(c.A, tono, tono, tono));
+            }
+        }
+        // El HICON se copia y se libera: sin esto cada actualización del icono de progreso
+        // dejaba un identificador de GDI sin soltar.
+        var hicon = bitmap.GetHicon();
+        try { return (Icon)Icon.FromHandle(hicon).Clone(); }
+        finally { DestroyIcon(hicon); }
+    }
+}

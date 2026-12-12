@@ -58,6 +58,13 @@ public sealed class TransferItem
     public string SourcePath { get; set; } = string.Empty;
     public string RelativePath { get; set; } = string.Empty;
     public string DestinationPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Carpeta de destino PROPIA de este elemento (2.8.4). Lo que se añade a una lista que ya copia
+    /// con otro destino va a esta carpeta, sin cambiar la de la lista. Si está vacía, manda la
+    /// carpeta de su carpeta padre o, en último caso, la de la lista.
+    /// </summary>
+    public string? DestinationRoot { get; set; }
     public OperationType Operation { get; set; }
 
     /// <summary>
@@ -66,6 +73,13 @@ public sealed class TransferItem
     /// Se conserva hasta que el elemento se completa; si es null, manda la operación de la tanda.
     /// </summary>
     public OperationType? RequestedOperation { get; set; }
+
+    /// <summary>
+    /// Destinos que ESTE elemento ha escrito en la tanda actual. Un corte del mismo archivo en la
+    /// misma lista espera a estas copias y, en los destinos ya escritos, solo quita el origen.
+    /// </summary>
+    [JsonIgnore]
+    public List<string>? CopiedTargets { get; set; }
 
     public long SizeBytes { get; set; }
     public long TransferredBytes { get; set; }
@@ -140,7 +154,6 @@ public sealed class TransferItem
         ? (SizeKnown ? Format.Bytes(SizeBytes) : "—")
         : Format.Bytes(SizeBytes);
 
-    public TransferItem CloneShallow() => (TransferItem)MemberwiseClone();
 }
 
 public sealed class HistoryEntry
@@ -163,6 +176,16 @@ public sealed class HistoryEntry
     /// archivos) y seguir donde se quedó. Es lo que el usuario pidió al detener una copia.
     /// </summary>
     public List<string> Sources { get; set; } = new();
+
+    /// <summary>
+    /// Qué orígenes de «Sources» se copiaron ENTEROS. Al devolver la lista a Trabajos se
+    /// recuperan TODOS los de la lista, pero estos entran ya como terminados (en Finalizados)
+    /// y no se vuelven a copiar ni se duplican en el destino.
+    /// </summary>
+    public List<string> Finished { get; set; } = new();
+
+    /// <summary>Orígenes que tenían algún archivo con error al terminar (2.8.4).</summary>
+    public List<string> Failed { get; set; } = new();
 
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
@@ -211,7 +234,7 @@ public sealed class HistoryEntry
             if (Stopped) partes.Add("Detenida");
             else if (Errors == 0 && Pending == 0) partes.Add("Correcto");
             if (Errors > 0) partes.Add(Format.Plural(Errors, "error", "errores"));
-            if (Skipped > 0) partes.Add($"{Skipped} omitidos");
+            if (Skipped > 0) partes.Add(Skipped == 1 ? "1 omitido" : $"{Skipped} omitidos");
             var faltan = Math.Max(0, Pending - Skipped);
             if (faltan > 0) partes.Add($"faltan {faltan}");
             return partes.Count == 0 ? "Correcto" : string.Join(" · ", partes);
@@ -431,12 +454,6 @@ public sealed class AppSettings
     public string SlowDevices { get; set; } = string.Empty;
     public string Language { get; set; } = "es";
 
-    public static string DefaultDestination()
-    {
-        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        if (Directory.Exists(downloads)) return downloads;
-        return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-    }
 }
 
 public sealed class QueueSnapshot
@@ -444,6 +461,12 @@ public sealed class QueueSnapshot
     public string Destination { get; set; } = string.Empty;
     public OperationType Operation { get; set; }
     public List<string> Sources { get; set; } = new();
+
+    /// <summary>
+    /// Carpeta propia de cada origen (misma posición que Sources; vacío = la de la lista). Así una
+    /// lista guardada conserva el destino de cada elemento. Las listas antiguas no lo traen.
+    /// </summary>
+    public List<string> SourceDestinations { get; set; } = new();
 
     /// <summary>Nombre de la lista guardada, para reconocerla al volver a abrirla.</summary>
     public string Name { get; set; } = string.Empty;
@@ -457,6 +480,8 @@ public sealed class StartupRequest
 {
     public OperationType? Operation { get; set; }
     public List<string> Paths { get; set; } = new();
+    /// <summary>Argumentos tal como llegaron al proceso (la instancia elevada los reutiliza para ventanas aparte).</summary>
+    public List<string> RawArgs { get; set; } = new();
     public string? Destination { get; set; }
     public bool PasteFromClipboard { get; set; }
     public bool StartMinimized { get; set; }
@@ -495,6 +520,18 @@ public sealed class StartupRequest
     public bool SelfTestMixed { get; set; }
 
     /// <summary>
+    /// Prueba de despliegue (--self-test-desplegar): plegar y desplegar una carpeta en una lista
+    /// grande debe dejar la lista IGUAL que una reconstrucción completa, y sin congelar la ventana.
+    /// </summary>
+    public bool SelfTestExpand { get; set; }
+
+    /// <summary>
+    /// Prueba de cola viva (--self-test-cola-viva): con una lista copiando, un archivo que
+    /// llega y se pone AL PRINCIPIO debe copiarse en cuanto haya hueco, no al terminar la tanda.
+    /// </summary>
+    public bool SelfTestQueueOrder { get; set; }
+
+    /// <summary>
     /// Prueba de cancelación (--self-test-cancelar): detiene una copia grande a mitad con cada
     /// motor (nativo, administrado y Robocopy) y comprueba que se detiene sin cerrar XoPy.
     /// </summary>
@@ -509,6 +546,10 @@ public sealed class StartupRequest
     /// la misma ventana, ancho de la ventana al mostrar la lista y un solo icono.
     /// </summary>
     public bool SelfTestFixes { get; set; }
+
+    /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
+    public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder
+                                 || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
     public bool VerifyAfterCopy { get; set; }
@@ -570,6 +611,16 @@ public sealed class StartupRequest
                     break;
                 case "--self-test-mixta":
                     request.SelfTestMixed = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-desplegar":
+                    request.SelfTestExpand = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-cola-viva":
+                    request.SelfTestQueueOrder = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;
@@ -821,18 +872,6 @@ public static class PathTools
         return null;
     }
 
-    /// <summary>¿Esta ruta se puede usar como carpeta de destino sin que Windows proteste?</summary>
-    public static bool LooksUsable(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        if (FirstForbiddenChar(path) is not null) return false;
-        try
-        {
-            _ = Path.GetFullPath(path);
-            return true;
-        }
-        catch { return false; }
-    }
 }
 
 public static class Format
@@ -898,7 +937,9 @@ public enum ListStage
     /// y la tarjeta ponía «En pausa / a medias», que no era verdad —nadie la había puesto
     /// en pausa— y confundía con las copias realmente pausadas.
     /// </summary>
-    AMedias = 6
+    AMedias = 6,
+    /// <summary>Parada a mano con «Detener»: sigue en Trabajos, apagada, hasta pulsar Reanudar.</summary>
+    Detenida = 7
 }
 
 public sealed class TransferList
@@ -921,6 +962,10 @@ public sealed class TransferList
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }
 
+    /// <summary>Parada a mano con «Detener». No se guarda: al reabrir XoPy la lista vuelve normal.</summary>
+    [JsonIgnore]
+    public bool Detenida { get; set; }
+
     /// <summary>
     /// Lista «de relleno»: XoPy la deja preparada para la siguiente copia, pero NO se muestra
     /// en la columna Trabajos mientras esté vacía. En cuanto recibe archivos aparece sola.
@@ -942,6 +987,7 @@ public sealed class TransferList
     public ListStage Stage(bool running, bool paused)
     {
         if (running) return paused ? ListStage.Pausada : ListStage.Activa;
+        if (Detenida) return ListStage.Detenida;
         if (Queued) return ListStage.EnEspera;
         if (Items.Count == 0) return ListStage.Preparada;
         if (Items.Any(item => item.State == ItemState.Failed)) return ListStage.ConErrores;
@@ -956,20 +1002,10 @@ public sealed class TransferList
         ListStage.Pausada => "En pausa",
         ListStage.AMedias => "A medias",
         ListStage.EnEspera => "Esperando turno",
+        ListStage.Detenida => "Detenida",
         ListStage.Terminada => "Terminada",
         ListStage.ConErrores => "Terminada con errores",
         _ => "Preparada"
-    };
-
-    public static string StageGlyph(ListStage stage) => stage switch
-    {
-        ListStage.Activa => "\u25B6",        // ▶
-        ListStage.Pausada => "\u275A\u275A", // ❚❚
-        ListStage.AMedias => "\u25D0",        // ◐
-        ListStage.EnEspera => "\u2026",       // …
-        ListStage.Terminada => "\u2713",      // ✓
-        ListStage.ConErrores => "!",
-        _ => "\u25CF"                         // ●
     };
 
     [JsonIgnore]
