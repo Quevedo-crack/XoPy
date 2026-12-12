@@ -3153,6 +3153,24 @@ public sealed partial class MainForm : Form
                 report.Add("error=la lista grande perdió elementos, estabilidad, selección o respuesta de la ventana");
                 ok = false;
             }
+            // Carpeta DESPLEGADA con 137.399 archivos: repintar solo debe crear las filas visibles.
+            largeFolder.IsExpanded = true;
+            var expandClock = Stopwatch.StartNew();
+            RebuildRows();
+            var expandMs = expandClock.ElapsedMilliseconds;
+            var creadasTrasDesplegar = _planOf.Count;
+            report.Add($"desplegada_ms={expandMs},filas_creadas={creadasTrasDesplegar},filas_plan={_plan.Count}");
+            if (creadasTrasDesplegar > 300)
+            {
+                report.Add($"error=al desplegar 137.399 archivos se crearon {creadasTrasDesplegar} filas (solo deben crearse las visibles)");
+                ok = false;
+            }
+            if (expandMs > 3000)
+            {
+                report.Add($"error=desplegar la carpeta grande tardó {expandMs} ms (la ventana se bloquea)");
+                ok = false;
+            }
+            largeFolder.IsExpanded = false;
             _items.Clear();
             _visualOrder.Clear();
             ResetVirtualRows();
