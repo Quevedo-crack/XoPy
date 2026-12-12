@@ -1550,7 +1550,7 @@ public sealed partial class MainForm
     private bool TryRowFor(Guid id, out ListViewItem row)
     {
         row = null!;
-        if (!TryRowFor(id, out var entry) || !IsInPlan(entry)) return false;
+        if (!_rows.TryGetValue(id, out var entry) || !IsInPlan(entry)) return false;
         row = RowOf(entry);
         return true;
     }
