@@ -1952,91 +1952,51 @@ public sealed partial class MainForm
 
     private bool TryPatchRows()
     {
-        if (_list is null) return false;
-        // En modo virtual no hay filas insertables: se reconstruye entera (seguro y rápido).
-        if (_list.VirtualMode) return false;
+        // Solo modo virtual: las filas son objetos reutilizables por identidad y la lista de
+        // Windows se alimenta de «_vrows». Se reutilizan las filas que se quedan y solo se crean
+        // las nuevas; así desplegar o plegar no vuelve a crear 137.000 objetos.
+        if (_list is null || !_list.VirtualMode) return false;
         var old = _plan.ToList();
         _patchNote = string.Empty;
         if (old.Count == 0 || old.Any(entry => entry.Row is null)) { _patchNote = "sin filas o sin representar"; return false; }
-        if (_list.Items.Count != old.Count) { _patchNote = "recuento distinto de filas (" + _list.Items.Count + " frente a " + old.Count + ")"; return false; }
+        if (_vrows.Count != old.Count) { _patchNote = "recuento distinto de filas (" + _vrows.Count + " frente a " + old.Count + ")"; return false; }
 
         var ordered = BuildRowPlan();
-        var oldIds = old.Select(PlanIdentity).ToArray();
-        var newIds = ordered.Select(PlanIdentity).ToArray();
-        if (new HashSet<string>(newIds).Count != newIds.Length || new HashSet<string>(oldIds).Count != oldIds.Length)
-        { _patchNote = "identidad repetida"; return false; }
-
-        // Diff por prefijo y sufijo: lo que queda en medio es lo que cambió (siempre correcto,
-        // aunque no sea el cambio mínimo).
-        var pre = 0;
-        while (pre < oldIds.Length && pre < newIds.Length && oldIds[pre] == newIds[pre]) pre++;
-        var suf = 0;
-        while (suf < oldIds.Length - pre && suf < newIds.Length - pre
-               && oldIds[oldIds.Length - 1 - suf] == newIds[newIds.Length - 1 - suf]) suf++;
-        var removeCount = oldIds.Length - pre - suf;
-        var addCount = newIds.Length - pre - suf;
-        if (removeCount + addCount > 5000) { _patchNote = "demasiados cambios"; return false; }
+        var oldRows = new Dictionary<string, ListViewItem>(old.Count);
+        foreach (var entry in old)
+            if (!oldRows.TryAdd(PlanIdentity(entry), entry.Row!)) { _patchNote = "identidad repetida"; return false; }
+        if (ordered.Select(PlanIdentity).Distinct().Count() != ordered.Count) { _patchNote = "identidad repetida"; return false; }
 
         var scrollPosition = CaptureScrollPosition();
-
-        // Dónde empieza el tramo en la lista de Windows: justo después de la última fila que se
-        // queda. Se busca por IDENTIDAD de la fila, no por el número del plan.
-        var at = 0;
-        if (pre > 0)
-        {
-            var anterior = _list.Items.IndexOf(old[pre - 1].Row!);
-            if (anterior < 0) { _patchNote = "la última fila que se queda no está en la lista de Windows"; return false; }
-            at = anterior + 1;
-        }
-        for (var k = 0; k < removeCount; k++)
-        {
-            if (at + k >= _list.Items.Count || !ReferenceEquals(_list.Items[at + k], old[pre + k].Row))
-            {
-                var donde = _list.Items.IndexOf(old[pre + k].Row!);
-                _patchNote = "la fila " + (pre + k) + " debía estar en " + (at + k) + " y está en " + donde
-                             + " (lista de Windows " + _list.Items.Count + ", plan " + old.Count + ")";
-                return false;
-            }
-        }
-
-        _list.BeginUpdate();
-        try
-        {
-            for (var k = 0; k < removeCount; k++) _list.Items.RemoveAt(at);
-            for (var k = 0; k < addCount; k++)
-            {
-                var entry = ordered[pre + k];
-                entry.Row = CreateRow(entry);
-                _list.Items.Insert(at + k, entry.Row);
-            }
-        }
-        finally { _list.EndUpdate(); }
-
-        // La fila que sigue al tramo tiene que ser la primera del sufijo. Si no, se reconstruye.
-        if (suf > 0 && (at + addCount >= _list.Items.Count
-                        || !ReferenceEquals(_list.Items[at + addCount], old[old.Count - suf].Row)))
-        {
-            _patchNote = "tras el cambio la lista de Windows no encaja con el plan";
-            return false;
-        }
-
-        // Las filas que se quedan son las mismas de antes (y conservan su selección y su foco).
-        for (var i = 0; i < pre; i++) ordered[i].Row = old[i].Row;
-        for (var j = 0; j < suf; j++)
-            ordered[ordered.Count - suf + j].Row = old[old.Count - suf + j].Row;
+        var selected = SelectedRows();
+        ListViewItem? focused = null;
+        try { focused = _list.FocusedItem; } catch { }
 
         _plan.Clear();
-        _plan.AddRange(ordered);
         _planOf.Clear();
         _rows.Clear();
-        for (var i = 0; i < ordered.Count; i++)
+        var rows = new List<ListViewItem>(ordered.Count);
+        foreach (var entry in ordered)
         {
-            var entry = ordered[i];
-            entry.Index = i;
-            var row = entry.Row!;
+            if (!oldRows.TryGetValue(PlanIdentity(entry), out var row)) row = CreateRow(entry);
+            entry.Row = row;
+            entry.Index = _plan.Count;
+            _plan.Add(entry);
             _planOf[row] = entry;
             if (!_rows.ContainsKey(entry.Item.Id)) _rows[entry.Item.Id] = row;
+            rows.Add(row);
         }
+
+        // Las filas cambian de posición: la selección se devuelve a las mismas filas (no a sus índices).
+        _selectionSilence = true;
+        try
+        {
+            _list.SelectedIndices.Clear();
+            SetVirtualRows(rows);
+        }
+        finally { _selectionSilence = false; }
+        foreach (var row in selected) SelectRow(row);
+        if (focused is not null && RowPos(focused) >= 0) FocusRow(focused);
 
         _inPlaceUpdates++;
         RefreshFolders(true);
