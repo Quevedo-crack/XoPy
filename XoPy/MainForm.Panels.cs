@@ -2039,7 +2039,7 @@ public sealed partial class MainForm
     private void ListDrawSubItem(object? sender, DrawListViewSubItemEventArgs e)
     {
         if (e.Item is null) return;
-        var selected = e.Item.Selected;
+        var selected = IsRowSelected(e.Item);
         // RUTA COMPLETA DEL ARCHIVO MARCADO. Las carpetas de las que cuelga el archivo
         // seleccionado se pintan con un fondo a medio camino entre la fila normal y la fila
         // marcada, y con su propia banda (más estrecha) a la izquierda. Así la vista sube
@@ -2389,7 +2389,7 @@ public sealed partial class MainForm
             for (var index = 0; index < _list.Columns.Count; index++) columns += _list.Columns[index].Width;
             var cover = Math.Max(width + 4, _list.ClientSize.Width - columns);
             var headerHeight = _list.Items.Count > 0
-                ? Math.Max(1, _list.Items[0].Bounds.Top)
+                ? Math.Max(1, _list.GetItemRect(0).Top)
                 : _list.ClientSize.Height;
             var bounds = new Rectangle(local.X + _list.ClientSize.Width - cover,
                 local.Y, cover, headerHeight);

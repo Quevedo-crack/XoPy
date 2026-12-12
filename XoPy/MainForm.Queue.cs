@@ -1514,6 +1514,73 @@ public sealed partial class MainForm
     private readonly Dictionary<ListViewItem, RowPlan> _planOf = new();
 
     /// <summary>
+    /// Filas del ListView en MODO VIRTUAL: el control pide cada fila por su índice y solo
+    /// dibuja las visibles. Los ListViewItem se guardan aquí una sola vez (así _planOf y
+    /// _rows siguen valiendo) y la selección se lleva por índice.
+    /// </summary>
+    private readonly List<ListViewItem> _vrows = new();
+    private readonly Dictionary<ListViewItem, int> _vpos = new(ReferenceEqualityComparer.Instance);
+
+    private void ResetVirtualRows()
+    {
+        _vrows.Clear();
+        _vpos.Clear();
+        if (_list is null) return;
+        _list.SelectedIndices.Clear();
+        _list.VirtualListSize = 0;
+    }
+
+    private void SetVirtualRows(IEnumerable<ListViewItem> rows)
+    {
+        _vrows.Clear();
+        _vrows.AddRange(rows);
+        ReindexVirtualRows();
+        _list.VirtualListSize = _vrows.Count;
+    }
+
+    private void ReindexVirtualRows()
+    {
+        _vpos.Clear();
+        for (var i = 0; i < _vrows.Count; i++) _vpos[_vrows[i]] = i;
+    }
+
+    private void RemoveVirtualRowAt(int index)
+    {
+        if (index < 0 || index >= _vrows.Count) return;
+        _vrows.RemoveAt(index);
+        ReindexVirtualRows();
+        _list.VirtualListSize = _vrows.Count;
+    }
+
+    /// <summary>Posición de la fila en la lista (-1 si no está).</summary>
+    private int RowPos(ListViewItem row) => _vpos.TryGetValue(row, out var p) ? p : -1;
+
+    private void SelectRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p >= 0) _list.SelectedIndices.Add(p);
+    }
+
+    private bool IsRowSelected(ListViewItem row)
+    {
+        var p = RowPos(row);
+        return p >= 0 && _list.SelectedIndices.Contains(p);
+    }
+
+    private void FocusRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p < 0) return;
+        try { FocusRow(_list.Items[p]); } catch { }
+    }
+
+    private void RedrawRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p >= 0) try { _list.RedrawItems(p, p, false); } catch { }
+    }
+
+    /// <summary>
     /// Tramos que el usuario ha plegado o desplegado UNO A UNO (clave del tramo →
     /// desplegado). Lo que no esté aquí sigue lo que diga la carpeta entera.
     /// </summary>
@@ -1839,6 +1906,8 @@ public sealed partial class MainForm
     private bool TryPatchRows()
     {
         if (_list is null) return false;
+        // En modo virtual no hay filas insertables: se reconstruye entera (seguro y rápido).
+        if (_list.VirtualMode) return false;
         var old = _plan.ToList();
         _patchNote = string.Empty;
         if (old.Count == 0 || old.Any(entry => entry.Row is null)) { _patchNote = "sin filas o sin representar"; return false; }
@@ -1984,7 +2053,7 @@ public sealed partial class MainForm
         // El bloqueo BeginUpdate exterior se mantiene durante el vaciado, AddRange, el ajuste
         // del scroll y el cálculo de columnas. AddRange anida su propio bloqueo, así que no hay
         // un fotograma intermedio con la lista vacía ni un salto visible al principio.
-        _list.Items.Clear();
+        ResetVirtualRows();
         _rows.Clear();
         // Árbol: CARPETA → SUBCARPETA → ARCHIVO. Cada fila se dibuja con la sangría de su
         // profundidad y las carpetas se pueden plegar. El orden es libre: la cabecera de
@@ -2012,16 +2081,16 @@ public sealed partial class MainForm
         // DE GOLPE, NO DE UNA EN UNA. Meter las filas una a una son tantas llamadas a
         // Windows como filas; con 137.000 eso solo ya eran varios segundos con la
         // ventana muerta. AddRange las mete en un único viaje.
-        _list.Items.AddRange(nuevas.ToArray());
+        SetVirtualRows(nuevas);
         // La selección se devuelve DESPUÉS de añadirlas: una fila que todavía no está
         // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
         // seleccionado en cada repintado (y con ello el mover con las flechas).
-        foreach (var row in marcadas) row.Selected = true;
+        foreach (var row in marcadas) SelectRow(row);
         // Reordenar no debe dejar la fila seleccionada sin foco: de lo contrario la
         // siguiente tecla ↑/↓ actúa en otra parte o parece que se perdió la selección.
         if (focusId is { } focus && _rows.TryGetValue(focus, out var focusedRow))
         {
-            focusedRow.Focused = true;
+            FocusRow(focusedRow);
             try { _list.Focus(); } catch { }
         }
 
@@ -2060,7 +2129,7 @@ public sealed partial class MainForm
 
         var count = _list.Items.Count;
         var top = Math.Clamp(CurrentTopIndex(), 0, count - 1);
-        var rowHeight = _list.Items[top].Bounds.Height;
+        var rowHeight = _list.GetItemRect(top).Height;
         if (rowHeight <= 0) rowHeight = _list.Font.Height + 4;
         rowHeight = Math.Max(1, rowHeight);
         var visible = Math.Max(1, _list.ClientSize.Height / rowHeight);
@@ -2100,7 +2169,7 @@ public sealed partial class MainForm
             foreach (var anchor in position.Anchors)
             {
                 if (!_rows.TryGetValue(anchor.ItemId, out var anchoredRow)) continue;
-                wanted = anchoredRow.Index - anchor.Offset;
+                wanted = RowPos(anchoredRow) - anchor.Offset;
                 break;
             }
         }
@@ -2113,10 +2182,11 @@ public sealed partial class MainForm
         {
             var first = CurrentTopIndex();
             var visible = Math.Max(1, _list.ClientSize.Height / Math.Max(1, position.RowHeight) - 1);
-            if (row.Index >= first && row.Index <= first + visible - 1) return;
+            var pos = RowPos(row);
+            if (pos >= first && pos <= first + visible - 1) return;
             // La fila movida se ha salido de la pantalla: se desplaza LO JUSTO para verla,
             // sin EnsureVisible, que ignora el cambio mientras el ListView está bloqueado.
-            var destino = row.Index < first ? row.Index : row.Index - visible + 1;
+            var destino = pos < first ? pos : pos - visible + 1;
             ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1), position.RowHeight);
         }
         catch { }
@@ -2138,7 +2208,7 @@ public sealed partial class MainForm
         try
         {
             if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; return; }
-            var height = rowHeight > 0 ? rowHeight : _list.Items[0].Bounds.Height;
+            var height = rowHeight > 0 ? rowHeight : _list.GetItemRect(0).Height;
             if (height <= 0) height = _list.Font.Height + 4;
             height = Math.Max(1, height);
 
@@ -2225,7 +2295,7 @@ public sealed partial class MainForm
             for (var index = _list.Items.Count - 1; index >= 0; index--)
             {
                 var row = _list.Items[index];
-                if (fuera.Contains(row)) _list.Items.RemoveAt(index);
+                if (fuera.Contains(row)) RemoveVirtualRowAt(index);
             }
 
             // Al retirar los archivos ya copiados puede quedarse una cabecera de carpeta sin
@@ -2238,7 +2308,7 @@ public sealed partial class MainForm
                 var next = index + 1 < _list.Items.Count
                     ? _list.Items[index + 1].Tag as TransferItem
                     : null;
-                if (next is null || next.Depth <= folder.Depth) _list.Items.RemoveAt(index);
+                if (next is null || next.Depth <= folder.Depth) RemoveVirtualRowAt(index);
             }
 
             // Tras eliminar filas, reconstruir el índice por elemento (una carpeta puede
@@ -2368,7 +2438,7 @@ public sealed partial class MainForm
         var hasta = _list.Items.Count - 1;
         if (_list.Items.Count > 200)
         {
-            var alto = Math.Max(1, _list.Items[0].Bounds.Height);
+            var alto = Math.Max(1, _list.GetItemRect(0).Height);
             var caben = Math.Max(10, _list.ClientSize.Height / alto);
             desde = Math.Clamp(CurrentTopIndex() - 10, 0, Math.Max(0, _list.Items.Count - 1));
             hasta = Math.Clamp(desde + caben + 20, 0, _list.Items.Count - 1);
@@ -2400,7 +2470,7 @@ public sealed partial class MainForm
             {
                 if (_list.Items[indice].Tag is TransferItem running && running.State == ItemState.Running)
                 {
-                    try { _list.Invalidate(_list.Items[indice].Bounds); } catch { }
+                    try { _list.RedrawItems(indice, indice, false); } catch { }
                 }
             }
             return;
@@ -2432,7 +2502,7 @@ public sealed partial class MainForm
         if (!muchas)
             foreach (var row in dirty)
             {
-                try { _list.Invalidate(row.Bounds); } catch { }
+                RedrawRow(row);
             }
     }
 
@@ -2864,7 +2934,7 @@ public sealed partial class MainForm
             if (at < 0) return;
             // Solo se desplaza si el elemento movido ha salido de la pantalla.
             var first = CurrentTopIndex();
-            var rowHeight = _list.Items[0].Bounds.Height > 0 ? _list.Items[0].Bounds.Height : _list.Font.Height + 4;
+            var rowHeight = _list.GetItemRect(0).Height > 0 ? _list.GetItemRect(0).Height : _list.Font.Height + 4;
             var visibles = Math.Max(1, _list.ClientSize.Height / Math.Max(1, rowHeight) - 1);
             if (at < first) ScrollToRow(at);
             else if (at >= first + visibles) ScrollToRow(at - visibles + 1);
@@ -3165,7 +3235,7 @@ public sealed partial class MainForm
             motor.ForgetItems(_items.Select(item => item.Id).ToList());
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
         RebuildRows();
         UpdateFooter();
         UpdateButtons();
@@ -3253,7 +3323,7 @@ public sealed partial class MainForm
     {
         var set = ids.ToHashSet();
         foreach (ListViewItem row in _list.Items)
-            if (row.Tag is TransferItem item && set.Contains(item.Id)) row.Selected = true;
+            if (row.Tag is TransferItem item && set.Contains(item.Id)) SelectRow(row);
     }
 
     /// <summary>¿Ha pedido el usuario renombrar? Sin esto, la lista abre la cajita sola.</summary>
@@ -3341,7 +3411,7 @@ public sealed partial class MainForm
     {
         if (e.KeyCode == Keys.A && e.Control)
         {
-            foreach (ListViewItem row in _list.Items) row.Selected = true;
+            foreach (ListViewItem row in _list.Items) SelectRow(row);
             e.Handled = true;
         }
         else if (e.KeyCode == Keys.Delete)
@@ -3397,10 +3467,10 @@ public sealed partial class MainForm
     private void ListMouseDown(object? sender, MouseEventArgs e)
     {
         var info = _list.HitTest(e.Location);
-        if (e.Button == MouseButtons.Right && info.Item is not null && !info.Item.Selected)
+        if (e.Button == MouseButtons.Right && info.Item is not null && !IsRowSelected(info.Item))
         {
             _list.SelectedItems.Clear();
-            info.Item.Selected = true;
+            SelectRow(info.Item);
         }
         // Clic en la flecha de una carpeta: se pliega o despliega ESE TRAMO, no todos. La
         // zona sensible tiene en cuenta la sangría del nivel, igual que la pinta
@@ -3409,7 +3479,7 @@ public sealed partial class MainForm
             && _planOf.TryGetValue(info.Item, out var entry) && entry.Header)
         {
             var indent = Math.Clamp(entry.Depth, 0, 12) * 18;
-            var left = _list.Items[info.Item.Index].Bounds.Left + 8 + indent;
+            var left = _list.GetItemRect(RowPos(info.Item)).Left + 8 + indent;
             if (e.X >= left - 2 && e.X <= left + 16)
             {
                 ToggleBlock(entry);
@@ -4563,8 +4633,9 @@ public sealed partial class MainForm
         int dropIndex;
         if (targetRow is not null)
         {
-            dropIndex = targetRow.Index;
-            if (point.Y >= targetRow.Bounds.Top + targetRow.Bounds.Height / 2) dropIndex++;
+            dropIndex = RowPos(targetRow);
+            var targetBox = _list.GetItemRect(RowPos(targetRow));
+            if (point.Y >= targetBox.Top + targetBox.Height / 2) dropIndex++;
         }
         else
         {
@@ -4572,7 +4643,7 @@ public sealed partial class MainForm
             // para mandarlo al final. Antes no pasaba nada y parecía que el arrastre
             // estuviera roto.
             var last = _list.Items.Count > 0 ? _list.Items[^1] : null;
-            dropIndex = last is not null && point.Y > last.Bounds.Bottom ? rows.Count : 0;
+            dropIndex = last is not null && point.Y > _list.GetItemRect(_list.Items.Count - 1).Bottom ? rows.Count : 0;
         }
 
         // La fila sobre la que se suelta marca el sitio. Ahora la lista es un árbol de
@@ -4601,8 +4672,8 @@ public sealed partial class MainForm
         foreach (var (source, index) in sources.Select((item, index) => (item, index)))
         {
             if (!_rows.TryGetValue(source.Id, out var row)) continue;
-            row.Selected = true;
-            if (index == 0) row.Focused = true;
+            SelectRow(row);
+            if (index == 0) FocusRow(row);
         }
         try { _list.Focus(); } catch { }
         ApplyOrderToEngine();
@@ -6665,7 +6736,7 @@ public sealed partial class MainForm
         var report = new StringBuilder();
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
 
         TransferItem Make(string name, long size, Guid? parent = null, int depth = 0) => new()
         {
@@ -6894,7 +6965,7 @@ public sealed partial class MainForm
 
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
         return report.Length == 0
             ? "OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos."
             : report.ToString();
@@ -7061,7 +7132,7 @@ public sealed partial class MainForm
 
             _items.Clear();
             _rows.Clear();
-            _list.Items.Clear();
+            ResetVirtualRows();
 
             if (!string.IsNullOrWhiteSpace(snapshot.Destination))
                 _destination.Text = snapshot.Destination;

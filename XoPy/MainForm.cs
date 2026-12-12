@@ -2170,6 +2170,12 @@ public sealed partial class MainForm : Form
         _list.KeyDown += ListKeyDown;
         _list.DoubleClick += ListDoubleClick;
         _list.AfterLabelEdit += ListAfterLabelEdit;
+        // MODO VIRTUAL: el ListView pide cada fila por su índice (solo las visibles). Con 137.000
+        // archivos ya no se crea ni se inserta un ListViewItem por fila: la ventana no se bloquea.
+        _list.VirtualMode = true;
+        _list.RetrieveVirtualItem += (_, e) => e.Item = e.ItemIndex >= 0 && e.ItemIndex < _vrows.Count
+            ? _vrows[e.ItemIndex]
+            : new ListViewItem(string.Empty);
         _list.BeforeLabelEdit += (_, e) => { if (!_renameRequested) e.CancelEdit = true; };
         _list.MouseDown += ListMouseDown;
         _list.ItemDrag += ListItemDrag;
@@ -2653,7 +2659,7 @@ public sealed partial class MainForm : Form
 
             _list.SelectedItems.Clear();
             var firstItem = _items.FirstOrDefault(item => item.Kind == ItemKind.File);
-            if (firstItem is not null && _rows.TryGetValue(firstItem.Id, out var firstRow)) firstRow.Selected = true;
+            if (firstItem is not null && _rows.TryGetValue(firstItem.Id, out var firstRow)) SelectRow(firstRow);
             MoveSelected(1);
             var listOrder = _list.Items.Cast<ListViewItem>()
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
@@ -2728,7 +2734,7 @@ public sealed partial class MainForm : Form
             if (b1 is not null && _rows.TryGetValue(b1.Id, out var b1Row))
             {
                 _list.SelectedItems.Clear();
-                b1Row.Selected = true;
+                SelectRow(b1Row);
                 MoveSelected(-1);
                 MoveSelected(-1);
                 var order = _list.Items.Cast<ListViewItem>().Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
@@ -2778,7 +2784,7 @@ public sealed partial class MainForm : Form
             if (last is not null && _rows.TryGetValue(last.Id, out var lastRow))
             {
                 _list.SelectedItems.Clear();
-                lastRow.Selected = true;
+                SelectRow(lastRow);
                 var beforeOrder = _list.Items.Cast<ListViewItem>()
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
                 _upButton.PerformClick();
@@ -2789,7 +2795,7 @@ public sealed partial class MainForm : Form
                 { report.Add("error=el boton subir no movio nada"); ok = false; }
                 _list.SelectedItems.Clear();
                 _rows.TryGetValue(last.Id, out var againRow);
-                if (againRow is not null) againRow.Selected = true;
+                if (againRow is not null) SelectRow(againRow);
                 _downButton.PerformClick();
                 var afterDown = _list.Items.Cast<ListViewItem>()
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
@@ -3126,7 +3132,7 @@ public sealed partial class MainForm : Form
             _items.AddRange(largeItems);
             RebuildRows();
             _list.SelectedItems.Clear();
-            if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) largeFolderRow.Selected = true;
+            if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) SelectRow(largeFolderRow);
             var largeSortClock = Stopwatch.StartNew();
             SortAllFilesBySize(invert: true);
             largeSortClock.Stop();
@@ -3145,7 +3151,7 @@ public sealed partial class MainForm : Form
             }
             _items.Clear();
             _visualOrder.Clear();
-            _list.Items.Clear();
+            ResetVirtualRows();
             _rows.Clear();
             _plan.Clear();
             _planOf.Clear();
@@ -3279,7 +3285,7 @@ public sealed partial class MainForm : Form
             if (ultimo is not null && _rows.TryGetValue(ultimo.Id, out var filaUltimo))
             {
                 _list.SelectedItems.Clear();
-                filaUltimo.Selected = true;
+                SelectRow(filaUltimo);
                 for (var i = 0; i < 3; i++) MoveSelected(-1);
             }
             var editado = Visibles();
@@ -3327,7 +3333,7 @@ public sealed partial class MainForm : Form
             if (hijoSub is not null && _rows.TryGetValue(hijoSub.Id, out var filaSub))
             {
                 _list.SelectedItems.Clear();
-                filaSub.Selected = true;
+                SelectRow(filaSub);
                 UpdateHighlightChain();
                 var esperados = new HashSet<Guid> { hijoSub.Id };
                 var subiendo = hijoSub;
@@ -3388,7 +3394,7 @@ public sealed partial class MainForm : Form
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
             _list.SelectedItems.Clear();
-            foreach (ListViewItem fila in _list.Items) fila.Selected = true;
+            foreach (ListViewItem fila in _list.Items) SelectRow(fila);
             UpdateHighlightChain();
             report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
@@ -3432,7 +3438,7 @@ public sealed partial class MainForm : Form
             if (archivoContinuacion is not null && filaContinuacion is not null && estaEnContinuacion)
             {
                 _list.SelectedItems.Clear();
-                if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) row.Selected = true;
+                if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) SelectRow(row);
                 UpdateHighlightChain();
                 var inicioGrupo = BlockAt(raizGrupo.Id, 0);
                 var continuaGrupo = BlockAt(raizGrupo.Id, 1);
@@ -4552,7 +4558,7 @@ public sealed partial class MainForm : Form
             if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
             {
                 _list.SelectedItems.Clear();
-                fila.Selected = true;
+                SelectRow(fila);
                 SendSelectionTo(dC);
             }
             var enviadoAC = pendiente is not null && string.Equals(pendiente.DestinationRoot, dC, StringComparison.OrdinalIgnoreCase);
@@ -5959,7 +5965,7 @@ public sealed partial class MainForm : Form
             if (fila >= 0 && fila < _list.Items.Count)
             {
                 _list.SelectedIndices.Clear();
-                _list.Items[fila].Selected = true;
+                SelectRow(_list.Items[fila]);
                 MoveSelectedToEdge(top: true);
                 // El motor aplica el nuevo orden un poco después de pulsar (no siempre en 200 ms):
                 // se espera hasta 3 s a que suba a la cabeza, o a que ya haya empezado.
@@ -6077,7 +6083,7 @@ public sealed partial class MainForm : Form
         if (filaArchivo >= 0 && filaArchivo < _list.Items.Count)
         {
             _list.SelectedIndices.Clear();
-            _list.Items[filaArchivo].Selected = true;
+            SelectRow(_list.Items[filaArchivo]);
             UpdateHighlightChain();
             Pump(120);
             var cabeceras = SameBlockHeaderCount();
@@ -6725,7 +6731,7 @@ public sealed partial class MainForm : Form
             var arribaAntes = CurrentTopIndex();
             var fila = Math.Min(arribaAntes + 3, _list.Items.Count - 2);
             _list.SelectedIndices.Clear();
-            _list.Items[fila].Selected = true;
+            SelectRow(_list.Items[fila]);
             MoveSelected(1);
             Pump(200);
             var arribaDespues = CurrentTopIndex();
@@ -7253,7 +7259,7 @@ public sealed partial class MainForm : Form
             // Se marca una fila que se vea y se mueve una posición hacia abajo.
             var fila = Math.Min(arribaAntes + 2, _list.Items.Count - 2);
             _list.SelectedIndices.Clear();
-            _list.Items[fila].Selected = true;
+            SelectRow(_list.Items[fila]);
             MoveSelected(1);
             Pump(200);
             var arribaDespues = CurrentTopIndex();
