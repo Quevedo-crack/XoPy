@@ -2249,7 +2249,7 @@ public sealed partial class MainForm
 
         var remove = new List<ListViewItem>();
         var keepFolders = new HashSet<Guid>();
-        foreach (ListViewItem row in _list.Items)
+        foreach (ListViewItem row in _vrows)
         {
             if (row.Tag is not TransferItem item || item.Kind == ItemKind.Folder) continue;
             if (IsFinished(item)) { remove.Add(row); continue; }
@@ -2265,7 +2265,7 @@ public sealed partial class MainForm
         }
         if (remove.Count == 0) return;
 
-        foreach (ListViewItem row in _list.Items)
+        foreach (ListViewItem row in _vrows)
         {
             if (row.Tag is not TransferItem folder || folder.Kind != ItemKind.Folder) continue;
             if (keepFolders.Contains(folder.Id)) continue;
@@ -2331,7 +2331,7 @@ public sealed partial class MainForm
     {
         if (_list is null) return;
         _rows.Clear();
-        foreach (ListViewItem row in _list.Items)
+        foreach (ListViewItem row in _vrows)
             if (row.Tag is TransferItem item && !_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
     }
 
@@ -2344,7 +2344,7 @@ public sealed partial class MainForm
         if (_list is null) return;
         foreach (var entry in _planOf.Values) entry.Index = -1;
         _plan.Clear();
-        foreach (ListViewItem row in _list.Items)
+        foreach (ListViewItem row in _vrows)
         {
             if (!_planOf.TryGetValue(row, out var entry)) continue;
             entry.Index = _plan.Count;
@@ -3322,7 +3322,7 @@ public sealed partial class MainForm
     private void SelectRows(IEnumerable<Guid> ids)
     {
         var set = ids.ToHashSet();
-        foreach (ListViewItem row in _list.Items)
+        foreach (ListViewItem row in _vrows)
             if (row.Tag is TransferItem item && set.Contains(item.Id)) SelectRow(row);
     }
 
@@ -3411,7 +3411,7 @@ public sealed partial class MainForm
     {
         if (e.KeyCode == Keys.A && e.Control)
         {
-            foreach (ListViewItem row in _list.Items) SelectRow(row);
+            foreach (ListViewItem row in _vrows) SelectRow(row);
             e.Handled = true;
         }
         else if (e.KeyCode == Keys.Delete)
@@ -4629,7 +4629,7 @@ public sealed partial class MainForm
         // Se busca el ancla: la primera fila de archivo (o de carpeta plegada o vacía) que
         // hay a partir del punto donde se soltó. Las cabeceras de carpeta no valen como
         // ancla porque no ocupan sitio propio: se dibujan delante de sus archivos.
-        var rows = _list.Items.Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>().ToList();
+        var rows = _vrows.Select(row => row.Tag).OfType<TransferItem>().ToList();
         int dropIndex;
         if (targetRow is not null)
         {
@@ -6817,28 +6817,28 @@ public sealed partial class MainForm
         child1.State = ItemState.Completed;
         _queueView = QueueView.Queued;
         RebuildRows();
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: un archivo ya copiado sigue en la lista «En cola».");
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente no aparece en la lista «En cola».");
 
         _queueView = QueueView.Finished;
         RebuildRows();
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: el archivo copiado no aparece en «Finalizados».");
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente aparece en «Finalizados».");
 
         // Lo que NO se copió (fallo o saltado) va a «Errores», nunca a «Finalizados».
         child2.State = ItemState.Failed;
         RebuildRows();
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo con error aparece en «Finalizados».");
         _queueView = QueueView.Errors;
         RebuildRows();
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo con error no aparece en «Errores».");
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: un archivo copiado aparece en «Errores».");
 
         child1.State = ItemState.Pending;
@@ -6879,13 +6879,13 @@ public sealed partial class MainForm
         var padreOtro = otherChild.ParentId;
         MoveBlockBefore(otherChild, child2.Id);
         RebuildRows();
-        var filas = _list.Items.Cast<ListViewItem>()
+        var filas = _vrows
             .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
         if (otherChild.ParentId != padreOtro || otherChild.RelativePath != rutaOtro)
             report.AppendLine("FALLO: mover un archivo de otra carpeta le cambió la raíz o el destino.");
         // Las CABECERAS de carpeta se repiten a propósito (un tramo, una cabecera); los
         // ARCHIVOS no pueden salir dos veces.
-        var archivos = _list.Items.Cast<ListViewItem>()
+        var archivos = _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is not null && ChildCount(dato) == 0)
             .Select(dato => dato!.Name).ToList();
@@ -6903,7 +6903,7 @@ public sealed partial class MainForm
         // Y LA CARPETA SE PARTE EN TRAMOS: «Carpeta», luego «Otra» con el archivo que se
         // ha colado y luego «Carpeta (continuación)» con lo que quedaba. El rótulo se mira
         // en el TEXTO de la fila (el nombre del elemento sigue siendo «Carpeta» a secas).
-        var rotulos = _list.Items.Cast<ListViewItem>().Select(row => row.Text).ToList();
+        var rotulos = _vrows.Select(row => row.Text).ToList();
         var cabeceras = filas.Count(name => name.StartsWith("Carpeta", StringComparison.Ordinal));
         if (cabeceras < 2 || !rotulos.Any(text => text.Contains("(continuación)", StringComparison.Ordinal)))
             report.AppendLine("FALLO: la carpeta no se partió en tramos con «(continuación)»: "
@@ -6912,7 +6912,7 @@ public sealed partial class MainForm
         // Y EL MOTOR COPIA EN EL ORDEN QUE SE VE, exactamente.
         var copiaria = InVisualOrder(_items.Where(item => item.Kind == ItemKind.File))
             .Select(item => item.Name).ToList();
-        var seVen = _list.Items.Cast<ListViewItem>()
+        var seVen = _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is { Kind: ItemKind.File })
             .Select(dato => dato!.Name)
@@ -6923,7 +6923,7 @@ public sealed partial class MainForm
 
         // PLEGAR Y DESPLEGAR NO MUEVE NADA. Es la prueba que de verdad importa: la lista
         // tiene que quedar EXACTAMENTE igual después de diez vueltas.
-        List<string> ArchivosVisibles() => _list.Items.Cast<ListViewItem>()
+        List<string> ArchivosVisibles() => _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is not null && ChildCount(dato) == 0)
             .Select(dato => dato!.Name).ToList();
@@ -6933,7 +6933,7 @@ public sealed partial class MainForm
         {
             folder.IsExpanded = false;
             RebuildRows();
-            var plegada = _list.Items.Cast<ListViewItem>()
+            var plegada = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
             // Plegada se queda su cabecera (una por tramo) y NINGUNO de sus archivos.
             if (!plegada.Any(name => name.StartsWith("Carpeta", StringComparison.Ordinal))
