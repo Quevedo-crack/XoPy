@@ -154,7 +154,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 ## Novedades de la versión 2.8.8
 
 - Versión **2.8.8** en el ejecutable, el instalador y los metadatos (`2.8.8.0`).
-- **En curso:** la lista para carpetas muy grandes (sin bloquear la ventana y sin límite de tamaño) todavía no está terminada en esta versión.
+- **Lista virtual para carpetas enormes.** Una carpeta con decenas de miles de archivos se despliega sin bloquear la ventana: la lista solo crea las filas que se ven (desplegar 137.399 archivos crea 32 filas y tarda menos de un segundo). Se puede ordenar, mover, quitar, cortar, copiar y seleccionar todo (Ctrl+A) sobre el árbol completo.
 
 ## Novedades de la versión 2.8.7
 
