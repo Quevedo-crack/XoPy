@@ -683,6 +683,12 @@ jobs:
             $hkcu.CreateSubKey('Software\XoPy') | Out-Null
             $hkcu.CreateSubKey('Software\Classes\*\shell\XoPyCopy') | Out-Null
             $hkcu.CreateSubKey('Software\Classes\Directory\Background\shell\XoPyOpen') | Out-Null
+            # Restos de arrastrar y soltar, «Aplicaciones registradas» y «aprobado» del Explorador (2.8.7).
+            $hkcu.CreateSubKey('Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier') | Out-Null
+            $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe') | Out-Null
+            $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved') | Out-Null
+            [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', 'XoPy Pegar', [Microsoft.Win32.RegistryValueKind]::String)
+            $tareaAntes = (schtasks.exe /Query /TN XoPyInicio 2>$null); "tarea_antes=$($LASTEXITCODE -eq 0)" | Add-Content $log
 
             $uninstaller = Join-Path $env:ProgramFiles 'XoPy\unins000.exe'
             "desinstalador=$(Test-Path $uninstaller)" | Add-Content $log
@@ -715,6 +721,11 @@ jobs:
             if ($null -ne $hkcuTras.OpenSubKey('Software\XoPy')) { $restos += 'registro_xopy' }
             if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\*\shell\XoPyCopy')) { $restos += 'menu_antiguo' }
             if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\Background\shell\XoPyOpen')) { $restos += 'menu_antiguo' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier')) { $restos += 'arrastrar_xopy' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe')) { $restos += 'app_paths' }
+            if ($null -ne [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', $null)) { $restos += 'aprobado_explorador' }
+            schtasks.exe /Query /TN XoPyInicio 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $restos += 'tarea_inicio' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva

@@ -796,7 +796,13 @@ public sealed partial class MainForm
         _hdrTargetPath.Text = string.IsNullOrWhiteSpace(current)
             // Entre un archivo y otro no hay ninguno «en curso»: se muestra el siguiente pendiente
             // (lo que se copia ahora mismo). «Preparando» solo si de verdad no queda nada que mostrar.
-            ? (running ? (_items.FirstOrDefault(item => item.State == ItemState.Pending && item.Kind != ItemKind.Folder)?.SourcePath
+            // Con la copia en marcha NUNCA se dice «Preparando» mientras haya algo que nombrar: primero
+            // el archivo que se está moviendo (leyendo, escribiendo, verificando o en pausa), luego el
+            // siguiente pendiente y por último el último terminado. «Preparando» solo al empezar de cero.
+            ? (running ? (_items.FirstOrDefault(item => item.Kind != ItemKind.Folder
+                              && item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused)?.SourcePath
+                          ?? _items.FirstOrDefault(item => item.State == ItemState.Pending && item.Kind != ItemKind.Folder)?.SourcePath
+                          ?? _items.LastOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed)?.SourcePath
                           ?? "Preparando la transferencia…")
                 : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first ? first : "—")
             : current;

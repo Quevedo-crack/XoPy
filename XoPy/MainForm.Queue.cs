@@ -3159,6 +3159,10 @@ public sealed partial class MainForm
     {
         // Igual que al quitar filas: vaciar la lista no toca la transferencia en curso.
         ForgetMeasuredWidths();
+        // Lo que se está copiando (o en pausa) también se saca de la copia: vaciar la lista no puede
+        // dejar archivos copiándose en segundo plano.
+        if (_activeList is not null && _engines.TryGetValue(_activeList.Id, out var motor))
+            motor.ForgetItems(_items.Select(item => item.Id).ToList());
         _items.Clear();
         _rows.Clear();
         _list.Items.Clear();

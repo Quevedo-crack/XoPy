@@ -341,6 +341,14 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
+  // Manejador de arrastrar y soltar («copiar» en vez del Explorador): se registra en tres sitios.
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Drive\shellex\DragDropHandlers\XoPyCopier');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Folder\shellex\DragDropHandlers\XoPyCopier');
+  // Clase COM de la extensión «Pegar» (por si la DLL ya no se pudo desregistrar).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + CLSID_XoPy);
+  // Clave de «Aplicaciones registradas» (la crea la app y el instalador).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
 end;
 
 function InitializeUninstall(): Boolean;
