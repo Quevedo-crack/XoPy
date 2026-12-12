@@ -564,6 +564,7 @@ jobs:
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
             $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
+            Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
 
             $exe = Join-Path $env:ProgramFiles 'XoPy\XoPy.exe'
             "exe_instalado=$(Test-Path $exe)" | Add-Content $log
@@ -739,11 +740,13 @@ jobs:
               $restos += 'archivos_app'
               "detalle_archivos=$((($appFiles | ForEach-Object { "$($_.Name)($($_.Length))" }) -join ','))" | Add-Content $log
             }
+            Write-Host "::notice title=Instalador fase::restos=$($restos -join ',')"
             $bad = $restos | Where-Object { $_ -ne 'carpeta_app' }
             if ($bad) { throw "La desinstalación dejó restos: $($bad -join ', ')" }
             "OK" | Add-Content $log
           } catch {
             "ERROR: $_" | Add-Content $log
+            Write-Host "::notice title=Instalador error::$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"
             Get-Content $log | Write-Host
             # El log se publica como anotación: es la vía fiable para verlo desde fuera.
             $detail = (Get-Content $log -ErrorAction SilentlyContinue) -join ' | '
