@@ -7765,6 +7765,22 @@ public sealed partial class MainForm
         catch { }
     }
 
+    /// <summary>
+    /// Reinicia la instancia en segundo plano (por si se ha quedado bloqueada): cierra esta y, tras una
+    /// pausa breve, la vuelve a arrancar con su tarea programada, sin UAC.
+    /// </summary>
+    private void RestartBackground()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
+            { UseShellExecute = false, CreateNoWindow = true });
+        }
+        catch { }
+        ExitApplication();
+    }
+
     private void ExitApplication()
     {
         _exitRequested = true;

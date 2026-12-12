@@ -311,13 +311,11 @@ public static class ShellIntegration
         // acababa copiando Windows). Al desinstalar lo quita el instalador (UnregisterShellExtension).
     }
 
-    /// <summary>Nombre de la tarea programada del arranque automático.</summary>
-    public const string AutoStartTaskName = "XoPyInicio";
-
     /// <summary>
-    /// Arranque con Windows mediante una TAREA PROGRAMADA con privilegios máximos. La clave Run lanzaba
-    /// XoPy sin elevación, y como XoPy siempre va elevado, Windows pedía UAC en cada inicio de sesión.
-    /// La tarea arranca ya elevada, sin confirmación. La entrada Run antigua se borra.
+    /// La tarea XoPyInicio SIEMPRE existe (privilegios máximos, sin UAC): es la que arranca la instancia en
+    /// segundo plano cuando hace falta. «Inicio automático» solo decide si además arranca al iniciar sesión.
+    /// Sin inicio automático, la tarea queda con un disparador de fecha lejana, así que no se dispara sola.
+    /// La entrada Run antigua (que pedía UAC) se borra.
     /// </summary>
     public static void SetAutoStart(bool enabled)
     {
@@ -327,30 +325,13 @@ public static class ShellIntegration
             key?.DeleteValue("XoPy", false);
         }
         catch { }
-        if (enabled)
-            RunSchtasks("/Create", "/TN", AutoStartTaskName, "/TR", "\"" + Application.ExecutablePath + "\" --tray",
-                        "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
-        else
-            RunSchtasks("/Delete", "/TN", AutoStartTaskName, "/F");
-    }
-
-    private static bool RunSchtasks(params string[] args)
-    {
-        try
-        {
-            var info = new System.Diagnostics.ProcessStartInfo(
-                System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            foreach (var arg in args) info.ArgumentList.Add(arg);
-            using var proceso = System.Diagnostics.Process.Start(info);
-            if (proceso is null) return false;
-            proceso.WaitForExit(15000);
-            return proceso.ExitCode == 0;
-        }
-        catch { return false; }
+        var disparador = enabled
+            ? new[] { "/SC", "ONLOGON" }
+            : new[] { "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099" };
+        var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + Application.ExecutablePath + "\" --tray" };
+        args.AddRange(disparador);
+        args.AddRange(new[] { "/RL", "HIGHEST", "/F" });
+        Ipc.RunSchtasks(args.ToArray());
     }
 
     private static void RegisterAppPath(string exe)

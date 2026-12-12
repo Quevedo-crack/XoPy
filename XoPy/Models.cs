@@ -480,6 +480,8 @@ public sealed class StartupRequest
 {
     public OperationType? Operation { get; set; }
     public List<string> Paths { get; set; } = new();
+    /// <summary>Argumentos tal como llegaron al proceso (la instancia elevada los reutiliza para ventanas aparte).</summary>
+    public List<string> RawArgs { get; set; } = new();
     public string? Destination { get; set; }
     public bool PasteFromClipboard { get; set; }
     public bool StartMinimized { get; set; }

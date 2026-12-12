@@ -8614,7 +8614,8 @@ public sealed partial class MainForm : Form
         _trayMenu.Items.Add(_trayCopierItem);
         _trayMenu.Opening += (_, _) => RefreshTrayCopierItem();
         _trayMenu.Items.Add(new ToolStripSeparator());
-        _trayMenu.Items.Add("Salir", null, (_, _) => ExitApplication());
+        _trayMenu.Items.Add("Reiniciar XoPy en segundo plano", null, (_, _) => RestartBackground());
+        _trayMenu.Items.Add("Cerrar XoPy", null, (_, _) => ExitApplication());
         _tray.ContextMenuStrip = _trayMenu;
     }
 
