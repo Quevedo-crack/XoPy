@@ -3616,34 +3616,6 @@ public sealed partial class MainForm
         }
     }
 
-    private void RestartElevated()
-    {
-        try
-        {
-            var info = new ProcessStartInfo(Application.ExecutablePath)
-            {
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-            if (_items.Count > 0)
-            {
-                var arguments = new StringBuilder("--multi --copy ");
-                var destination = _destination.Text.Trim();
-                if (destination.Length > 0) arguments.Append("--to \"").Append(destination).Append("\" ");
-                foreach (var path in RootItems().Select(item => item.SourcePath))
-                    arguments.Append('"').Append(path).Append("\" ");
-                info.Arguments = arguments.ToString();
-            }
-
-            Process.Start(info);
-            ExitApplication();
-        }
-        catch (Exception ex)
-        {
-            ShowError("No se pudo reiniciar como administrador: " + CopyEngine.Describe(ex));
-        }
-    }
-
     private async Task StartTransferAsync(OperationType operation, bool automatica = false)
     {
         // Reservar la preparación ANTES del primer await evita que dos clics durante el
@@ -3966,26 +3938,6 @@ public sealed partial class MainForm
                     // sobre una carpeta protegida (acceso controlado a carpetas, carpeta de
                     // red con permisos justos) puede fallar y disparaba el aviso «Carpeta de
                     // destino no válida» aunque el destino fuese correcto.
-                    // CARPETA DEL SISTEMA: el usuario normal no puede escribir en Windows ni en Archivos
-                    // de programa. En vez de dejar que falle con «Acceso denegado (error 5)» en cada
-                    // archivo, se ofrece lo que sí sirve: reiniciar como administrador o elegir otra.
-                    if (operation != OperationType.Test && CopyEngine.IsProtectedSystemFolder(destination))
-                    {
-                        var eleccion = PromptDialog.Ask(this, _palette, "Carpeta protegida del sistema",
-                            "El destino es una carpeta del sistema y tu usuario no puede escribir en ella:\n" + destination,
-                            "Para copiar ahí hace falta XoPy como administrador. ¿Qué quieres hacer?",
-                            new[] { "Reiniciar como administrador", "Elegir otra carpeta…", "Cancelar" });
-                        if (eleccion == 0) { RestartElevated(); return; }
-                        if (eleccion == 1)
-                        {
-                            _pickDestination.Description = "Elige otra carpeta de destino";
-                            if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
-                            destination = _pickDestination.SelectedPath ?? string.Empty;
-                            overlapConfirmed = false;
-                            continue;
-                        }
-                        return;
-                    }
                     if (!Directory.Exists(destination))
                     {
                         if (operation != OperationType.Test) Directory.CreateDirectory(destination);
@@ -5133,6 +5085,24 @@ public sealed partial class MainForm
     private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam);
 
     private const int WM_SETREDRAW = 0x000B;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint message, uint action, IntPtr changeInfo);
+
+    /// <summary>
+    /// Con XoPy elevado, Windows (UIPI) bloquea los mensajes de arrastre y copia que llegan de procesos sin
+    /// elevar, como el Explorador. Se permiten solo estos tres mensajes en la ventana indicada.
+    /// </summary>
+    private static void PermitDropsFromLowerIntegrity(IntPtr hwnd)
+    {
+        const uint MSGFLT_ALLOW = 1;
+        try
+        {
+            foreach (var mensaje in new uint[] { 0x0233 /* WM_DROPFILES */, 0x004A /* WM_COPYDATA */, 0x0049 /* WM_COPYGLOBALDATA */ })
+                ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero);
+        }
+        catch { }
+    }
     // Desplazamiento de la lista POR MENSAJE. Con el dibujo congelado (WM_SETREDRAW),
     // asignar TopItem no mueve nada: el ListView se guarda el encargo «para luego» y la
     // lista se queda arriba del todo hasta que algún repaso posterior la devuelve a su

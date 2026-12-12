@@ -756,13 +756,36 @@ public sealed class CopyEngine
     {
         if (next >= items.Count) return null;
         if (force || _siblingCopies.Count == 0) return items[next];
-        var attempts = items.Count - next;
-        for (var k = 0; k < attempts; k++)
+        if (!IsWaitingForCopy(items[next])) return items[next];
+
+        // EL CORTE NO SE MUEVE DE SU SITIO. Antes se mandaba al final de la cola en cada despacho, y
+        // subirlo a mano al principio no servía: volvía a caer. Lo que le falta es su copia del mismo
+        // archivo: esa copia se adelanta justo delante del corte, y el orden que puso el usuario se conserva.
+        var head = items[next];
+        if (head.SourcePath is { } origen && _siblingCopies.TryGetValue(origen, out var copias))
         {
-            var candidate = items[next];
-            if (!IsWaitingForCopy(candidate)) return candidate;
-            items.RemoveAt(next);
-            items.Add(candidate);
+            foreach (var copia in copias.ToList())
+            {
+                if (ReferenceEquals(copia, head) || copia.Operation == OperationType.Move || copia.State != ItemState.Pending) continue;
+                for (var k = next + 1; k < items.Count; k++)
+                {
+                    if (!ReferenceEquals(items[k], copia)) continue;
+                    items.RemoveAt(k);
+                    items.Insert(next, copia);
+                    return copia;
+                }
+            }
+        }
+
+        // Si su copia ya se está haciendo, pasa delante el siguiente que sí se puede copiar.
+        // El corte se queda donde estaba, justo detrás.
+        for (var k = next + 1; k < items.Count; k++)
+        {
+            if (IsWaitingForCopy(items[k])) continue;
+            var candidato = items[k];
+            items.RemoveAt(k);
+            items.Insert(next, candidato);
+            return candidato;
         }
         return null;
     }
@@ -2787,8 +2810,8 @@ public sealed class CopyEngine
                 IsInside(full, Environment.SpecialFolder.ProgramFiles) ||
                 IsInside(full, Environment.SpecialFolder.ProgramFilesX86))
                 return "Es una carpeta protegida del sistema (Windows o Archivos de programa): hace falta " +
-                       "ejecutar XoPy como administrador (Herramientas → Reiniciar XoPy como administrador) " +
-                       "o copiar a otra carpeta.";
+                       "XoPy ya se ejecuta como administrador; si aun así Windows lo deniega, revisa la " +
+                       "protección de carpetas o copia a otra carpeta.";
 
             if (personal)
                 return "Es una de tus carpetas personales y Windows está denegando la escritura. " +
@@ -2830,8 +2853,8 @@ public sealed class CopyEngine
         if (!sourceReadable)
         {
             text.Append("Acceso denegado (error 5) AL LEER EL ARCHIVO DE ORIGEN. Windows no deja abrirlo con tu usuario: ");
-            text.Append("puede ser de otro usuario o de una instalación antigua. Prueba a reiniciar XoPy como administrador ");
-            text.Append("(Herramientas → Reiniciar XoPy como administrador) o activa «Copiar archivos bloqueados» en Opciones.");
+            text.Append("puede ser de otro usuario o de una instalación antigua. ");
+            text.Append("Activa «Copiar archivos bloqueados» en Opciones.");
         }
         else if (!folderWritable)
         {

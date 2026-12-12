@@ -161,6 +161,8 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **«Preparando la transferencia…» solo sale cuando de verdad no hay archivo en curso.** La cabecera toma el archivo que el motor está copiando, también al eliminar elementos de la lista durante la copia.
 - **Aviso de espacio al añadir.** Al añadir archivos o carpetas a cualquier lista (lista nueva, lista en marcha o en pausa), XoPy compara lo que falta por copiar con el espacio libre del destino y avisa si no cabe. Se respeta el ajuste de comprobación de espacio.
 - **El rayo muestra los hilos reales.** Mientras copia, el número del rayo es la cantidad de archivos que se están copiando en ese momento, sumando todas las listas en marcha. Sin copia muestra el valor de Preferencias. Se actualiza cada décima de segundo y el aviso del ratón dice lo mismo.
+- **XoPy se ejecuta siempre como administrador.** Ya no hay que reiniciar ni elegir otra carpeta cuando Windows protege el destino (Windows, Archivos de programa). Al abrir XoPy, Windows pide la confirmación de UAC una vez. El arrastre desde el Explorador sigue funcionando, aunque el Explorador no esté elevado. El arranque automático con Windows también pide confirmación de UAC al iniciar sesión.
+- **Cortar y subir al principio respeta el orden.** Un corte que esperaba a su copia del mismo archivo se mandaba al final de la cola en cada paso. Ahora el corte no se mueve: se adelanta su copia justo delante, y el orden que pusiste se mantiene.
 - Versión **2.8.7** en el ejecutable, el instalador y los metadatos (`2.8.7.0`).
 
 ## Novedades de la versión 2.8.6

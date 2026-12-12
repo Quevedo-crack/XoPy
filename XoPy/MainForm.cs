@@ -363,6 +363,8 @@ public sealed partial class MainForm : Form
                 : DragDropEffects.Copy;
         };
         DragDrop += (_, e) => DropPaths(e);
+        // Con XoPy elevado, Windows bloquea el arrastre desde el Explorador (UIPI): se permite aquí.
+        HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(Handle);
         Shown += (_, _) =>
         {
             LayoutRootRows();
@@ -852,7 +854,6 @@ public sealed partial class MainForm : Form
         tools.DropDownItems.Add(MenuItem("Integración con el Explorador…", (_, _) => ShowExplorerIntegration()));
         tools.DropDownItems.Add(MenuItem("Abrir el registro de transferencias", (_, _) => OpenLogFile()));
         tools.DropDownItems.Add(MenuItem("Guardar informe para enviar…", (_, _) => ExportDiagnosticReport()));
-        tools.DropDownItems.Add(MenuItem("Reiniciar XoPy como administrador", (_, _) => RestartElevated()));
         // La protección contra ransomware de Windows («Acceso controlado a carpetas») es la
         // causa del «Acceso denegado (error 5)» al copiar al Escritorio o a Documentos.
         tools.DropDownItems.Add(MenuItem("Permitir XoPy en el acceso controlado a carpetas…", (_, _) => AllowControlledFolderAccess()));
@@ -2175,6 +2176,7 @@ public sealed partial class MainForm : Form
         _list.DragEnter += ListDragEnter;
         _list.DragOver += ListDragEnter;
         _list.DragDrop += ListDragDrop;
+        _list.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(_list.Handle);
         _list.SelectedIndexChanged += (_, _) =>
         {
             UpdateButtons();
