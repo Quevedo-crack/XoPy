@@ -1,5 +1,5 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 29 ms).
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 26 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
@@ -9,20 +9,20 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:04.82
+Time Elapsed 00:00:04.06
 FILE: carpeta (1 bytes)
 FILE: destino (1 bytes)
-FILE: advanced.png (35548 bytes)
-FILE: compacta.png (14017 bytes)
+FILE: advanced.png (32828 bytes)
+FILE: compacta.png (11463 bytes)
 FILE: conflict.png (16574 bytes)
 FILE: copiatest.txt (46 bytes)
 FILE: exitcode.txt (24 bytes)
-FILE: history.png (31806 bytes)
+FILE: history.png (31168 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: menu-context.png (8845 bytes)
-FILE: menu-menu.png (26360 bytes)
-FILE: options.png (56699 bytes)
-FILE: shot.png (31797 bytes)
+FILE: menu-menu.png (26594 bytes)
+FILE: options.png (54176 bytes)
+FILE: shot.png (32048 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -111,7 +111,7 @@ MF15. InstallShellHookIfNeeded done
 MF-OnShown end (UI lista)
 MF-OnShown HandleExternalAsync(startup) start
 --- transfer.log (últimas 120 líneas)
-2026-12-12 20:37:35.280  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:41.528  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -122,7 +122,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:35.319  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:41.562  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -133,7 +133,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:35.391  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:41.616  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -144,7 +144,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:35.397  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:41.620  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -155,9 +155,9 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:40.292  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
-2026-12-12 20:37:40.298  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:37:40.323  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:46.203  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-12 20:41:46.209  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:41:46.229  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -168,7 +168,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:40.352  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:46.255  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -179,7 +179,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:40.405  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:46.299  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -190,7 +190,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:40.410  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:46.303  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -201,14 +201,14 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:37:50.435  Interceptor de Ctrl+V desactivado: 2 arranques sin cierre limpio.
-2026-12-12 20:37:50.459  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:37:55.065  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:37:59.504  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:38:03.615  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:38:07.689  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:38:12.545  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:38:12.580  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:41:55.961  Interceptor de Ctrl+V desactivado: 2 arranques sin cierre limpio.
+2026-12-12 20:41:55.983  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:00.396  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:04.640  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:08.512  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:12.351  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:16.922  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:16.949  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -219,7 +219,7 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:38:12.593  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
+2026-12-12 20:42:16.961  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
    at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
    at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
    at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
@@ -230,4 +230,4 @@ MF-OnShown HandleExternalAsync(startup) start
    at XoPy.MainForm.SelectedItems()
    at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
    at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:38:17.217  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:42:21.253  Arranque: destinos extra=[] guardados=[]
