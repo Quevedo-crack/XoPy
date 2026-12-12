@@ -1555,6 +1555,16 @@ public sealed partial class MainForm
     /// <summary>Posición de la fila en la lista (-1 si no está).</summary>
     private int RowPos(ListViewItem row) => _vpos.TryGetValue(row, out var p) ? p : -1;
 
+    /// <summary>Filas seleccionadas. En modo virtual no se puede usar ListView.SelectedItems: se lee por índice.</summary>
+    private List<ListViewItem> SelectedRows()
+    {
+        var rows = new List<ListViewItem>();
+        if (_list is null) return rows;
+        foreach (int index in _list.SelectedIndices)
+            if (index >= 0 && index < _vrows.Count) rows.Add(_vrows[index]);
+        return rows;
+    }
+
     private void SelectRow(ListViewItem row)
     {
         var p = RowPos(row);
@@ -1851,7 +1861,7 @@ public sealed partial class MainForm
     /// y al seleccionarla se marcan todas, pero es un solo elemento.
     /// </summary>
     private List<TransferItem> SelectedItems()
-        => _list.SelectedItems.Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>()
+        => SelectedRows().Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>()
             .DistinctBy(item => item.Id).ToList();
 
     private List<TransferItem> BasisItems()
@@ -2648,7 +2658,7 @@ public sealed partial class MainForm
     private void ShowSelectedError()
     {
         if (_list is null || _statusLabel is null) return;
-        var withError = _list.SelectedItems.Cast<ListViewItem>()
+        var withError = SelectedRows().Cast<ListViewItem>()
             .Select(row => row.Tag as TransferItem)
             .OfType<TransferItem>()
             .FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error));
@@ -3363,12 +3373,12 @@ public sealed partial class MainForm
     /// </summary>
     private void BeginRenameSelected()
     {
-        if (_list is null || _list.SelectedItems.Count == 0) return;
+        if (_list is null || _list.SelectedIndices.Count == 0) return;
         // Editable también con la copia en marcha: el nombre visible de la lista no afecta
         // a la transferencia que ya está en curso (el motor trabaja sobre su instantánea).
         _renameRequested = true;
         _list.LabelEdit = true;
-        _list.SelectedItems[0].BeginEdit();
+        SelectedRows()[0].BeginEdit();
     }
 
     /// <summary>
@@ -3469,7 +3479,7 @@ public sealed partial class MainForm
         var info = _list.HitTest(e.Location);
         if (e.Button == MouseButtons.Right && info.Item is not null && !IsRowSelected(info.Item))
         {
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
             SelectRow(info.Item);
         }
         // Clic en la flecha de una carpeta: se pliega o despliega ESE TRAMO, no todos. La
@@ -3490,15 +3500,15 @@ public sealed partial class MainForm
 
     private void ListDoubleClick(object? sender, EventArgs e)
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is not TransferItem item) return;
         OpenItem(item);
     }
 
     private void OpenSelected()
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is TransferItem item) OpenItem(item);
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is TransferItem item) OpenItem(item);
     }
 
     private void OpenItem(TransferItem item)
@@ -3528,8 +3538,8 @@ public sealed partial class MainForm
 
     private void OpenSelectedFolder()
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is not TransferItem item) return;
         var folder = Directory.Exists(item.SourcePath) ? item.SourcePath : Path.GetDirectoryName(item.SourcePath);
         if (!string.IsNullOrEmpty(folder)) OpenFolder(folder);
     }

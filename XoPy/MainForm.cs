@@ -2657,7 +2657,7 @@ public sealed partial class MainForm : Form
             report.Add("inicial=" + string.Join(",", initial));
             if (initial.Count != 3) { report.Add("error=se esperaban 3 archivos"); ok = false; }
 
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
             var firstItem = _items.FirstOrDefault(item => item.Kind == ItemKind.File);
             if (firstItem is not null && _rows.TryGetValue(firstItem.Id, out var firstRow)) SelectRow(firstRow);
             MoveSelected(1);
@@ -2733,7 +2733,7 @@ public sealed partial class MainForm : Form
             var b1 = mixed.FirstOrDefault(item => item.Name == "b1.bin");
             if (b1 is not null && _rows.TryGetValue(b1.Id, out var b1Row))
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 SelectRow(b1Row);
                 MoveSelected(-1);
                 MoveSelected(-1);
@@ -2783,7 +2783,7 @@ public sealed partial class MainForm : Form
             var last = rowsNow.LastOrDefault();
             if (last is not null && _rows.TryGetValue(last.Id, out var lastRow))
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 SelectRow(lastRow);
                 var beforeOrder = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
@@ -2793,7 +2793,7 @@ public sealed partial class MainForm : Form
                 report.Add("boton_arriba=" + string.Join(",", beforeOrder) + " -> " + string.Join(",", afterUp));
                 if (afterUp.SequenceEqual(beforeOrder))
                 { report.Add("error=el boton subir no movio nada"); ok = false; }
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 _rows.TryGetValue(last.Id, out var againRow);
                 if (againRow is not null) SelectRow(againRow);
                 _downButton.PerformClick();
@@ -3131,7 +3131,7 @@ public sealed partial class MainForm : Form
             _items.Add(largeFolder);
             _items.AddRange(largeItems);
             RebuildRows();
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
             if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) SelectRow(largeFolderRow);
             var largeSortClock = Stopwatch.StartNew();
             SortAllFilesBySize(invert: true);
@@ -3141,7 +3141,7 @@ public sealed partial class MainForm : Form
                                && _visualOrder.Take(scaleFiles).SequenceEqual(expectedLargeOrder)
                                && _visualOrder[^1] == largeFolder.Id;
             var compactRows = _list.Items.Count <= 2000;
-            var selectionKept = _list.SelectedItems.Cast<ListViewItem>()
+            var selectionKept = SelectedRows().Cast<ListViewItem>()
                 .Any(row => row.Tag is TransferItem selected && selected.Id == largeFolder.Id);
             report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept}");
             if (!largeOrderOk || !compactRows || !selectionKept)
@@ -3284,7 +3284,7 @@ public sealed partial class MainForm : Form
                 && string.Equals(item.Name, antes.LastOrDefault(), StringComparison.Ordinal));
             if (ultimo is not null && _rows.TryGetValue(ultimo.Id, out var filaUltimo))
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 SelectRow(filaUltimo);
                 for (var i = 0; i < 3; i++) MoveSelected(-1);
             }
@@ -3332,7 +3332,7 @@ public sealed partial class MainForm : Form
                 && item.SourcePath.Contains("dentro", StringComparison.OrdinalIgnoreCase));
             if (hijoSub is not null && _rows.TryGetValue(hijoSub.Id, out var filaSub))
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 SelectRow(filaSub);
                 UpdateHighlightChain();
                 var esperados = new HashSet<Guid> { hijoSub.Id };
@@ -3393,12 +3393,12 @@ public sealed partial class MainForm : Form
                     $"en la fila del archivo se pintan {deMas} líneas de niveles de más afuera");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
             foreach (ListViewItem fila in _vrows) SelectRow(fila);
             UpdateHighlightChain();
             report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
 
             // ══════════ LOTE 2.7.2 nº 2: «carpeta 1 (continuación)» ═══════════════════
             // La carpeta se parte en TRAMOS: carpeta 1 con sus archivos, carpeta 2 con los
@@ -3437,7 +3437,7 @@ public sealed partial class MainForm : Form
                 : _plan.FirstOrDefault(row => !row.Header && row.Item.Id == archivoContinuacion.Id);
             if (archivoContinuacion is not null && filaContinuacion is not null && estaEnContinuacion)
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) SelectRow(row);
                 UpdateHighlightChain();
                 var inicioGrupo = BlockAt(raizGrupo.Id, 0);
@@ -3453,7 +3453,7 @@ public sealed partial class MainForm : Form
             {
                 Check(false, "no se encontró el archivo del segundo tramo de la carpeta");
             }
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
 
             List<string> ArchivosALaVista() => _vrows
                 .Select(fila => fila.Tag as TransferItem)
@@ -4557,7 +4557,7 @@ public sealed partial class MainForm : Form
                 && string.Equals(i.DestinationRoot ?? dA, dA, StringComparison.OrdinalIgnoreCase));
             if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
             {
-                _list.SelectedItems.Clear();
+                _list.SelectedIndices.Clear();
                 SelectRow(fila);
                 SendSelectionTo(dC);
             }
@@ -6403,7 +6403,7 @@ public sealed partial class MainForm : Form
         Check(mayorSalto <= 1,
             $"un solo toque movió el archivo {mayorSalto} filas de golpe (tienen que ser una, o cero al llegar arriba)");
         Check(saltos.Any(salto => salto == 1), "la flecha de subir no movió el archivo ni una sola fila");
-        var seleccionadoTrasMover = _list.SelectedItems.Cast<ListViewItem>()
+        var seleccionadoTrasMover = SelectedRows().Cast<ListViewItem>()
             .Any(row => (row.Tag as TransferItem)?.Id == suelto!.Id);
         var enfocadoTrasMover = (_list.FocusedItem?.Tag as TransferItem)?.Id == suelto!.Id;
         report.Add($"fila_movida_seleccionada={seleccionadoTrasMover},enfocada={enfocadoTrasMover}");

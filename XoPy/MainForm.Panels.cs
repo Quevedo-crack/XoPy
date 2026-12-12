@@ -1841,12 +1841,12 @@ public sealed partial class MainForm
         // SOLO CON UNA FILA MARCADA. Resaltar la rama sirve para contestar a «¿de dónde
         // sale este archivo?»; con media lista seleccionada no contesta nada. Con cero o
         // con varias filas marcadas, no se resalta ninguna rama.
-        if (_list is null || _list.SelectedItems.Count != 1)
+        if (_list is null || _list.SelectedIndices.Count != 1)
         {
             if (before > 0 || hadRoute) _list?.Invalidate();
             return;
         }
-        if (!_planOf.TryGetValue(_list.SelectedItems[0], out var target) || target.Index < 0)
+        if (!_planOf.TryGetValue(SelectedRows()[0], out var target) || target.Index < 0)
         {
             if (before > 0 || hadRoute) _list.Invalidate();
             return;
