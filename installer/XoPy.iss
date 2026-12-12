@@ -89,9 +89,10 @@ Filename: "{app}\XoPy.exe"; Parameters: "--install-hooks"; Flags: postinstall no
 ; Arranque automático: tarea programada con privilegios máximos (sin UAC al iniciar sesión).
 ; Antes se borra la entrada Run antigua, que pedía UAC.
 Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v XoPy /f"; Flags: runhidden waituntilterminated
-; La tarea existe SIEMPRE: la instancia en segundo plano se arranca con ella, sin UAC.
-Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated
-; Con «Inicio automático» marcado, la misma tarea arranca al iniciar sesión (sustituye a la anterior).
+; Sin «Inicio automático» la tarea existe igualmente (disparador de fecha lejana: no arranca sola),
+; para que XoPy pueda arrancar en segundo plano sin UAC desde el primer momento.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Check: not IsTaskSelected('autostart')
+; Con «Inicio automático» marcado, la tarea arranca al iniciar sesión (la versión anterior de la línea).
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart
 Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy"; Flags: postinstall nowait skipifsilent
 
