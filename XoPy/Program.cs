@@ -113,7 +113,13 @@ internal static class Program
             try { mutex = new Mutex(true, Ipc.MutexName, out isFirstInstance); }
             catch (UnauthorizedAccessException) { isFirstInstance = false; }
 
-            if (!Ipc.IsElevated())
+            // Las autopruebas («--self-test-*») se ejecutan SIEMPRE en este proceso: nunca se entregan a
+            // otra instancia ni a la tarea, porque el proceso que las lanza espera un informe que solo
+            // escribe quien las ejecuta.
+            var autopruebas = request.EnAutopruebas;
+            if (autopruebas) Log("10a. Autoprueba: se ejecuta en este proceso, sin entregar por IPC");
+
+            if (!autopruebas && !Ipc.IsElevated())
             {
                 // PROCESO SIN ELEVAR (acceso directo, menú contextual, «Enviar a», Ctrl+V): nunca abre una
                 // ventana propia. Entrega la petición a la instancia elevada en segundo plano, o la arranca
@@ -138,7 +144,11 @@ internal static class Program
             Log("10. Verificar primera instancia");
             // --multi: ventana aparte a propósito. La instancia elevada la abre con un proceso hijo, que hereda
             // la elevación; no se mete en la lista principal.
-            if (!isFirstInstance && request.SeparateWindow)
+            if (autopruebas)
+            {
+                // Sin IPC: la prueba corre aquí aunque otra instancia tenga el mutex.
+            }
+            else if (!isFirstInstance && request.SeparateWindow)
             {
                 Log("10b. --multi: se abre una ventana aparte sin tocar la instancia abierta");
             }
@@ -166,7 +176,7 @@ internal static class Program
             Log("14. Iniciar IpcServer");
             // La ventana aparte NO escucha: la tubería es de uno en uno y, si la robara,
             // los pegados del Explorador dejarían de llegar a la ventana principal.
-            if (isFirstInstance || !request.SeparateWindow) IpcServer.Start(form);
+            if (!autopruebas && (isFirstInstance || !request.SeparateWindow)) IpcServer.Start(form);
 
             Log("15. Application.Run");
             Application.Run(form);
