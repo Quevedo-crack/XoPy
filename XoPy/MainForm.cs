@@ -2185,6 +2185,7 @@ public sealed partial class MainForm : Form
         _list.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(_list.Handle);
         _list.SelectedIndexChanged += (_, _) =>
         {
+            if (_selectionSilence) return;
             UpdateButtons();
             ShowSelectedError();
             UpdateHighlightChain();

@@ -1846,7 +1846,8 @@ public sealed partial class MainForm
             if (before > 0 || hadRoute) _list?.Invalidate();
             return;
         }
-        if (!_planOf.TryGetValue(SelectedRows()[0], out var target) || target.Index < 0)
+        var marcada = SelectedRows();
+        if (marcada.Count != 1 || !_planOf.TryGetValue(marcada[0], out var target) || target.Index < 0)
         {
             if (before > 0 || hadRoute) _list.Invalidate();
             return;

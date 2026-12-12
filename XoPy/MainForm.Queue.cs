@@ -1547,10 +1547,30 @@ public sealed partial class MainForm
     private void RemoveVirtualRowAt(int index)
     {
         if (index < 0 || index >= _vrows.Count) return;
-        _vrows.RemoveAt(index);
-        ReindexVirtualRows();
-        _list.VirtualListSize = _vrows.Count;
+        var removed = _vrows[index];
+        // La selección se ajusta a la nueva numeración: una fila seleccionada que queda
+        // fuera de rango dejaba SelectedRows() vacío y rompía el resaltado.
+        var selected = _list.SelectedIndices.Cast<int>()
+            .Where(i => i != index)
+            .Select(i => i > index ? i - 1 : i)
+            .ToList();
+        _selectionSilence = true;
+        try
+        {
+            _list.SelectedIndices.Clear();
+            _vrows.RemoveAt(index);
+            _vpos.Remove(removed);
+            // Solo desde el punto cambiado: quitar de abajo arriba cuesta poco.
+            for (var i = index; i < _vrows.Count; i++) _vpos[_vrows[i]] = i;
+            _list.VirtualListSize = _vrows.Count;
+            foreach (var i in selected)
+                if (i >= 0 && i < _vrows.Count) _list.SelectedIndices.Add(i);
+        }
+        finally { _selectionSilence = false; }
     }
+
+    /// <summary>Mientras es cierto, el cambio de selección no refresca botones ni resaltados (lo hace quien llama).</summary>
+    private bool _selectionSilence;
 
     /// <summary>Posición de la fila en la lista (-1 si no está).</summary>
     private int RowPos(ListViewItem row) => _vpos.TryGetValue(row, out var p) ? p : -1;
