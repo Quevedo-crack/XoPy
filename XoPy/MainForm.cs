@@ -3160,6 +3160,8 @@ public sealed partial class MainForm : Form
             var expandMs = expandClock.ElapsedMilliseconds;
             var creadasTrasDesplegar = _planOf.Count;
             report.Add($"desplegada_ms={expandMs},filas_creadas={creadasTrasDesplegar},filas_plan={_plan.Count}");
+            if (_filaStack is not null)
+                report.Add("pila_fila2000=" + string.Join(" > ", _filaStack.Split('\n').Skip(1).Take(14).Select(line => line.Trim().Replace("   ", " ")).Select(line => line.Length > 150 ? line[..150] : line)));
             if (creadasTrasDesplegar > 300)
             {
                 report.Add($"error=al desplegar 137.399 archivos se crearon {creadasTrasDesplegar} filas (solo deben crearse las visibles)");

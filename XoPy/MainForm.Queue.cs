@@ -1535,6 +1535,9 @@ public sealed partial class MainForm
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    /// <summary>Pila de llamadas de la fila 2.000 creada (diagnóstico de la prueba de lista grande).</summary>
+    private string? _filaStack;
+
     /// <summary>ListViewItem de una entrada del plan (se crea la primera vez que hace falta).</summary>
     private ListViewItem RowOf(RowPlan entry)
     {
@@ -1542,6 +1545,8 @@ public sealed partial class MainForm
         {
             entry.Row = CreateRow(entry);
             _planOf[entry.Row] = entry;
+            // Diagnóstico: quién crea filas en masa (lo publica la prueba de la lista grande).
+            if (_planOf.Count == 2000 && _filaStack is null) _filaStack = Environment.StackTrace;
         }
         return entry.Row;
     }
