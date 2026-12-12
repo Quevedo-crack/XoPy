@@ -311,16 +311,46 @@ public static class ShellIntegration
         // acababa copiando Windows). Al desinstalar lo quita el instalador (UnregisterShellExtension).
     }
 
+    /// <summary>Nombre de la tarea programada del arranque automático.</summary>
+    public const string AutoStartTaskName = "XoPyInicio";
+
+    /// <summary>
+    /// Arranque con Windows mediante una TAREA PROGRAMADA con privilegios máximos. La clave Run lanzaba
+    /// XoPy sin elevación, y como XoPy siempre va elevado, Windows pedía UAC en cada inicio de sesión.
+    /// La tarea arranca ya elevada, sin confirmación. La entrada Run antigua se borra.
+    /// </summary>
     public static void SetAutoStart(bool enabled)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (key is null) return;
-            if (enabled) key.SetValue("XoPy", "\"" + Application.ExecutablePath + "\" --tray");
-            else key.DeleteValue("XoPy", false);
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            key?.DeleteValue("XoPy", false);
         }
         catch { }
+        if (enabled)
+            RunSchtasks("/Create", "/TN", AutoStartTaskName, "/TR", "\"" + Application.ExecutablePath + "\" --tray",
+                        "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
+        else
+            RunSchtasks("/Delete", "/TN", AutoStartTaskName, "/F");
+    }
+
+    private static bool RunSchtasks(params string[] args)
+    {
+        try
+        {
+            var info = new System.Diagnostics.ProcessStartInfo(
+                System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (var arg in args) info.ArgumentList.Add(arg);
+            using var proceso = System.Diagnostics.Process.Start(info);
+            if (proceso is null) return false;
+            proceso.WaitForExit(15000);
+            return proceso.ExitCode == 0;
+        }
+        catch { return false; }
     }
 
     private static void RegisterAppPath(string exe)
