@@ -1,5 +1,5 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 28 ms).
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 22 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
@@ -9,7 +9,7 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:05.05
+Time Elapsed 00:00:04.16
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -21,28 +21,28 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (35712 bytes)
-FILE: compacta.png (13917 bytes)
+FILE: advanced.png (32539 bytes)
+FILE: compacta.png (11535 bytes)
 FILE: conflict.png (16574 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
 FILE: grande.bin (25165824 bytes)
-FILE: history.png (31791 bytes)
+FILE: history.png (31227 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (8845 bytes)
-FILE: menu-menu.png (26421 bytes)
+FILE: menu-menu.png (26709 bytes)
 FILE: mismacarpeta.txt (59 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (56791 bytes)
+FILE: options.png (53894 bytes)
 FILE: pequeno.bin (300000 bytes)
-FILE: perf.txt (173 bytes)
+FILE: perf.txt (174 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (38035 bytes)
-FILE: verify.png (32843 bytes)
+FILE: shot.png (38329 bytes)
+FILE: verify.png (33139 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -161,13 +161,14 @@ MF14. ApplyCopierReplacement done
 MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
 --- transfer.log (últimas 120 líneas)
-2026-12-12 20:48:34.358  Sustitución real: se activa el arranque de XoPy con Windows para que Ctrl+V siga pasando por XoPy tras reiniciar.
-2026-12-12 20:48:34.366  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
-2026-12-12 20:48:34.374  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:48:34.492  Unidad C:\: bus 10.
-2026-12-12 20:48:34.492  Archivos a la vez (automático): 4 (lo pedido era 4).
-2026-12-12 20:48:34.495  Inicio: 1 elementos, destinos=C:\xopytest\misma, verificar=False (Sha256), reanudar=True
-2026-12-12 20:48:34.535  Copia nativa: C:\xopytest\misma\original.txt -> C:\xopytest\misma\original (1).txt
-2026-12-12 20:48:34.537  Fin: 3002 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
-2026-12-12 20:48:35.445  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
-2026-12-12 20:48:48.818  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-12 21:00:04.900  Sustitución real: se activa el arranque de XoPy con Windows para que Ctrl+V siga pasando por XoPy tras reiniciar.
+2026-12-12 21:00:04.906  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-12 21:00:04.912  Arranque: destinos extra=[] guardados=[]
+2026-12-12 21:00:05.000  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-12 21:00:05.001  Unidad C:\: bus 17.
+2026-12-12 21:00:05.001  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-12 21:00:05.003  Inicio: 1 elementos, destinos=C:\xopytest\misma, verificar=False (Sha256), reanudar=True
+2026-12-12 21:00:05.034  Copia nativa: C:\xopytest\misma\original.txt -> C:\xopytest\misma\original (1).txt
+2026-12-12 21:00:05.036  Fin: 3002 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-12 21:00:05.905  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-12 21:00:20.821  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
