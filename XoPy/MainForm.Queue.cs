@@ -1514,6 +1514,198 @@ public sealed partial class MainForm
     private readonly Dictionary<ListViewItem, RowPlan> _planOf = new();
 
     /// <summary>
+    /// Filas del ListView en MODO VIRTUAL. La fuente de verdad es _plan (una entrada por fila,
+    /// en orden). El ListView pide cada fila por su índice y el ListViewItem solo se crea cuando
+    /// hace falta (lo que se ve, lo seleccionado, lo enfocado). Una carpeta de 137.000 archivos
+    /// no crea 137.000 objetos al desplegarse.
+    /// </summary>
+    private VirtualRowView _vrows => new(this);
+
+    /// <summary>Vista de las filas del ListView: cada fila se crea al pedirla.</summary>
+    private sealed class VirtualRowView : IEnumerable<ListViewItem>
+    {
+        private readonly MainForm _owner;
+        public VirtualRowView(MainForm owner) => _owner = owner;
+        public int Count => _owner._plan.Count;
+        public ListViewItem this[int index] => _owner.RowOf(_owner._plan[index]);
+        public IEnumerator<ListViewItem> GetEnumerator()
+        {
+            for (var i = 0; i < _owner._plan.Count; i++) yield return _owner.RowOf(_owner._plan[i]);
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Pila de llamadas de la fila 2.000 creada (diagnóstico de la prueba de lista grande).</summary>
+    private string? _filaStack;
+
+    /// <summary>ListViewItem de una entrada del plan (se crea la primera vez que hace falta).</summary>
+    private ListViewItem RowOf(RowPlan entry)
+    {
+        if (entry.Row is null)
+        {
+            entry.Row = CreateRow(entry);
+            _planOf[entry.Row] = entry;
+            // Diagnóstico: quién crea filas en masa (lo publica la prueba de la lista grande).
+            if (_planOf.Count == 2000 && _filaStack is null) _filaStack = Environment.StackTrace;
+        }
+        return entry.Row;
+    }
+
+    /// <summary>Primera fila de un elemento que sigue en la lista.</summary>
+    private bool TryRowFor(Guid id, out ListViewItem row)
+    {
+        row = null!;
+        if (!_rows.TryGetValue(id, out var entry) || !IsInPlan(entry)) return false;
+        row = RowOf(entry);
+        return true;
+    }
+
+    /// <summary>Cierto si la entrada sigue en el plan, en la posición que dice su Index.</summary>
+    private bool IsInPlan(RowPlan entry)
+        => entry.Index >= 0 && entry.Index < _plan.Count && ReferenceEquals(_plan[entry.Index], entry);
+
+    /// <summary>Vacía la lista virtual: plan, filas, selección y tamaño.</summary>
+    private void ResetVirtualRows()
+    {
+        _plan.Clear();
+        _planOf.Clear();
+        _rows.Clear();
+        if (_list is null) return;
+        _list.SelectedIndices.Clear();
+        _list.VirtualListSize = 0;
+    }
+
+    /// <summary>
+    /// Pone un plan ya ordenado como contenido de la lista. Numera las entradas, recuerda la
+    /// primera fila de cada elemento y vuelve a registrar las filas que ya existían.
+    /// </summary>
+    private void SetPlan(List<RowPlan> ordered)
+    {
+        _plan.Clear();
+        _plan.AddRange(ordered);
+        _planOf.Clear();
+        _rows.Clear();
+        for (var i = 0; i < _plan.Count; i++)
+        {
+            var entry = _plan[i];
+            entry.Index = i;
+            if (entry.Row is not null) _planOf[entry.Row] = entry;
+            _rows.TryAdd(entry.Item.Id, entry);
+        }
+        if (_list is not null) _list.VirtualListSize = _plan.Count;
+    }
+
+    /// <summary>
+    /// Quita una fila del plan y de la lista, ajustando la selección a la nueva numeración.
+    /// Mientras dura, el cambio de selección no refresca nada (lo hace quien llama).
+    /// </summary>
+    private void RemoveVirtualRowAt(int index)
+    {
+        if (index < 0 || index >= _plan.Count) return;
+        var entry = _plan[index];
+        // Una fila seleccionada que quedaba fuera de rango dejaba SelectedRows() vacío.
+        var selected = _list.SelectedIndices.Cast<int>()
+            .Where(i => i != index)
+            .Select(i => i > index ? i - 1 : i)
+            .ToList();
+        _selectionSilence = true;
+        try
+        {
+            _list.SelectedIndices.Clear();
+            _plan.RemoveAt(index);
+            if (entry.Row is not null) _planOf.Remove(entry.Row);
+            entry.Index = -1;
+            // Solo desde el punto cambiado: quitar de abajo arriba cuesta poco.
+            for (var i = index; i < _plan.Count; i++) _plan[i].Index = i;
+            _list.VirtualListSize = _plan.Count;
+            foreach (var i in selected)
+                if (i >= 0 && i < _plan.Count) _list.SelectedIndices.Add(i);
+        }
+        finally { _selectionSilence = false; }
+    }
+
+    /// <summary>Mientras es cierto, el cambio de selección no refresca botones ni resaltados (lo hace quien llama).</summary>
+    private bool _selectionSilence;
+
+    /// <summary>Posición de la fila en la lista (-1 si no está).</summary>
+    private int RowPos(ListViewItem row)
+        => _planOf.TryGetValue(row, out var entry) && IsInPlan(entry) ? entry.Index : -1;
+
+    /// <summary>Filas seleccionadas. En modo virtual no se puede usar ListView.SelectedItems: se lee por índice.</summary>
+    private List<ListViewItem> SelectedRows()
+    {
+        var rows = new List<ListViewItem>();
+        if (_list is null) return rows;
+        foreach (int index in _list.SelectedIndices)
+            if (index >= 0 && index < _plan.Count) rows.Add(RowOf(_plan[index]));
+        return rows;
+    }
+
+    private void SelectRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p >= 0) _list.SelectedIndices.Add(p);
+    }
+
+    /// <summary>
+    /// Marca todas las filas con UN solo mensaje. Con 137.000 filas, marcarlas una a una era
+    /// lento y creaba todas las filas del ListView.
+    /// </summary>
+    private void SelectAllRows()
+    {
+        if (_list is null || !_list.IsHandleCreated || _plan.Count == 0) return;
+        var buffer = Marshal.AllocHGlobal(96);
+        try
+        {
+            for (var offset = 0; offset < 96; offset += 4) Marshal.WriteInt32(buffer, offset, 0);
+            Marshal.WriteInt32(buffer, 12, LVIS_SELECTED);
+            Marshal.WriteInt32(buffer, 16, LVIS_SELECTED);
+            SendMessage(_list.Handle, LVM_SETITEMSTATE, new IntPtr(-1), buffer);
+        }
+        catch { }
+        finally { Marshal.FreeHGlobal(buffer); }
+        UpdateButtons();
+        ShowSelectedError();
+        UpdateHighlightChain();
+    }
+
+    private bool IsRowSelected(ListViewItem row)
+    {
+        var p = RowPos(row);
+        return p >= 0 && _list.SelectedIndices.Contains(p);
+    }
+
+    /// <summary>
+    /// Deja la fila a la vista (y lista para el foco del teclado). En modo virtual no se puede
+    /// asignar «FocusedItem» a una fila: las filas son objetos temporales. Antes esta función
+    /// se llamaba a sí misma (FocusRow(_list.Items[p])) y desbordaba la pila.
+    /// </summary>
+    private void FocusRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p < 0 || _list is null || !_list.IsHandleCreated) return;
+        // Foco de verdad, por mensaje: solo se cambia el bit «enfocado» (no la selección).
+        // LVITEM: mask(0), iItem(4), iSubItem(8), state(12), stateMask(16); el resto a cero.
+        var buffer = Marshal.AllocHGlobal(96);
+        try
+        {
+            for (var offset = 0; offset < 96; offset += 4) Marshal.WriteInt32(buffer, offset, 0);
+            Marshal.WriteInt32(buffer, 12, LVIS_FOCUSED);
+            Marshal.WriteInt32(buffer, 16, LVIS_FOCUSED);
+            SendMessage(_list.Handle, LVM_SETITEMSTATE, new IntPtr(p), buffer);
+        }
+        catch { }
+        finally { Marshal.FreeHGlobal(buffer); }
+        try { _list.EnsureVisible(p); } catch { }
+    }
+
+    private void RedrawRow(ListViewItem row)
+    {
+        var p = RowPos(row);
+        if (p >= 0) try { _list.RedrawItems(p, p, false); } catch { }
+    }
+
+    /// <summary>
     /// Tramos que el usuario ha plegado o desplegado UNO A UNO (clave del tramo →
     /// desplegado). Lo que no esté aquí sigue lo que diga la carpeta entera.
     /// </summary>
@@ -1784,8 +1976,15 @@ public sealed partial class MainForm
     /// y al seleccionarla se marcan todas, pero es un solo elemento.
     /// </summary>
     private List<TransferItem> SelectedItems()
-        => _list.SelectedItems.Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>()
-            .DistinctBy(item => item.Id).ToList();
+    {
+        // Se lee directamente del plan: no hace falta crear una fila de ListView por cada
+        // elemento seleccionado (con Ctrl+A en 137.000 archivos eso eran 137.000 objetos).
+        var items = new List<TransferItem>();
+        if (_list is null) return items;
+        foreach (int index in _list.SelectedIndices)
+            if (index >= 0 && index < _plan.Count && _plan[index].Item is { } item) items.Add(item);
+        return items.DistinctBy(item => item.Id).ToList();
+    }
 
     private List<TransferItem> BasisItems()
     {
@@ -1838,89 +2037,41 @@ public sealed partial class MainForm
 
     private bool TryPatchRows()
     {
-        if (_list is null) return false;
+        // Solo modo virtual: las filas son objetos reutilizables por identidad. Se reutilizan las
+        // filas que se quedan (las ya creadas) y solo se crean las nuevas cuando se piden.
+        if (_list is null || !_list.VirtualMode) return false;
         var old = _plan.ToList();
         _patchNote = string.Empty;
-        if (old.Count == 0 || old.Any(entry => entry.Row is null)) { _patchNote = "sin filas o sin representar"; return false; }
-        if (_list.Items.Count != old.Count) { _patchNote = "recuento distinto de filas (" + _list.Items.Count + " frente a " + old.Count + ")"; return false; }
+        if (old.Count == 0) { _patchNote = "sin filas"; return false; }
 
         var ordered = BuildRowPlan();
-        var oldIds = old.Select(PlanIdentity).ToArray();
+        var oldRows = new Dictionary<string, ListViewItem>(old.Count);
+        foreach (var entry in old)
+        {
+            if (entry.Row is null) continue;
+            if (!oldRows.TryAdd(PlanIdentity(entry), entry.Row)) { _patchNote = "identidad repetida"; return false; }
+        }
         var newIds = ordered.Select(PlanIdentity).ToArray();
-        if (new HashSet<string>(newIds).Count != newIds.Length || new HashSet<string>(oldIds).Count != oldIds.Length)
-        { _patchNote = "identidad repetida"; return false; }
-
-        // Diff por prefijo y sufijo: lo que queda en medio es lo que cambió (siempre correcto,
-        // aunque no sea el cambio mínimo).
-        var pre = 0;
-        while (pre < oldIds.Length && pre < newIds.Length && oldIds[pre] == newIds[pre]) pre++;
-        var suf = 0;
-        while (suf < oldIds.Length - pre && suf < newIds.Length - pre
-               && oldIds[oldIds.Length - 1 - suf] == newIds[newIds.Length - 1 - suf]) suf++;
-        var removeCount = oldIds.Length - pre - suf;
-        var addCount = newIds.Length - pre - suf;
-        if (removeCount + addCount > 5000) { _patchNote = "demasiados cambios"; return false; }
+        if (new HashSet<string>(newIds).Count != newIds.Length) { _patchNote = "identidad repetida"; return false; }
 
         var scrollPosition = CaptureScrollPosition();
+        var selected = SelectedRows();
+        ListViewItem? focused = null;
+        try { focused = _list.FocusedItem; } catch { }
 
-        // Dónde empieza el tramo en la lista de Windows: justo después de la última fila que se
-        // queda. Se busca por IDENTIDAD de la fila, no por el número del plan.
-        var at = 0;
-        if (pre > 0)
-        {
-            var anterior = _list.Items.IndexOf(old[pre - 1].Row!);
-            if (anterior < 0) { _patchNote = "la última fila que se queda no está en la lista de Windows"; return false; }
-            at = anterior + 1;
-        }
-        for (var k = 0; k < removeCount; k++)
-        {
-            if (at + k >= _list.Items.Count || !ReferenceEquals(_list.Items[at + k], old[pre + k].Row))
-            {
-                var donde = _list.Items.IndexOf(old[pre + k].Row!);
-                _patchNote = "la fila " + (pre + k) + " debía estar en " + (at + k) + " y está en " + donde
-                             + " (lista de Windows " + _list.Items.Count + ", plan " + old.Count + ")";
-                return false;
-            }
-        }
+        foreach (var entry in ordered)
+            entry.Row = oldRows.TryGetValue(PlanIdentity(entry), out var previous) ? previous : null;
 
-        _list.BeginUpdate();
+        // Las filas cambian de posición: la selección vuelve a las mismas filas (no a sus índices).
+        _selectionSilence = true;
         try
         {
-            for (var k = 0; k < removeCount; k++) _list.Items.RemoveAt(at);
-            for (var k = 0; k < addCount; k++)
-            {
-                var entry = ordered[pre + k];
-                entry.Row = CreateRow(entry);
-                _list.Items.Insert(at + k, entry.Row);
-            }
+            _list.SelectedIndices.Clear();
+            SetPlan(ordered);
         }
-        finally { _list.EndUpdate(); }
-
-        // La fila que sigue al tramo tiene que ser la primera del sufijo. Si no, se reconstruye.
-        if (suf > 0 && (at + addCount >= _list.Items.Count
-                        || !ReferenceEquals(_list.Items[at + addCount], old[old.Count - suf].Row)))
-        {
-            _patchNote = "tras el cambio la lista de Windows no encaja con el plan";
-            return false;
-        }
-
-        // Las filas que se quedan son las mismas de antes (y conservan su selección y su foco).
-        for (var i = 0; i < pre; i++) ordered[i].Row = old[i].Row;
-        for (var j = 0; j < suf; j++)
-            ordered[ordered.Count - suf + j].Row = old[old.Count - suf + j].Row;
-
-        _plan.Clear();
-        _plan.AddRange(ordered);
-        _planOf.Clear();
-        _rows.Clear();
-        for (var i = 0; i < ordered.Count; i++)
-        {
-            var entry = ordered[i];
-            entry.Index = i;
-            var row = entry.Row!;
-            _planOf[row] = entry;
-            if (!_rows.ContainsKey(entry.Item.Id)) _rows[entry.Item.Id] = row;
-        }
+        finally { _selectionSilence = false; }
+        foreach (var row in selected) SelectRow(row);
+        if (focused is not null && RowPos(focused) >= 0) FocusRow(focused);
 
         _inPlaceUpdates++;
         RefreshFolders(true);
@@ -1970,7 +2121,11 @@ public sealed partial class MainForm
     {
         if (_list is null) return;
         _rebuildCount++;
-        var selectedIds = SelectedItems().Select(item => item.Id).ToHashSet();
+        // Lo marcado y lo enfocado se leen por índice ANTES de reconstruir: no hace falta crear filas.
+        var selectedIds = _list.SelectedIndices.Cast<int>()
+            .Where(i => i >= 0 && i < _plan.Count)
+            .Select(i => _plan[i].Item.Id)
+            .ToHashSet();
         var previouslyFocusedId = (_list.FocusedItem?.Tag as TransferItem)?.Id;
         if (keepVisible is { } keptId) selectedIds.Add(keptId);
         var focusId = keepVisible ?? previouslyFocusedId;
@@ -1981,47 +2136,21 @@ public sealed partial class MainForm
         // para no perseguir al archivo que el usuario acaba de mover.
         var scrollPosition = CaptureScrollPosition();
 
-        // El bloqueo BeginUpdate exterior se mantiene durante el vaciado, AddRange, el ajuste
-        // del scroll y el cálculo de columnas. AddRange anida su propio bloqueo, así que no hay
-        // un fotograma intermedio con la lista vacía ni un salto visible al principio.
-        _list.Items.Clear();
-        _rows.Clear();
         // Árbol: CARPETA → SUBCARPETA → ARCHIVO. Cada fila se dibuja con la sangría de su
-        // profundidad y las carpetas se pueden plegar. El orden es libre: la cabecera de
-        // la carpeta se repite en cada tramo, así que mover un archivo a cualquier sitio
-        // no cambia nunca su raíz ni su ruta de destino.
-        var ordered = BuildRowPlan();
-        _plan.Clear();
-        _planOf.Clear();
-        var nuevas = new List<ListViewItem>(ordered.Count);
-        var marcadas = new List<ListViewItem>();
-        foreach (var entry in ordered)
-        {
-            var item = entry.Item;
-            var row = CreateRow(entry);
-            entry.Row = row;
-            // Una carpeta puede salir varias veces (una por tramo). Para desplazarse
-            // hasta ella o seleccionarla vale la PRIMERA de sus filas.
-            if (!_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
-            entry.Index = _plan.Count;
-            _plan.Add(entry);
-            _planOf[row] = entry;
-            nuevas.Add(row);
-            if (selectedIds.Contains(item.Id)) marcadas.Add(row);
-        }
-        // DE GOLPE, NO DE UNA EN UNA. Meter las filas una a una son tantas llamadas a
-        // Windows como filas; con 137.000 eso solo ya eran varios segundos con la
-        // ventana muerta. AddRange las mete en un único viaje.
-        _list.Items.AddRange(nuevas.ToArray());
-        // La selección se devuelve DESPUÉS de añadirlas: una fila que todavía no está
-        // dentro de la lista no se puede marcar de verdad, y sin esto se perdía lo
-        // seleccionado en cada repintado (y con ello el mover con las flechas).
-        foreach (var row in marcadas) row.Selected = true;
+        // profundidad y las carpetas se pueden plegar. Las filas NO se crean aquí: solo se
+        // crea el plan. El ListView pide cada fila cuando la dibuja (RetrieveVirtualItem).
+        ResetVirtualRows();
+        SetPlan(BuildRowPlan());
+
+        // Lo marcado vuelve a estar marcado: se marca por índice, sin crear las filas.
+        for (var i = 0; i < _plan.Count; i++)
+            if (selectedIds.Contains(_plan[i].Item.Id)) _list.SelectedIndices.Add(i);
+
         // Reordenar no debe dejar la fila seleccionada sin foco: de lo contrario la
         // siguiente tecla ↑/↓ actúa en otra parte o parece que se perdió la selección.
-        if (focusId is { } focus && _rows.TryGetValue(focus, out var focusedRow))
+        if (focusId is { } focus && TryRowFor(focus, out var focusedRow))
         {
-            focusedRow.Focused = true;
+            FocusRow(focusedRow);
             try { _list.Focus(); } catch { }
         }
 
@@ -2060,7 +2189,7 @@ public sealed partial class MainForm
 
         var count = _list.Items.Count;
         var top = Math.Clamp(CurrentTopIndex(), 0, count - 1);
-        var rowHeight = _list.Items[top].Bounds.Height;
+        var rowHeight = _list.GetItemRect(top).Height;
         if (rowHeight <= 0) rowHeight = _list.Font.Height + 4;
         rowHeight = Math.Max(1, rowHeight);
         var visible = Math.Max(1, _list.ClientSize.Height / rowHeight);
@@ -2099,8 +2228,8 @@ public sealed partial class MainForm
         {
             foreach (var anchor in position.Anchors)
             {
-                if (!_rows.TryGetValue(anchor.ItemId, out var anchoredRow)) continue;
-                wanted = anchoredRow.Index - anchor.Offset;
+                if (!TryRowFor(anchor.ItemId, out var anchoredRow)) continue;
+                wanted = RowPos(anchoredRow) - anchor.Offset;
                 break;
             }
         }
@@ -2108,15 +2237,16 @@ public sealed partial class MainForm
         ScrollToRow(wanted, position.RowHeight);
 
         if (keepVisible is null) return;
-        if (!_rows.TryGetValue(keepVisible.Value, out var row)) return;
+        if (!TryRowFor(keepVisible.Value, out var row)) return;
         try
         {
             var first = CurrentTopIndex();
             var visible = Math.Max(1, _list.ClientSize.Height / Math.Max(1, position.RowHeight) - 1);
-            if (row.Index >= first && row.Index <= first + visible - 1) return;
+            var pos = RowPos(row);
+            if (pos >= first && pos <= first + visible - 1) return;
             // La fila movida se ha salido de la pantalla: se desplaza LO JUSTO para verla,
             // sin EnsureVisible, que ignora el cambio mientras el ListView está bloqueado.
-            var destino = row.Index < first ? row.Index : row.Index - visible + 1;
+            var destino = pos < first ? pos : pos - visible + 1;
             ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1), position.RowHeight);
         }
         catch { }
@@ -2138,7 +2268,7 @@ public sealed partial class MainForm
         try
         {
             if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; return; }
-            var height = rowHeight > 0 ? rowHeight : _list.Items[0].Bounds.Height;
+            var height = rowHeight > 0 ? rowHeight : _list.GetItemRect(0).Height;
             if (height <= 0) height = _list.Font.Height + 4;
             height = Math.Max(1, height);
 
@@ -2177,12 +2307,13 @@ public sealed partial class MainForm
         var byId = new Dictionary<Guid, TransferItem>(_items.Count);
         foreach (var item in _items) byId[item.Id] = item;
 
-        var remove = new List<ListViewItem>();
+        var remove = new List<RowPlan>();
         var keepFolders = new HashSet<Guid>();
-        foreach (ListViewItem row in _list.Items)
+        foreach (var entry in _plan)
         {
-            if (row.Tag is not TransferItem item || item.Kind == ItemKind.Folder) continue;
-            if (IsFinished(item)) { remove.Add(row); continue; }
+            var item = entry.Item;
+            if (item.Kind == ItemKind.Folder) continue;
+            if (IsFinished(item)) { remove.Add(entry); continue; }
 
             // Este archivo sigue pendiente: todas las carpetas por encima de él se quedan.
             var parent = item.ParentId;
@@ -2195,21 +2326,19 @@ public sealed partial class MainForm
         }
         if (remove.Count == 0) return;
 
-        foreach (ListViewItem row in _list.Items)
+        foreach (var entry in _plan)
         {
-            if (row.Tag is not TransferItem folder || folder.Kind != ItemKind.Folder) continue;
+            var folder = entry.Item;
+            if (folder.Kind != ItemKind.Folder) continue;
             if (keepFolders.Contains(folder.Id)) continue;
             // Una carpeta vacía no depende de sus hijos: sigue su propio estado.
             if (ChildCount(folder) == 0 && !IsFinished(folder)) continue;
-            remove.Add(row);
+            remove.Add(entry);
         }
 
         // ═══ MUCHAS FILAS DE GOLPE: SE REHACE, NO SE QUITAN UNA A UNA ═══
-        // Quitar una fila obliga a Windows a buscarla por su posición, así que quitar mil
-        // de una lista de ciento treinta mil son ciento treinta MILLONES de pasos. Esto es
-        // lo que hacía que saltarse unos cuantos miles de archivos repetidos tardara una
-        // eternidad «sin copiar nada». A partir de doscientas, sale mucho más barato
-        // rehacer la lista entera —y eso ya va con freno: como mucho una vez por segundo—.
+        // A partir de doscientas, sale mucho más barato rehacer la lista entera —y eso ya va
+        // con freno: como mucho una vez por segundo—.
         if (remove.Count > 200)
         {
             _repaintPending = true;
@@ -2220,31 +2349,25 @@ public sealed partial class MainForm
         _list.BeginUpdate();
         try
         {
-            // De atrás hacia delante y por posición: así no hay que buscar ninguna fila.
-            var fuera = new HashSet<ListViewItem>(remove);
-            for (var index = _list.Items.Count - 1; index >= 0; index--)
-            {
-                var row = _list.Items[index];
-                if (fuera.Contains(row)) _list.Items.RemoveAt(index);
-            }
+            // De atrás hacia delante y por posición.
+            var fuera = new HashSet<RowPlan>(remove);
+            for (var index = _plan.Count - 1; index >= 0; index--)
+                if (fuera.Contains(_plan[index])) RemoveVirtualRowAt(index);
 
             // Al retirar los archivos ya copiados puede quedarse una cabecera de carpeta sin
             // nada debajo (su tramo se ha vaciado). Se quita de abajo arriba, que así caen
             // también las carpetas que solo contenían a esa.
-            for (var index = _list.Items.Count - 1; index >= 0; index--)
+            for (var index = _plan.Count - 1; index >= 0; index--)
             {
-                if (_list.Items[index].Tag is not TransferItem folder) continue;
+                var folder = _plan[index].Item;
                 if (folder.Kind != ItemKind.Folder || ChildCount(folder) == 0) continue;
-                var next = index + 1 < _list.Items.Count
-                    ? _list.Items[index + 1].Tag as TransferItem
-                    : null;
-                if (next is null || next.Depth <= folder.Depth) _list.Items.RemoveAt(index);
+                var next = index + 1 < _plan.Count ? _plan[index + 1].Item : null;
+                if (next is null || next.Depth <= folder.Depth) RemoveVirtualRowAt(index);
             }
 
             // Tras eliminar filas, reconstruir el índice por elemento (una carpeta puede
-            // tener varias cabeceras) y el plan antes de devolver el scroll a su ancla.
+            // tener varias cabeceras) antes de devolver el scroll a su ancla.
             RebuildRowLookup();
-            ReindexPlan();
             RestoreScroll(scrollPosition, keepVisible: null, preserveTopItem: true);
         }
         finally { _list.EndUpdate(); }
@@ -2256,30 +2379,11 @@ public sealed partial class MainForm
         UpdateScrollCover();
     }
 
-    /// <summary>Reconstruye el índice de la primera fila de cada elemento que sigue visible.</summary>
+    /// <summary>Reconstruye el índice de la primera fila de cada elemento que sigue en la lista.</summary>
     private void RebuildRowLookup()
     {
-        if (_list is null) return;
         _rows.Clear();
-        foreach (ListViewItem row in _list.Items)
-            if (row.Tag is TransferItem item && !_rows.ContainsKey(item.Id)) _rows[item.Id] = row;
-    }
-
-    /// <summary>
-    /// Vuelve a numerar las filas del plan después de quitar algunas. Las filas que ya no
-    /// están se quedan con Index = -1 y nadie las mira.
-    /// </summary>
-    private void ReindexPlan()
-    {
-        if (_list is null) return;
-        foreach (var entry in _planOf.Values) entry.Index = -1;
-        _plan.Clear();
-        foreach (ListViewItem row in _list.Items)
-        {
-            if (!_planOf.TryGetValue(row, out var entry)) continue;
-            entry.Index = _plan.Count;
-            _plan.Add(entry);
-        }
+        for (var i = 0; i < _plan.Count; i++) _rows.TryAdd(_plan[i].Item.Id, _plan[i]);
     }
 
     /// <summary>Reloj del último repintado completo en la vista «Finalizados».</summary>
@@ -2368,7 +2472,7 @@ public sealed partial class MainForm
         var hasta = _list.Items.Count - 1;
         if (_list.Items.Count > 200)
         {
-            var alto = Math.Max(1, _list.Items[0].Bounds.Height);
+            var alto = Math.Max(1, _list.GetItemRect(0).Height);
             var caben = Math.Max(10, _list.ClientSize.Height / alto);
             desde = Math.Clamp(CurrentTopIndex() - 10, 0, Math.Max(0, _list.Items.Count - 1));
             hasta = Math.Clamp(desde + caben + 20, 0, _list.Items.Count - 1);
@@ -2400,7 +2504,7 @@ public sealed partial class MainForm
             {
                 if (_list.Items[indice].Tag is TransferItem running && running.State == ItemState.Running)
                 {
-                    try { _list.Invalidate(_list.Items[indice].Bounds); } catch { }
+                    try { _list.RedrawItems(indice, indice, false); } catch { }
                 }
             }
             return;
@@ -2432,7 +2536,7 @@ public sealed partial class MainForm
         if (!muchas)
             foreach (var row in dirty)
             {
-                try { _list.Invalidate(row.Bounds); } catch { }
+                RedrawRow(row);
             }
     }
 
@@ -2578,9 +2682,8 @@ public sealed partial class MainForm
     private void ShowSelectedError()
     {
         if (_list is null || _statusLabel is null) return;
-        var withError = _list.SelectedItems.Cast<ListViewItem>()
-            .Select(row => row.Tag as TransferItem)
-            .OfType<TransferItem>()
+        // Desde el plan: con Ctrl+A esto recorría todas las marcadas y creaba una fila de ListView por cada una.
+        var withError = SelectedItems()
             .FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error));
         if (withError is null) return;
         SetStatus($"{withError.Name}: {withError.Error}");
@@ -2856,15 +2959,11 @@ public sealed partial class MainForm
             var top = Math.Clamp(topBefore, 0, _list.Items.Count - 1);
             ScrollToRow(top);
             if (movedId is not { } id) return;
-            var at = -1;
-            for (var index = 0; index < _list.Items.Count; index++)
-            {
-                if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) { at = index; break; }
-            }
+            var at = _plan.FindIndex(entry => entry.Item.Id == id);
             if (at < 0) return;
             // Solo se desplaza si el elemento movido ha salido de la pantalla.
             var first = CurrentTopIndex();
-            var rowHeight = _list.Items[0].Bounds.Height > 0 ? _list.Items[0].Bounds.Height : _list.Font.Height + 4;
+            var rowHeight = _list.GetItemRect(0).Height > 0 ? _list.GetItemRect(0).Height : _list.Font.Height + 4;
             var visibles = Math.Max(1, _list.ClientSize.Height / Math.Max(1, rowHeight) - 1);
             if (at < first) ScrollToRow(at);
             else if (at >= first + visibles) ScrollToRow(at - visibles + 1);
@@ -3165,7 +3264,7 @@ public sealed partial class MainForm
             motor.ForgetItems(_items.Select(item => item.Id).ToList());
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
         RebuildRows();
         UpdateFooter();
         UpdateButtons();
@@ -3252,8 +3351,9 @@ public sealed partial class MainForm
     private void SelectRows(IEnumerable<Guid> ids)
     {
         var set = ids.ToHashSet();
-        foreach (ListViewItem row in _list.Items)
-            if (row.Tag is TransferItem item && set.Contains(item.Id)) row.Selected = true;
+        // Por índice: no hace falta crear las filas para marcarlas.
+        for (var i = 0; i < _plan.Count; i++)
+            if (set.Contains(_plan[i].Item.Id)) _list.SelectedIndices.Add(i);
     }
 
     /// <summary>¿Ha pedido el usuario renombrar? Sin esto, la lista abre la cajita sola.</summary>
@@ -3283,6 +3383,8 @@ public sealed partial class MainForm
         if (string.Equals(item.Name, name, StringComparison.Ordinal)) return;
         var previous = item.Name;
         item.Name = name;
+        // El nombre de la fila se repone al repintar (la fila virtual no se actualiza sola).
+        try { BeginInvoke(new Action(() => { if (!IsDisposed) RebuildRowsPreservingTopItem(); })); } catch { }
         FileLog.Write($"Elemento renombrado en la lista: {item.SourcePath} ({previous}) -> {name}");
         SetStatus($"«{previous}» se llamará «{name}» en el destino (el archivo del disco no se ha tocado).");
     }
@@ -3293,12 +3395,16 @@ public sealed partial class MainForm
     /// </summary>
     private void BeginRenameSelected()
     {
-        if (_list is null || _list.SelectedItems.Count == 0) return;
+        if (_list is null || _list.SelectedIndices.Count == 0) return;
         // Editable también con la copia en marcha: el nombre visible de la lista no afecta
         // a la transferencia que ya está en curso (el motor trabaja sobre su instantánea).
         _renameRequested = true;
         _list.LabelEdit = true;
-        _list.SelectedItems[0].BeginEdit();
+        // En modo virtual no hay ListViewItem.BeginEdit (la fila no sabe su índice): se pide la
+        // edición al control por el índice real de la fila seleccionada.
+        var p = _list.SelectedIndices.Cast<int>().First();
+        try { _list.EnsureVisible(p); } catch { }
+        SendMessage(_list.Handle, LVM_EDITLABEL, new IntPtr(p), IntPtr.Zero);
     }
 
     /// <summary>
@@ -3341,7 +3447,7 @@ public sealed partial class MainForm
     {
         if (e.KeyCode == Keys.A && e.Control)
         {
-            foreach (ListViewItem row in _list.Items) row.Selected = true;
+            SelectAllRows();
             e.Handled = true;
         }
         else if (e.KeyCode == Keys.Delete)
@@ -3397,10 +3503,10 @@ public sealed partial class MainForm
     private void ListMouseDown(object? sender, MouseEventArgs e)
     {
         var info = _list.HitTest(e.Location);
-        if (e.Button == MouseButtons.Right && info.Item is not null && !info.Item.Selected)
+        if (e.Button == MouseButtons.Right && info.Item is not null && !IsRowSelected(info.Item))
         {
-            _list.SelectedItems.Clear();
-            info.Item.Selected = true;
+            _list.SelectedIndices.Clear();
+            SelectRow(info.Item);
         }
         // Clic en la flecha de una carpeta: se pliega o despliega ESE TRAMO, no todos. La
         // zona sensible tiene en cuenta la sangría del nivel, igual que la pinta
@@ -3409,7 +3515,7 @@ public sealed partial class MainForm
             && _planOf.TryGetValue(info.Item, out var entry) && entry.Header)
         {
             var indent = Math.Clamp(entry.Depth, 0, 12) * 18;
-            var left = _list.Items[info.Item.Index].Bounds.Left + 8 + indent;
+            var left = _list.GetItemRect(RowPos(info.Item)).Left + 8 + indent;
             if (e.X >= left - 2 && e.X <= left + 16)
             {
                 ToggleBlock(entry);
@@ -3420,15 +3526,15 @@ public sealed partial class MainForm
 
     private void ListDoubleClick(object? sender, EventArgs e)
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is not TransferItem item) return;
         OpenItem(item);
     }
 
     private void OpenSelected()
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is TransferItem item) OpenItem(item);
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is TransferItem item) OpenItem(item);
     }
 
     private void OpenItem(TransferItem item)
@@ -3458,8 +3564,8 @@ public sealed partial class MainForm
 
     private void OpenSelectedFolder()
     {
-        if (_list.SelectedItems.Count != 1) return;
-        if (_list.SelectedItems[0].Tag is not TransferItem item) return;
+        if (_list.SelectedIndices.Count != 1) return;
+        if (SelectedRows()[0].Tag is not TransferItem item) return;
         var folder = Directory.Exists(item.SourcePath) ? item.SourcePath : Path.GetDirectoryName(item.SourcePath);
         if (!string.IsNullOrEmpty(folder)) OpenFolder(folder);
     }
@@ -4559,12 +4665,13 @@ public sealed partial class MainForm
         // Se busca el ancla: la primera fila de archivo (o de carpeta plegada o vacía) que
         // hay a partir del punto donde se soltó. Las cabeceras de carpeta no valen como
         // ancla porque no ocupan sitio propio: se dibujan delante de sus archivos.
-        var rows = _list.Items.Cast<ListViewItem>().Select(row => row.Tag).OfType<TransferItem>().ToList();
+        var rows = _plan.Select(entry => entry.Item).ToList();
         int dropIndex;
         if (targetRow is not null)
         {
-            dropIndex = targetRow.Index;
-            if (point.Y >= targetRow.Bounds.Top + targetRow.Bounds.Height / 2) dropIndex++;
+            dropIndex = RowPos(targetRow);
+            var targetBox = _list.GetItemRect(RowPos(targetRow));
+            if (point.Y >= targetBox.Top + targetBox.Height / 2) dropIndex++;
         }
         else
         {
@@ -4572,7 +4679,7 @@ public sealed partial class MainForm
             // para mandarlo al final. Antes no pasaba nada y parecía que el arrastre
             // estuviera roto.
             var last = _list.Items.Count > 0 ? _list.Items[^1] : null;
-            dropIndex = last is not null && point.Y > last.Bounds.Bottom ? rows.Count : 0;
+            dropIndex = last is not null && point.Y > _list.GetItemRect(_list.Items.Count - 1).Bottom ? rows.Count : 0;
         }
 
         // La fila sobre la que se suelta marca el sitio. Ahora la lista es un árbol de
@@ -4600,9 +4707,9 @@ public sealed partial class MainForm
         RebuildRows(sources[0].Id);
         foreach (var (source, index) in sources.Select((item, index) => (item, index)))
         {
-            if (!_rows.TryGetValue(source.Id, out var row)) continue;
-            row.Selected = true;
-            if (index == 0) row.Focused = true;
+            if (!TryRowFor(source.Id, out var row)) continue;
+            SelectRow(row);
+            if (index == 0) FocusRow(row);
         }
         try { _list.Focus(); } catch { }
         ApplyOrderToEngine();
@@ -5115,6 +5222,10 @@ public sealed partial class MainForm
     private const int LVM_FIRST = 0x1000;
     private const int LVM_SCROLL = LVM_FIRST + 20;
     private const int LVM_GETTOPINDEX = LVM_FIRST + 39;
+    private const int LVM_SETITEMSTATE = LVM_FIRST + 43;
+    private const int LVM_EDITLABEL = LVM_FIRST + 118;
+    private const int LVIS_FOCUSED = 0x0001;
+    private const int LVIS_SELECTED = 0x0002;
     private int _listFrozen;
 
     /// <summary>
@@ -6665,7 +6776,7 @@ public sealed partial class MainForm
         var report = new StringBuilder();
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
 
         TransferItem Make(string name, long size, Guid? parent = null, int depth = 0) => new()
         {
@@ -6746,28 +6857,28 @@ public sealed partial class MainForm
         child1.State = ItemState.Completed;
         _queueView = QueueView.Queued;
         RebuildRows();
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: un archivo ya copiado sigue en la lista «En cola».");
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente no aparece en la lista «En cola».");
 
         _queueView = QueueView.Finished;
         RebuildRows();
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: el archivo copiado no aparece en «Finalizados».");
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo pendiente aparece en «Finalizados».");
 
         // Lo que NO se copió (fallo o saltado) va a «Errores», nunca a «Finalizados».
         child2.State = ItemState.Failed;
         RebuildRows();
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo con error aparece en «Finalizados».");
         _queueView = QueueView.Errors;
         RebuildRows();
-        if (!_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child2)))
+        if (!_vrows.Any(row => ReferenceEquals(row.Tag, child2)))
             report.AppendLine("FALLO: un archivo con error no aparece en «Errores».");
-        if (_list.Items.Cast<ListViewItem>().Any(row => ReferenceEquals(row.Tag, child1)))
+        if (_vrows.Any(row => ReferenceEquals(row.Tag, child1)))
             report.AppendLine("FALLO: un archivo copiado aparece en «Errores».");
 
         child1.State = ItemState.Pending;
@@ -6808,13 +6919,13 @@ public sealed partial class MainForm
         var padreOtro = otherChild.ParentId;
         MoveBlockBefore(otherChild, child2.Id);
         RebuildRows();
-        var filas = _list.Items.Cast<ListViewItem>()
+        var filas = _vrows
             .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
         if (otherChild.ParentId != padreOtro || otherChild.RelativePath != rutaOtro)
             report.AppendLine("FALLO: mover un archivo de otra carpeta le cambió la raíz o el destino.");
         // Las CABECERAS de carpeta se repiten a propósito (un tramo, una cabecera); los
         // ARCHIVOS no pueden salir dos veces.
-        var archivos = _list.Items.Cast<ListViewItem>()
+        var archivos = _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is not null && ChildCount(dato) == 0)
             .Select(dato => dato!.Name).ToList();
@@ -6832,7 +6943,7 @@ public sealed partial class MainForm
         // Y LA CARPETA SE PARTE EN TRAMOS: «Carpeta», luego «Otra» con el archivo que se
         // ha colado y luego «Carpeta (continuación)» con lo que quedaba. El rótulo se mira
         // en el TEXTO de la fila (el nombre del elemento sigue siendo «Carpeta» a secas).
-        var rotulos = _list.Items.Cast<ListViewItem>().Select(row => row.Text).ToList();
+        var rotulos = _vrows.Select(row => row.Text).ToList();
         var cabeceras = filas.Count(name => name.StartsWith("Carpeta", StringComparison.Ordinal));
         if (cabeceras < 2 || !rotulos.Any(text => text.Contains("(continuación)", StringComparison.Ordinal)))
             report.AppendLine("FALLO: la carpeta no se partió en tramos con «(continuación)»: "
@@ -6841,7 +6952,7 @@ public sealed partial class MainForm
         // Y EL MOTOR COPIA EN EL ORDEN QUE SE VE, exactamente.
         var copiaria = InVisualOrder(_items.Where(item => item.Kind == ItemKind.File))
             .Select(item => item.Name).ToList();
-        var seVen = _list.Items.Cast<ListViewItem>()
+        var seVen = _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is { Kind: ItemKind.File })
             .Select(dato => dato!.Name)
@@ -6852,7 +6963,7 @@ public sealed partial class MainForm
 
         // PLEGAR Y DESPLEGAR NO MUEVE NADA. Es la prueba que de verdad importa: la lista
         // tiene que quedar EXACTAMENTE igual después de diez vueltas.
-        List<string> ArchivosVisibles() => _list.Items.Cast<ListViewItem>()
+        List<string> ArchivosVisibles() => _vrows
             .Select(row => row.Tag as TransferItem)
             .Where(dato => dato is not null && ChildCount(dato) == 0)
             .Select(dato => dato!.Name).ToList();
@@ -6862,7 +6973,7 @@ public sealed partial class MainForm
         {
             folder.IsExpanded = false;
             RebuildRows();
-            var plegada = _list.Items.Cast<ListViewItem>()
+            var plegada = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
             // Plegada se queda su cabecera (una por tramo) y NINGUNO de sus archivos.
             if (!plegada.Any(name => name.StartsWith("Carpeta", StringComparison.Ordinal))
@@ -6894,7 +7005,7 @@ public sealed partial class MainForm
 
         _items.Clear();
         _rows.Clear();
-        _list.Items.Clear();
+        ResetVirtualRows();
         return report.Length == 0
             ? "OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos."
             : report.ToString();
@@ -7061,7 +7172,7 @@ public sealed partial class MainForm
 
             _items.Clear();
             _rows.Clear();
-            _list.Items.Clear();
+            ResetVirtualRows();
 
             if (!string.IsNullOrWhiteSpace(snapshot.Destination))
                 _destination.Text = snapshot.Destination;

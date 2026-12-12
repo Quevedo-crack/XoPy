@@ -1827,7 +1827,7 @@ public sealed partial class MainForm
     {
         var before = _highlightChain.Count;
         var hadRoute = false;
-        foreach (var entry in _planOf.Values)
+        foreach (var entry in _plan)
         {
             if (entry.RouteMask != 0 || entry.OnRoute || entry.SameBlock) hadRoute = true;
             entry.RouteMask = 0;
@@ -1841,12 +1841,13 @@ public sealed partial class MainForm
         // SOLO CON UNA FILA MARCADA. Resaltar la rama sirve para contestar a «¿de dónde
         // sale este archivo?»; con media lista seleccionada no contesta nada. Con cero o
         // con varias filas marcadas, no se resalta ninguna rama.
-        if (_list is null || _list.SelectedItems.Count != 1)
+        if (_list is null || _list.SelectedIndices.Count != 1)
         {
             if (before > 0 || hadRoute) _list?.Invalidate();
             return;
         }
-        if (!_planOf.TryGetValue(_list.SelectedItems[0], out var target) || target.Index < 0)
+        var marcada = SelectedRows();
+        if (marcada.Count != 1 || !_planOf.TryGetValue(marcada[0], out var target) || target.Index < 0)
         {
             if (before > 0 || hadRoute) _list.Invalidate();
             return;
@@ -2039,7 +2040,7 @@ public sealed partial class MainForm
     private void ListDrawSubItem(object? sender, DrawListViewSubItemEventArgs e)
     {
         if (e.Item is null) return;
-        var selected = e.Item.Selected;
+        var selected = IsRowSelected(e.Item);
         // RUTA COMPLETA DEL ARCHIVO MARCADO. Las carpetas de las que cuelga el archivo
         // seleccionado se pintan con un fondo a medio camino entre la fila normal y la fila
         // marcada, y con su propia banda (más estrecha) a la izquierda. Así la vista sube
@@ -2389,7 +2390,7 @@ public sealed partial class MainForm
             for (var index = 0; index < _list.Columns.Count; index++) columns += _list.Columns[index].Width;
             var cover = Math.Max(width + 4, _list.ClientSize.Width - columns);
             var headerHeight = _list.Items.Count > 0
-                ? Math.Max(1, _list.Items[0].Bounds.Top)
+                ? Math.Max(1, _list.GetItemRect(0).Top)
                 : _list.ClientSize.Height;
             var bounds = new Rectangle(local.X + _list.ClientSize.Width - cover,
                 local.Y, cover, headerHeight);
@@ -2436,15 +2437,16 @@ public sealed partial class MainForm
         // todas no cuesta nada; con el tope de 400, en una lista larga la ruta más larga
         // quedaba fuera de la cuenta y la columna se quedaba corta justo donde hacía
         // falta. «Que se vea entera siempre que sea posible» era esto.
-        var rows = _list.Items.Count;
+        // Se recorre el PLAN, no las filas del ListView: en modo virtual leer una fila la crea,
+        // y con 137.000 archivos eso eran 137.000 objetos solo para medir el texto más largo.
         var nombreLargo = string.Empty;
         var sangriaLarga = 0;
         var subLarga = string.Empty;
         var tamanoLargo = string.Empty;
         var estadoLargo = string.Empty;
-        for (var index = 0; index < rows; index++)
+        foreach (var planRow in _plan)
         {
-            if (_list.Items[index].Tag is not TransferItem item) continue;
+            var item = planRow.Item;
 
             var nombre = item.Name;
             if (item.ParentId is null && _settings.ShowFullPath)

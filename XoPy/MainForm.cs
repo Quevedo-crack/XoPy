@@ -47,7 +47,7 @@ public sealed partial class MainForm : Form
 
     /// <summary>La cuenta de la última copia terminada: cuántos sí y cuántos no.</summary>
     private string _lastSummary = string.Empty;
-    private readonly Dictionary<Guid, ListViewItem> _rows = new();
+    private readonly Dictionary<Guid, RowPlan> _rows = new();
     private readonly List<Task> _scanTasks = new();
     // UN MOTOR POR LISTA DE COPIA. Cada lista del panel TRABAJOS tiene el suyo, se crea
     // la primera vez que hace falta y se queda con ella. Esto es lo que hace que TODO lo
@@ -2170,6 +2170,12 @@ public sealed partial class MainForm : Form
         _list.KeyDown += ListKeyDown;
         _list.DoubleClick += ListDoubleClick;
         _list.AfterLabelEdit += ListAfterLabelEdit;
+        // MODO VIRTUAL: el ListView pide cada fila por su índice (solo las visibles). Con 137.000
+        // archivos ya no se crea ni se inserta un ListViewItem por fila: la ventana no se bloquea.
+        _list.VirtualMode = true;
+        _list.RetrieveVirtualItem += (_, e) => e.Item = e.ItemIndex >= 0 && e.ItemIndex < _plan.Count
+            ? RowOf(_plan[e.ItemIndex])
+            : new ListViewItem(string.Empty);
         _list.BeforeLabelEdit += (_, e) => { if (!_renameRequested) e.CancelEdit = true; };
         _list.MouseDown += ListMouseDown;
         _list.ItemDrag += ListItemDrag;
@@ -2179,6 +2185,7 @@ public sealed partial class MainForm : Form
         _list.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(_list.Handle);
         _list.SelectedIndexChanged += (_, _) =>
         {
+            if (_selectionSilence) return;
             UpdateButtons();
             ShowSelectedError();
             UpdateHighlightChain();
@@ -2651,16 +2658,16 @@ public sealed partial class MainForm : Form
             report.Add("inicial=" + string.Join(",", initial));
             if (initial.Count != 3) { report.Add("error=se esperaban 3 archivos"); ok = false; }
 
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
             var firstItem = _items.FirstOrDefault(item => item.Kind == ItemKind.File);
-            if (firstItem is not null && _rows.TryGetValue(firstItem.Id, out var firstRow)) firstRow.Selected = true;
+            if (firstItem is not null && TryRowFor(firstItem.Id, out var firstRow)) SelectRow(firstRow);
             MoveSelected(1);
-            var listOrder = _list.Items.Cast<ListViewItem>()
+            var listOrder = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
             report.Add("lista_tras_mover=" + string.Join(",", listOrder));
             report.Add("visual_tras_mover=" + string.Join(",", _visualOrder.Select(id => _items.First(i => i.Id == id).Name)));
             // Lo que importa es el orden VISUAL (lo que copia la cola), no _items.
-            var afterMove = _list.Items.Cast<ListViewItem>()
+            var afterMove = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
                 .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)).ToList();
             report.Add("tras_mover=" + string.Join(",", afterMove));
@@ -2672,7 +2679,7 @@ public sealed partial class MainForm : Form
             }
 
             SortAllFilesBySize(invert: true);
-            var afterSort = _list.Items.Cast<ListViewItem>()
+            var afterSort = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
                 .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)).ToList();
             report.Add("tras_ordenar=" + string.Join(",", afterSort));
@@ -2692,7 +2699,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { pesada, Path.Combine(folder, "archivo1.bin") },
                 askDestination: false));
             SortAllFilesBySize(invert: true);
-            var conCarpeta = _list.Items.Cast<ListViewItem>()
+            var conCarpeta = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
                 .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)).ToList();
             report.Add("tamano_cruzando_carpetas=" + string.Join(",", conCarpeta));
@@ -2719,19 +2726,19 @@ public sealed partial class MainForm : Form
                 Path.Combine(rootA, "a1.bin"), Path.Combine(rootA, "a2.bin"), Path.Combine(rootB, "b1.bin")
             }, askDestination: false));
 
-            var mixed = _list.Items.Cast<ListViewItem>().Select(row => row.Tag as TransferItem).OfType<TransferItem>().ToList();
+            var mixed = _vrows.Select(row => row.Tag as TransferItem).OfType<TransferItem>().ToList();
             report.Add("planas=" + string.Join(",", mixed.Select(item => item.Name)));
             if (mixed.Count != 3) { report.Add("error=la lista plana debía tener 3 filas"); ok = false; }
 
             // b1 (de otra raíz) debe poder subir por encima de a1 y a2.
             var b1 = mixed.FirstOrDefault(item => item.Name == "b1.bin");
-            if (b1 is not null && _rows.TryGetValue(b1.Id, out var b1Row))
+            if (b1 is not null && TryRowFor(b1.Id, out var b1Row))
             {
-                _list.SelectedItems.Clear();
-                b1Row.Selected = true;
+                _list.SelectedIndices.Clear();
+                SelectRow(b1Row);
                 MoveSelected(-1);
                 MoveSelected(-1);
-                var order = _list.Items.Cast<ListViewItem>().Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
+                var order = _vrows.Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
                 report.Add("tras_mover_cruzado=" + string.Join(",", order));
                 if (order.FirstOrDefault() != "b1.bin")
                 { report.Add("error=no se pudo reordenar un archivo de otra raíz"); ok = false; }
@@ -2772,26 +2779,26 @@ public sealed partial class MainForm : Form
             {
                 Path.Combine(rootA, "a1.bin"), Path.Combine(rootB, "b1.bin"), Path.Combine(rootA, "a2.bin")
             }, askDestination: false));
-            var rowsNow = _list.Items.Cast<ListViewItem>().Select(row => row.Tag as TransferItem)
+            var rowsNow = _vrows.Select(row => row.Tag as TransferItem)
                 .OfType<TransferItem>().ToList();
             var last = rowsNow.LastOrDefault();
-            if (last is not null && _rows.TryGetValue(last.Id, out var lastRow))
+            if (last is not null && TryRowFor(last.Id, out var lastRow))
             {
-                _list.SelectedItems.Clear();
-                lastRow.Selected = true;
-                var beforeOrder = _list.Items.Cast<ListViewItem>()
+                _list.SelectedIndices.Clear();
+                SelectRow(lastRow);
+                var beforeOrder = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
                 _upButton.PerformClick();
-                var afterUp = _list.Items.Cast<ListViewItem>()
+                var afterUp = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
                 report.Add("boton_arriba=" + string.Join(",", beforeOrder) + " -> " + string.Join(",", afterUp));
                 if (afterUp.SequenceEqual(beforeOrder))
                 { report.Add("error=el boton subir no movio nada"); ok = false; }
-                _list.SelectedItems.Clear();
-                _rows.TryGetValue(last.Id, out var againRow);
-                if (againRow is not null) againRow.Selected = true;
+                _list.SelectedIndices.Clear();
+                TryRowFor(last.Id, out var againRow);
+                if (againRow is not null) SelectRow(againRow);
                 _downButton.PerformClick();
-                var afterDown = _list.Items.Cast<ListViewItem>()
+                var afterDown = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
                 report.Add("boton_abajo=" + string.Join(",", afterDown));
                 if (afterDown.SequenceEqual(afterUp))
@@ -2808,7 +2815,7 @@ public sealed partial class MainForm : Form
                 askDestination: false));
             {
                 var beforeEdit = _items.Count(item => item.Kind == ItemKind.File);
-                var victim = _list.Items.Cast<ListViewItem>().Select(row => row.Tag as TransferItem)
+                var victim = _vrows.Select(row => row.Tag as TransferItem)
                     .OfType<TransferItem>().FirstOrDefault();
                 if (victim is not null) RemoveItems(new[] { victim });
                 var afterRemove = _items.Count(item => item.Kind == ItemKind.File);
@@ -2862,7 +2869,7 @@ public sealed partial class MainForm : Form
                     ok = false;
                 }
                 var beforeQueueAnchor = VisibleAnchorId();
-                var beforeQueueOrder = _list.Items.Cast<ListViewItem>()
+                var beforeQueueOrder = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
                 var completedAbove = _list.Items[5].Tag as TransferItem;
                 if (completedAbove is null || beforeQueueAnchor is null)
@@ -2874,7 +2881,7 @@ public sealed partial class MainForm : Form
                 {
                     completedAbove.State = ItemState.Completed;
                     SyncRows();
-                    var afterQueueOrder = _list.Items.Cast<ListViewItem>()
+                    var afterQueueOrder = _vrows
                         .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
                     var expectedQueueOrder = beforeQueueOrder.Where(id => id != completedAbove.Id).ToList();
                     var anchorStable = VisibleAnchorId() == beforeQueueAnchor;
@@ -2889,7 +2896,7 @@ public sealed partial class MainForm : Form
                 SetQueueView(QueueView.Finished);
                 ScrollToRow(60);
                 var beforeFinishedAnchor = VisibleAnchorId();
-                var beforeFinishedOrder = _list.Items.Cast<ListViewItem>()
+                var beforeFinishedOrder = _vrows
                     .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
                 var toggled = _list.Items[5].Tag as TransferItem;
                 if (toggled is null || beforeFinishedAnchor is null)
@@ -2902,14 +2909,14 @@ public sealed partial class MainForm : Form
                     toggled.State = ItemState.Pending;
                     SyncRows();
                     var removedAnchorStable = VisibleAnchorId() == beforeFinishedAnchor;
-                    var afterRemovalOrder = _list.Items.Cast<ListViewItem>()
+                    var afterRemovalOrder = _vrows
                         .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
                     var removedOrderStable = afterRemovalOrder.SequenceEqual(beforeFinishedOrder.Where(id => id != toggled.Id));
 
                     toggled.State = ItemState.Completed;
                     SyncRows();
                     var insertedAnchorStable = VisibleAnchorId() == beforeFinishedAnchor;
-                    var afterInsertionOrder = _list.Items.Cast<ListViewItem>()
+                    var afterInsertionOrder = _vrows
                         .Select(row => (row.Tag as TransferItem)?.Id).OfType<Guid>().ToList();
                     var insertedOrderStable = afterInsertionOrder.SequenceEqual(beforeFinishedOrder);
                     report.Add($"scroll_finalizados_salida={removedAnchorStable},orden={removedOrderStable};entrada={insertedAnchorStable},orden={insertedOrderStable}");
@@ -3124,9 +3131,11 @@ public sealed partial class MainForm : Form
                 });
             _items.Add(largeFolder);
             _items.AddRange(largeItems);
+            var respuestaClock = Stopwatch.StartNew();
             RebuildRows();
-            _list.SelectedItems.Clear();
-            if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) largeFolderRow.Selected = true;
+            var respuestaMs = respuestaClock.ElapsedMilliseconds;
+            _list.SelectedIndices.Clear();
+            if (TryRowFor(largeFolder.Id, out var largeFolderRow)) SelectRow(largeFolderRow);
             var largeSortClock = Stopwatch.StartNew();
             SortAllFilesBySize(invert: true);
             largeSortClock.Stop();
@@ -3134,18 +3143,98 @@ public sealed partial class MainForm : Form
             var largeOrderOk = _visualOrder.Count == scaleFiles + 1
                                && _visualOrder.Take(scaleFiles).SequenceEqual(expectedLargeOrder)
                                && _visualOrder[^1] == largeFolder.Id;
-            var compactRows = _list.Items.Count <= 2000;
-            var selectionKept = _list.SelectedItems.Cast<ListViewItem>()
+            // Criterio de respuesta: repintar los 137.399 archivos (plegados) no puede tardar más de 1,5 s.
+            var compactRows = respuestaMs <= 1500;
+            var selectionKept = SelectedRows().Cast<ListViewItem>()
                 .Any(row => row.Tag is TransferItem selected && selected.Id == largeFolder.Id);
-            report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept}");
+            report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept},repintado_ms:{respuestaMs}");
             if (!largeOrderOk || !compactRows || !selectionKept)
             {
                 report.Add("error=la lista grande perdió elementos, estabilidad, selección o respuesta de la ventana");
                 ok = false;
             }
+            // Carpeta DESPLEGADA con 137.399 archivos: repintar solo debe crear las filas visibles.
+            largeFolder.IsExpanded = true;
+            var expandClock = Stopwatch.StartNew();
+            RebuildRows();
+            var expandMs = expandClock.ElapsedMilliseconds;
+            var creadasTrasDesplegar = _planOf.Count;
+            report.Add($"desplegada_ms={expandMs},filas_creadas={creadasTrasDesplegar},filas_plan={_plan.Count}");
+            if (_filaStack is not null)
+                report.Add("pila_fila2000=" + string.Join(" > ", _filaStack.Split('\n').Skip(1).Take(14).Select(line => line.Trim().Replace("   ", " ")).Select(line => line.Length > 150 ? line[..150] : line)));
+            if (creadasTrasDesplegar > 300)
+            {
+                report.Add($"error=al desplegar 137.399 archivos se crearon {creadasTrasDesplegar} filas (solo deben crearse las visibles)");
+                ok = false;
+            }
+            if (expandMs > 3000)
+            {
+                report.Add($"error=desplegar la carpeta grande tardó {expandMs} ms (la ventana se bloquea)");
+                ok = false;
+            }
+            // Mover y seleccionar DENTRO de la carpeta enorme ya desplegada.
+            var kMedio = _plan.Count / 2;
+            var movido = _plan[kMedio].Item;
+            _list.SelectedIndices.Clear();
+            SelectRow(RowOf(_plan[kMedio]));
+            var moverClock = Stopwatch.StartNew();
+            MoveSelected(-1);
+            var moverMs = moverClock.ElapsedMilliseconds;
+            var trasMover = _plan.FindIndex(entry => ReferenceEquals(entry.Item, movido));
+            report.Add($"mover_en_grande_ms={moverMs},antes={kMedio},despues={trasMover}");
+            if (trasMover != kMedio - 1)
+            {
+                report.Add("error=mover un archivo dentro de la carpeta grande no lo subió una posición");
+                ok = false;
+            }
+            _list.SelectedIndices.Clear();
+            var filasAntesCtrlA = _planOf.Count;
+            var todoClock = Stopwatch.StartNew();
+            SelectAllRows();
+            var todoMs = todoClock.ElapsedMilliseconds;
+            var marcadas = _list.SelectedIndices.Count;
+            report.Add($"ctrl_a_ms={todoMs},marcadas={marcadas},filas_plan={_plan.Count},filas_antes={filasAntesCtrlA},filas_creadas={_planOf.Count}");
+            if (marcadas != _plan.Count)
+            {
+                report.Add("error=Ctrl+A no marcó todas las filas de la carpeta grande");
+                ok = false;
+            }
+            if (_planOf.Count > 1000)
+            {
+                report.Add($"error=Ctrl+A creó {_planOf.Count} filas de ListView (solo deben crearse las visibles)");
+                ok = false;
+            }
+            if (todoMs > 3000)
+            {
+                report.Add($"error=Ctrl+A tardó {todoMs} ms con 137.399 archivos");
+                ok = false;
+            }
+            // Quitar tres filas de la carpeta enorme: deben salir de la lista sin crear filas en masa.
+            _list.SelectedIndices.Clear();
+            var quitar = new[] { 10, 11, 12 }.Select(i => _plan[i].Item).ToList();
+            foreach (var index in new[] { 10, 11, 12 }) _list.SelectedIndices.Add(index);
+            var antesQuitar = _items.Count;
+            var filasAntesQuitar = _planOf.Count;
+            var quitarClock = Stopwatch.StartNew();
+            RemoveSelected();
+            var quitarMs = quitarClock.ElapsedMilliseconds;
+            var salieron = quitar.Count(item => !_items.Contains(item));
+            report.Add($"quitar_grande_ms={quitarMs},quitadas={antesQuitar - _items.Count},salieron={salieron}/3,filas_creadas_quitar={_planOf.Count - filasAntesQuitar}");
+            if (salieron != 3)
+            {
+                report.Add("error=al quitar tres filas de la carpeta grande no salieron de la lista");
+                ok = false;
+            }
+            if (_planOf.Count - filasAntesQuitar > 1000)
+            {
+                report.Add("error=quitar en la carpeta grande creó filas de más");
+                ok = false;
+            }
+            _list.SelectedIndices.Clear();
+            largeFolder.IsExpanded = false;
             _items.Clear();
             _visualOrder.Clear();
-            _list.Items.Clear();
+            ResetVirtualRows();
             _rows.Clear();
             _plan.Clear();
             _planOf.Clear();
@@ -3266,7 +3355,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { carpeta, otra }, askDestination: false));
             ExpandAll(true);
 
-            List<string> Visibles() => _list.Items.Cast<ListViewItem>()
+            List<string> Visibles() => _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?")
                 .Where(name => name.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -3276,10 +3365,10 @@ public sealed partial class MainForm : Form
             // Se sube el ÚLTIMO archivo tres posiciones: un orden que no es el natural.
             var ultimo = _items.FirstOrDefault(item => item.Kind != ItemKind.Folder
                 && string.Equals(item.Name, antes.LastOrDefault(), StringComparison.Ordinal));
-            if (ultimo is not null && _rows.TryGetValue(ultimo.Id, out var filaUltimo))
+            if (ultimo is not null && TryRowFor(ultimo.Id, out var filaUltimo))
             {
-                _list.SelectedItems.Clear();
-                filaUltimo.Selected = true;
+                _list.SelectedIndices.Clear();
+                SelectRow(filaUltimo);
                 for (var i = 0; i < 3; i++) MoveSelected(-1);
             }
             var editado = Visibles();
@@ -3324,10 +3413,10 @@ public sealed partial class MainForm : Form
             ExpandAll(true);
             var hijoSub = _items.FirstOrDefault(item => item.ParentId is not null && item.Kind != ItemKind.Folder
                 && item.SourcePath.Contains("dentro", StringComparison.OrdinalIgnoreCase));
-            if (hijoSub is not null && _rows.TryGetValue(hijoSub.Id, out var filaSub))
+            if (hijoSub is not null && TryRowFor(hijoSub.Id, out var filaSub))
             {
-                _list.SelectedItems.Clear();
-                filaSub.Selected = true;
+                _list.SelectedIndices.Clear();
+                SelectRow(filaSub);
                 UpdateHighlightChain();
                 var esperados = new HashSet<Guid> { hijoSub.Id };
                 var subiendo = hijoSub;
@@ -3387,12 +3476,12 @@ public sealed partial class MainForm : Form
                     $"en la fila del archivo se pintan {deMas} líneas de niveles de más afuera");
             }
             // Con varias filas marcadas no se resalta ninguna rama (era puro ruido azul).
-            _list.SelectedItems.Clear();
-            foreach (ListViewItem fila in _list.Items) fila.Selected = true;
+            _list.SelectedIndices.Clear();
+            foreach (ListViewItem fila in _vrows) SelectRow(fila);
             UpdateHighlightChain();
             report.Add("resaltado_con_seleccion_multiple=" + _highlightChain.Count);
             Check(_highlightChain.Count == 0, "con varias filas marcadas se sigue resaltando la rama");
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
 
             // ══════════ LOTE 2.7.2 nº 2: «carpeta 1 (continuación)» ═══════════════════
             // La carpeta se parte en TRAMOS: carpeta 1 con sus archivos, carpeta 2 con los
@@ -3414,7 +3503,7 @@ public sealed partial class MainForm : Form
             RebuildRows();
 
             var tramosGrupo = BlockCount(raizGrupo.Id);
-            var textos = _list.Items.Cast<ListViewItem>().Select(fila => fila.Text).ToList();
+            var textos = _vrows.Select(fila => fila.Text).ToList();
             report.Add($"tramos_carpeta1={tramosGrupo},continuacion="
                 + textos.Count(texto => texto.Contains("(continuación)", StringComparison.Ordinal)));
             Check(tramosGrupo >= 2, "la carpeta no se parte en tramos al colar un archivo de otra carpeta en medio");
@@ -3431,8 +3520,8 @@ public sealed partial class MainForm : Form
                 : _plan.FirstOrDefault(row => !row.Header && row.Item.Id == archivoContinuacion.Id);
             if (archivoContinuacion is not null && filaContinuacion is not null && estaEnContinuacion)
             {
-                _list.SelectedItems.Clear();
-                if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) row.Selected = true;
+                _list.SelectedIndices.Clear();
+                if (TryRowFor(archivoContinuacion.Id, out var row)) SelectRow(row);
                 UpdateHighlightChain();
                 var inicioGrupo = BlockAt(raizGrupo.Id, 0);
                 var continuaGrupo = BlockAt(raizGrupo.Id, 1);
@@ -3447,9 +3536,9 @@ public sealed partial class MainForm : Form
             {
                 Check(false, "no se encontró el archivo del segundo tramo de la carpeta");
             }
-            _list.SelectedItems.Clear();
+            _list.SelectedIndices.Clear();
 
-            List<string> ArchivosALaVista() => _list.Items.Cast<ListViewItem>()
+            List<string> ArchivosALaVista() => _vrows
                 .Select(fila => fila.Tag as TransferItem)
                 .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
                 .Select(dato => dato!.Name).ToList();
@@ -3503,7 +3592,7 @@ public sealed partial class MainForm : Form
             WaitForQueueTask(AddPathsAsync(new[] { grandes }, askDestination: false));
             ExpandAll(true);
             SortAllFilesBySize(invert: true);
-            var porTamano = _list.Items.Cast<ListViewItem>()
+            var porTamano = _vrows
                 .Select(fila => fila.Tag as TransferItem)
                 .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
                 .Select(dato => dato!.SizeBytes).ToList();
@@ -3512,7 +3601,7 @@ public sealed partial class MainForm : Form
             Check(bienOrdenado, "ordenar por tamaño (los más grandes primero) no ordena la lista");
             // Y el clic en la cabecera «Tamaño» hace lo mismo, invirtiendo al segundo clic.
             ListColumnClick(null, new ColumnClickEventArgs(2));
-            var trasClic = _list.Items.Cast<ListViewItem>()
+            var trasClic = _vrows
                 .Select(fila => fila.Tag as TransferItem)
                 .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
                 .Select(dato => dato!.SizeBytes).ToList();
@@ -4346,7 +4435,7 @@ public sealed partial class MainForm : Form
         EsperarHasta(() => _items.Count(i => i.Kind != ItemKind.Folder) >= 2000, 60000);
         RebuildRows();
         var archivosEnCola = _items.Count(i => i.Kind != ItemKind.Folder && ViewOf(i) == QueueView.Queued);
-        var filasArchivo = _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem t && t.Kind != ItemKind.Folder);
+        var filasArchivo = _vrows.Count(row => row.Tag is TransferItem t && t.Kind != ItemKind.Folder);
         var plegadas = _items.Count(i => i.Kind == ItemKind.Folder && !i.IsExpanded);
         report.Add($"cola293_archivos={archivosEnCola},filas_archivo={filasArchivo},carpetas_plegadas={plegadas},total_elementos={_items.Count}");
         Check(filasArchivo >= 2000, $"«En cola» no enseña los archivos: {filasArchivo} filas de archivo para {archivosEnCola} en cola (carpetas plegadas: {plegadas})");
@@ -4549,10 +4638,10 @@ public sealed partial class MainForm : Form
                 .GroupBy(i => i.State).Select(g => $"{g.Key}:{g.Count()}")));
             var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i)
                 && string.Equals(i.DestinationRoot ?? dA, dA, StringComparison.OrdinalIgnoreCase));
-            if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
+            if (pendiente is not null && TryRowFor(pendiente.Id, out var fila))
             {
-                _list.SelectedItems.Clear();
-                fila.Selected = true;
+                _list.SelectedIndices.Clear();
+                SelectRow(fila);
                 SendSelectionTo(dC);
             }
             var enviadoAC = pendiente is not null && string.Equals(pendiente.DestinationRoot, dC, StringComparison.OrdinalIgnoreCase);
@@ -4735,7 +4824,7 @@ public sealed partial class MainForm : Form
             RebuildRows();
             EsperarHasta(() => false, 300);
             var columna = _list.Columns[1];
-            var fila = _list.Items.Cast<ListViewItem>().FirstOrDefault(r => ReferenceEquals(r.Tag, item));
+            var fila = _vrows.FirstOrDefault(r => ReferenceEquals(r.Tag, item));
             var textoFila = fila is null ? "(sin fila)" : fila.SubItems[1].Text;
             report.Add($"destino292_propio={propioB},columna={columna.Text},ancho={columna.Width},fila={textoFila}");
             Check(propioB, "«Añadir» con la copia en marcha y otro destino no guardó ese destino en el elemento");
@@ -5959,7 +6048,7 @@ public sealed partial class MainForm : Form
             if (fila >= 0 && fila < _list.Items.Count)
             {
                 _list.SelectedIndices.Clear();
-                _list.Items[fila].Selected = true;
+                SelectRow(_list.Items[fila]);
                 MoveSelectedToEdge(top: true);
                 // El motor aplica el nuevo orden un poco después de pulsar (no siempre en 200 ms):
                 // se espera hasta 3 s a que suba a la cabeza, o a que ya haya empezado.
@@ -6077,7 +6166,7 @@ public sealed partial class MainForm : Form
         if (filaArchivo >= 0 && filaArchivo < _list.Items.Count)
         {
             _list.SelectedIndices.Clear();
-            _list.Items[filaArchivo].Selected = true;
+            SelectRow(_list.Items[filaArchivo]);
             UpdateHighlightChain();
             Pump(120);
             var cabeceras = SameBlockHeaderCount();
@@ -6397,7 +6486,7 @@ public sealed partial class MainForm : Form
         Check(mayorSalto <= 1,
             $"un solo toque movió el archivo {mayorSalto} filas de golpe (tienen que ser una, o cero al llegar arriba)");
         Check(saltos.Any(salto => salto == 1), "la flecha de subir no movió el archivo ni una sola fila");
-        var seleccionadoTrasMover = _list.SelectedItems.Cast<ListViewItem>()
+        var seleccionadoTrasMover = SelectedRows().Cast<ListViewItem>()
             .Any(row => (row.Tag as TransferItem)?.Id == suelto!.Id);
         var enfocadoTrasMover = (_list.FocusedItem?.Tag as TransferItem)?.Id == suelto!.Id;
         report.Add($"fila_movida_seleccionada={seleccionadoTrasMover},enfocada={enfocadoTrasMover}");
@@ -6725,7 +6814,7 @@ public sealed partial class MainForm : Form
             var arribaAntes = CurrentTopIndex();
             var fila = Math.Min(arribaAntes + 3, _list.Items.Count - 2);
             _list.SelectedIndices.Clear();
-            _list.Items[fila].Selected = true;
+            SelectRow(_list.Items[fila]);
             MoveSelected(1);
             Pump(200);
             var arribaDespues = CurrentTopIndex();
@@ -7077,7 +7166,7 @@ public sealed partial class MainForm : Form
             SetQueueView(vista);
             RebuildRows();   // SetQueueView se sale de largo si ya se estaba en esa vista
             Pump(60);
-            return _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem item && item.Kind == ItemKind.File);
+            return _vrows.Count(row => row.Tag is TransferItem item && item.Kind == ItemKind.File);
         }
 
         var enFinalizados = FilasEn(QueueView.Finished);
@@ -7253,7 +7342,7 @@ public sealed partial class MainForm : Form
             // Se marca una fila que se vea y se mueve una posición hacia abajo.
             var fila = Math.Min(arribaAntes + 2, _list.Items.Count - 2);
             _list.SelectedIndices.Clear();
-            _list.Items[fila].Selected = true;
+            SelectRow(_list.Items[fila]);
             MoveSelected(1);
             Pump(200);
             var arribaDespues = CurrentTopIndex();
@@ -7616,7 +7705,7 @@ public sealed partial class MainForm : Form
         List<string> Snapshot()
         {
             var rows = new List<string>(_list.Items.Count);
-            foreach (ListViewItem row in _list.Items)
+            foreach (ListViewItem row in _vrows)
             {
                 var id = (row.Tag as TransferItem)?.Id.ToString("N") ?? "-";
                 var expanded = _planOf.TryGetValue(row, out var entry) && entry.Expanded;

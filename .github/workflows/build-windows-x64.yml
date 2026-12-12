@@ -368,9 +368,21 @@ jobs:
         run: |
           $report = Join-Path $env:TEMP 'xopy-queue-refresh.txt'
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $startupLog = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
+          Remove-Item $startupLog -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', $report) -PassThru
           if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'La prueba de estabilidad de la cola no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de estabilidad de la cola no dejó informe' }
+          if (-not (Test-Path $report)) {
+            # Diagnóstico: código de salida y final del registro de arranque, en la anotación del job.
+            $cola = if (Test-Path $startupLog) { (Get-Content $startupLog -Tail 25) -join ' | ' } else { 'sin startup.log' }
+            $cola = ($cola -replace '%','%25' -replace '\r','' -replace '\n','%0A')
+            Write-Host "::error title=Cola sin informe::codigo_salida=$($process.ExitCode) registro=$cola"
+            throw 'La prueba de estabilidad de la cola no dejó informe'
+          }
           $lines = Get-Content $report
           $lines | ForEach-Object { Write-Host $_ }
           $detail = ($lines -join ' | ') -replace '%','%25' -replace '\r','' -replace '\n','%0A'
@@ -392,6 +404,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-repeticion.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de repetición no dejó informe' }
@@ -408,6 +424,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-arreglos.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
           # Límite de 25 min: la prueba de arreglos crece con cada prueba nueva (copias grandes y esperas).
           # Con 600 000 ms se cortaba sin dejar informe (runs 47713031854 y 48078002064).
@@ -441,6 +461,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-mixta.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-mixta', $report) -PassThru
           if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de operación mixta no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de operación mixta no dejó informe' }
@@ -459,6 +483,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-cola-viva.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cola-viva', $report) -PassThru
           if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'La prueba de cola viva no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de cola viva no dejó informe' }
@@ -476,6 +504,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-desplegar.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-desplegar', $report) -PassThru
           if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de despliegue no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de despliegue no dejó informe' }
@@ -493,6 +525,10 @@ jobs:
           $report = Join-Path $env:TEMP 'xopy-cancelar.txt'
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cancelar', $report) -PassThru
           if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba de cancelación no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de cancelación no dejó informe' }
