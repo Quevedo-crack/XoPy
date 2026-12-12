@@ -151,6 +151,11 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 2.8.8
+
+- Versión **2.8.8** en el ejecutable, el instalador y los metadatos (`2.8.8.0`).
+- **En curso:** la lista para carpetas muy grandes (sin bloquear la ventana y sin límite de tamaño) todavía no está terminada en esta versión.
+
 ## Novedades de la versión 2.8.7
 
 - **La desinstalación no deja restos de XoPy.** Además de la carpeta del programa, el menú «Enviar a», el inicio automático y los menús del Explorador, ahora se borran las claves que XoPy escribe mientras funciona (`HKCU\Software\XoPy`, con la marca de copiador predeterminado) y las de los menús contextuales de versiones anteriores, aunque nunca se hubiera abierto la versión nueva. Los datos de `%LocalAppData%\XoPy` también se eliminan.
