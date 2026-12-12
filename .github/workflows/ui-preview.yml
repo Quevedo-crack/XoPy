@@ -397,6 +397,10 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', 'C:\xopytest\cola.txt') -PassThru
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'La prueba de la cola no terminó' }
           Get-Content C:\xopytest\cola.txt
@@ -415,6 +419,10 @@ jobs:
         run: |
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
           $report = 'C:\xopytest\repeticion.txt'
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
           Get-Content $report
@@ -432,6 +440,10 @@ jobs:
         run: |
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
           $report = 'C:\xopytest\arreglos.txt'
+          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-arreglos', $report) -PassThru
           if (-not $process.WaitForExit(780000)) { $process.Kill(); throw 'La prueba de los arreglos no terminó' }
           if (Test-Path $report) { Get-Content $report }
