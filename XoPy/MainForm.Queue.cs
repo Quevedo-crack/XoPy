@@ -1605,7 +1605,19 @@ public sealed partial class MainForm
     private void FocusRow(ListViewItem row)
     {
         var p = RowPos(row);
-        if (p < 0) return;
+        if (p < 0 || _list is null || !_list.IsHandleCreated) return;
+        // Foco de verdad, por mensaje: solo se cambia el bit «enfocado» (no la selección).
+        // LVITEM: mask(0), iItem(4), iSubItem(8), state(12), stateMask(16); el resto a cero.
+        var buffer = Marshal.AllocHGlobal(96);
+        try
+        {
+            for (var offset = 0; offset < 96; offset += 4) Marshal.WriteInt32(buffer, offset, 0);
+            Marshal.WriteInt32(buffer, 12, LVIS_FOCUSED);
+            Marshal.WriteInt32(buffer, 16, LVIS_FOCUSED);
+            SendMessage(_list.Handle, LVM_SETITEMSTATE, new IntPtr(p), buffer);
+        }
+        catch { }
+        finally { Marshal.FreeHGlobal(buffer); }
         try { _list.EnsureVisible(p); } catch { }
     }
 
@@ -5221,6 +5233,8 @@ public sealed partial class MainForm
     private const int LVM_FIRST = 0x1000;
     private const int LVM_SCROLL = LVM_FIRST + 20;
     private const int LVM_GETTOPINDEX = LVM_FIRST + 39;
+    private const int LVM_SETITEMSTATE = LVM_FIRST + 43;
+    private const int LVIS_FOCUSED = 0x0001;
     private int _listFrozen;
 
     /// <summary>
