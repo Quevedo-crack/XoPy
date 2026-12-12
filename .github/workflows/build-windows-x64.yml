@@ -372,9 +372,17 @@ jobs:
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
+          $startupLog = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
+          Remove-Item $startupLog -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', $report) -PassThru
           if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'La prueba de estabilidad de la cola no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de estabilidad de la cola no dejó informe' }
+          if (-not (Test-Path $report)) {
+            # Diagnóstico: código de salida y final del registro de arranque, en la anotación del job.
+            $cola = if (Test-Path $startupLog) { (Get-Content $startupLog -Tail 25) -join ' | ' } else { 'sin startup.log' }
+            $cola = ($cola -replace '%','%25' -replace '\r','' -replace '\n','%0A')
+            Write-Host "::error title=Cola sin informe::codigo_salida=$($process.ExitCode) registro=$cola"
+            throw 'La prueba de estabilidad de la cola no dejó informe'
+          }
           $lines = Get-Content $report
           $lines | ForEach-Object { Write-Host $_ }
           $detail = ($lines -join ' | ') -replace '%','%25' -replace '\r','' -replace '\n','%0A'
