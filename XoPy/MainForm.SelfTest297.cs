@@ -159,12 +159,7 @@ public sealed partial class MainForm
             var hasta = Environment.TickCount64 + ms;
             while (Environment.TickCount64 < hasta) { Application.DoEvents(); Thread.Sleep(10); }
         }
-        int FilaDe(Guid id)
-        {
-            for (var index = 0; index < _list.Items.Count; index++)
-                if (_list.Items[index].Tag is TransferItem candidate && candidate.Id == id) return index;
-            return -1;
-        }
+        int FilaDe(Guid id) => _plan.FindIndex(entry => entry.Item.Id == id);
 
         var lista = (TransferList?)null;
         try

@@ -1827,7 +1827,7 @@ public sealed partial class MainForm
     {
         var before = _highlightChain.Count;
         var hadRoute = false;
-        foreach (var entry in _planOf.Values)
+        foreach (var entry in _plan)
         {
             if (entry.RouteMask != 0 || entry.OnRoute || entry.SameBlock) hadRoute = true;
             entry.RouteMask = 0;

@@ -47,7 +47,7 @@ public sealed partial class MainForm : Form
 
     /// <summary>La cuenta de la última copia terminada: cuántos sí y cuántos no.</summary>
     private string _lastSummary = string.Empty;
-    private readonly Dictionary<Guid, ListViewItem> _rows = new();
+    private readonly Dictionary<Guid, RowPlan> _rows = new();
     private readonly List<Task> _scanTasks = new();
     // UN MOTOR POR LISTA DE COPIA. Cada lista del panel TRABAJOS tiene el suyo, se crea
     // la primera vez que hace falta y se queda con ella. Esto es lo que hace que TODO lo
@@ -2173,8 +2173,8 @@ public sealed partial class MainForm : Form
         // MODO VIRTUAL: el ListView pide cada fila por su índice (solo las visibles). Con 137.000
         // archivos ya no se crea ni se inserta un ListViewItem por fila: la ventana no se bloquea.
         _list.VirtualMode = true;
-        _list.RetrieveVirtualItem += (_, e) => e.Item = e.ItemIndex >= 0 && e.ItemIndex < _vrows.Count
-            ? _vrows[e.ItemIndex]
+        _list.RetrieveVirtualItem += (_, e) => e.Item = e.ItemIndex >= 0 && e.ItemIndex < _plan.Count
+            ? RowOf(_plan[e.ItemIndex])
             : new ListViewItem(string.Empty);
         _list.BeforeLabelEdit += (_, e) => { if (!_renameRequested) e.CancelEdit = true; };
         _list.MouseDown += ListMouseDown;
@@ -2660,7 +2660,7 @@ public sealed partial class MainForm : Form
 
             _list.SelectedIndices.Clear();
             var firstItem = _items.FirstOrDefault(item => item.Kind == ItemKind.File);
-            if (firstItem is not null && _rows.TryGetValue(firstItem.Id, out var firstRow)) SelectRow(firstRow);
+            if (firstItem is not null && TryRowFor(firstItem.Id, out var firstRow)) SelectRow(firstRow);
             MoveSelected(1);
             var listOrder = _vrows
                 .Select(row => (row.Tag as TransferItem)?.Name ?? "?").ToList();
@@ -2732,7 +2732,7 @@ public sealed partial class MainForm : Form
 
             // b1 (de otra raíz) debe poder subir por encima de a1 y a2.
             var b1 = mixed.FirstOrDefault(item => item.Name == "b1.bin");
-            if (b1 is not null && _rows.TryGetValue(b1.Id, out var b1Row))
+            if (b1 is not null && TryRowFor(b1.Id, out var b1Row))
             {
                 _list.SelectedIndices.Clear();
                 SelectRow(b1Row);
@@ -2782,7 +2782,7 @@ public sealed partial class MainForm : Form
             var rowsNow = _vrows.Select(row => row.Tag as TransferItem)
                 .OfType<TransferItem>().ToList();
             var last = rowsNow.LastOrDefault();
-            if (last is not null && _rows.TryGetValue(last.Id, out var lastRow))
+            if (last is not null && TryRowFor(last.Id, out var lastRow))
             {
                 _list.SelectedIndices.Clear();
                 SelectRow(lastRow);
@@ -2795,7 +2795,7 @@ public sealed partial class MainForm : Form
                 if (afterUp.SequenceEqual(beforeOrder))
                 { report.Add("error=el boton subir no movio nada"); ok = false; }
                 _list.SelectedIndices.Clear();
-                _rows.TryGetValue(last.Id, out var againRow);
+                TryRowFor(last.Id, out var againRow);
                 if (againRow is not null) SelectRow(againRow);
                 _downButton.PerformClick();
                 var afterDown = _vrows
@@ -3131,9 +3131,11 @@ public sealed partial class MainForm : Form
                 });
             _items.Add(largeFolder);
             _items.AddRange(largeItems);
+            var respuestaClock = Stopwatch.StartNew();
             RebuildRows();
+            var respuestaMs = respuestaClock.ElapsedMilliseconds;
             _list.SelectedIndices.Clear();
-            if (_rows.TryGetValue(largeFolder.Id, out var largeFolderRow)) SelectRow(largeFolderRow);
+            if (TryRowFor(largeFolder.Id, out var largeFolderRow)) SelectRow(largeFolderRow);
             var largeSortClock = Stopwatch.StartNew();
             SortAllFilesBySize(invert: true);
             largeSortClock.Stop();
@@ -3141,10 +3143,11 @@ public sealed partial class MainForm : Form
             var largeOrderOk = _visualOrder.Count == scaleFiles + 1
                                && _visualOrder.Take(scaleFiles).SequenceEqual(expectedLargeOrder)
                                && _visualOrder[^1] == largeFolder.Id;
-            var compactRows = _list.Items.Count <= 2000;
+            // Criterio de respuesta: repintar los 137.399 archivos (plegados) no puede tardar más de 1,5 s.
+            var compactRows = respuestaMs <= 1500;
             var selectionKept = SelectedRows().Cast<ListViewItem>()
                 .Any(row => row.Tag is TransferItem selected && selected.Id == largeFolder.Id);
-            report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept}");
+            report.Add($"orden_escala={scaleFiles},ms:{largeSortClock.ElapsedMilliseconds},orden:{largeOrderOk},filas_visibles:{_list.Items.Count},selección:{selectionKept},repintado_ms:{respuestaMs}");
             if (!largeOrderOk || !compactRows || !selectionKept)
             {
                 report.Add("error=la lista grande perdió elementos, estabilidad, selección o respuesta de la ventana");
@@ -3283,7 +3286,7 @@ public sealed partial class MainForm : Form
             // Se sube el ÚLTIMO archivo tres posiciones: un orden que no es el natural.
             var ultimo = _items.FirstOrDefault(item => item.Kind != ItemKind.Folder
                 && string.Equals(item.Name, antes.LastOrDefault(), StringComparison.Ordinal));
-            if (ultimo is not null && _rows.TryGetValue(ultimo.Id, out var filaUltimo))
+            if (ultimo is not null && TryRowFor(ultimo.Id, out var filaUltimo))
             {
                 _list.SelectedIndices.Clear();
                 SelectRow(filaUltimo);
@@ -3331,7 +3334,7 @@ public sealed partial class MainForm : Form
             ExpandAll(true);
             var hijoSub = _items.FirstOrDefault(item => item.ParentId is not null && item.Kind != ItemKind.Folder
                 && item.SourcePath.Contains("dentro", StringComparison.OrdinalIgnoreCase));
-            if (hijoSub is not null && _rows.TryGetValue(hijoSub.Id, out var filaSub))
+            if (hijoSub is not null && TryRowFor(hijoSub.Id, out var filaSub))
             {
                 _list.SelectedIndices.Clear();
                 SelectRow(filaSub);
@@ -3439,7 +3442,7 @@ public sealed partial class MainForm : Form
             if (archivoContinuacion is not null && filaContinuacion is not null && estaEnContinuacion)
             {
                 _list.SelectedIndices.Clear();
-                if (_rows.TryGetValue(archivoContinuacion.Id, out var row)) SelectRow(row);
+                if (TryRowFor(archivoContinuacion.Id, out var row)) SelectRow(row);
                 UpdateHighlightChain();
                 var inicioGrupo = BlockAt(raizGrupo.Id, 0);
                 var continuaGrupo = BlockAt(raizGrupo.Id, 1);
@@ -4556,7 +4559,7 @@ public sealed partial class MainForm : Form
                 .GroupBy(i => i.State).Select(g => $"{g.Key}:{g.Count()}")));
             var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i)
                 && string.Equals(i.DestinationRoot ?? dA, dA, StringComparison.OrdinalIgnoreCase));
-            if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
+            if (pendiente is not null && TryRowFor(pendiente.Id, out var fila))
             {
                 _list.SelectedIndices.Clear();
                 SelectRow(fila);
