@@ -2437,15 +2437,16 @@ public sealed partial class MainForm
         // todas no cuesta nada; con el tope de 400, en una lista larga la ruta más larga
         // quedaba fuera de la cuenta y la columna se quedaba corta justo donde hacía
         // falta. «Que se vea entera siempre que sea posible» era esto.
-        var rows = _list.Items.Count;
+        // Se recorre el PLAN, no las filas del ListView: en modo virtual leer una fila la crea,
+        // y con 137.000 archivos eso eran 137.000 objetos solo para medir el texto más largo.
         var nombreLargo = string.Empty;
         var sangriaLarga = 0;
         var subLarga = string.Empty;
         var tamanoLargo = string.Empty;
         var estadoLargo = string.Empty;
-        for (var index = 0; index < rows; index++)
+        foreach (var planRow in _plan)
         {
-            if (_list.Items[index].Tag is not TransferItem item) continue;
+            var item = planRow.Item;
 
             var nombre = item.Name;
             if (item.ParentId is null && _settings.ShowFullPath)
