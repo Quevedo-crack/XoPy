@@ -3188,11 +3188,12 @@ public sealed partial class MainForm : Form
                 ok = false;
             }
             _list.SelectedIndices.Clear();
+            var filasAntesCtrlA = _planOf.Count;
             var todoClock = Stopwatch.StartNew();
             SelectAllRows();
             var todoMs = todoClock.ElapsedMilliseconds;
             var marcadas = _list.SelectedIndices.Count;
-            report.Add($"ctrl_a_ms={todoMs},marcadas={marcadas},filas_plan={_plan.Count},filas_creadas={_planOf.Count}");
+            report.Add($"ctrl_a_ms={todoMs},marcadas={marcadas},filas_plan={_plan.Count},filas_antes={filasAntesCtrlA},filas_creadas={_planOf.Count}");
             if (marcadas != _plan.Count)
             {
                 report.Add("error=Ctrl+A no marcó todas las filas de la carpeta grande");

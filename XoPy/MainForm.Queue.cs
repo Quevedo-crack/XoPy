@@ -2682,9 +2682,8 @@ public sealed partial class MainForm
     private void ShowSelectedError()
     {
         if (_list is null || _statusLabel is null) return;
-        var withError = SelectedRows().Cast<ListViewItem>()
-            .Select(row => row.Tag as TransferItem)
-            .OfType<TransferItem>()
+        // Desde el plan: con Ctrl+A esto recorría todas las marcadas y creaba una fila de ListView por cada una.
+        var withError = SelectedItems()
             .FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Error));
         if (withError is null) return;
         SetStatus($"{withError.Name}: {withError.Error}");
