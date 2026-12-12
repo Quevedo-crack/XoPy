@@ -3172,6 +3172,38 @@ public sealed partial class MainForm : Form
                 report.Add($"error=desplegar la carpeta grande tardó {expandMs} ms (la ventana se bloquea)");
                 ok = false;
             }
+            // Mover y seleccionar DENTRO de la carpeta enorme ya desplegada.
+            var kMedio = _plan.Count / 2;
+            var movido = _plan[kMedio].Item;
+            _list.SelectedIndices.Clear();
+            SelectRow(RowOf(_plan[kMedio]));
+            var moverClock = Stopwatch.StartNew();
+            MoveSelected(-1);
+            var moverMs = moverClock.ElapsedMilliseconds;
+            var trasMover = _plan.FindIndex(entry => ReferenceEquals(entry.Item, movido));
+            report.Add($"mover_en_grande_ms={moverMs},antes={kMedio},despues={trasMover}");
+            if (trasMover != kMedio - 1)
+            {
+                report.Add("error=mover un archivo dentro de la carpeta grande no lo subió una posición");
+                ok = false;
+            }
+            _list.SelectedIndices.Clear();
+            var todoClock = Stopwatch.StartNew();
+            SelectAllRows();
+            var todoMs = todoClock.ElapsedMilliseconds;
+            var marcadas = _list.SelectedIndices.Count;
+            report.Add($"ctrl_a_ms={todoMs},marcadas={marcadas},filas_plan={_plan.Count},filas_creadas={_planOf.Count}");
+            if (marcadas != _plan.Count)
+            {
+                report.Add("error=Ctrl+A no marcó todas las filas de la carpeta grande");
+                ok = false;
+            }
+            if (todoMs > 3000)
+            {
+                report.Add($"error=Ctrl+A tardó {todoMs} ms con 137.399 archivos");
+                ok = false;
+            }
+            _list.SelectedIndices.Clear();
             largeFolder.IsExpanded = false;
             _items.Clear();
             _visualOrder.Clear();
