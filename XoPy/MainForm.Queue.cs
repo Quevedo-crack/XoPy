@@ -1597,11 +1597,16 @@ public sealed partial class MainForm
         return p >= 0 && _list.SelectedIndices.Contains(p);
     }
 
+    /// <summary>
+    /// Deja la fila a la vista (y lista para el foco del teclado). En modo virtual no se puede
+    /// asignar «FocusedItem» a una fila: las filas son objetos temporales. Antes esta función
+    /// se llamaba a sí misma (FocusRow(_list.Items[p])) y desbordaba la pila.
+    /// </summary>
     private void FocusRow(ListViewItem row)
     {
         var p = RowPos(row);
         if (p < 0) return;
-        try { FocusRow(_list.Items[p]); } catch { }
+        try { _list.EnsureVisible(p); } catch { }
     }
 
     private void RedrawRow(ListViewItem row)
