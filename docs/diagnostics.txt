@@ -1,5 +1,5 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 26 ms).
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 28 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
@@ -9,26 +9,76 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:04.06
+Time Elapsed 00:00:05.05
 FILE: carpeta (1 bytes)
+FILE: dest-rbcopy (1 bytes)
+FILE: dest3 (1 bytes)
+FILE: dest4 (1 bytes)
+FILE: dest5 (1 bytes)
 FILE: destino (1 bytes)
-FILE: advanced.png (32828 bytes)
-FILE: compacta.png (11463 bytes)
+FILE: destino2 (1 bytes)
+FILE: jerarquia (1 bytes)
+FILE: misma (1 bytes)
+FILE: perf (1 bytes)
+FILE: perf-destino (1 bytes)
+FILE: advanced.png (35712 bytes)
+FILE: compacta.png (13917 bytes)
 FILE: conflict.png (16574 bytes)
-FILE: copiatest.txt (46 bytes)
+FILE: conflictotest.txt (70 bytes)
+FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
-FILE: history.png (31168 bytes)
+FILE: grande.bin (25165824 bytes)
+FILE: history.png (31791 bytes)
 FILE: informe.pdf (10242 bytes)
+FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (8845 bytes)
-FILE: menu-menu.png (26594 bytes)
-FILE: options.png (54176 bytes)
-FILE: shot.png (32048 bytes)
+FILE: menu-menu.png (26421 bytes)
+FILE: mismacarpeta.txt (59 bytes)
+FILE: movetest.txt (88 bytes)
+FILE: options.png (56791 bytes)
+FILE: pequeno.bin (300000 bytes)
+FILE: perf.txt (173 bytes)
+FILE: rbcopy.bin (200002 bytes)
+FILE: reanudartest.txt (136 bytes)
+FILE: robocopytest.txt (49 bytes)
+FILE: shot.png (38035 bytes)
+FILE: verify.png (32843 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
 --- C:\xopytest\copiatest.txt
-archivo_copiado=False
-carpeta_copiada=False
+archivo_copiado=True
+carpeta_copiada=True
+tamano_copiado=10242
+hash_igual=True
+--- C:\xopytest\movetest.txt
+movido=True
+origen_eliminado=True
+carpeta_movida=True
+carpeta_origen_eliminada=True
+--- C:\xopytest\conflictotest.txt
+tamano=20482
+hash_igual=True
+solo_lectura=False
+omitido_tamano=50
+--- C:\xopytest\jerarquiatest.txt
+anidado_dest1=True
+anidado_dest2=True
+vacia_dest1=True
+plano_dest1=False
+archivo_suelto=True
+checksums=1
+--- C:\xopytest\reanudartest.txt
+final=True
+temporal=0
+hash_igual=True
+reanudo_de_verdad=True
+descarto_trozo_pequeno=True
+pequeno_final=True
+opcion_reanudar=True
+--- C:\xopytest\robocopytest.txt
+robocopy_copiado=True
+robocopy_hash_igual=True
 --- startup.log (últimas 80 líneas)
 MF3. ApplyCompactView
 MF3. ApplyCompactView done
@@ -58,9 +108,11 @@ MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
 MF-OnShown end (UI lista)
 MF-OnShown HandleExternalAsync(startup) start
-MF16. CaptureScreenshot start
-MF16. Capturas guardadas con modo compact
-MF16. CaptureScreenshot end
+MF17. Arranque con ventana visible
+EnsureWindowVisible arranque
+MinimizeToTray icono_visible=True
+MF-FormClosing: Cancel=False Reason=ApplicationExitCall
+MF-Closed: formulario cerrado
 1. Inicio Main
 2. ApplicationConfiguration.Initialize
 2b. Modo oscuro del sistema
@@ -108,126 +160,14 @@ MF14. ApplyCopierReplacement start
 MF14. ApplyCopierReplacement done
 MF15. InstallShellHookIfNeeded start
 MF15. InstallShellHookIfNeeded done
-MF-OnShown end (UI lista)
-MF-OnShown HandleExternalAsync(startup) start
 --- transfer.log (últimas 120 líneas)
-2026-12-12 20:41:41.528  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:41.562  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:41.616  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:41.620  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:46.203  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
-2026-12-12 20:41:46.209  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:41:46.229  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:46.255  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:46.299  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:46.303  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:41:55.961  Interceptor de Ctrl+V desactivado: 2 arranques sin cierre limpio.
-2026-12-12 20:41:55.983  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:00.396  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:04.640  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:08.512  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:12.351  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:16.922  Arranque: destinos extra=[] guardados=[]
-2026-12-12 20:42:16.949  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:42:16.961  Error al repintar la lista: System.InvalidOperationException: Cannot access the selected items collection when the ListView is in virtual mode.
-   at System.Windows.Forms.ListView.SelectedListViewItemCollection.GetEnumerator()
-   at System.Linq.Enumerable.CastICollectionIterator`1.MoveNext()
-   at System.Linq.Enumerable.IteratorSelectIterator`2.MoveNext()
-   at System.Linq.Enumerable.OfTypeIterator`1.MoveNext()
-   at System.Linq.Enumerable.DistinctByIterator[TSource,TKey](IEnumerable`1 source, Func`2 keySelector, IEqualityComparer`1 comparer)+MoveNext()
-   at System.Collections.Generic.List`1..ctor(IEnumerable`1 collection)
-   at System.Linq.Enumerable.ToList[TSource](IEnumerable`1 source)
-   at XoPy.MainForm.SelectedItems()
-   at XoPy.MainForm.RebuildRowsCore(Nullable`1 keepVisible, Boolean preserveTopItem)
-   at XoPy.MainForm.RebuildRows(Nullable`1 keepVisible, Boolean preserveTopItem)
-2026-12-12 20:42:21.253  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:48:34.358  Sustitución real: se activa el arranque de XoPy con Windows para que Ctrl+V siga pasando por XoPy tras reiniciar.
+2026-12-12 20:48:34.366  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-12 20:48:34.374  Arranque: destinos extra=[] guardados=[]
+2026-12-12 20:48:34.492  Unidad C:\: bus 10.
+2026-12-12 20:48:34.492  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-12 20:48:34.495  Inicio: 1 elementos, destinos=C:\xopytest\misma, verificar=False (Sha256), reanudar=True
+2026-12-12 20:48:34.535  Copia nativa: C:\xopytest\misma\original.txt -> C:\xopytest\misma\original (1).txt
+2026-12-12 20:48:34.537  Fin: 3002 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-12 20:48:35.445  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-12 20:48:48.818  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
