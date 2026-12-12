@@ -151,16 +151,100 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
-## Novedades de la versión 2.8.0
+## Novedades de la versión 2.8.7
+
+- **La desinstalación no deja restos de XoPy.** Además de la carpeta del programa, el menú «Enviar a», el inicio automático y los menús del Explorador, ahora se borran las claves que XoPy escribe mientras funciona (`HKCU\Software\XoPy`, con la marca de copiador predeterminado) y las de los menús contextuales de versiones anteriores, aunque nunca se hubiera abierto la versión nueva. Los datos de `%LocalAppData%\XoPy` también se eliminan.
+- **La lista ya no salta al principio al mover un archivo.** La lista se reconstruye con el dibujo congelado y la posición se restaura por mensaje al control (`LVM_SCROLL`), con el orden manual aplicado. Solo se desplaza si el archivo movido sale de la pantalla. La prueba automática cubre el orden inicial; el orden distinto del inicial aún no tiene prueba automática.
+- **Los elementos quitados de la lista dejan de copiarse.** Quitar un archivo durante una copia lo saca de la cola del motor: si aún no se había abierto, no se abre; si se estaba copiando, se corta.
+- **Carpeta del sistema como destino.** Si el destino es Windows o Archivos de programa, XoPy ofrece «Reiniciar como administrador», «Elegir otra carpeta» o «Cancelar», en vez de fallar archivo a archivo con «Acceso denegado». Además, XoPy arranca con la carpeta del usuario como directorio actual (no `System32`), así una ruta relativa ya no cae en una carpeta del sistema.
+- **Con la copia en pausa, el orden de la lista manda.** Antes, al pausar, XoPy dejaba listos hasta el número de hilos de archivos que se copiaban en cuanto se reanudara; ahora no se toma nada nuevo mientras está en pausa, y reordenar afecta a todo lo que falta por copiar.
+- **«Preparando la transferencia…» solo sale cuando de verdad no hay archivo en curso.** La cabecera toma el archivo que el motor está copiando, también al eliminar elementos de la lista durante la copia.
+- **Aviso de espacio al añadir.** Al añadir archivos o carpetas a cualquier lista (lista nueva, lista en marcha o en pausa), XoPy compara lo que falta por copiar con el espacio libre del destino y avisa si no cabe. Se respeta el ajuste de comprobación de espacio.
+- **El rayo muestra los hilos reales.** Mientras copia, el número del rayo es la cantidad de archivos que se están copiando en ese momento, sumando todas las listas en marcha. Sin copia muestra el valor de Preferencias. Se actualiza cada décima de segundo y el aviso del ratón dice lo mismo.
+- **Sin avisos de UAC.** XoPy tiene una sola instancia ELEVADA en segundo plano, arrancada por la tarea programada `XoPyInicio` (privilegios máximos). Los accesos directos, el menú contextual, «Enviar a» y Ctrl+V no abren otro proceso elevado: entregan sus archivos a esa instancia por una tubería con permisos explícitos. Si la instancia no está abierta, la tarea la arranca sin UAC. Solo como último recurso (si no existe la tarea) se pide UAC una vez.
+- **Bandeja:** «Reiniciar XoPy en segundo plano» reinicia la instancia si se queda bloqueada, y «Cerrar XoPy» la cierra. El instalador y el desinstalador cierran el proceso antes de tocar archivos.
+- **Cortar y subir al principio respeta el orden.** Un corte que esperaba a su copia del mismo archivo se mandaba al final de la cola en cada paso. Ahora el corte no se mueve: se adelanta su copia justo delante, y el orden que pusiste se mantiene.
+- Versión **2.8.7** en el ejecutable, el instalador y los metadatos (`2.8.7.0`).
+
+## Novedades de la versión 2.8.6
+
+- **La misma carpeta o archivo puede estar dos veces en la lista, con destinos distintos.** Si ya está en la lista, XoPy avisa y pregunta si lo añade otra vez (antes lo ignoraba en silencio). El destino que se muestra es el que se escribe en disco.
+- **Añadir no cambia los destinos de lo que ya estaba.** Cada elemento conserva su carpeta, también al añadir con la copia en marcha o en pausa.
+- **Todas las formas de añadir usan la lista:** arrastrar a la ventana, copiar y pegar, «Enviar a» y el botón «Añadir». Copiar, cortar y mover trabajan con lo que haya en la lista.
+- **Prueba automática de 2, 3, 4 y 5 archivos** añadidos por esas vías, con la copia en marcha y en pausa, y del repetido con otro destino.
+- **La carpeta que se muestra es la que se escribe.** Con la copia en marcha, cada archivo enseña la carpeta donde va a parar (la de arranque, o la suya propia si se añadió con otro destino). Antes, al añadir o enviar, la fila podía enseñar una carpeta distinta de la del disco.
+- **«Enviar a» con la copia en marcha** solo cambia los archivos que aún no han empezado; lo que ya se copia o se copió se queda donde estaba y la lista conserva su destino.
+- **La tanda siguiente copia toda la lista pendiente**, aunque haya filas seleccionadas. Antes, si había una fila marcada al terminar la copia, solo se copiaba esa y el resto se quedaba pendiente.
+- **Prueba de arrastre** con la copia en pausa, además de pegar, «Enviar a» y «Añadir».
+- Versión **2.8.6** en el ejecutable, el instalador y los metadatos (`2.8.6.0`).
+
+## Novedades de la versión 2.8.5
+
+- **«Añadir» con la copia en marcha usa el destino elegido.** Con «Otro destino», el archivo va a esa carpeta y no a la de la lista. Cada elemento lleva su destino y su acción (copiar o cortar), y en la misma lista se mezclan orígenes y destinos.
+- **Tras Detener, volver a añadir funciona.** Un archivo que se quedó sin copiar vuelve a la cola al añadirlo otra vez, sin duplicarse. Pegar o arrastrar a la ventana con la lista detenida la reanuda y copia lo nuevo.
+- **Arrastrar y pegar tras Detener.** Antes no hacían nada; ahora se copian (o se cortan, si se eligió cortar).
+- **Cada elemento de la cola conserva su destino.** La columna Destino y la preparación de una tanda usan la carpeta propia del elemento (la que se eligió al añadir o arrastrar), no la de la lista. «Guardar lista» también la guarda, y al abrirla cada elemento vuelve a su carpeta.
+- **Columna «Destino» en la lista.** Cada fila enseña la carpeta donde va ese archivo (la suya si tiene carpeta propia, si no la de la lista). Antes se llamaba «Subcarpeta» y, con la ruta completa (el valor por defecto), se ocultaba en ventanas estrechas.
+- **Volver a añadir un archivo ya copiado.** Si lo añades otra vez, vuelve a la cola y se copia de nuevo. Si el destino ya tiene ese archivo, se aplica la política de conflictos de siempre (preguntar, renombrar, etc.). Solo archivos sueltos: los de dentro de una carpeta copiada se vuelven a añadir eligiendo la carpeta.
+- **Archivos de una carpeta pegada con destino propio.** Si pegas o arrastras una carpeta a una subcarpeta nueva mientras otra copia está en marcha, sus archivos van a esa subcarpeta y no a la carpeta de la lista, aunque el pegado caiga en la tanda siguiente.
+- **Maximizar también en la vista compacta.** El botón de maximizar de Windows funciona en la vista completa y en la compacta.
+- **Versión 2.8.5** en el ejecutable, el instalador y los metadatos (`2.8.5.0`).
+
+## Novedades de la versión 2.8.4
+
+- **Arrastrar con lista abierta: destino y copiar o cortar.** Tras elegir la lista, XoPy pregunta el destino (el mismo de la lista u otro) y después si copiar o cortar. Antes añadía con el destino de la lista y sin preguntar.
+- **Icono de bandeja apagado también durante las copias.** Con el copiador desactivado, el icono de progreso de la bandeja sale en gris; al activarlo vuelve a color.
+- **Devolver una copia parada desde el historial.** Pregunta si quieres la lista tal como quedó (lo copiado en Finalizados, lo que faltaba en Pendientes) o la lista inicial. Solo pregunta en copias detenidas, con pendientes o con errores.
+- **Volver a copiar finalizados.** En el menú de la lista, «Volver a copiar los finalizados seleccionados» pone otra vez en la cola los archivos ya copiados (no con la lista copiando).
+- **El historial nombra los errores.** Una copia con errores guarda qué orígenes fallaron, y el cuadro de devolver los muestra.
+- **Arrastre con la lista copiando.** «Otro destino» abre una lista nueva con ese destino y no cambia la carpeta de la copia en marcha.
+- **USB de uno en uno.** Un disco USB externo (aunque Windows lo marque como fijo) copia con un solo hilo, igual que una memoria extraíble. Un origen USB limita a dos.
+- **Añadir con la copia en marcha pregunta destino y acción.** Con una lista copiando o en pausa, «Añadir» pregunta la lista, el destino (el mismo u otro) y si copiar o cortar, igual que al arrastrar. Cada elemento lleva su propio destino y acción, y una carpeta con destino propio pasa ese destino a sus archivos.
+- **Maximizar con el botón de Windows en la vista completa.** Con la lista visible, el botón maximiza la ventana a toda la pantalla. En la vista reducida el botón de maximizar queda apagado, como antes.
+- **Sin botón de pantalla completa.** Se quita el botón de la barra; para ocupar la pantalla se usa el botón de maximizar de la ventana.
+- **Versión 2.8.4** en el ejecutable, el instalador y los metadatos (`2.8.4.0`).
+
+## Novedades de la versión 2.8.3
+
+**Bandeja apagada, arrastre con cuadro y parada más clara.**
+
+- **Icono apagado.** Mientras el copiador esté desactivado desde la bandeja, el icono de XoPy se ve en gris. Al activarlo vuelve el normal. Las copias en curso siguen mostrando su progreso.
+- **Arrastrar con listas abiertas.** Soltar archivos con alguna lista abierta siempre muestra el cuadro de lista (lista actual o nueva), también con la copia en pausa o sin empezar. Cada opción dice lo que pasa al pulsarla.
+- **Detener deja la lista en Trabajos.** La lista parada se ve con su icono de parada y el botón pasa a «Reanudar». La ventana vuelve al tamaño compacto.
+- **Lo añadido con una copia en marcha va al final**, y cortarlo otra vez no lo sube.
+- **Versión 2.8.3** en el ejecutable, el instalador y los metadatos (`2.8.3.0`).
+
+## Novedades de la versión 2.8.2
+
+**Listas, bandeja y arrastre más coherentes; copia USB y bloqueos corregidos.**
+
+- **Bandeja: «Desactivar».** El menú del icono de la bandeja tiene «Desactivar» (o «Activar», si ya está desactivado). Apaga solo la sustitución del copiador: Ctrl+V vuelve al de Windows. XoPy NO se cierra; «Salir» sigue siendo la única forma de cerrarlo.
+- **Lo añadido va al final.** Los archivos que se añaden a una lista (con una copia en marcha también) entran detrás de lo que ya hay. Antes se metían delante de la primera carpeta y salían arriba del todo. El orden se cambia a mano, como siempre.
+- **Arrastrar pregunta igual que pegar.** Soltar archivos con una copia en marcha muestra el mismo cuadro de lista y destino que al pegar o cortar (misma lista, otro destino, lista nueva…). Lo decide la preferencia «Preguntar qué hacer si ya hay una transferencia en curso».
+- **Un solo cuadro por pegado.** Un mismo Ctrl+V ya no abre dos cuadros idénticos: la misma petición llegada en menos de 3 segundos se descarta.
+- **Ventana de copia en tamaño mínimo.** Al empezar una copia, la ventana se pone en su tamaño mínimo (el que deja ver todos los botones), también si ya estaba delante.
+- **USB en multihilo.** Un destino USB o memoria extraíble copia de uno en uno: varias escrituras a la vez a una memoria flash la hacían más lenta. Un origen extraíble limita a dos.
+- **Menos trabajo en la interfaz al seleccionar y mover.** «Al principio/final», arrastrar para reordenar y la limpieza de carpetas ya no reconstruyen el índice de la lista por cada elemento seleccionado (era cuadrático).
+- **Desplegar carpetas sin bloquear.** Al pulsar la flecha de una carpeta, la lista ya no se vuelve a crear entera: solo se añaden o quitan las filas de ese tramo. Con listas de decenas de miles de archivos, la ventana dejaba de responder.
+- **Registro de copia más claro.** «Fin» muestra el tiempo de copia y el de reloj, y anota cada pausa y cada reanudación. Así se ve si una copia lenta fue lenta de verdad o se quedó en pausa o esperando.
+- **Versión 2.8.2** en el ejecutable, el instalador y los metadatos (`2.8.2.0`).
+
+## Novedades de la versión 2.8.1
 
 **Copiar y mover a la vez, sin perder lo que ya se estaba copiando.**
 
-- **Operación por elemento.** Si con una lista copiando pegas un archivo cortado y lo añades a esa misma lista, ese archivo se mueve y el resto sigue copiándose. El arrastre siempre copia. La cabecera, el panel de estado y el historial dicen «Copiar y mover» cuando la lista hace las dos cosas.
+- **Operación por elemento.** Si con una lista copiando pegas un archivo cortado y lo añades a esa misma lista, ese archivo se mueve y el resto sigue copiándose. Arrastrar archivos copia; con Mayús pulsada, mueve (si el origen lo permite). La cabecera, el panel de estado y el historial dicen «Copiar y mover» cuando la lista hace las dos cosas.
 - **Detener sin tumbar XoPy.** Corregido un fallo de la copia nativa: al detenerla, la excepción salía del callback de `CopyFileExW` y podía cerrar el proceso. Ahora la parada llega a Windows como cancelación y la lista pasa al Historial.
 - **Pruebas automáticas ampliadas en cada compilación.** El workflow de Windows ejecuta `--self-test-repeat`, `--self-test-fixes`, `--self-test-mixta` (operación mixta) y `--self-test-cancelar` (detener a mitad con los tres motores, nativo, administrado y Robocopy, y seguir copiando después).
 - **«Enviar a» comprobado.** La instalación crea el acceso y la desinstalación no deja ningún `*XoPy*.lnk`.
 - **Rendimiento medido.** El workflow copia el mismo lote con cada motor y registra MB/s. Las cifras sirven para comparar motores en el mismo runner; no son garantía de velocidad en tu equipo.
-- **Versión 2.8.0** en el ejecutable, el instalador y los metadatos (`2.8.0.0`).
+- **Cola viva.** Lo que se añade a una lista que ya copia entra en su cola en el orden de la lista: un archivo puesto al principio se copia en cuanto haya hueco, no al terminar la tanda de ahora.
+- **Sin topes de velocidad.** Sin límite de velocidad configurado (por defecto), la copia va a la velocidad que dé el disco, con los archivos a la vez que pidas. Solo se bajan los hilos automáticamente cuando hay un disco mecánico: uno si origen y destino están en ese mismo disco (el cabezal no se pasa buscando), dos si son discos distintos. En SSD no se toca nada.
+- **Arrastrar sin preguntar.** Con una copia en marcha, soltar archivos los añade a la lista que estás viendo, con su destino, sin ningún cuadro.
+- **Mismo archivo a varios destinos y luego cortar.** Un archivo puede copiarse a varios destinos y cortarse en la misma lista. El corte espera a sus copias, se ejecuta al final, quita el origen y no crea duplicados «(1)».
+- **Historial.** Devolver una lista detenida recupera la lista entera; lo ya copiado entra como terminado y no se vuelve a copiar. La columna «Resultado» se ve entera.
+- **«Ya estaba en la lista».** Si se añade algo que ya está en la lista, XoPy lo dice en lugar de no hacer nada.
+- **Versión 2.8.1** en el ejecutable, el instalador y los metadatos (`2.8.1.0`).
 
 ## Novedades de la versión 2.7.9
 

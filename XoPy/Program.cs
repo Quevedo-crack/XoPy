@@ -38,6 +38,17 @@ internal static class Program
             Log("2. ApplicationConfiguration.Initialize");
             ApplicationConfiguration.Initialize();
 
+            // Un destino relativo se resuelve contra el directorio ACTUAL del proceso. Al arrancar con
+            // Windows ese directorio suele ser C:\Windows\System32: sin esto, una ruta relativa acababa
+            // escribiendo en una carpeta del sistema. Se cambia a la carpeta del usuario.
+            try
+            {
+                var actual = Environment.CurrentDirectory;
+                if (CopyEngine.IsProtectedSystemFolder(actual))
+                    Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            }
+            catch { }
+
             // MODO OSCURO DE WINDOWS PARA LAS PARTES QUE PINTA EL SISTEMA. Las barras de
             // desplazamiento, los menús nativos y los bordes internos los dibuja Windows,
             // y salen BLANCOS mientras la aplicación no diga que prefiere el modo oscuro.
@@ -93,13 +104,40 @@ internal static class Program
             Log("8. StartupRequest.Parse");
             var request = StartupRequest.Parse(args);
 
+            request.RawArgs = args.ToList();
+
             Log("9. Crear Mutex");
-            var mutex = new Mutex(true, Ipc.MutexName, out var isFirstInstance);
+            // Un proceso sin elevar no puede abrir el mutex de la instancia elevada: cuenta como «ya abierta».
+            var isFirstInstance = true;
+            Mutex? mutex = null;
+            try { mutex = new Mutex(true, Ipc.MutexName, out isFirstInstance); }
+            catch (UnauthorizedAccessException) { isFirstInstance = false; }
+
+            if (!Ipc.IsElevated())
+            {
+                // PROCESO SIN ELEVAR (acceso directo, menú contextual, «Enviar a», Ctrl+V): nunca abre una
+                // ventana propia. Entrega la petición a la instancia elevada en segundo plano, o la arranca
+                // con su tarea programada (sin UAC). Solo si nada de eso funciona se pide UAC una vez.
+                Log("10e. Proceso sin elevar: entregar a la instancia en segundo plano");
+                if (DeliverOrStartServer(request))
+                {
+                    try { mutex?.Dispose(); } catch { }
+                    return;
+                }
+                Log("10f. Sin instancia en segundo plano ni tarea: arranque elevado");
+                LaunchElevatedFallback(args);
+                return;
+            }
+
+            if (isFirstInstance)
+            {
+                // Instancia elevada que se queda en segundo plano: la tarea se mantiene al día, sin UAC.
+                _ = Task.Run(() => { try { ShellIntegration.SetAutoStart(new SettingsStore().Load().StartWithWindows); } catch { } });
+            }
 
             Log("10. Verificar primera instancia");
-            // --multi: ventana aparte a propósito. Pasar por el IPC aquí era el fallo de
-            // «copiar a la vez»: la petición acababa en la ventana que ya estaba copiando,
-            // que añadía los archivos al final de SU lista y no abría nada.
+            // --multi: ventana aparte a propósito. La instancia elevada la abre con un proceso hijo, que hereda
+            // la elevación; no se mete en la lista principal.
             if (!isFirstInstance && request.SeparateWindow)
             {
                 Log("10b. --multi: se abre una ventana aparte sin tocar la instancia abierta");
@@ -107,10 +145,6 @@ internal static class Program
             else if (!isFirstInstance)
             {
                 Log("11. No es primera instancia, intentar IPC");
-                // Se espera un poco al servidor: si la primera instancia aún está arrancando,
-                // el envío inmediato fallaba y esta segunda instancia abría OTRA ventana. Eso
-                // es lo que hacía que la ventana «volviera a abrirse» tras cerrarla: al pulsar
-                // el icono o al reabrir se lanzaba un segundo proceso con su propia ventana.
                 var delivered = false;
                 for (var attempt = 0; attempt < 8 && !delivered; attempt++)
                 {
@@ -120,14 +154,9 @@ internal static class Program
                 if (delivered)
                 {
                     Log("12. IPC confirmado por la instancia abierta, salir");
-                    try { mutex.Dispose(); } catch { }
+                    try { mutex?.Dispose(); } catch { }
                     return;
                 }
-
-                // La instancia anterior NO ha confirmado: puede estar colgada, sin interfaz o
-                // ser un proceso zombi que se quedó con el mutex. Salir aquí dejaba al usuario
-                // abriendo XoPy una y otra vez SIN QUE APARECIERA NADA. Se continúa y se abre
-                // esta ventana: es preferible una ventana de más que ninguna.
                 Log("12b. La instancia anterior no responde: se abre esta ventana igualmente");
             }
 
@@ -156,6 +185,43 @@ internal static class Program
             }
             catch { }
         }
+    }
+
+    /// <summary>
+    /// Entrega la petición a la instancia elevada. Si no contesta, arranca su tarea (sin UAC) y espera
+    /// a que la tubería esté lista. Devuelve false si nada de eso funciona.
+    /// </summary>
+    private static bool DeliverOrStartServer(StartupRequest request)
+    {
+        for (var intento = 0; intento < 4; intento++)
+        {
+            if (IpcClient.Send(request)) return true;
+            Thread.Sleep(150);
+        }
+        if (!Ipc.RunTask()) return false;
+        var limite = DateTime.UtcNow.AddSeconds(25);
+        while (DateTime.UtcNow < limite)
+        {
+            Thread.Sleep(400);
+            if (IpcClient.Send(request)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Último recurso (sin tarea programada): arranca XoPy elevado, con la confirmación de UAC.</summary>
+    private static void LaunchElevatedFallback(string[] args)
+    {
+        try
+        {
+            var info = new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                Arguments = string.Join(" ", args.Select(arg => "\"" + arg.Replace("\"", string.Empty) + "\"")),
+            };
+            System.Diagnostics.Process.Start(info);
+        }
+        catch { }
     }
 
     /// <summary>

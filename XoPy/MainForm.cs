@@ -176,7 +176,6 @@ public sealed partial class MainForm : Form
     private bool _trayBuilt;
     private Icon? _percentIcon;
     private bool _exitRequested;
-    private bool _loadingUi;
     private bool _shown;
     /// <summary>La interfaz está construida y los controles existen (fin de OnShown).</summary>
     private volatile bool _uiReady;
@@ -353,8 +352,19 @@ public sealed partial class MainForm : Form
         MainMenuStrip = _menu;
         ResumeLayout(true);
 
-        DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        // Arrastrar archivos: COPIAR por defecto. MOVER solo con Mayús pulsada (y si el origen lo
+        // permite). Antes el arrastre fijaba la copia siempre, sin opción.
+        DragEnter += (_, e) =>
+        {
+            var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
+            var shift = (e.KeyState & 0x04) != 0;
+            e.Effect = !hasFiles ? DragDropEffects.None
+                : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
+                : DragDropEffects.Copy;
+        };
         DragDrop += (_, e) => DropPaths(e);
+        // Con XoPy elevado, Windows bloquea el arrastre desde el Explorador (UIPI): se permite aquí.
+        HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(Handle);
         Shown += (_, _) =>
         {
             LayoutRootRows();
@@ -441,6 +451,31 @@ public sealed partial class MainForm : Form
         // Solo se vuelve a repartir si de verdad ha cambiado algo: esto se llama en cada
         // repaso del temporizador de tamaño y un PerformLayout por tick parpadea.
         _rootLayout.ResumeLayout(changed);
+    }
+
+    private const int WmSysCommand = 0x0112;
+    private const int ScMaximize = 0xF030;
+
+    /// <summary>
+    /// Botón de maximizar de Windows (WM_SYSCOMMAND/SC_MAXIMIZE). En vista completa se quita antes
+    /// cualquier tope de tamaño que hubiera quedado de la banda, y si Windows no deja la ventana
+    /// maximizada se maximiza aquí. En vista reducida el mensaje se ignora.
+    /// </summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmSysCommand && (m.WParam.ToInt64() & 0xFFF0) == ScMaximize)
+        {
+            if (_compactView) return;
+            if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
+            base.WndProc(ref m);
+            if (!_compactView && WindowState != FormWindowState.Maximized)
+            {
+                try { WindowState = FormWindowState.Maximized; }
+                catch { }
+            }
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     private void ApplyCompactView(bool compact, bool persist)
@@ -573,17 +608,25 @@ public sealed partial class MainForm : Form
         // …Y EL MÁXIMO, EL MISMO. La vista reducida es una banda: si se puede estirar hacia
         // abajo, debajo de la cabecera queda un rectángulo negro enorme con nada dentro
         // (lo que el usuario fotografió). Se bloquea el alto —el ancho se sigue pudiendo
-        // cambiar— y se quita el botón de maximizar, que hacía lo mismo de un clic.
+        // cambiar—. El botón de maximizar SE QUEDA (2.8.5): quitarlo dejaba sin el botón de
+        // siempre; si se maximiza desde la vista reducida, OnResize pasa a la vista completa.
         if (compact)
         {
             MaximumSize = CompactMaximum();
-            if (MaximizeBox) MaximizeBox = false;
         }
-        else
+        else if (MaximumSize != Size.Empty)
         {
-            if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
-            if (!MaximizeBox) MaximizeBox = true;
+            // Si venía maximizada con el tope de la banda, Windows guarda el cambio del tope y NO
+            // reajusta la ventana: se quedaba con la altura de la banda y no llenaba la pantalla.
+            // Por eso se sale de maximizado, se quita el tope y se vuelve a maximizar.
+            var estabaMaximizada = WindowState == FormWindowState.Maximized;
+            if (estabaMaximizada) WindowState = FormWindowState.Normal;
+            MaximumSize = Size.Empty;
+            if (estabaMaximizada) WindowState = FormWindowState.Maximized;
         }
+        // Botón de maximizar de la ventana: APAGADO en la vista reducida (la banda no se maximiza) y
+        // ENCENDIDO en la vista completa.
+        MaximizeBox = !compact;
 
         // Ya en ventana normal y con los topes puestos: la banda se coloca donde estaba la
         // ventana grande. Esto se hace SIEMPRE que se venía de maximizado, se guarde el
@@ -811,7 +854,6 @@ public sealed partial class MainForm : Form
         tools.DropDownItems.Add(MenuItem("Integración con el Explorador…", (_, _) => ShowExplorerIntegration()));
         tools.DropDownItems.Add(MenuItem("Abrir el registro de transferencias", (_, _) => OpenLogFile()));
         tools.DropDownItems.Add(MenuItem("Guardar informe para enviar…", (_, _) => ExportDiagnosticReport()));
-        tools.DropDownItems.Add(MenuItem("Reiniciar XoPy como administrador", (_, _) => RestartElevated()));
         // La protección contra ransomware de Windows («Acceso controlado a carpetas») es la
         // causa del «Acceso denegado (error 5)» al copiar al Escritorio o a Documentos.
         tools.DropDownItems.Add(MenuItem("Permitir XoPy en el acceso controlado a carpetas…", (_, _) => AllowControlledFolderAccess()));
@@ -827,10 +869,6 @@ public sealed partial class MainForm : Form
         menu.Items.AddRange(new ToolStripItem[] { file, transfer, queue, tools, help });
         return menu;
     }
-
-    /// <summary>Texto de cada opción del selector de modo de copia.</summary>
-    private static string ModeLabel(bool multi, int threads) =>
-        multi ? $"{threads} archivos a la vez" : "Un archivo cada vez";
 
     private static ToolStripMenuItem SubMenu(string text) => new(text);
 
@@ -1162,7 +1200,10 @@ public sealed partial class MainForm : Form
         _destination = new TextBox { Text = string.Empty };
         _destination.TextChanged += (_, _) =>
         {
-            if (_activeList is not null) _activeList.Destination = _destination.Text.Trim();
+            // MIENTRAS LA LISTA COPIA su destino es el de esa copia: lo que se escribe en el cuadro vale para lo que
+            // se añada después («Otro destino») y para la próxima copia, pero no cambia a lo que ya va en la lista.
+            // Antes el cambio se aplicaba a la lista entera y lo añadido salía en la carpeta de arranque.
+            if (_activeList is not null && !IsListRunning(_activeList)) _activeList.Destination = _destination.Text.Trim();
             UpdateFooter();
             UpdateTargetTab();
         };
@@ -1500,6 +1541,36 @@ public sealed partial class MainForm : Form
 
     private Font? _jobsBoldFont;
 
+    /// <summary>
+    /// SOLO PARA LAS PRUEBAS DE CI: responde al cuadro de lista sin enseñarlo (un cuadro modal
+    /// no lo puede contestar nadie en CI). En uso normal es null y el cuadro sale.
+    /// </summary>
+    private Func<IReadOnlyList<string>, string?, bool, (TransferList List, bool ChangeDestination)?>? _listDecisionForTest;
+    /// <summary>Cuántas veces se ha ofrecido el cuadro de lista (lo mira la prueba).</summary>
+    private int _listDecisionOffered;
+
+    /// <summary>Texto de una opción de «Añadir a una lista»: dice lo que pasa al pulsarla.</summary>
+    internal static string ListOptionText(string nombre, string estado, string destinoLista, string detectado)
+    {
+        var same = destinoLista.Length > 0 && string.Equals(destinoLista, detectado, StringComparison.OrdinalIgnoreCase);
+        if (detectado.Length == 0 || same)
+        {
+            var dest = destinoLista.Length == 0 ? "sin destino" : destinoLista;
+            return $"Añadir a «{nombre}»  [{estado}]  ·  " + (same ? $"mismo destino: {dest}" : $"destino actual: {dest}");
+        }
+        // Con la lista copiando o en pausa, lo añadido va a ese destino y la lista conserva el suyo.
+        if (estado is "Copiando ahora" or "En pausa")
+            return $"Añadir a «{nombre}»  [{estado}]  ·  los nuevos se copian en: {detectado} (la lista sigue en {destinoLista})";
+        return $"Añadir a «{nombre}»  [{estado}]  ·  pasa a copiar en: {detectado}";
+    }
+
+    /// <summary>Lista a la que todavía se puede añadir: copiando, en pausa, en espera o con algo sin copiar.</summary>
+    private bool IsOfferableList(TransferList list)
+    {
+        if (IsListRunning(list) || list.Queued) return true;
+        return list.Items.Any(item => item.Kind != ItemKind.Folder && !IsFinished(item));
+    }
+
     private void JobsDrawItem(object? sender, DrawItemEventArgs e)
     {
         if (_jobsList is null || e.Index < 0 || e.Index >= _jobsList.Items.Count) return;
@@ -1539,6 +1610,7 @@ public sealed partial class MainForm : Form
                 ListStage.Terminada => Icons.Check,
                 ListStage.ConErrores => Icons.Warning,
                 ListStage.EnEspera => Icons.Clock,
+                ListStage.Detenida => Icons.Stop,
                 ListStage.AMedias => Icons.Pause,
                 _ => Icons.Copy
             };
@@ -1561,17 +1633,21 @@ public sealed partial class MainForm : Form
             new Rectangle(left + width - stateWidth, card.Y + 6, stateWidth, 18), StageColor(line.Stage),
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
-        // ── barra de avance ────────────────────────────────────────────────────────
-        var barTop = card.Y + 28;
+        // ── BARRA DE DESTINO: la carpeta de destino va DENTRO de la barra. Su relleno es el avance ──
+        var barTop = card.Y + 25;
+        const int barHeight = 16;
         using (var track = new SolidBrush(_palette.Raised))
-            graphics.FillRectangle(track, left, barTop, width, 5);
+            graphics.FillRectangle(track, left, barTop, width, barHeight);
         var fill = (int)Math.Round(width * Math.Clamp(line.Percent, 0, 100) / 100d);
         if (fill > 0)
             using (var done = new SolidBrush(line.Running
                        ? (line.Paused ? _palette.Warning : _palette.Accent)
                        : line.Stage == ListStage.ConErrores ? _palette.Danger
                        : line.Stage == ListStage.Terminada ? _palette.Success : _palette.Muted))
-                graphics.FillRectangle(done, left, barTop, fill, 5);
+                graphics.FillRectangle(done, left, barTop, fill, barHeight);
+        TextRenderer.DrawText(graphics, "→ " + line.Destination, small,
+            new Rectangle(left + 5, barTop, Math.Max(10, width - 10), barHeight), text,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
 
         // ── líneas 2 y 3: de dónde sale y a dónde va, con las cifras a la derecha ──
         void Row(int y, string path, string number, Color color)
@@ -1584,8 +1660,8 @@ public sealed partial class MainForm : Form
                 new Rectangle(left + width - numberWidth, y, numberWidth, 16), color,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
-        Row(card.Y + 38, line.Source, line.Right1, muted);
-        Row(card.Y + 55, line.Destination, line.Right2, line.Running && !line.Paused ? _palette.Accent : muted);
+        Row(card.Y + 44, line.Source, line.Right1, muted);
+        Row(card.Y + 57, string.Empty, line.Right2, line.Running && !line.Paused ? _palette.Accent : muted);
 
         // Línea de separación entre tarjetas.
         using (var pen = new Pen(_palette.Border))
@@ -2021,8 +2097,10 @@ public sealed partial class MainForm : Form
             GridLines = false
         };
         _list.Columns.Add(_settings.ShowFullPath ? "Archivo y ruta" : "Nombre", 380);
-        // «Subcarpeta», no «Destino»: la carpeta de destino sale una sola vez, en la cabecera.
-        _list.Columns.Add("Subcarpeta", 150);
+        // DESTINO POR ELEMENTO (2.8.5): cada fila enseña la carpeta donde va ESE archivo (la suya si
+        // tiene carpeta propia; si no, la de la lista). Antes se llamaba «Subcarpeta» y solo mostraba
+        // la parte relativa, así que el destino no se veía en ninguna parte.
+        _list.Columns.Add("Destino", 150);
         _list.Columns.Add("Tamaño", 92, HorizontalAlignment.Right);
         _list.Columns.Add("Estado", 128);
         _list.Columns.Add("Progreso", 190);
@@ -2098,6 +2176,7 @@ public sealed partial class MainForm : Form
         _list.DragEnter += ListDragEnter;
         _list.DragOver += ListDragEnter;
         _list.DragDrop += ListDragDrop;
+        _list.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(_list.Handle);
         _list.SelectedIndexChanged += (_, _) =>
         {
             UpdateButtons();
@@ -2189,6 +2268,7 @@ public sealed partial class MainForm : Form
         _listMenu.Items.Add(new ToolStripSeparator());
         _listMenu.Items.Add("Quitar de la lista (Supr)", null, (_, _) => RemoveSelected());
         _listMenu.Items.Add("Reintentar los fallidos", null, (_, _) => RetryFailed());
+        _listMenu.Items.Add("Volver a copiar los finalizados seleccionados", null, (_, _) => RequeueSelectedFinished());
         _listMenu.Items.Add(new ToolStripSeparator());
         // Ordenar desde el propio menú del botón derecho, con LAS MISMAS opciones que el
         // menú Cola y el botón «Ordenar» de la lista (ver FillSortItems).
@@ -2340,22 +2420,6 @@ public sealed partial class MainForm : Form
             }
         }
     }
-
-    /// <summary>Selecciona una pestaña (0 Lista, 1 Destino, 2 Opciones, 3 Estado, 4 Registro).</summary>
-    public void ShowTab(int index) => SelectTab(index);
-
-    /// <summary>Construye el menú «Menú» de la barra (usado por las capturas automáticas).</summary>
-    public ContextMenuStrip BuildMainMenuForShot() => BuildMainMenu();
-
-    /// <summary>Abre el menú «Transferencia» de la barra de menús (usado por las capturas automáticas).</summary>
-    public ToolStripDropDown? OpenTransferMenu()
-    {
-        if (_menu.Items.Count < 2 || _menu.Items[1] is not ToolStripMenuItem item) return null;
-        item.ShowDropDown();
-        return item.DropDown;
-    }
-
-    public int TabCount => _pages.Length;
 
     // ═══════════ LA RUEDA DEL RATÓN DESPLAZA LO QUE HAY DEBAJO DEL PUNTERO ═══════════
     // Windows manda la rueda al control QUE TIENE EL FOCO, no al que se está señalando:
@@ -3121,9 +3185,9 @@ public sealed partial class MainForm : Form
 
         var watchdog = new Thread(() =>
         {
-            // 700 s, no 420: con el cuarto lote de arreglos (2.7.7) y una copia de 3 MiB
-            // dentro, el reloj de seguridad saltaba antes de que terminaran las pruebas.
-            Thread.Sleep(700000);
+            // 1200 s (antes 700): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
+            // ya tarda más de 700 s y el reloj cortaba la prueba a medias. El paso de CI espera 1500 s.
+            Thread.Sleep(1200000);
             if (finished) return;
             try
             {
@@ -4201,6 +4265,27 @@ public sealed partial class MainForm : Form
             RunListFixes2760(folder, report, Check, Pump, WaitUntil);
             RunListFixes2770(folder, report, Check, Pump, WaitUntil);
             RunListFixes2780(folder, report, Check, Pump, WaitUntil);
+            RunDropFixes2830(folder, report, Check, Pump, WaitUntil);
+            RunTrayFixes283(report, Check);
+            RunRequeueFixes285(report, Check);
+            RunPerItemRoot285(folder, report, Check);
+            RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
+            RunNativeMaximize290(report, Check);
+            RunAppendRoots290(report, Check);
+            RunAddUi285(folder, report, Check);
+            RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
+            RunTandaSiguiente291(folder, report, Check);
+            RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
+            RunDestinoFisico292(folder, report, Check);
+            RunColaVisible293(folder, report, Check);
+            RunDestinoListaCambiada294(folder, report, Check);
+            RunOrdenSubido295(folder, report, Check);
+            RunVarios296(folder, report, Check);
+            RunPrueba297(folder, report, Check);
+            RunScrollCarpeta297(folder, report, Check);
+            RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
+            RunHistorialDiag285(report);
+            RunRestoreChoice285(report, Check);
         }
         catch (Exception ex)
         {
@@ -4212,6 +4297,1546 @@ public sealed partial class MainForm : Form
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
         try { File.WriteAllLines(reportPath, report); } catch { }
         return ok;
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.4: un elemento con carpeta PROPIA se copia a esa carpeta, y el resto a la de la
+    /// lista. Es lo que pasa al añadir con otro destino una lista que ya está copiando.
+    /// </summary>
+    /// <summary>
+    /// Prueba de 2.8.5 con el CUADRO REAL (no el de prueba): dos listas, A copiando y B esperando.
+    /// Un temporizador hace de usuario: elige una lista en el cuadro y pulsa «Añadir a …».
+    /// Ronda 1: se elige B (en espera). Ronda 2: se elige A (la que copia). Cada archivo debe
+    /// acabar en la lista elegida y en ninguna otra. Si el cuadro no sale, se cierra solo.
+    /// </summary>
+    /// <summary>
+    /// CASO REAL REPORTADO (2.8.5): copia en marcha hacia la carpeta A; se pega un archivo desde OTRA carpeta C
+    /// con el CUADRO REAL «¿A qué lista?» (se pulsa «Añadir a A»). Al terminar, el archivo tiene que estar en C
+    /// y NO en A. Se comprueba en DISCO, no solo el metadato.
+    /// </summary>
+    /// <summary>
+    /// 2.8.5 · PRUEBA FÍSICA de «Añadir» (no solo de los datos). Mira el DISCO:
+    /// 1) con una copia larga en marcha hacia la lista, «Añadir» con OTRO destino → el archivo acaba en ese destino;
+    /// 2) la columna «Destino» existe, no se oculta con la ruta completa y enseña ese destino en su fila;
+    /// 3) volver a añadir un archivo YA COPIADO → se vuelve a copiar (antes decía «ya estaba» y no hacía nada).
+    /// </summary>
+    /// <summary>
+    /// PRUEBA DE «EN COLA» VACÍA (2.8.5). Con más de 1.500 elementos en la lista las carpetas nacen
+    /// plegadas (ExpandByDefault) y la vista «En cola» se queda sin filas aunque el contador diga 6.417.
+    /// Añade 2.000 archivos a la lista activa y comprueba que la tabla enseña esos archivos.
+    /// </summary>
+    private void RunColaVisible293(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "cola-visible293");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var dir = Path.Combine(raiz, "muchos293");
+        Directory.CreateDirectory(dir);
+        for (var n = 1; n <= 2000; n++) File.WriteAllBytes(Path.Combine(dir, $"f{n:D4}.bin"), new byte[1024]);
+        WaitForEngineIdle(120000);
+        // Se llama a AddPathsAsync DIRECTAMENTE sobre la lista activa: AddPickedToActiveList abriría el
+        // cuadro de carpeta (modal) si la lista no copia, y la prueba se quedaba colgada esperándolo.
+        var lista = _activeList;
+        if (lista is null)
+        {
+            Check(false, "no hay lista activa para la prueba de «En cola»");
+            return;
+        }
+        WaitForQueueTask(AddPathsAsync(new List<string> { dir }, lista, askDestination: false), 120000);
+        _queueView = QueueView.Queued;
+        EsperarHasta(() => _items.Count(i => i.Kind != ItemKind.Folder) >= 2000, 60000);
+        RebuildRows();
+        var archivosEnCola = _items.Count(i => i.Kind != ItemKind.Folder && ViewOf(i) == QueueView.Queued);
+        var filasArchivo = _list.Items.Cast<ListViewItem>().Count(row => row.Tag is TransferItem t && t.Kind != ItemKind.Folder);
+        var plegadas = _items.Count(i => i.Kind == ItemKind.Folder && !i.IsExpanded);
+        report.Add($"cola293_archivos={archivosEnCola},filas_archivo={filasArchivo},carpetas_plegadas={plegadas},total_elementos={_items.Count}");
+        Check(filasArchivo >= 2000, $"«En cola» no enseña los archivos: {filasArchivo} filas de archivo para {archivosEnCola} en cola (carpetas plegadas: {plegadas})");
+    }
+
+    /// <summary>
+    /// PRUEBA DEL DESTINO QUE CAMBIA (2.8.6). Copia en marcha hacia la carpeta inicial; luego el cuadro de
+    /// destino pasa a otra carpeta y se añade un archivo y una carpeta; luego el MISMO archivo otra vez hacia
+    /// la inicial (debe entrar como elemento nuevo) y de nuevo hacia la nueva (debe ignorarse, ya está).
+    /// Cada cosa tiene que acabar en SU carpeta: lo que se añadió antes no se mueve, lo nuevo va a la nueva.
+    /// </summary>
+    private void RunDestinoListaCambiada294(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "destino-cambiado294");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "inicial");
+        var dB = Path.Combine(raiz, "nueva");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var grande = Path.Combine(origen, "grande294.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
+        var pick = Path.Combine(origen, "pick294.bin");
+        File.WriteAllBytes(pick, new byte[4096]);
+        var carpeta = Path.Combine(origen, "carpeta294");
+        Directory.CreateDirectory(carpeta);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(carpeta, $"p{n}.bin"), new byte[64 * 1024]);
+
+        var planAntes = _dropPlanForTest;
+        try
+        {
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            // La lista de la prueba: destino inicial dA (el cuadro de destino fija la lista).
+            _destination.Text = dA;
+            WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
+            var lista = _activeList!;
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            var enPausa = arranco && EngineOf(lista).IsPaused;
+            Check(enPausa, "la copia grande no quedó en pausa: la prueba del destino que cambia no tiene sentido");
+
+            // El usuario cambia el cuadro de destino a «nueva» y añade un archivo y una carpeta (lista en marcha).
+            _destination.Text = dB;
+            _dropPlanForTest = (l, mover) => (false, dB, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpeta }));
+            // El MISMO archivo, pero hacia la inicial: otro destino, así que entra como elemento nuevo.
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            // Y otra vez hacia «nueva»: ya está ahí, no se añade de nuevo.
+            _dropPlanForTest = (l, mover) => (false, dB, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            var copiasPick = lista.Items.Count(i => i.Kind == ItemKind.File && i.ParentId is null && string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var rootGrande = lista.Items.FirstOrDefault(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, grande, StringComparison.OrdinalIgnoreCase))?.DestinationRoot ?? "-";
+            report.Add($"destino294_antes={enPausa},copias_pick={copiasPick},raiz_grande={rootGrande.Replace(',', ';')},lista_destino={(lista.Destination ?? string.Empty).Replace(',', ';')}");
+            Check(copiasPick == 2, $"el mismo archivo con otro destino no entró como elemento nuevo (copias: {copiasPick}; con el mismo destino debe ignorarse)");
+
+            // Se reanuda y se espera a que todo acabe en su sitio.
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
+            EsperarHasta(() => File.Exists(Path.Combine(dA, "grande294.bin")) && File.Exists(Path.Combine(dA, "pick294.bin"))
+                && File.Exists(Path.Combine(dB, "pick294.bin")) && Directory.Exists(Path.Combine(dB, "carpeta294"))
+                && Directory.GetFiles(Path.Combine(dB, "carpeta294")).Length == 3, 240000);
+
+            var grandeEnA = File.Exists(Path.Combine(dA, "grande294.bin"));
+            var grandeEnB = File.Exists(Path.Combine(dB, "grande294.bin"));
+            var pickEnA = File.Exists(Path.Combine(dA, "pick294.bin"));
+            var pickEnB = File.Exists(Path.Combine(dB, "pick294.bin"));
+            var carpetaEnB = Directory.Exists(Path.Combine(dB, "carpeta294")) && Directory.GetFiles(Path.Combine(dB, "carpeta294")).Length == 3;
+            report.Add($"destino294_disco=grande_en_inicial:{grandeEnA},grande_en_nueva:{grandeEnB},pick_en_inicial:{pickEnA},pick_en_nueva:{pickEnB},carpeta_en_nueva:{carpetaEnB}");
+            Check(grandeEnA && !grandeEnB, "el archivo grande, añadido ANTES del cambio de destino, no acabó en la carpeta inicial");
+            Check(pickEnB, "el archivo añadido con el destino nuevo no acabó en la carpeta nueva");
+            Check(carpetaEnB, "la carpeta añadida con el destino nuevo no acabó en la carpeta nueva");
+            Check(pickEnA, "el mismo archivo añadido hacia la carpeta inicial no se copió ahí (se descartó)");
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// PRUEBA DEL ORDEN (2.8.6). Con la copia en pausa y una carpeta de 40 archivos en la lista, se añade un
+    /// archivo (queda al final), se sube a la primera posición y se reordena el motor. Lo primero que el motor
+    /// tiene por empezar tiene que ser ese archivo. Pausada, no depende de la velocidad del disco.
+    /// </summary>
+    /// <summary>
+    /// Prueba de varios archivos (2.8.6): 2, 3, 4 y 5 archivos entran a la lista por cada vía (añadir, pegar,
+    /// «Enviar a», añadir con la copia en pausa); la copia usa lo que hay en la lista; lo que ya está en la lista
+    /// se pregunta y no se ignora, y el mismo archivo puede ir a otro destino.
+    /// </summary>
+    private void RunVarios296(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "varios296");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destinoA");
+        var dB = Path.Combine(raiz, "destinoB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        // El primero es grande (1 GB, disperso): su copia dura lo bastante para pausarla antes de que termine.
+        var v = new string[6];
+        for (var n = 0; n < 6; n++) v[n] = Path.Combine(origen, $"v{n + 1}.bin");
+        using (var fs = new FileStream(v[0], FileMode.Create, FileAccess.Write)) fs.SetLength(1024L * 1024 * 1024);
+        for (var n = 1; n < 6; n++) File.WriteAllBytes(v[n], new byte[64 * 1024]);
+
+        var repAntes = _repetidosDecisionForTest;
+        var listaAntes = _listDecisionForTest;
+        var busyAntes = _settings.AskWhenBusy;
+        var pegarAntes = _settings.AskWhenPasting;
+        var preguntas = 0;
+        try
+        {
+            // Con la copia en marcha, «Enviar a» y pegar preguntan a qué lista van (el gancho de abajo responde).
+            _settings.AskWhenBusy = true;
+            _settings.AskWhenPasting = true;
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            AddNewList(dA);
+            _destination.Text = dA;
+            var lista = _activeList!;
+            _listDecisionForTest = (archivos, destino, mover) => (lista, false);
+            int Cuenta() => lista.Items.Count(i => i.Kind == ItemKind.File);
+            string Diag(string etiqueta)
+            {
+                var estado = (_currentStatus ?? string.Empty).Replace(',', ';').Replace('|', '/');
+                return $"{etiqueta}:n={Cuenta()},activa={ReferenceEquals(_activeList, lista)},listas={_lists.Count},"
+                       + $"activa_n={_activeList?.Items.Count ?? -1},corre={EngineOf(lista).IsRunning},pausa={EngineOf(lista).IsPaused},estado={estado}";
+            }
+
+            // 1.º y 2.º con «Añadir» (la lista aún no copia). Luego la copia arranca y se PAUSA en seguida: los pasos
+            // siguientes ocurren con la copia EN PAUSA, sin depender de lo deprisa que copie el disco.
+            var cuentas = new List<int>();
+            WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            WaitForQueueTask(AddPathsAsync(new[] { v[1] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            StartTransfer(OperationType.Copy);
+            var enMarcha = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (enMarcha && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            Check(EngineOf(lista).IsPaused, "la copia no se pudo pausar: la prueba de añadir con la copia en pausa no tiene sentido");
+            report.Add(Diag("tras_pausa"));
+            // 3.º pegando y 4.º con «Enviar a», con la copia en pausa (la lista sigue siendo la que copia).
+            WaitForQueueTask(HandleExternalFiles(new[] { v[2] }, dA, false, isPaste: true));
+            cuentas.Add(Cuenta());
+            report.Add(Diag("v3_pegar"));
+            WaitForQueueTask(HandleExternalFiles(new[] { v[3] }, dA, false));
+            cuentas.Add(Cuenta());
+            report.Add(Diag("v4_enviar"));
+            // 5.º con «Añadir», también con la copia en pausa.
+            WaitForQueueTask(AddPathsAsync(new[] { v[4] }, askDestination: false));
+            cuentas.Add(Cuenta());
+            report.Add($"varios296_cuentas={string.Join(",", cuentas)}");
+            Check(cuentas.SequenceEqual(new[] { 1, 2, 3, 4, 5 }),
+                "al añadir 1, 2, 3, 4 y 5 archivos la lista no creció de uno en uno: " + string.Join(",", cuentas));
+
+            // El 1.º con OTRO destino (dB): ya está en la lista, así que se avisa y se pregunta; «sí» lo añade con dB.
+            _repetidosDecisionForTest = rutas => { preguntas++; return true; };
+            WaitForQueueTask(AddPathsAsync(new[] { v[0] }, askDestination: false, destinoNuevo: dB));
+            var conDestinoB = lista.Items.Count(i => i.Kind == ItemKind.File
+                && string.Equals(i.SourcePath, v[0], StringComparison.OrdinalIgnoreCase)
+                && string.Equals(i.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase));
+            Check(preguntas == 1 && conDestinoB == 1,
+                $"el mismo archivo con otro destino no se preguntó o no se añadió (preguntas={preguntas}, con_destino_b={conDestinoB})");
+
+            // El 5.º con el MISMO destino (aún sin copiar): se pregunta; «no» lo omite.
+            _repetidosDecisionForTest = rutas => { preguntas++; return false; };
+            WaitForQueueTask(AddPathsAsync(new[] { v[4] }, askDestination: false));
+            var vecesV5 = lista.Items.Count(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, v[4], StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_repetidos=preguntas:{preguntas},v5_en_lista:{vecesV5},con_destino_b:{conDestinoB}");
+            Check(preguntas == 2 && vecesV5 == 1, $"el mismo archivo con el mismo destino se añadió sin preguntar o se duplicó (preguntas={preguntas}, veces={vecesV5})");
+
+            // LO QUE SE MUESTRA ES LO QUE SE ESCRIBE: con la copia en pausa, cada fila de archivo enseña la carpeta
+            // donde va a parar (la de arranque, A, o la propia, B) aunque la lista tenga ya otro destino en el cuadro.
+            var filasMal = lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Count(i => !string.Equals((DestinationText(i) ?? string.Empty).TrimEnd('\\'),
+                    i.DestinationRoot ?? dA, StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_filas_destino={lista.Items.Count(i => i.Kind == ItemKind.File)},mal_mostradas={filasMal}");
+            Check(filasMal == 0, $"{filasMal} filas muestran una carpeta distinta de la que se escribe");
+
+            // «ENVIAR A» CON LA COPIA EN MARCHA: solo el elemento pendiente cambia de carpeta (su propia carpeta C);
+            // la lista conserva A y lo que ya se copia no se mueve. Así la fila y el disco siguen coincidiendo.
+            var dC = Path.Combine(raiz, "destinoC");
+            Directory.CreateDirectory(dC);
+            report.Add("varios296_enviar_estados=" + string.Join(",", lista.Items.Where(i => i.Kind == ItemKind.File)
+                .GroupBy(i => i.State).Select(g => $"{g.Key}:{g.Count()}")));
+            var pendiente = lista.Items.LastOrDefault(i => i.Kind == ItemKind.File && NoEmpezado(i)
+                && string.Equals(i.DestinationRoot ?? dA, dA, StringComparison.OrdinalIgnoreCase));
+            if (pendiente is not null && _rows.TryGetValue(pendiente.Id, out var fila))
+            {
+                _list.SelectedItems.Clear();
+                fila.Selected = true;
+                SendSelectionTo(dC);
+            }
+            var enviadoAC = pendiente is not null && string.Equals(pendiente.DestinationRoot, dC, StringComparison.OrdinalIgnoreCase);
+            var listaEnA = string.Equals(lista.Destination, dA, StringComparison.OrdinalIgnoreCase);
+            var mal2 = lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Count(i => !string.Equals((DestinationText(i) ?? string.Empty).TrimEnd('\\'),
+                    i.DestinationRoot ?? dA, StringComparison.OrdinalIgnoreCase));
+            report.Add($"varios296_enviar_en_marcha=pendiente_a_C:{enviadoAC},lista_sigue_en_A:{listaEnA},mal_mostradas={mal2}");
+            Check(pendiente is not null && enviadoAC && listaEnA && mal2 == 0,
+                $"«Enviar a» con la copia en marcha: pendiente_a_C={enviadoAC}, lista_en_A={listaEnA}, filas_mal={mal2}");
+
+            // ARRASTRAR a la ventana con la copia EN PAUSA: el 6.º archivo entra en la misma lista, con la carpeta A.
+            var antesArrastre = Cuenta();
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(DropIntoCopier(new[] { v[5] }, move: false));
+            _dropPlanForTest = null;
+            report.Add($"varios296_arrastre=antes:{antesArrastre},despues:{Cuenta()}");
+            Check(Cuenta() == antesArrastre + 1, $"arrastrar con la copia en pausa no añadió el archivo ({antesArrastre} -> {Cuenta()})");
+
+            // Se reanuda y la copia usa lo que hay en la lista: los 5 a la carpeta A y el repetido a la B.
+            _repetidosDecisionForTest = null;
+            // Lo añadido con la copia en pausa va a la tanda que sigue: se espera a que llegue, no solo a que el motor pare.
+            EngineOf(lista).SetPaused(false);
+            // Espera a que llegue lo último que se añadió: el pendiente enviado (a C o a A) y el repetido (a B).
+            var carpetaPendiente = enviadoAC ? dC : dA;
+            EsperarHasta(() => (pendiente is null || File.Exists(Path.Combine(carpetaPendiente, Path.GetFileName(pendiente.SourcePath))))
+                && File.Exists(Path.Combine(dB, "v1.bin")), 240000);
+            WaitForEngineIdle(120000);
+            report.Add(Diag("varios296_tras"));
+            report.Add("varios296_estados=" + string.Join(";", lista.Items.Where(i => i.Kind == ItemKind.File)
+                .Select(i => $"{Path.GetFileName(i.SourcePath)}:{i.State}:{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}"
+                    + (string.IsNullOrEmpty(i.Error) ? "" : $"[{i.Error.Replace(';', ',').Replace('|', '/')}]"))));
+            report.Add($"varios296_seguimiento={_followUps.ContainsKey(lista.Id)},lista_en_marcha={EngineOf(lista).IsRunning},encolada={lista.Queued}");
+            var enA = Enumerable.Range(1, 6).Count(n => File.Exists(Path.Combine(dA, $"v{n}.bin")));
+            var enB = File.Exists(Path.Combine(dB, "v1.bin"));
+            var enC = pendiente is not null && File.Exists(Path.Combine(dC, Path.GetFileName(pendiente.SourcePath)));
+            // A recibe v1..v6 menos el pendiente que «Enviar a» llevó a C.
+            var esperadosA = pendiente is not null && enviadoAC ? 5 : 6;
+            report.Add($"varios296_copia=destinoA:{enA}/{esperadosA},destinoB:{enB},destinoC:{enC}");
+            Check(enA == esperadosA, $"no llegaron a su carpeta los archivos de la lista (A: {enA} de {esperadosA})");
+            Check(!enviadoAC || enC, "el archivo enviado con «Enviar a» no llegó a la carpeta nueva");
+            Check(enB, "el archivo repetido con otro destino no llegó a su carpeta");
+        }
+        finally
+        {
+            _repetidosDecisionForTest = repAntes;
+            _listDecisionForTest = listaAntes;
+            _settings.AskWhenBusy = busyAntes;
+            _settings.AskWhenPasting = pegarAntes;
+        }
+    }
+
+    private void RunOrdenSubido295(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "orden295");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destino");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        var carpeta = Path.Combine(origen, "muchos295");
+        Directory.CreateDirectory(carpeta);
+        for (var n = 1; n <= 40; n++) File.WriteAllBytes(Path.Combine(carpeta, $"f{n:D2}.bin"), new byte[256 * 1024]);
+        var x = Path.Combine(origen, "x295.bin");
+        File.WriteAllBytes(x, new byte[4096]);
+
+        var planAntes = _dropPlanForTest;
+        try
+        {
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            _destination.Text = dA;
+            WaitForQueueTask(AddPathsAsync(new[] { carpeta }, askDestination: false));
+            var lista = _activeList!;
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            Check(arranco && EngineOf(lista).IsPaused, "la copia de la carpeta no arrancó o no se pudo pausar: la prueba del orden no tiene sentido");
+
+            // Se añade el archivo con la copia en marcha: queda AL FINAL de la lista.
+            _dropPlanForTest = (l, mover) => (false, dA, l, false);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { x }));
+            var item = lista.Items.FirstOrDefault(i => i.Kind == ItemKind.File && string.Equals(i.SourcePath, x, StringComparison.OrdinalIgnoreCase));
+            Check(item is not null, "el archivo añadido con la copia en marcha no está en la lista");
+            if (item is null) return;
+            // Se sube a la PRIMERA posición de la lista y se reordena el motor (como al arrastrarlo).
+            // Como la interfaz: se sube en el ORDEN VISUAL de la lista (VisualOrder), que es el que lee el motor.
+            lista.VisualOrder.Remove(item.Id);
+            lista.VisualOrder.Insert(0, item.Id);
+            RebuildRows();
+            ApplyOrderToEngine(lista);
+            var pendientes = EngineOf(lista).PendingSnapshot();
+            var primero = pendientes.FirstOrDefault(i => i.Kind == ItemKind.File);
+            var primeroNombre = primero is null ? "-" : Path.GetFileName(primero.SourcePath);
+            report.Add($"orden295_primero_pendiente={primeroNombre},pendientes={pendientes.Count},subido_en_lista={lista.VisualOrder.IndexOf(item.Id)}");
+            Check(primero is not null && ReferenceEquals(primero, item),
+                $"el archivo subido a la primera posición no es el siguiente en copiarse (sale: {primeroNombre})");
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
+            EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    private void RunDestinoFisico292(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "destino-fisico292");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "listaDestino");
+        var dB = Path.Combine(raiz, "otroDestino");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var grande = Path.Combine(origen, "grande292.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write)) fs.SetLength(512L * 1024 * 1024);
+        var pick = Path.Combine(origen, "pick292.bin");
+        File.WriteAllBytes(pick, new byte[4096]);
+        // Una CARPETA con tres archivos, añadida en el mismo paso que el archivo suelto.
+        var carpetaOrigen = Path.Combine(origen, "carpeta292");
+        Directory.CreateDirectory(carpetaOrigen);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(carpetaOrigen, $"p{n}.bin"), new byte[64 * 1024]);
+        var carpetaB = Path.Combine(dB, "carpeta292");
+        var carpetaA = Path.Combine(dA, "carpeta292");
+
+        TransferList? lista = null;
+        string Diag292(string etiqueta)
+        {
+            var filas = lista!.Items.Select(i => $"{Path.GetFileName(i.SourcePath)}/{i.State}/{(i.Error ?? "-").Replace(',', ';').Replace('|', '/')}/{(i.DestinationRoot is null ? "lista" : Path.GetFileName(i.DestinationRoot))}");
+            return $"{etiqueta}: {string.Join(" ~ ", filas)} || seguimiento={_followUps.ContainsKey(lista.Id)},en_marcha={EngineOf(lista).IsRunning},barra={(_currentStatus ?? "-").Replace(',', ';').Replace('|', '/')}";
+        }
+
+        var planAntes = _dropPlanForTest;
+        var propioAntes = _settings.ShowFullPath;
+        try
+        {
+            _dropPlanForTest = (l, mover) => (false, dB, l, true);
+            // Con otra copia en marcha, StartTransfer deja esta lista esperando turno y no arranca:
+            // se espera a que terminen las de antes, y si siguen, se paran.
+            WaitForEngineIdle(120000);
+            if (AnyEngineRunning && FirstRunningList() is { } otraViva)
+            {
+                SwitchToList(otraViva);
+                if (EngineOf(otraViva).IsPaused) TogglePause();
+                StopTransfer();
+                WaitForEngineIdle(120000);
+            }
+            report.Add($"antes292_otra_copia_viva={AnyEngineRunning}");
+            AddNewList(dA);
+            lista = _activeList!;
+            lista.Name = "Fisico292";
+            WaitForQueueTask(AddPathsAsync(new[] { grande }, askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => EngineOf(lista).IsRunning, 15000);
+            // PAUSA mientras se añade: la copia sigue viva (la pausa cuenta como copia en marcha para «Añadir»)
+            // y el resultado no depende de lo rápido que copie el disco del runner (un archivo grande puede
+            // acabar antes de que el sondeo lo vea). Se reanuda antes de esperar al final.
+            if (arranco && EngineOf(lista).IsRunning) { EngineOf(lista).SetPaused(true); EsperarHasta(() => EngineOf(lista).IsPaused, 5000); }
+            var enPausa = EngineOf(lista).IsRunning && EngineOf(lista).IsPaused;
+            report.Add($"arranque292={arranco},pausa={enPausa},items={lista.Items.Count},destino={lista.Destination},estado={lista.Stage(EngineOf(lista).IsRunning, EngineOf(lista).IsPaused)}");
+            Check(arranco && enPausa, "la copia grande no arrancó o terminó antes de pausarla: la prueba de «Añadir con la copia en marcha» no tiene sentido");
+
+            // 1) «Añadir» con la copia EN MARCHA (en pausa) y OTRO destino.
+            if (enPausa) WaitForQueueTask(AddPickedToActiveList(new List<string> { pick, carpetaOrigen }));
+            var item = lista.Items.FirstOrDefault(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            report.Add(Diag292("diag292_tras_anadir"));
+            var propioB = item is not null && string.Equals(item.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
+
+            // 2) La columna «Destino», con la ruta completa encendida (es el valor por defecto).
+            _settings.ShowFullPath = true;
+            SwitchToList(lista);
+            RebuildRows();
+            EsperarHasta(() => false, 300);
+            var columna = _list.Columns[1];
+            var fila = _list.Items.Cast<ListViewItem>().FirstOrDefault(r => ReferenceEquals(r.Tag, item));
+            var textoFila = fila is null ? "(sin fila)" : fila.SubItems[1].Text;
+            report.Add($"destino292_propio={propioB},columna={columna.Text},ancho={columna.Width},fila={textoFila}");
+            Check(propioB, "«Añadir» con la copia en marcha y otro destino no guardó ese destino en el elemento");
+            Check(columna.Text == "Destino" && columna.Width > 0,
+                $"la columna de destino no se ve (título «{columna.Text}», ancho {columna.Width})");
+            Check(fila is not null && fila.SubItems[1].Text.Contains("otroDestino", StringComparison.OrdinalIgnoreCase),
+                $"la fila del archivo no enseña su destino (muestra «{textoFila}»)");
+
+            // 3) Se reanuda la copia y, cuando termina, el archivo está en el destino elegido y NO en la lista.
+            if (EngineOf(lista).IsPaused) EngineOf(lista).SetPaused(false);
+            var llego = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick292.bin")), 240000);
+            EsperarHasta(() => !EngineOf(lista).IsRunning, 240000);
+            WaitForEngineIdle(60000);
+            var enB = File.Exists(Path.Combine(dB, "pick292.bin"));
+            var enA = File.Exists(Path.Combine(dA, "pick292.bin"));
+            var grandeEnA = File.Exists(Path.Combine(dA, "grande292.bin"));
+            report.Add(Diag292("diag292_tras_copia"));
+            report.Add($"destino292_disco=en_elegido:{enB},en_lista:{enA},grande_en_lista:{grandeEnA}");
+            Check(llego && enB && !enA,
+                $"el archivo añadido con otro destino no acabó en ese destino (en elegido: {enB}, en la lista: {enA})");
+            Check(grandeEnA, "la copia grande de la lista no se completó");
+
+            // 3b) La carpeta añadida con otro destino acaba entera en ese destino, no en la lista.
+            var carpetaLlego = EsperarHasta(() => Directory.Exists(carpetaB) && Directory.GetFiles(carpetaB).Length == 3, 240000);
+            WaitForEngineIdle(60000);
+            var hijosB = Directory.Exists(carpetaB) ? Directory.GetFiles(carpetaB).Length : 0;
+            var hijosA = Directory.Exists(carpetaA) ? Directory.GetFiles(carpetaA).Length : 0;
+            report.Add($"carpeta292_disco=en_elegido:{hijosB}de3,en_lista:{hijosA}");
+            Check(carpetaLlego && hijosB == 3 && hijosA == 0,
+                $"la carpeta añadida con otro destino no acabó en ese destino (en elegido: {hijosB}/3, en la lista: {hijosA})");
+
+            // 4) VOLVER A AÑADIR el archivo ya copiado: debe volver a copiarse.
+            WaitForQueueTask(AddPathsAsync(new[] { pick }, askDestination: false));
+            report.Add(Diag292("diag292_readd_antes"));
+            var otra = lista.Items.Where(i => string.Equals(i.SourcePath, pick, StringComparison.OrdinalIgnoreCase)).ToList();
+            var puesto = otra.Count == 1 && otra[0].State == ItemState.Pending;
+            report.Add($"readd292_items={otra.Count},estado={string.Join("/", otra.Select(i => i.State))}");
+            Check(puesto, "volver a añadir un archivo ya copiado no lo volvió a poner en cola");
+            StartTransfer(OperationType.Copy);
+            EsperarHasta(() => false, 500);
+            report.Add(Diag292("diag292_readd_tras_start"));
+            var copiadoOtra = EsperarHasta(() => File.Exists(Path.Combine(dA, "pick292.bin")), 240000);
+            WaitForEngineIdle(60000);
+            report.Add(Diag292("diag292_readd_fin"));
+            report.Add($"readd292_disco=copiado_otra_vez:{copiadoOtra}");
+            Check(copiadoOtra, "el archivo ya copiado no se volvió a copiar al añadirlo otra vez");
+        }
+        finally
+        {
+            _dropPlanForTest = planAntes;
+            _settings.ShowFullPath = propioAntes;
+            if (lista is not null)
+            {
+                SwitchToList(lista);
+                if (EngineOf(lista).IsPaused) TogglePause();
+                if (EngineOf(lista).IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(lista)) DeleteList(lista, ask: false);
+            }
+        }
+    }
+
+    private void RunPegadoRealEnDisco291(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "pegado-real291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "destinoA");
+        var dC = Path.Combine(raiz, "discoExterno");
+        // Como en el caso real: se pega una CARPETA dentro de una NUEVA carpeta del mismo disco.
+        var dN = Path.Combine(dC, "nueva carpeta");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dN);
+        for (var n = 1; n <= 20; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[1024 * 1024]);
+        var origenNuevo = Path.Combine(raiz, "origen2");
+        var nuevo = Path.Combine(origenNuevo, "carpetaPegada");
+        Directory.CreateDirectory(nuevo);
+        for (var n = 1; n <= 3; n++) File.WriteAllBytes(Path.Combine(nuevo, $"p{n}.bin"), new byte[64 * 1024]);
+
+        IEnumerable<Control> Walk(Control padre)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                yield return hijo;
+                foreach (var nieto in Walk(hijo)) yield return nieto;
+            }
+        }
+
+        var testAntes = _listDecisionForTest;
+        var preguntarAntes = _settings.AskWhenPasting;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        _listDecisionForTest = null;
+        _settings.AskWhenPasting = true;
+        _settings.SpeedLimitMiB = 1;
+        TransferList? listaA = null;
+        var visto = false;
+        var clics = 0;
+        var diagnostico = string.Empty;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            listaA.Name = "PruebaPegado291";
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "a*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => EngineOf(listaA).IsRunning, 15000);
+            Check(EngineOf(listaA).IsRunning, "la copia de prueba no arrancó");
+
+            // Temporizador que hace de usuario: marca la lista A en el cuadro real y pulsa «Añadir».
+            var ticks = 0;
+            var temporizador = new System.Windows.Forms.Timer { Interval = 300 };
+            temporizador.Tick += (_, _) =>
+            {
+                ticks++;
+                var dlg = Application.OpenForms.OfType<Form>().FirstOrDefault(f =>
+                    f.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
+                if (dlg is null)
+                {
+                    if (ticks > 60) temporizador.Stop();
+                    return;
+                }
+                visto = true;
+                temporizador.Stop();
+                var controles = Walk(dlg).ToList();
+                var radio = controles.OfType<RadioButton>().FirstOrDefault(rb => rb.Text.Contains(listaA.DisplayName, StringComparison.Ordinal));
+                if (radio is not null) radio.Checked = true;
+                var boton = controles.OfType<Button>().FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
+                diagnostico = "opciones=" + string.Join(" ¦ ", controles.OfType<RadioButton>().Select(rb => rb.Text))
+                    + " || botones=" + string.Join(" ¦ ", controles.OfType<Button>().Select(b => b.Text));
+                if (boton is not null) { clics++; boton.PerformClick(); }
+                else dlg.Close();
+            };
+            temporizador.Start();
+            try
+            {
+                // Se pega DESDE la carpeta C: el destino detectado es C.
+                WaitForQueueTask(HandleExternalFiles(new[] { nuevo }, dN, false, isPaste: true));
+            }
+            finally
+            {
+                temporizador.Stop();
+                temporizador.Dispose();
+            }
+            Pump(300);
+            var item = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo, StringComparison.OrdinalIgnoreCase));
+            var hijos = listaA.Items.Count(i => i.SourcePath.StartsWith(nuevo + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            report.Add($"pegado_real_cuadro={visto},clics={clics},en_lista={item is not null},hijos_en_lista={hijos},raiz_propia={item?.DestinationRoot},lista_destino={listaA.Destination}");
+            report.Add($"pegado_real_diag={diagnostico}");
+            Check(visto && clics == 1, "el cuadro real «¿A qué lista?» no salió o no se pulsó «Añadir»");
+            Check(item is not null, "el archivo pegado no entró en la lista que copia");
+
+            WaitForEngineIdle(180000);
+            var enNueva = Directory.Exists(dN) ? Directory.GetFiles(dN, "p*.bin", SearchOption.AllDirectories).Length : 0;
+            var enLista = Directory.Exists(dA) ? Directory.GetFiles(dA, "p*.bin", SearchOption.AllDirectories).Length : 0;
+            var enRaizDisco = Directory.GetFiles(dC, "p*.bin", SearchOption.TopDirectoryOnly).Length;
+            report.Add($"pegado_real_en_disco=en_nueva_carpeta:{enNueva}de3,en_lista:{enLista},en_raiz_disco:{enRaizDisco}");
+            Check(enNueva == 3 && enLista == 0 && enRaizDisco == 0,
+                $"la carpeta pegada no acabó en la nueva carpeta (nueva: {enNueva}/3, lista: {enLista}, raíz del disco: {enRaizDisco})");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new[] { listaA }, ask: false);
+            }
+            _listDecisionForTest = testAntes;
+            _settings.AskWhenPasting = preguntarAntes;
+            _settings.SpeedLimitMiB = frenoAntes;
+        }
+    }
+
+    private void RunRealDialogTwoLists290(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "dialogo2listas290");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var destA = Path.Combine(raiz, "destinoA");
+        var destB = Path.Combine(raiz, "destinoB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(destA);
+        Directory.CreateDirectory(destB);
+        // 40 × 3 MiB con freno de 1 MiB/s: la copia de A dura más que las tres rondas.
+        for (var n = 1; n <= 40; n++) File.WriteAllBytes(Path.Combine(origen, $"a{n:00}.bin"), new byte[3 * 1024 * 1024]);
+        var nuevo1 = Path.Combine(origen, "nuevo290.bin");
+        var nuevo2 = Path.Combine(origen, "nuevo291.bin");
+        File.WriteAllBytes(nuevo1, new byte[2048]);
+        File.WriteAllBytes(nuevo2, new byte[2048]);
+
+        IEnumerable<Control> Walk(Control padre)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                yield return hijo;
+                foreach (var nieto in Walk(hijo)) yield return nieto;
+            }
+        }
+
+        // Abre el cuadro real, elige la lista «objetivo» y pulsa «Añadir». Devuelve si salió y cuántos clics.
+        (bool visto, int clics, string diagnostico) Ronda(TransferList objetivo, string archivo, string destinoDetectado)
+        {
+            var clics = 0;
+            var visto = false;
+            var diagnostico = string.Empty;
+            var ticks = 0;
+            var temporizador = new System.Windows.Forms.Timer { Interval = 300 };
+            temporizador.Tick += (_, _) =>
+            {
+                ticks++;
+                var dlg = Application.OpenForms.OfType<Form>().FirstOrDefault(f =>
+                    f.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
+                if (dlg is null)
+                {
+                    if (ticks > 60) temporizador.Stop();
+                    return;
+                }
+                visto = true;
+                temporizador.Stop();
+                var controles = Walk(dlg).ToList();
+                var radio = controles.OfType<RadioButton>()
+                    .FirstOrDefault(rb => rb.Text.Contains(objetivo.DisplayName, StringComparison.Ordinal));
+                if (radio is not null) radio.Checked = true;
+                // El botón cambia de texto al marcar la opción: se busca DESPUÉS de marcarla.
+                var botonAñadir = controles.OfType<Button>()
+                    .FirstOrDefault(b => b.Text.StartsWith("Añadir a", StringComparison.Ordinal));
+                diagnostico = "opciones=" + string.Join(" ¦ ", controles.OfType<RadioButton>().Select(rb => rb.Text))
+                    + " || botones=" + string.Join(" ¦ ", controles.OfType<Button>().Select(b => b.Text))
+                    + " || buscado=" + objetivo.DisplayName;
+                if (botonAñadir is not null)
+                {
+                    clics++;
+                    botonAñadir.PerformClick();
+                }
+                else
+                {
+                    dlg.Close();
+                }
+            };
+            temporizador.Start();
+            try
+            {
+                var tarea = HandleExternalFiles(new[] { archivo }, destinoDetectado, false, isPaste: true);
+                WaitForQueueTask(tarea);
+            }
+            finally
+            {
+                temporizador.Stop();
+                temporizador.Dispose();
+            }
+            Pump(300);
+            return (visto, clics, diagnostico);
+        }
+
+        var testAntes = _listDecisionForTest;
+        var preguntarAntes = _settings.AskWhenPasting;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        _listDecisionForTest = null;
+        _settings.AskWhenPasting = true;
+        _settings.SpeedLimitMiB = 1;
+        TransferList? listaA = null;
+        TransferList? listaB = null;
+        try
+        {
+            AddNewList(destA);
+            listaA = _activeList!;
+            listaA.Name = "PruebaA290";
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "a*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => EngineOf(listaA).IsRunning, 15000);
+            Check(EngineOf(listaA).IsRunning, "la lista A no arrancó para la prueba del cuadro real");
+
+            AddNewList(destB);
+            listaB = _activeList!;
+            listaB.Name = "PruebaB290";
+            WaitForQueueTask(AddPathsAsync(new[] { Path.Combine(origen, "a01.bin") }, askDestination: false));
+
+            // RONDA 1: elegir B (en espera).
+            var (visto1, clics1, _) = Ronda(listaB, nuevo1, destB);
+            var enB1 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
+            var enA1 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo1, StringComparison.OrdinalIgnoreCase));
+            report.Add($"dialogo_real_B_visto={visto1},clics={clics1},en_B={enB1},en_A={enA1}");
+            Check(visto1, "el cuadro real «Hay otra copia» no salió al pegar con dos listas");
+            Check(clics1 == 1, $"el cuadro real no recibió exactamente un «Añadir» (clics: {clics1})");
+            Check(enB1 && !enA1, "con dos listas, «Añadir» no dejó el archivo en la lista en espera elegida");
+
+            // RONDA 2: elegir A (la que copia). Debe entrar en A, aunque B ya esté copiando.
+            var aCopiandoAntes2 = EngineOf(listaA).IsRunning;
+            var bCopiandoAntes2 = EngineOf(listaB).IsRunning;
+            report.Add($"antes_ronda2_A_copiando={aCopiandoAntes2},B_copiando={bCopiandoAntes2}");
+            Check(aCopiandoAntes2, "la lista A dejó de copiar antes de la segunda ronda (la prueba no tiene sentido)");
+            var (visto2, clics2, _) = Ronda(listaA, nuevo2, destB);
+            var enA2 = listaA.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
+            var enB2 = listaB.Items.Any(i => string.Equals(i.SourcePath, nuevo2, StringComparison.OrdinalIgnoreCase));
+            report.Add($"dialogo_real_A_visto={visto2},clics={clics2},en_A={enA2},en_B={enB2}");
+            Check(visto2, "el cuadro real no salió en la segunda ronda (con una lista copiando)");
+            Check(clics2 == 1, $"la segunda ronda no recibió exactamente un «Añadir» (clics: {clics2})");
+            Check(enA2 && !enB2, "con la lista que copia elegida, «Añadir» no dejó el archivo en esa lista");
+
+            // RONDA 3 (punto c): pegar en la lista que copia desde OTRA carpeta. El archivo lleva
+            // esa carpeta como destino propio y la lista conserva la suya.
+            var destC = Path.Combine(raiz, "destinoC");
+            Directory.CreateDirectory(destC);
+            var nuevo3 = Path.Combine(origen, "nuevo292.bin");
+            File.WriteAllBytes(nuevo3, new byte[2048]);
+            var aCopiandoAntes3 = EngineOf(listaA).IsRunning;
+            report.Add($"antes_ronda3_A_copiando={aCopiandoAntes3}");
+            Check(aCopiandoAntes3, "la lista A dejó de copiar antes de la tercera ronda (la prueba no tiene sentido)");
+            var destinoListaAntes3 = listaA.Destination;
+            var (visto3, clics3, diag3) = Ronda(listaA, nuevo3, destC);
+            report.Add($"ronda3_{diag3}");
+            var item3 = listaA.Items.FirstOrDefault(i => string.Equals(i.SourcePath, nuevo3, StringComparison.OrdinalIgnoreCase));
+            var raiz3 = item3?.DestinationRoot ?? string.Empty;
+            report.Add($"pegado_otra_carpeta_visto={visto3},clics={clics3},en_A={item3 is not null}," +
+                       $"destino_propio={raiz3},destino_lista={listaA.Destination}");
+            Check(visto3 && clics3 == 1, $"pegar en la lista que copia desde otra carpeta no mostró el cuadro o no se pulsó «Añadir» (visto={visto3}, clics={clics3}; {diag3})");
+            Check(item3 is not null, "el archivo pegado desde otra carpeta no entró en la lista que copia");
+            Check(string.Equals(raiz3, destC, StringComparison.OrdinalIgnoreCase),
+                $"el archivo pegado no lleva la carpeta donde se pegó (lleva «{raiz3}»)");
+            Check(string.Equals(listaA.Destination, destinoListaAntes3, StringComparison.OrdinalIgnoreCase),
+                "pegar desde otra carpeta cambió el destino de la lista que copia");
+        }
+        finally
+        {
+            _listDecisionForTest = testAntes;
+            _settings.AskWhenPasting = preguntarAntes;
+            _settings.SpeedLimitMiB = frenoAntes;
+            try
+            {
+                if (listaA is not null) SwitchToList(listaA);
+                StopTransfer();
+                WaitForEngineIdle(180000);
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>
+    /// Diagnóstico (2.8.5): busca en el árbol de controles todo lo que diga «istorial» y todo lo
+    /// visible dentro del panel TRABAJOS, con tipo, texto, posición y padre. Sirve para localizar el
+    /// «Historial» que aparece duplicado en la captura del informe (los datos salen en CI).
+    /// </summary>
+    private void RunHistorialDiag285(List<string> report)
+    {
+        var lineas = new List<string>();
+        void Elemento(ToolStripItem item, string ruta)
+        {
+            if ((item.Text ?? string.Empty).Contains("istorial") || (item.ToolTipText ?? string.Empty).Contains("istorial"))
+                lineas.Add($"{item.GetType().Name} text='{item.Text}' vis={item.Visible} bounds={item.Bounds} ruta={ruta}");
+            if (item is ToolStripDropDownItem dropDown)
+                foreach (ToolStripItem sub in dropDown.DropDownItems) Elemento(sub, ruta + ">" + item.Text);
+        }
+        void Visitar(Control padre, string ruta, bool enPanel)
+        {
+            foreach (Control hijo in padre.Controls)
+            {
+                var nombre = hijo.GetType().Name + (string.IsNullOrEmpty(hijo.Name) ? string.Empty : "#" + hijo.Name);
+                var ruta2 = ruta + ">" + nombre;
+                var dentro = enPanel || ReferenceEquals(hijo, _jobsPanel);
+                var texto = (hijo.Text ?? string.Empty) + " " + (hijo.AccessibleName ?? string.Empty);
+                if (texto.Contains("istorial") || (dentro && hijo.Visible))
+                    lineas.Add($"{nombre} text='{hijo.Text}' acc='{hijo.AccessibleName}' vis={hijo.Visible} bounds={hijo.Bounds} padre={padre.GetType().Name}");
+                if (hijo is ToolStrip strip)
+                    foreach (ToolStripItem item in strip.Items) Elemento(item, ruta2);
+                Visitar(hijo, ruta2, dentro);
+            }
+        }
+        Visitar(this, "form", false);
+        report.Add($"diag_hist_lineas={lineas.Count}");
+        foreach (var linea in lineas.Take(25)) report.Add("diag_hist=" + linea);
+    }
+
+    /// <summary>
+    /// Prueba del botón de maximizar de Windows, con el MENSAJE REAL (WM_SYSCOMMAND/SC_MAXIMIZE) y no
+    /// asignando WindowState por código. Vista reducida: el botón está apagado y no maximiza. Vista
+    /// completa con la lista visible: maximiza y el contenido llega al borde. Informa de los límites de
+    /// tamaño para que, si falla, el informe diga por qué.
+    /// </summary>
+    private void RunNativeMaximize290(List<string> report, Action<bool, string> Check)
+    {
+        void Pump(int milliseconds)
+        {
+            var hasta = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < hasta)
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+        int InferiorVisible(Control padre, int desplazamiento)
+        {
+            var mayor = int.MinValue;
+            foreach (Control hijo in padre.Controls)
+            {
+                if (!hijo.Visible) continue;
+                mayor = Math.Max(mayor, desplazamiento + hijo.Bottom);
+                mayor = Math.Max(mayor, InferiorVisible(hijo, desplazamiento + hijo.Top));
+            }
+            return mayor;
+        }
+        void BotonMaximizar()
+        {
+            SendMessage(Handle, WmSysCommand, new IntPtr(ScMaximize), IntPtr.Zero);
+            Pump(600);
+        }
+        string Limites() => $"min={MinimumSize.Width}x{MinimumSize.Height},max={MaximumSize.Width}x{MaximumSize.Height},botonMax={MaximizeBox},cliente={ClientSize.Width}x{ClientSize.Height}";
+
+        var compactaAntes = _compactView;
+        try
+        {
+            // 1) Vista reducida: el botón de maximizar debe estar apagado y no debe maximizar.
+            ApplyCompactView(true, persist: false);
+            Pump(300);
+            Check(!MaximizeBox, "en la vista reducida el botón de maximizar está encendido");
+            WindowState = FormWindowState.Normal;
+            Pump(200);
+            BotonMaximizar();
+            Check(WindowState == FormWindowState.Normal, "en la vista reducida el botón de Windows maximizó la banda");
+
+            // 2) El flujo del usuario: vista reducida -> «Mostrar lista» (con guardado) -> botón de
+            // Windows. Debe ocupar TODA la altura de la pantalla, no solo lo que mide la ventana.
+            ApplyCompactView(false, persist: true);
+            Pump(300);
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            var antes = Limites();
+            BotonMaximizar();
+            var inferior = InferiorVisible(this, 0);
+            var despues = Limites();
+            var area = Screen.FromControl(this).WorkingArea;
+            report.Add($"maximizar_vista_completa=estado:{WindowState},alto_cliente:{ClientSize.Height},area_pantalla:{area.Height},inferior:{inferior},antes:[{antes}],despues:[{despues}]");
+            Check(WindowState == FormWindowState.Maximized, $"tras mostrar la lista, el botón de Windows no maximizó ({antes})");
+            Check(ClientSize.Height >= area.Height - 60,
+                $"maximizada, la ventana mide {ClientSize.Height} de alto y la pantalla {area.Height}: no ocupa la pantalla");
+            Check(inferior >= ClientSize.Height - 4 && inferior <= ClientSize.Height + 2,
+                $"maximizada, el contenido termina en {inferior} y la ventana tiene {ClientSize.Height} de alto");
+
+            // 3) Desde la maximizada, la vista reducida vuelve a apagar el botón.
+            WindowState = FormWindowState.Normal;
+            Pump(300);
+            report.Add($"maximizar_compacta=botonMax:{MaximizeBox}");
+        }
+        finally
+        {
+            WindowState = FormWindowState.Normal;
+            Pump(200);
+            ApplyCompactView(compactaAntes, persist: false);
+        }
+    }
+
+    /// <summary>
+    /// Prueba del CORTE ARRASTRADO con la lista COPIANDO y con OTRO destino elegido: el archivo cortado
+    /// debe llegar a su destino propio, salir de su origen y NO aparecer en la carpeta de la lista.
+    /// Va por el camino real de arrastre (DropIntoCopier → HandleExternalFiles).
+    /// </summary>
+    private void RunCutOwnDestination290(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote290-corte");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dB = Path.Combine(raiz, "dB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var preguntarAntes = _settings.AskWhenBusy;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        TransferList? respuestaLista = null;
+        _listDecisionForTest = (files, detected, move) =>
+        {
+            if (respuestaLista is null) return null;
+            return (respuestaLista, false);
+        };
+        var planPedido = 0;
+        // Corte (Mover) a OTRA carpeta, por elemento: es lo que elige el usuario en el cuadro.
+        _dropPlanForTest = (lista, mover) => { planPedido++; return (true, dB, lista, true); };
+        _settings.AskWhenBusy = true;
+        var listaA = (TransferList?)null;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            // Copia larga en marcha (límite de velocidad para que dure mientras se suelta el archivo).
+            _settings.SpeedLimitMiB = 1;
+            for (var i = 1; i <= 8; i++) File.WriteAllBytes(Path.Combine(origen, $"g{i:00}.bin"), new byte[1024 * 1024]);
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 15000);
+
+            var cortado = Path.Combine(raiz, "cortado290.bin");
+            File.WriteAllBytes(cortado, new byte[2048]);
+            respuestaLista = listaA;
+            WaitForQueueTask(DropIntoCopier(new[] { cortado }, move: true));
+
+            var enDestinoPropio = Path.Combine(dB, "cortado290.bin");
+            var llego = WaitUntil(() => File.Exists(enDestinoPropio), 90000);
+            var quedaEnOrigen = File.Exists(cortado);
+            var enLista = File.Exists(Path.Combine(dA, "cortado290.bin"));
+            report.Add($"corte_arrastre_destino_propio=planes:{planPedido},llego:{llego},queda_en_origen:{quedaEnOrigen},en_lista:{enLista}");
+            Check(planPedido >= 1, "al soltar el corte no se preguntó el destino");
+            Check(llego, "el corte arrastrado con la lista copiando no llegó a su destino propio");
+            Check(!enLista, "el corte arrastrado fue también a la carpeta de la lista (se ignoró el destino elegido)");
+            Check(!quedaEnOrigen || !llego, "el origen del corte no se borró");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
+            }
+            _settings.SpeedLimitMiB = frenoAntes;
+            _settings.AskWhenBusy = preguntarAntes;
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.5 POR LA INTERFAZ (no solo el motor): «Añadir» con la copia en marcha y otro
+    /// destino; tras Detener, volver a añadir un archivo cancelado sin duplicarlo; pegar y arrastrar
+    /// con la lista detenida. Los cuadros se sustituyen por sus respuestas (hooks de prueba).
+    /// </summary>
+    /// <summary>
+    /// Escenario REAL reportado: copia en marcha hacia una carpeta A; luego se añade, pega o corta un
+    /// archivo con destino una subcarpeta NUEVA dentro de A. Debe acabar dentro de esa subcarpeta, no en A.
+    /// </summary>
+    private void RunSubcarpeta291(string folder, List<string> report, Action<bool, string> Check,
+        Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "subcarpeta291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dN = Path.Combine(dA, "nueva");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dN);
+
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var preguntarAntes = _settings.AskWhenBusy;
+        var preguntarPegarAntes = _settings.AskWhenPasting;
+        TransferList? listaA = null;
+        _dropPlanForTest = (lista, mover) => (false, dN, lista, true);
+        _listDecisionForTest = (files, detected, move) => listaA is null ? null : (listaA, true);
+        _settings.AskWhenBusy = true;
+        _settings.AskWhenPasting = true;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "g", 64 * 1024 * 1024, 1000), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => ViewEngine.IsRunning, 15000);
+
+            // 1) «Añadir» (botón) con la copia en marcha, destino = subcarpeta nueva.
+            var uno = Path.Combine(raiz, "uno291.bin");
+            File.WriteAllBytes(uno, new byte[2048]);
+            // Con la copia EN PAUSA (como en el caso real) y archivos en cola, la lista debe mostrarlos.
+            if (ViewEngine.IsRunning && !ViewEngine.IsPaused) TogglePause();
+            EsperarHasta(() => ViewEngine.IsPaused, 5000);
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { uno }));
+            var pendientesAhora = listaA.Items.Count(item => item.Kind != ItemKind.Folder && ViewOf(item) == QueueView.Queued);
+            Pump(3000);
+            var filasEnCola = _list.Items.Count;
+            report.Add($"en_cola_pausa=pendientes:{pendientesAhora},filas:{filasEnCola}");
+            Check(pendientesAhora == 0 || filasEnCola > 0, "con la copia en pausa y archivos en cola, la lista se quedó en blanco");
+            if (ViewEngine.IsPaused) TogglePause();
+
+            // 2) PEGAR (Ctrl+V en la subcarpeta nueva), eligiendo «añadir a la lista».
+            var dos = Path.Combine(raiz, "dos291.bin");
+            File.WriteAllBytes(dos, new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { dos }, dN, false, isPaste: true));
+
+            // 3) CORTAR y pegar en la subcarpeta nueva.
+            var tres = Path.Combine(raiz, "tres291.bin");
+            File.WriteAllBytes(tres, new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { tres }, dN, true, isPaste: true));
+
+            // 4) PEGAR UNA CARPETA (el caso «copio carpeta 1»): sus archivos deben acabar dentro de la subcarpeta nueva.
+            var cp = Path.Combine(raiz, "carpetaP");
+            Directory.CreateDirectory(cp);
+            for (var k = 1; k <= 3; k++) File.WriteAllBytes(Path.Combine(cp, "f" + k + ".bin"), new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { cp }, dN, false, isPaste: true));
+            var carpetaEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "carpetaP", "f3.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var carpetaEnRaiz = File.Exists(Path.Combine(dA, "carpetaP", "f1.bin")) || File.Exists(Path.Combine(dA, "carpetaP", "f2.bin"))
+                                || File.Exists(Path.Combine(dA, "carpetaP", "f3.bin"));
+            report.Add($"carpeta291=en_subcarpeta:{carpetaEnN},en_raiz_de_lista:{carpetaEnRaiz}");
+            Check(carpetaEnN && !carpetaEnRaiz, "al pegar una carpeta con la copia en marcha, sus archivos no acabaron en la subcarpeta elegida");
+
+            var unoEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "uno291.bin")), 90000);
+            var dosEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "dos291.bin")), 90000);
+            var tresEnN = EsperarHasta(() => File.Exists(Path.Combine(dN, "tres291.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var enRaiz = File.Exists(Path.Combine(dA, "uno291.bin")) || File.Exists(Path.Combine(dA, "dos291.bin"))
+                         || File.Exists(Path.Combine(dA, "tres291.bin"));
+            var tresQuedaEnOrigen = File.Exists(tres);
+            report.Add($"subcarpeta291=arranco:{arranco},add:{unoEnN},pegar:{dosEnN},cortar:{tresEnN},en_raiz_de_lista:{enRaiz},corte_origen_queda:{tresQuedaEnOrigen}");
+            Check(unoEnN, "«Añadir» con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(dosEnN, "pegar con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(tresEnN, "cortar con la copia en marcha no dejó el archivo en la subcarpeta elegida");
+            Check(!enRaiz, "un archivo elegido para una subcarpeta acabó en la carpeta de la lista");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
+            }
+            _settings.AskWhenBusy = preguntarAntes;
+            _settings.AskWhenPasting = preguntarPegarAntes;
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// Tanda SIGUIENTE (lo que pasa cuando se pega mientras la copia termina): una carpeta con destino
+    /// propio cuyos archivos se preparan y arrancan como tanda nueva. Sus archivos deben ir a la subcarpeta.
+    /// </summary>
+    private void RunTandaSiguiente291(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "tanda291");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var dA = Path.Combine(raiz, "dA");
+        var dN = Path.Combine(dA, "nueva");
+        var cp = Path.Combine(raiz, "carpetaS");
+        Directory.CreateDirectory(dN);
+        Directory.CreateDirectory(cp);
+        for (var k = 1; k <= 3; k++) File.WriteAllBytes(Path.Combine(cp, "s" + k + ".bin"), new byte[2048]);
+
+        TransferList? lista = null;
+        try
+        {
+            AddNewList(dA);
+            lista = _activeList!;
+            WaitForQueueTask(AddPathsAsync(new[] { cp }, askDestination: false));
+            EsperarHasta(() => lista.Items.Any(item => item.ParentId is not null), 30000);
+            var carpeta = lista.Items.FirstOrDefault(item => item.Kind == ItemKind.Folder
+                && string.Equals(item.SourcePath, cp, StringComparison.OrdinalIgnoreCase));
+            if (carpeta is not null) carpeta.DestinationRoot = dN;
+            StartTransfer(OperationType.Copy);
+            EsperarHasta(() => ViewEngine.IsRunning, 15000);
+            var enN = EsperarHasta(() => File.Exists(Path.Combine(dN, "carpetaS", "s3.bin")), 90000);
+            WaitForEngineIdle(90000);
+            var enRaiz = File.Exists(Path.Combine(dA, "carpetaS", "s1.bin")) || File.Exists(Path.Combine(dA, "carpetaS", "s2.bin"))
+                         || File.Exists(Path.Combine(dA, "carpetaS", "s3.bin"));
+            report.Add($"tanda291=en_subcarpeta:{enN},en_raiz_de_lista:{enRaiz}");
+            Check(enN && !enRaiz, "en la tanda siguiente, los archivos de una carpeta con destino propio fueron a la carpeta de la lista");
+        }
+        finally
+        {
+            if (lista is not null)
+            {
+                SwitchToList(lista);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(lista)) DeleteLists(new List<TransferList> { lista }, ask: false);
+            }
+        }
+    }
+
+    private void RunAddUi285(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "anadir-ui285");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dB = Path.Combine(raiz, "dB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var preguntarAntes = _settings.AskWhenBusy;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        TransferList? listaA = null;
+        var planDestino = dB;
+        var planPorElemento = true;
+        _dropPlanForTest = (lista, mover) => (false, planDestino, lista, planPorElemento);
+        _listDecisionForTest = (files, detected, move) =>
+        {
+            if (listaA is null) return null;
+            return (listaA, false);
+        };
+        _settings.AskWhenBusy = true;
+        try
+        {
+            AddNewList(dA);
+            listaA = _activeList!;
+            // Copia larga en marcha: un archivo grande primero y muchos pequeños detrás. Sin límite de
+            // velocidad (ya no existe), así que lo que sigue en cola al detener es lo que queda CANCELADO.
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "g", 64 * 1024 * 1024, 1000), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            var arranco = EsperarHasta(() => ViewEngine.IsRunning, 15000);
+
+            // 1) «Añadir» con la copia en marcha y OTRO destino: el archivo va al destino elegido, no a la lista.
+            var pick = Path.Combine(raiz, "pick285.bin");
+            File.WriteAllBytes(pick, new byte[2048]);
+            planDestino = dB;
+            planPorElemento = true;
+            WaitForQueueTask(AddPickedToActiveList(new List<string> { pick }));
+            // No se espera a que se copie: va al FINAL de la cola y esperar lo dejaría terminar todo el lote.
+            var pickItem = listaA.Items.FirstOrDefault(item => string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var pickDestinoPropio = pickItem is not null && string.Equals(pickItem.DestinationRoot, dB, StringComparison.OrdinalIgnoreCase);
+            report.Add($"anadir_ui_otro_destino=arranco:{arranco},en_lista:{pickItem is not null},destino_propio:{pickDestinoPropio}");
+            Check(arranco, "la copia de prueba no arrancó");
+            Check(pickDestinoPropio, "«Añadir» con la copia en marcha no guardó el destino elegido en el elemento");
+
+            // 2) Detener y volver a añadir un archivo que se quedó cancelado: vuelve a copiarse, sin duplicarse.
+            report.Add("detener_" + PararConTrabajoPendiente285(listaA));
+            var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
+            report.Add($"detener_cancelados={cancelados.Count}");
+            Check(cancelados.Count > 0, "la parada no dejó archivos cancelados: la prueba no es válida");
+            // Se vuelve a añadir uno cualquiera que NO sea el de destino propio (ese se comprueba al final).
+            var volver = cancelados.FirstOrDefault(item => !string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            if (volver is not null)
+            {
+                var nombre = Path.GetFileName(volver.SourcePath);
+                WaitForQueueTask(AddPickedToActiveList(new List<string> { volver.SourcePath }));
+                var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 90000);
+                WaitForEngineIdle(90000);
+                var entradas = listaA.Items.Count(item => string.Equals(item.SourcePath, volver.SourcePath, StringComparison.OrdinalIgnoreCase));
+                report.Add($"anadir_tras_detener=vuelve:{vuelve},entradas:{entradas}");
+                Check(vuelve, "tras Detener, volver a añadir el archivo cancelado no lo copió");
+                Check(entradas == 1, $"al volver a añadir tras Detener se duplicó el archivo ({entradas} entradas)");
+            }
+
+            // 3) Pegar y arrastrar con la lista DETENIDA. Antes no hacían nada.
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "h", 64 * 1024 * 1024, 1000), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            EsperarHasta(() => ViewEngine.IsRunning, 15000);
+            report.Add("detener_" + PararConTrabajoPendiente285(listaA));
+
+            var pegado = Path.Combine(raiz, "pegado285.bin");
+            File.WriteAllBytes(pegado, new byte[2048]);
+            WaitForQueueTask(HandleExternalFiles(new[] { pegado }, dA, false, isPaste: true));
+            var pegadoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "pegado285.bin")), 90000);
+            WaitForEngineIdle(90000);
+            report.Add($"pegar_tras_detener={pegadoEnA}");
+            Check(pegadoEnA, "tras Detener, pegar un archivo no lo copió");
+
+            // Otra parada y arrastrar: con la lista detenida, arrastrar pide copiar y lo copia.
+            WaitForQueueTask(AddPathsAsync(CrearLoteAnadir285(origen, "k", 64 * 1024 * 1024, 1000), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            EsperarHasta(() => ViewEngine.IsRunning, 15000);
+            report.Add("detener_" + PararConTrabajoPendiente285(listaA));
+
+            var arrastrado = Path.Combine(raiz, "arrastrado285.bin");
+            File.WriteAllBytes(arrastrado, new byte[2048]);
+            planDestino = dA;
+            planPorElemento = false;
+            WaitForQueueTask(DropIntoCopier(new[] { arrastrado }, move: false));
+            var arrastradoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "arrastrado285.bin")), 90000);
+            WaitForEngineIdle(90000);
+            report.Add($"arrastrar_tras_detener={arrastradoEnA}");
+            Check(arrastradoEnA, "tras Detener, arrastrar un archivo a la ventana no lo copió");
+
+            // Al reanudarse, lo cancelado (incluido el archivo de destino propio) se copia a SU carpeta.
+            WaitForEngineIdle(90000);
+            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 90000);
+            var pickEnA = File.Exists(Path.Combine(dA, "pick285.bin"));
+            report.Add($"anadir_ui_otro_destino_copiado=en_destino_elegido:{pickEnB},en_lista:{pickEnA}");
+            Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no llevó el archivo a su destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
+        }
+        finally
+        {
+            if (listaA is not null)
+            {
+                SwitchToList(listaA);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+                if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
+            }
+            _settings.SpeedLimitMiB = frenoAntes;
+            _settings.AskWhenBusy = preguntarAntes;
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
+        }
+    }
+
+    /// <summary>
+    /// Pausa antes de parar: lo que aún no ha empezado queda pendiente y la parada lo deja CANCELADO.
+    /// Sin la pausa, con archivos pequeños la copia puede terminar antes de que llegue la parada.
+    /// </summary>
+    private string PararConTrabajoPendiente285(TransferList lista)
+    {
+        var corriendo = ViewEngine.IsRunning;
+        if (ViewEngine.IsRunning && !ViewEngine.IsPaused) TogglePause();
+        var pausada = EsperarHasta(() => ViewEngine.IsPaused, 5000);
+        var antes = string.Join(",", lista.Items.GroupBy(i => i.State).Select(g => g.Key + ":" + g.Count()));
+        StopTransfer();
+        WaitForEngineIdle(60000);
+        var despues = string.Join(",", lista.Items.GroupBy(i => i.State).Select(g => g.Key + ":" + g.Count()));
+        return $"corriendo:{corriendo},pausada:{pausada},antes=[{antes}],despues=[{despues}],motor_corre={ViewEngine.IsRunning}";
+    }
+
+    /// <summary>Crea un archivo grande seguido de muchos pequeños (para que una parada deje trabajo cancelado).</summary>
+    private static List<string> CrearLoteAnadir285(string carpeta, string prefijo, int bytesGrande, int pequenos)
+    {
+        var lote = new List<string>();
+        var grande = Path.Combine(carpeta, prefijo + "-grande.bin");
+        using (var fs = new FileStream(grande, FileMode.Create, FileAccess.Write))
+        {
+            var bloque = new byte[1024 * 1024];
+            for (var escrito = 0; escrito < bytesGrande; escrito += bloque.Length) fs.Write(bloque, 0, bloque.Length);
+        }
+        lote.Add(grande);
+        for (var i = 1; i <= pequenos; i++)
+        {
+            var ruta = Path.Combine(carpeta, $"{prefijo}{i:0000}.bin");
+            File.WriteAllBytes(ruta, new byte[2048]);
+            lote.Add(ruta);
+        }
+        return lote;
+    }
+
+    /// <summary>Espera a una condición bombeando mensajes de la ventana. Devuelve si se cumplió.</summary>
+    private bool EsperarHastaRapido(Func<bool> condicion, int milisegundos)
+    {
+        var limite = Environment.TickCount64 + milisegundos;
+        while (!condicion() && Environment.TickCount64 < limite)
+        {
+            Application.DoEvents();
+            Thread.Sleep(1);
+        }
+        return condicion();
+    }
+
+    private bool EsperarHasta(Func<bool> condicion, int milisegundos)
+    {
+        var limite = Environment.TickCount64 + milisegundos;
+        while (!condicion() && Environment.TickCount64 < limite)
+        {
+            Application.DoEvents();
+            Thread.Sleep(20);
+        }
+        return condicion();
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.5: con la copia EN MARCHA, lo que se añade lleva SU destino. Una carpeta con
+    /// destino propio manda ese destino a sus archivos; un archivo con destino propio va a su carpeta;
+    /// un archivo sin destino propio va a la carpeta de la lista.
+    /// </summary>
+    private void RunAppendRoots290(List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-anadir290");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        var dirB = Path.Combine(origen, "carpB");
+        var dX = Path.Combine(raiz, "dX");
+        var dY = Path.Combine(raiz, "dY");
+        var dZ = Path.Combine(raiz, "dZ");
+        var dM = Path.Combine(raiz, "dM");
+        Directory.CreateDirectory(dM);
+        Directory.CreateDirectory(dirB);
+        Directory.CreateDirectory(dX);
+        Directory.CreateDirectory(dY);
+        Directory.CreateDirectory(dZ);
+        var grande = Path.Combine(origen, "grande.bin");
+        var c = Path.Combine(dirB, "c.bin");
+        var s = Path.Combine(origen, "s.bin");
+        var n = Path.Combine(origen, "n.bin");
+        File.WriteAllBytes(grande, new byte[24 * 1024 * 1024]);
+        File.WriteAllBytes(c, new byte[1024]);
+        File.WriteAllBytes(s, new byte[1024]);
+        File.WriteAllBytes(n, new byte[1024]);
+        var mv = Path.Combine(origen, "mv.bin");
+        File.WriteAllBytes(mv, new byte[1024]);
+        // Un CORTE con destino propio: debe salir de su origen y llegar a dM, no a la carpeta de la lista.
+        var mvItem = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, RequestedOperation = OperationType.Move, SourcePath = mv, RelativePath = "mv.bin", SizeBytes = 1024, DestinationRoot = dM, State = ItemState.Pending };
+
+        var grandeItem = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = grande, RelativePath = "grande.bin", SizeBytes = 24 * 1024 * 1024, State = ItemState.Pending };
+        var engine = new CopyEngine();
+        var started = engine.Start(new[] { grandeItem }, new EngineOptions
+        {
+            Destination = dX,
+            Conflict = ConflictPolicy.Rename,
+            OnError = ErrorPolicy.Abort,
+            Parallelism = 1,
+            PreserveTimestamps = false,
+            SpeedLimitBytesPerSecond = 4 * 1024 * 1024
+        });
+        // Espera a que la copia grande esté de verdad en marcha (ya escribe en el destino) antes de añadir.
+        var inicio = Environment.TickCount64;
+        while (started && engine.IsRunning && !Directory.EnumerateFileSystemEntries(dX).Any()
+               && Environment.TickCount64 - inicio < 15000) System.Threading.Thread.Sleep(20);
+
+        var carpeta = new TransferItem { Kind = ItemKind.Folder, SourcePath = dirB, RelativePath = "carpB", State = ItemState.Pending, DestinationRoot = dY };
+        var hijo = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = c, RelativePath = Path.Combine("carpB", "c.bin"), SizeBytes = 1024, ParentId = carpeta.Id, Depth = 1, State = ItemState.Pending };
+        var suelto = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = s, RelativePath = "s.bin", SizeBytes = 1024, DestinationRoot = dZ, State = ItemState.Pending };
+        var deLista = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = n, RelativePath = "n.bin", SizeBytes = 1024, State = ItemState.Pending };
+        var aniadido = started && engine.IsRunning && engine.TryAppend(new[] { hijo, suelto, deLista, mvItem }, OperationType.Copy, new[] { carpeta });
+
+        var fin = Environment.TickCount64;
+        while (started && engine.IsRunning && Environment.TickCount64 - fin < 90000) System.Threading.Thread.Sleep(50);
+        var enY = File.Exists(Path.Combine(dY, "carpB", "c.bin"));
+        var enX = File.Exists(Path.Combine(dX, "carpB", "c.bin"));
+        var sEnZ = File.Exists(Path.Combine(dZ, "s.bin"));
+        var sEnX = File.Exists(Path.Combine(dX, "s.bin"));
+        var nEnX = File.Exists(Path.Combine(dX, "n.bin"));
+        var mvEnM = File.Exists(Path.Combine(dM, "mv.bin"));
+        var mvEnX = File.Exists(Path.Combine(dX, "mv.bin"));
+        var mvQuedaEnOrigen = File.Exists(mv);
+        report.Add($"anadir_destinos=inicio:{started},anadido:{aniadido},carpeta_en_destino_propio:{enY},carpeta_en_lista:{enX},suelto_en_destino_propio:{sEnZ},suelto_en_lista:{sEnX},sin_destino_en_lista:{nEnX},corte_en_destino_propio:{mvEnM},corte_en_lista:{mvEnX},corte_origen_queda:{mvQuedaEnOrigen}");
+        // Lo que VE el usuario (columna Destino de la cola): un suelto con carpeta propia debe mostrar esa
+        // carpeta, aunque la lista tenga otra. Antes se mostraba la de la lista (y la preparación la pisaba).
+        var vistaSuelto = new TransferItem { Kind = ItemKind.File, SourcePath = s, RelativePath = "s.bin", SizeBytes = 1024, DestinationRoot = dZ, State = ItemState.Pending };
+        _items.Add(vistaSuelto);
+        string textoVisto;
+        try { textoVisto = DestinationText(vistaSuelto) ?? string.Empty; } finally { _items.Remove(vistaSuelto); }
+        var vistoEnPropio = textoVisto.StartsWith(dZ, StringComparison.OrdinalIgnoreCase);
+        report.Add($"destino_visto_suelto:propio={vistoEnPropio},texto={textoVisto}");
+        Check(vistoEnPropio, "la columna Destino muestra la carpeta de la lista en vez de la carpeta propia del elemento");
+        Check(started, "la copia de prueba no arrancó");
+        Check(aniadido, "con la copia en marcha, el motor no aceptó lo añadido");
+        Check(enY && !enX, $"un archivo de una carpeta con destino propio no fue a ese destino (en el propio: {enY}, en la lista: {enX})");
+        Check(sEnZ && !sEnX, $"un archivo con destino propio no fue a ese destino (en el propio: {sEnZ}, en la lista: {sEnX})");
+        Check(nEnX, "un archivo sin destino propio no fue a la carpeta de la lista");
+        Check(mvEnM && !mvEnX, $"un CORTE con destino propio no llegó a su destino (en el propio: {mvEnM}, en la lista: {mvEnX})");
+        Check(!mvQuedaEnOrigen, "el origen del corte no se borró al terminar de moverlo");
+    }
+
+    private void RunPerItemRoot285(string folder, List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(folder, "lote2850-destino");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        var origen = Path.Combine(raiz, "origen");
+        var dA = Path.Combine(raiz, "dA");
+        var dB = Path.Combine(raiz, "dB");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(dA);
+        Directory.CreateDirectory(dB);
+        var a = Path.Combine(origen, "a.bin");
+        var b = Path.Combine(origen, "b.bin");
+        File.WriteAllBytes(a, new byte[2048]);
+        File.WriteAllBytes(b, new byte[4096]);
+        var itemA = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = a, RelativePath = "a.bin", SizeBytes = 2048, State = ItemState.Pending };
+        var itemB = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, SourcePath = b, RelativePath = "b.bin", SizeBytes = 4096, State = ItemState.Pending, DestinationRoot = dB };
+        var engine = new CopyEngine();
+        var started = engine.Start(new[] { itemA, itemB }, new EngineOptions
+        {
+            Destination = dA,
+            Conflict = ConflictPolicy.Rename,
+            OnError = ErrorPolicy.Abort,
+            Parallelism = 1,
+            PreserveTimestamps = false
+        });
+        var inicio = Environment.TickCount64;
+        while (started && engine.IsRunning && Environment.TickCount64 - inicio < 30000) System.Threading.Thread.Sleep(50);
+        var ended = started && !engine.IsRunning;
+        var enA = File.Exists(Path.Combine(dA, "a.bin"));
+        var enB = File.Exists(Path.Combine(dB, "b.bin"));
+        var enAOtra = File.Exists(Path.Combine(dA, "b.bin"));
+        report.Add($"carpeta_propia_inicio={started},fin={ended},a_en_lista={enA},b_en_propia={enB},b_en_lista={enAOtra}");
+        Check(ended && enA, "el elemento sin carpeta propia no se copió a la carpeta de la lista");
+        Check(enB && !enAOtra, "el elemento con carpeta propia no se copió a su carpeta (o se copió también a la de la lista)");
+    }
+
+    /// <summary>
+    /// Prueba de 2.8.4: «volver a copiar los finalizados» solo reabre lo COMPLETADO (archivos),
+    /// deja como estaba lo fallido y las carpetas, y limpia el progreso de lo reabierto.
+    /// </summary>
+    /// <summary>
+    /// Prueba de 2.8.5: al devolver una copia del historial SIEMPRE sale el cuadro «Tal como
+    /// quedó / La lista inicial». «Tal como quedó» deja lo copiado en Finalizados; «La lista
+    /// inicial» vuelve a poner todo en la cola; «Cancelar» no añade nada.
+    /// </summary>
+    private void RunRestoreChoice285(List<string> report, Action<bool, string> Check)
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-restaurar285");
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        var origen = Path.Combine(raiz, "origen");
+        Directory.CreateDirectory(origen);
+        var uno = Path.Combine(origen, "uno.bin");
+        var dos = Path.Combine(origen, "dos.bin");
+        File.WriteAllBytes(uno, new byte[1024]);
+        File.WriteAllBytes(dos, new byte[1024]);
+        var entrada = new HistoryEntry
+        {
+            Operation = OperationType.Copy,
+            Destination = Path.Combine(raiz, "destino"),
+            Name = "PruebaRestaurar285",
+            Sources = new List<string> { uno, dos },
+            Finished = new List<string> { uno },
+            FileCount = 1,
+            Pending = 1,
+            Stopped = true
+        };
+        var preguntas = 0;
+        var respuesta = 0;
+        _restoreChoiceForTest = _ => { preguntas++; return respuesta; };
+        try
+        {
+            var listasAntes = _lists.Count;
+
+            respuesta = 0;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            var tal = _activeList;
+            var completadosTal = tal?.Items.Count(item => item.State == ItemState.Completed) ?? -1;
+            report.Add($"restaurar_tal_como_quedo=completados:{completadosTal},preguntas:{preguntas}");
+            Check(preguntas == 1, "al devolver una copia no salió el cuadro «Tal como quedó / La lista inicial»");
+            Check(completadosTal == 1, $"«Tal como quedó» debía dejar 1 archivo copiado y deja {completadosTal}");
+
+            respuesta = 1;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            var inicial = _activeList;
+            var completadosInicial = inicial?.Items.Count(item => item.State == ItemState.Completed) ?? -1;
+            report.Add($"restaurar_lista_inicial=completados:{completadosInicial},preguntas:{preguntas}");
+            Check(preguntas == 2, "«La lista inicial» no pasó por el cuadro");
+            Check(completadosInicial == 0, $"«La lista inicial» debía volver a poner todo en la cola y deja {completadosInicial} copiados");
+
+            respuesta = 2;
+            var listasCancelar = _lists.Count;
+            WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));
+            report.Add($"restaurar_cancelar=listas:{listasCancelar}->{_lists.Count},preguntas:{preguntas}");
+            Check(_lists.Count == listasCancelar, "«Cancelar» añadió una lista igualmente");
+            Check(preguntas == 3, "«Cancelar» no pasó por el cuadro");
+            report.Add($"restaurar_listas_creadas={_lists.Count - listasAntes}");
+        }
+        finally
+        {
+            _restoreChoiceForTest = null;
+            try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        }
+    }
+
+    private void RunRequeueFixes285(List<string> report, Action<bool, string> Check)
+    {
+        var terminado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\x\a.bin", RelativePath = "a.bin", State = ItemState.Completed, TransferredBytes = 10, Error = null };
+        var fallido = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\x\b.bin", RelativePath = "b.bin", State = ItemState.Failed, Error = "error" };
+        var carpeta = new TransferItem { Kind = ItemKind.Folder, SourcePath = @"C:\x\c", RelativePath = "c", State = ItemState.Completed };
+        var reabiertos = ReopenFinished(new[] { terminado, fallido, carpeta });
+        report.Add($"reabiertos={reabiertos.Count},estado_a={terminado.State},error_b={fallido.State}");
+        Check(reabiertos.Count == 1 && reabiertos[0] == terminado, "solo el archivo completado debe reabrirse");
+        Check(terminado.State == ItemState.Pending && terminado.TransferredBytes == 0, "el archivo reabierto debe quedar pendiente y sin progreso");
+        Check(fallido.State == ItemState.Failed && fallido.Error == "error", "un archivo fallido no debe tocarse al volver a copiar finalizados");
+        Check(carpeta.State == ItemState.Completed, "una carpeta no debe reabrirse con los archivos");
+    }
+
+    /// <summary>
+    /// Prueba del icono de bandeja (2.8.3): con el copiador desactivado el icono de reposo es
+    /// gris (sin color) y vuelve a ser el normal al activarlo. No toca el registro.
+    /// </summary>
+    private void RunTrayFixes283(List<string> report, Action<bool, string> Check)
+    {
+        var copiadorAntes = _settings.ReplaceWindowsCopier;
+        try
+        {
+            _baseIcon ??= Icons.AppIcon();
+            _settings.ReplaceWindowsCopier = false;
+            ApplyTrayCopierIcon();
+            var apagado = _tray.Icon;
+            Check(!ReferenceEquals(apagado, _baseIcon), "con el copiador desactivado el icono de la bandeja sigue siendo el normal");
+            var gris = true;
+            var bmp = apagado?.ToBitmap();
+            if (bmp is not null)
+            {
+                for (var y = 0; y < bmp.Height && gris; y += 2)
+                for (var x = 0; x < bmp.Width && gris; x += 2)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    if (c.A > 0 && (c.R != c.G || c.G != c.B)) gris = false;
+                }
+                bmp.Dispose();
+            }
+            Check(gris, "el icono apagado de la bandeja tiene color: no está en gris");
+            report.Add($"bandeja_icono_apagado_gris={gris}");
+
+            _settings.ReplaceWindowsCopier = true;
+            ApplyTrayCopierIcon();
+            // Sin copia en marcha lo normal es el icono BASE de XoPy. Antes se aceptaba también
+            // el último icono de progreso (_percentIcon), que no se borraba al acabar la copia.
+            RestoreBaseTrayIcon();
+            Check(ReferenceEquals(_tray.Icon, _baseIcon),
+                "al terminar la copia y activar el copiador, el icono de la bandeja no es el normal de XoPy (queda el de progreso)");
+            Check(_percentIcon is null, "el icono de progreso de la última copia sigue guardado tras terminarla");
+            report.Add($"bandeja_normal_tras_copia={ReferenceEquals(_tray.Icon, _baseIcon)},progreso_guardado={_percentIcon is not null}");
+        }
+        finally
+        {
+            _settings.ReplaceWindowsCopier = copiadorAntes;
+            ApplyTrayCopierIcon();
+        }
     }
 
     /// <summary>
@@ -4336,7 +5961,14 @@ public sealed partial class MainForm : Form
                 _list.SelectedIndices.Clear();
                 _list.Items[fila].Selected = true;
                 MoveSelectedToEdge(top: true);
-                Pump(200);
+                // El motor aplica el nuevo orden un poco después de pulsar (no siempre en 200 ms):
+                // se espera hasta 3 s a que suba a la cabeza, o a que ya haya empezado.
+                WaitUntil(() =>
+                {
+                    var cola = ViewEngine.PendingSnapshot().Select(item => Path.GetFileName(item.SourcePath)).ToList();
+                    var indice = cola.IndexOf(nombreUltimo);
+                    return indice <= 0;
+                }, 3000);
                 var pendiente = ViewEngine.PendingSnapshot()
                     .Select(item => Path.GetFileName(item.SourcePath)).ToList();
                 var posición = pendiente.IndexOf(nombreUltimo);
@@ -5159,10 +6791,187 @@ public sealed partial class MainForm : Form
     ///   1. El multihilo manda de verdad: apagado copia UN archivo cada vez.
     ///   2. Lo que no se copia va a «Errores», nunca a «Finalizados».
     ///   3. Al terminar una copia con varias en marcha no se queda una lista vacía.
-    ///   4. Detener una copia la manda al Historial, y desde allí vuelve a Trabajos.
+    ///   4. Detener deja la lista en Trabajos, apagada, con «Reanudar» y vista compacta; Reanudar la pone en marcha.
     ///   5. Guardar la lista en un archivo y volver a abrirla sin perder la de ahora.
     ///   6. Reordenar no manda la lista al principio.
     /// </summary>
+    /// <summary>
+    /// ARRASTRAR A LA VENTANA Y CORTAR (prueba de CI). Cada caso comprueba algo que se dijo
+    /// corregido:
+    ///   1. Arrastrar con la lista en pausa, copiando o sin copia: SIEMPRE se pregunta.
+    ///   2. «Preguntar al soltar» viene marcado de fábrica.
+    ///   3. Cada opción del cuadro dice lo que pasa al pulsarla.
+    ///   4. Lo cortado con la copia en marcha va al FINAL; cortarlo otra vez no lo duplica ni lo sube.
+    /// </summary>
+    private void RunDropFixes2830(
+        string folder,
+        List<string> report,
+        Action<bool, string> Check,
+        Action<int> Pump,
+        Func<Func<bool>, int, bool> WaitUntil)
+    {
+        var raiz = Path.Combine(folder, "lote2830");
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
+        Directory.CreateDirectory(raiz);
+
+        var preguntarAntes = _settings.AskWhenBusy;
+        var frenoAntes = _settings.SpeedLimitMiB;
+        var testAntes = _listDecisionForTest;
+        var planAntes = _dropPlanForTest;
+        var ofrecidasAntes = _listDecisionOffered;
+        TransferList? respuestaLista = null;
+        var respuestaCambiaDestino = false;
+        _listDecisionForTest = (files, detected, move) =>
+        {
+            if (respuestaLista is null) return null;
+            return (respuestaLista, respuestaCambiaDestino);
+        };
+        // Destino y copiar/cortar: se queda el destino de la lista y la operación de la llamada.
+        var preguntasDestino = 0;
+        _dropPlanForTest = (lista, mover) => { preguntasDestino++; return (mover, lista.Destination, lista, false); };
+        _settings.AskWhenBusy = true;
+
+        string Archivo(string nombre, int kib)
+        {
+            var ruta = Path.Combine(raiz, nombre);
+            File.WriteAllBytes(ruta, new byte[kib * 1024]);
+            return ruta;
+        }
+        int Ofrecidas(Action accion)
+        {
+            var antes = _listDecisionOffered;
+            accion();
+            return _listDecisionOffered - antes;
+        }
+
+        try
+        {
+            // ── 2. «Preguntar al soltar» viene marcado de fábrica ──
+            var deFabrica = new AppSettings().AskWhenBusy;
+            report.Add($"preguntar_al_soltar_de_fabrica={deFabrica}");
+            Check(deFabrica, "«Preguntar al soltar» no viene marcado de fábrica");
+
+            // ── 3. Texto de cada opción ──
+            var t1 = ListOptionText("Lista", "Copiando ahora", "E:\\destino", "E:\\destino");
+            var t2 = ListOptionText("Lista", "En pausa", "E:\\destino", "F:\\otro");
+            var t3 = ListOptionText("Lista", "Preparada", "E:\\destino", string.Empty);
+            report.Add($"texto_mismo={t1} | texto_otro={t2} | texto_sin_detectar={t3}");
+            Check(t1.Contains("mismo destino: E:\\destino"), $"con el mismo destino el texto dice «{t1}»");
+            Check(t2.Contains("F:\\otro") && t2.Contains("la lista sigue en E:\\destino"), $"con otro destino el texto dice «{t2}»");
+            Check(t3.Contains("destino actual: E:\\destino"), $"sin destino detectado el texto dice «{t3}»");
+
+            // ── 1a. Arrastrar con la lista SIN copia (con archivos sin copiar) ──
+            AddNewList(Path.Combine(raiz, "destinoOciosa"));
+            var listaOciosa = _activeList!;
+            WaitForQueueTask(AddPathsAsync(new[] { Archivo("base1.bin", 1), Archivo("base2.bin", 1) }, askDestination: false));
+            var arrastrado = Archivo("ociosa_arrastrado.bin", 1);
+            respuestaLista = listaOciosa;
+            respuestaCambiaDestino = false;
+            var preguntasOciosa = Ofrecidas(() => WaitForQueueTask(DropIntoCopier(new[] { arrastrado }, move: false)));
+            Pump(100);
+            report.Add($"arrastre_sin_copia_preguntas={preguntasOciosa},en_lista={listaOciosa.Items.Any(i => i.SourcePath == arrastrado)}");
+            Check(preguntasOciosa == 1, $"arrastrar con la lista sin copia no preguntó (preguntas: {preguntasOciosa})");
+            Check(listaOciosa.Items.Any(i => i.SourcePath == arrastrado), "el archivo arrastrado no fue a la lista elegida");
+
+            // ── 1b. Arrastrar con la lista EN PAUSA ──
+            _settings.SpeedLimitMiB = 1;
+            var origenPausa = Path.Combine(raiz, "pausa");
+            Directory.CreateDirectory(origenPausa);
+            for (var i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(origenPausa, $"p{i:00}.bin"), new byte[1024 * 1024]);
+            AddNewList(Path.Combine(raiz, "destinoPausa"));
+            var listaPausa = _activeList!;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenPausa, "*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 15000);
+            TogglePause();
+            WaitUntil(() => ViewEngine.IsPaused, 5000);
+            var pausadaAntes = ViewEngine.IsPaused;
+            var arrastradoPausa = Archivo("pausa_arrastrado.bin", 1);
+            respuestaLista = listaPausa;
+            respuestaCambiaDestino = false;
+            var preguntasPausa = Ofrecidas(() => WaitForQueueTask(DropIntoCopier(new[] { arrastradoPausa }, move: false)));
+            Pump(100);
+            report.Add($"arrastre_en_pausa_preguntas={preguntasPausa},pausada_antes={pausadaAntes},en_lista={listaPausa.Items.Any(i => i.SourcePath == arrastradoPausa)}");
+            Check(pausadaAntes, "la copia no quedó en pausa para la prueba");
+            Check(preguntasPausa == 1, $"arrastrar con la lista EN PAUSA no preguntó (preguntas: {preguntasPausa})");
+            Check(listaPausa.Items.Any(i => i.SourcePath == arrastradoPausa), "con la lista en pausa, el archivo arrastrado no fue a la lista elegida");
+            Check(EngineOf(listaPausa).IsPaused, "al añadir un archivo arrastrado, la lista en pausa se reanudó sola");
+
+            // ── 1c. La opción «Abrir en una lista NUEVA» con la copia en pausa ──
+            var nuevaLista = NewSideList(Path.Combine(raiz, "destinoNueva"));
+            var arrastradoNueva = Archivo("nueva_arrastrado.bin", 1);
+            respuestaLista = nuevaLista;
+            respuestaCambiaDestino = true;
+            var preguntasNueva = Ofrecidas(() => WaitForQueueTask(DropIntoCopier(new[] { arrastradoNueva }, move: false)));
+            Pump(200);
+            report.Add($"arrastre_lista_nueva_preguntas={preguntasNueva},en_nueva={nuevaLista.Items.Any(i => i.SourcePath == arrastradoNueva)}," +
+                       $"lista_pausada_sigue_pausada={EngineOf(listaPausa).IsPaused}");
+            Check(preguntasNueva == 1, $"arrastrar con la copia en pausa no preguntó por la lista nueva (preguntas: {preguntasNueva})");
+            // 2.8.4: tras elegir la lista, el arrastre pregunta destino y copiar o cortar.
+            report.Add($"arrastre_pregunta_destino={preguntasDestino}");
+            Check(preguntasDestino >= 3, $"el arrastre no preguntó destino y copiar/cortar tras la lista (preguntas: {preguntasDestino})");
+            Check(nuevaLista.Items.Any(i => i.SourcePath == arrastradoNueva), "eligiendo lista nueva, el archivo no fue a esa lista");
+            Check(EngineOf(listaPausa).IsPaused, "elegir lista nueva dejó parada la lista en pausa");
+
+            // ── 4. Cortar con la copia en marcha: va al FINAL; cortar otra vez no lo duplica ni lo sube ──
+            foreach (var lista in new[] { listaPausa, nuevaLista })
+            {
+                SwitchToList(lista);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+            }
+            _settings.SpeedLimitMiB = 1;
+            var origenCorte = Path.Combine(raiz, "corte");
+            Directory.CreateDirectory(origenCorte);
+            for (var i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(origenCorte, $"c{i:00}.bin"), new byte[1024 * 1024]);
+            AddNewList(Path.Combine(raiz, "destinoCorte"));
+            var listaCorte = _activeList!;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenCorte, "*.bin"), askDestination: false));
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => ViewEngine.IsRunning, 15000);
+            var cortado = Archivo("cortado.bin", 1);
+            respuestaLista = listaCorte;
+            respuestaCambiaDestino = false;
+            WaitForQueueTask(DropIntoCopier(new[] { cortado }, move: true));
+            VisualItems();
+            var idCortado = listaCorte.Items.FirstOrDefault(i => i.SourcePath == cortado)?.Id ?? Guid.Empty;
+            var ordenTras1 = VisualOrderOf(listaCorte);
+            report.Add($"corte_posicion={ordenTras1.IndexOf(idCortado)}/{ordenTras1.Count}");
+            Check(idCortado != Guid.Empty, "lo cortado con la copia en marcha no entró en la lista");
+            Check(ordenTras1.Count > 0 && ordenTras1[^1] == idCortado,
+                $"lo cortado con la copia en marcha no quedó al final (posición {ordenTras1.IndexOf(idCortado)} de {ordenTras1.Count})");
+
+            Pump(3200); // pasa el filtro de «mismo pegado en menos de 3 s»
+            WaitForQueueTask(DropIntoCopier(new[] { cortado }, move: true));
+            VisualItems();
+            var ordenTras2 = VisualOrderOf(listaCorte);
+            var copiasDelCorte = listaCorte.Items.Count(i => i.SourcePath == cortado);
+            report.Add($"corte_otra_vez_copias={copiasDelCorte},posicion={ordenTras2.IndexOf(idCortado)}/{ordenTras2.Count}");
+            Check(copiasDelCorte == 1, $"cortar otra vez duplicó el archivo ({copiasDelCorte} copias en la lista)");
+            Check(ordenTras2.Count > 0 && ordenTras2[^1] == idCortado,
+                $"cortar otra vez lo subió de posición (posición {ordenTras2.IndexOf(idCortado)} de {ordenTras2.Count})");
+
+            // Limpieza
+            foreach (var lista in new[] { listaCorte, listaPausa, nuevaLista })
+            {
+                SwitchToList(lista);
+                if (ViewEngine.IsPaused) TogglePause();
+                if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+            }
+            var aBorrar = new[] { listaOciosa, listaPausa, nuevaLista, listaCorte }
+                .Where(lista => _lists.Contains(lista)).ToList();
+            if (aBorrar.Count > 0) DeleteLists(aBorrar, ask: false);
+        }
+        finally
+        {
+            _listDecisionForTest = testAntes;
+            _dropPlanForTest = planAntes;
+            _listDecisionOffered = ofrecidasAntes;
+            _settings.AskWhenBusy = preguntarAntes;
+            _settings.SpeedLimitMiB = frenoAntes;
+        }
+    }
+
     private void RunListFixes2750(
         string folder,
         List<string> report,
@@ -5331,7 +7140,7 @@ public sealed partial class MainForm : Form
         for (var i = 1; i <= 12; i++)
             File.WriteAllBytes(Path.Combine(origenParar, $"p{i:00}.bin"), new byte[2 * 1024 * 1024]);
         AddNewList(Path.Combine(raiz, "destinoParar"));
-        var listaParar = _activeList;
+        var listaParar = _activeList!;
         _destination.Text = Path.Combine(raiz, "destinoParar");
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenParar), askDestination: false));
         var historialAntes = _history.Count;
@@ -5345,31 +7154,36 @@ public sealed partial class MainForm : Form
         Pump(900);
 
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
-        // El historial guarda lo más nuevo ARRIBA (AppendHistory hace Insert(0, …)), así que
-        // la entrada que se acaba de crear es la PRIMERA, no la última.
-        var entrada = _history.FirstOrDefault();
-        report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
-                   $"detenida={entrada?.Stopped},recuperable={entrada?.CanRestore},faltaban={entrada?.Pending}");
-        Check(!sigueEnTrabajos, "al detener la copia, la lista se quedó en Trabajos en vez de irse al Historial");
-        Check(_history.Count > historialAntes, "detener la copia no dejó nada apuntado en el Historial");
-        Check(entrada is { Stopped: true }, "la entrada del Historial no dice que la copia la detuvo el usuario");
-        Check(entrada is { CanRestore: true }, "la entrada del Historial no se puede devolver a Trabajos");
+        var textoBoton = _stopButton.Text;
+        var enCompacta = _compactView;
+        var estadoLista = listaParar.Stage(false, false);
+        report.Add($"detener_queda_en_trabajos={sigueEnTrabajos},detenida={listaParar.Detenida},boton={textoBoton}," +
+                   $"compacta={enCompacta},estado={estadoLista},historial={historialAntes}->{_history.Count}");
+        Check(sigueEnTrabajos, "al detener la copia, la lista salió de Trabajos (debe quedarse parada allí)");
+        Check(listaParar.Detenida, "la lista no quedó marcada como detenida");
+        Check(textoBoton == "Reanudar", $"tras Detener el botón dice «{textoBoton}» y debería decir «Reanudar»");
+        Check(enCompacta, "tras Detener la ventana no volvió a la vista compacta");
+        Check(estadoLista == ListStage.Detenida, "la lista no muestra el icono de detenida");
         _settings.SpeedLimitMiB = frenoAntes;
 
-        if (entrada is { CanRestore: true })
-        {
-            var listasAntesVolver = _lists.Count;
-            WaitForQueueTask(RestoreFromHistoryAsync(entrada, start: false));
-            Pump(400);
-            var vuelta = _activeList;
-            var archivosVuelta = vuelta?.Items.Count(item => item.Kind == ItemKind.File) ?? 0;
-            report.Add($"vuelta_del_historial_listas={listasAntesVolver}->{_lists.Count},archivos={archivosVuelta}," +
-                       $"destino={vuelta?.Destination}");
-            Check(_lists.Count > listasAntesVolver, "devolver una copia del Historial no creó ninguna lista");
-            Check(archivosVuelta >= 12, $"la lista recuperada solo trajo {archivosVuelta} de 12 archivos");
-            Check(!string.IsNullOrWhiteSpace(vuelta?.Destination), "la lista recuperada volvió sin carpeta de destino");
-            if (vuelta is not null) DeleteLists(new[] { vuelta }, ask: false);
-        }
+        // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
+        var detenidaAntesReanudar = listaParar.Detenida;
+        StopTransfer();
+        // La copia que queda es corta y puede acabar antes de que esta prueba vea «en marcha»:
+        // se espera a que termine y se mira lo que hay en el destino, que es lo que importa.
+        WaitUntil(() => ViewEngine.IsRunning || listaParar.Items.All(i => i.State == ItemState.Completed), 15000);
+        WaitForEngineIdle(60000);
+        Pump(300);
+        var destinoParar = Path.Combine(raiz, "destinoParar");
+        var copiadosTrasReanudar = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
+        var estadoTexto = _statusLabel?.Text ?? string.Empty;
+        report.Add($"reanudar_tras_detener=copiados:{copiadosTrasReanudar}/12,detenida_antes={detenidaAntesReanudar}," +
+                   $"detenida_tras_reanudar={listaParar.Detenida},estado_texto={estadoTexto}");
+        Check(detenidaAntesReanudar, "tras Detener la lista no estaba marcada como detenida antes de Reanudar");
+        Check(copiadosTrasReanudar == 12, $"Reanudar no dejó la copia completa: hay {copiadosTrasReanudar} de 12 archivos en el destino");
+        Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
+        if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
+        if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
         _archiveWhenFinished = archivarAntes;
 
         // ══════════ nº 5: GUARDAR LA LISTA Y VOLVER A ABRIRLA ══════════
@@ -5386,7 +7200,13 @@ public sealed partial class MainForm : Form
         }
         WaitForQueueTask(AddPathsAsync(guardados, askDestination: false));
         var archivoLista = Path.Combine(raiz, "mi-lista.xopyq");
+        // Un origen con carpeta PROPIA: al guardar debe quedar anotada en la misma posición (SourceDestinations).
+        var propioGuardado = Path.Combine(raiz, "destino-propio-guardado");
+        var primeroGuardado = _items.FirstOrDefault(item => item.ParentId is null
+            && string.Equals(item.SourcePath, guardados[0], StringComparison.OrdinalIgnoreCase));
+        if (primeroGuardado is not null) primeroGuardado.DestinationRoot = propioGuardado;
         SaveQueueFile(archivoLista, silent: true);
+        if (primeroGuardado is not null) primeroGuardado.DestinationRoot = null;
         var guardadoOk = File.Exists(archivoLista);
 
         // Al abrirla NO se toca la lista de ahora: se crea otra.
@@ -5399,6 +7219,12 @@ public sealed partial class MainForm : Form
             $"la lista guardada apuntó {snapshot?.Sources.Count} orígenes en vez de 5");
         Check(snapshot is not null && !string.IsNullOrWhiteSpace(snapshot.Destination),
             "la lista guardada no apuntó la carpeta de destino");
+        var indiceGuardado = snapshot?.Sources.FindIndex(path => string.Equals(path, guardados[0], StringComparison.OrdinalIgnoreCase)) ?? -1;
+        var propioEnArchivo = snapshot is not null && primeroGuardado is not null && indiceGuardado >= 0
+            && snapshot.SourceDestinations.Count == snapshot.Sources.Count
+            && string.Equals(snapshot.SourceDestinations[indiceGuardado], propioGuardado, StringComparison.OrdinalIgnoreCase);
+        report.Add($"lista_guardada_destino_propio={propioEnArchivo}");
+        Check(propioEnArchivo, "la lista guardada perdió la carpeta propia de un elemento");
         Check(_lists.Count == listasAntesAbrir && archivosDeLaDeAhora == 5,
             "guardar la lista cambió la lista que se estaba mirando");
         if (listaGuardar is not null) DeleteLists(new[] { listaGuardar }, ask: false);
@@ -5607,10 +7433,281 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>
+    /// PRUEBA DE COLA VIVA (--self-test-cola-viva). Diez archivos de 1 MiB se copian en serie
+    /// a 1 MiB/s. Cuando ya han empezado, llega un archivo pequeño y se pone AL PRINCIPIO de la
+    /// lista. Debe copiarse el primero de los pendientes: si espera a la tanda siguiente, al
+    /// terminarse él casi todos los grandes ya estarán copiados (y la prueba falla).
+    /// </summary>
+    private bool RunQueueOrderSelfTest(string reportPath)
+    {
+        var report = new List<string>();
+        var ok = true;
+        var folder = Path.Combine(Path.GetTempPath(), "xopy-cola-viva");
+        var multiAntes = _settings.MultiThreadCopy;
+        var limiteAntes = _settings.SpeedLimitMiB;
+        List<string>? extrasAntes = null;
+
+        void Check(bool condition, string error)
+        {
+            if (condition) return;
+            report.Add("error=" + error);
+            ok = false;
+        }
+
+        void Pump(int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until) { Application.DoEvents(); Thread.Sleep(5); }
+        }
+
+        bool WaitUntil(Func<bool> condition, int milliseconds)
+        {
+            var until = Environment.TickCount64 + milliseconds;
+            while (Environment.TickCount64 < until)
+            {
+                if (condition()) return true;
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+            return condition();
+        }
+
+        try
+        {
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            var origen = Path.Combine(folder, "lista");
+            var nuevo = Path.Combine(folder, "nuevo");
+            var destino = Path.Combine(folder, "destino");
+            Directory.CreateDirectory(origen);
+            Directory.CreateDirectory(nuevo);
+            Directory.CreateDirectory(destino);
+            var mega = new byte[1024 * 1024];
+            for (var i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(origen, $"a{i:00}.bin"), mega);
+            var zzPath = Path.Combine(nuevo, "zz-prioritario.bin");
+            File.WriteAllBytes(zzPath, new byte[256 * 1024]);
+
+            // Una a una y a 1 MiB/s: así la tanda dura ~10 s y hay tiempo de colar algo en medio.
+            _settings.MultiThreadCopy = false;
+            _settings.SpeedLimitMiB = 1;
+
+            var lista = new TransferList { Name = "ColaViva", Destination = destino };
+            _lists.Add(lista);
+            SwitchToList(lista);
+            _destination.Text = destino;
+            WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origen, "*.bin"), lista, askDestination: false));
+
+            var motor = EngineOf(lista);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motor.IsRunning, 15000);
+            WaitUntil(() => motor.DoneBytes >= 1024 * 1024, 30000);
+
+            // Llega el archivo nuevo mientras la lista copia, y se pone AL PRINCIPIO.
+            var antes = IdsOf(lista);
+            WaitForQueueTask(AddPathsAsync(new[] { zzPath }, lista, askDestination: false));
+            var zz = lista.Items.FirstOrDefault(item => item.Kind == ItemKind.File
+                                                        && string.Equals(item.SourcePath, zzPath, StringComparison.OrdinalIgnoreCase));
+            Check(zz is not null, "el archivo nuevo no llegó a la lista");
+            if (zz is not null)
+            {
+                // Ancla: el primer pendiente EN ORDEN VISUAL, que es el que el motor copia a continuación.
+                var primeroId = VisualOrderOf(lista).First(id => lista.Items.Any(item =>
+                    item.Id == id && item != zz && item.Kind == ItemKind.File && item.State == ItemState.Pending));
+                MoveBlockBefore(zz, primeroId);
+                var entro = QueueIntoRunningList(lista, antes, OperationType.Copy);
+                report.Add($"entro_en_cola_viva={entro}");
+                Check(entro, "el archivo nuevo no entró en la cola viva de la lista que copia");
+
+                WaitUntil(() => zz.State == ItemState.Completed, 60000);
+                var hechosAntes = lista.Items.Count(item => item.Kind == ItemKind.File
+                                                            && item.SourcePath.StartsWith(origen, StringComparison.OrdinalIgnoreCase)
+                                                            && item.State == ItemState.Completed);
+                report.Add($"grandes_copiados_cuando_termina_el_nuevo={hechosAntes} de 10");
+                Check(zz.State == ItemState.Completed, "el archivo nuevo no se copió");
+                Check(hechosAntes <= 4,
+                    $"el archivo puesto al principio esperó: cuando acabó ya estaban copiados {hechosAntes} de 10 de la tanda anterior");
+            }
+
+            WaitUntil(() => Directory.GetFiles(destino, "*.bin").Length >= 11, 120000);
+            WaitForEngineIdle(60000);
+            Pump(300);
+            var copiados = Directory.GetFiles(destino, "*.bin").Length;
+            report.Add($"copiados={copiados} de 11");
+            Check(copiados == 11, $"no llegaron los 11 archivos al destino ({copiados} de 11)");
+
+            // ESCENARIO B: un archivo se COPIA a dos destinos y, mientras copia, se CORTA en la misma
+            // lista. El corte debe esperar a sus copias, quitar el origen y NO duplicar nada.
+            var destino2 = Path.Combine(folder, "destino2");
+            Directory.CreateDirectory(destino2);
+            var doble = Path.Combine(folder, "doble");
+            Directory.CreateDirectory(doble);
+            var x = Path.Combine(doble, "x-doble.bin");
+            File.WriteAllBytes(x, new byte[512 * 1024]);
+            File.WriteAllBytes(Path.Combine(doble, "relleno.bin"), new byte[4 * 1024 * 1024]);
+            extrasAntes = _settings.ExtraDestinations.ToList();
+            _settings.ExtraDestinations = new List<string> { destino2 };
+            _settings.SpeedLimitMiB = 1;
+            var lista2 = new TransferList { Name = "Doble", Destination = destino };
+            _lists.Add(lista2);
+            SwitchToList(lista2);
+            _destination.Text = destino;
+            WaitForQueueTask(AddPathsAsync(new[] { x, Path.Combine(doble, "relleno.bin") }, lista2, askDestination: false));
+            var motor2 = EngineOf(lista2);
+            StartTransfer(OperationType.Copy);
+            WaitUntil(() => motor2.IsRunning, 15000);
+            var antes2 = IdsOf(lista2);
+            WaitForQueueTask(AddPathsAsync(new[] { x }, lista2, askDestination: false, coexistWithCopies: true));
+            var corte = lista2.Items.Where(item => item.Kind == ItemKind.File
+                                                  && string.Equals(item.SourcePath, x, StringComparison.OrdinalIgnoreCase)
+                                                  && !antes2.Contains(item.Id)).ToList();
+            report.Add($"corte_entradas_nuevas={corte.Count}");
+            Check(corte.Count == 1, $"el corte del archivo que se copia no entró en la lista ({corte.Count})");
+            QueueIntoRunningList(lista2, antes2, OperationType.Move);
+            _settings.SpeedLimitMiB = 0;
+            WaitUntil(() => !File.Exists(x) && motor2.IsRunning == false, 120000);
+            WaitForEngineIdle(60000);
+            Pump(300);
+            var en1 = File.Exists(Path.Combine(destino, "x-doble.bin"));
+            var en2 = File.Exists(Path.Combine(destino2, "x-doble.bin"));
+            var duplicados = Directory.GetFiles(destino, "x-doble*").Length - (en1 ? 1 : 0)
+                             + Directory.GetFiles(destino2, "x-doble*").Length - (en2 ? 1 : 0);
+            report.Add($"doble_destino1={en1},destino2={en2},duplicados={duplicados},origen_queda={File.Exists(x)}");
+            Check(en1 && en2, "el archivo no llegó a los dos destinos");
+            Check(duplicados == 0, $"aparecieron {duplicados} copias duplicadas («(1)»)");
+            Check(!File.Exists(x), "el corte no quitó el origen tras copiar a los dos destinos");
+        }
+        catch (Exception ex)
+        {
+            report.Add("excepcion=" + ex.GetType().Name + ": " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            if (extrasAntes is not null) _settings.ExtraDestinations = extrasAntes;
+            _settings.MultiThreadCopy = multiAntes;
+            _settings.SpeedLimitMiB = limiteAntes;
+            report.Add("resultado=" + (ok ? "OK" : "FALLO"));
+            try { File.WriteAllLines(reportPath, report); } catch { }
+        }
+        return ok;
+    }
+
+    /// <summary>
     /// PRUEBA DE OPERACIÓN MIXTA (--self-test-mixta). Copia 120 archivos y, con la copia en
     /// marcha, pega 3 archivos «cortados» en la MISMA lista (igual que el cuadro de «esta
     /// lista»). Al terminar, los cortados deben haberse movido y los copiados solo copiado.
     /// </summary>
+    /// <summary>
+    /// PRUEBA DE DESPLIEGUE (--self-test-desplegar). Una lista con 2.000 carpetas de 10 archivos
+    /// (22.000 filas). Pliega y despliega una carpeta por el camino parcial y comprueba que la lista
+    /// queda IGUAL que con una reconstrucción completa; mide ambos tiempos.
+    /// </summary>
+    private bool RunExpandSelfTest(string reportPath)
+    {
+        var report = new List<string>();
+        var ok = true;
+
+        void Check(bool condition, string error)
+        {
+            if (condition) return;
+            report.Add("error=" + error);
+            ok = false;
+        }
+
+        List<string> Snapshot()
+        {
+            var rows = new List<string>(_list.Items.Count);
+            foreach (ListViewItem row in _list.Items)
+            {
+                var id = (row.Tag as TransferItem)?.Id.ToString("N") ?? "-";
+                var expanded = _planOf.TryGetValue(row, out var entry) && entry.Expanded;
+                rows.Add(id + "|" + row.Text + "|" + expanded);
+            }
+            return rows;
+        }
+
+        var listaAntes = _activeList;
+        TransferList? lista = null;
+        try
+        {
+            lista = NewSideList(string.Empty);
+            SwitchToList(lista);
+            for (var f = 0; f < 2000; f++)
+            {
+                var carpeta = new TransferItem
+                {
+                    Kind = ItemKind.Folder,
+                    Name = "Carpeta " + f,
+                    RelativePath = "Carpeta " + f,
+                    SourcePath = "C:\\prueba\\Carpeta " + f
+                };
+                lista.Items.Add(carpeta);
+                for (var a = 0; a < 10; a++)
+                {
+                    lista.Items.Add(new TransferItem
+                    {
+                        Kind = ItemKind.File,
+                        ParentId = carpeta.Id,
+                        Name = "archivo" + a + ".bin",
+                        RelativePath = carpeta.RelativePath + "\\archivo" + a + ".bin",
+                        SourcePath = carpeta.SourcePath + "\\archivo" + a + ".bin",
+                        SizeBytes = 1024,
+                        Depth = 1
+                    });
+                }
+            }
+
+            var sw = Stopwatch.StartNew();
+            RebuildRows();
+            report.Add("reconstruccion_inicial_ms=" + sw.ElapsedMilliseconds);
+            Check(_list.Items.Count > 0, "la lista de prueba salió vacía");
+
+            var carpetaPrueba = lista.Items.First(item => item.Kind == ItemKind.Folder);
+            var inPlaceAntes = _inPlaceUpdates;
+
+            for (var vuelta = 1; vuelta <= 2; vuelta++)
+            {
+                var antes = Snapshot().Count;
+                sw.Restart();
+                ToggleExpand(carpetaPrueba);
+                var msParcial = sw.ElapsedMilliseconds;
+                var parcial = Snapshot();
+
+                sw.Restart();
+                RebuildRows();
+                var msCompleta = sw.ElapsedMilliseconds;
+                var completa = Snapshot();
+
+                report.Add($"vuelta{vuelta}_parcial_ms={msParcial},completa_ms={msCompleta},filas={parcial.Count},motivo={(_patchNote.Length == 0 ? "-" : _patchNote)}");
+                Check(parcial.Count != antes, "desplegar o plegar no cambió la lista (vuelta " + vuelta + ")");
+                Check(parcial.SequenceEqual(completa),
+                    "el despliegue parcial deja la lista distinta de la reconstrucción completa (vuelta " + vuelta + ")");
+                Check(_list.Items.Count == _plan.Count, "lista de Windows y plan no coinciden (vuelta " + vuelta + ")");
+            }
+
+            var parches = _inPlaceUpdates - inPlaceAntes;
+            report.Add("parches_parciales=" + parches + ",ultimo_motivo=" + (_patchNote.Length == 0 ? "-" : _patchNote));
+            Check(parches >= 2, "el camino parcial no se usó (se reconstruyó todo)");
+        }
+        catch (Exception ex)
+        {
+            report.Add("excepcion=" + ex.GetType().Name + ": " + ex.Message);
+            ok = false;
+        }
+        finally
+        {
+            try
+            {
+                if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
+                if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
+            }
+            catch { }
+        }
+
+        report.Add("resultado=" + (ok ? "OK" : "FALLO"));
+        try { File.WriteAllLines(reportPath, report); } catch { }
+        return ok;
+    }
+
     private bool RunMixedSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -6141,9 +8238,6 @@ public sealed partial class MainForm : Form
 
     private void LoadSettingsIntoUi()
     {
-        _loadingUi = true;
-        try
-        {
         // El destino NUNCA se rellena solo: el usuario lo elige al añadir o al copiar.
         // (Antes se pintaba el último destino guardado y por eso aparecía «Descargas».)
         if (_activeList is not null && string.IsNullOrWhiteSpace(_activeList.Destination))
@@ -6163,11 +8257,6 @@ public sealed partial class MainForm : Form
             ? $"Verificar ({Format.Algorithm(_settings.Verify)})"
             : "Verificar";
         SyncQuickOptions();
-        }
-        finally
-        {
-            _loadingUi = false;
-        }
     }
 
     private void AddFavorite()
@@ -6439,6 +8528,55 @@ public sealed partial class MainForm : Form
     /// </summary>
     internal const string TrayBaseText = "XoPy";
 
+    private ToolStripMenuItem? _trayCopierItem;
+
+    /// <summary>Pone «Desactivar» o «Activar» según esté o no sustituido el copiador.</summary>
+    private void RefreshTrayCopierItem()
+    {
+        if (_trayCopierItem is null) return;
+        _trayCopierItem.Text = _settings.ReplaceWindowsCopier ? "Desactivar" : "Activar";
+    }
+
+    private Icon? _greyTrayIcon;
+    private Icon? _greySource;
+
+    /// <summary>
+    /// Icono de la bandeja según el copiador: el que toque (base o progreso de una copia) a
+    /// color si está activo, y el mismo en gris si está desactivado.
+    /// </summary>
+    internal void ApplyTrayCopierIcon()
+    {
+        _baseIcon ??= Icons.AppIcon();
+        var normal = _percentIcon ?? _baseIcon;
+        if (_settings.ReplaceWindowsCopier)
+        {
+            _tray.Icon = normal;
+            return;
+        }
+        if (_greyTrayIcon is null || !ReferenceEquals(_greySource, normal))
+        {
+            var viejo = _greyTrayIcon;
+            _greyTrayIcon = TrayIcons.Disabled(normal);
+            _greySource = normal;
+            _tray.Icon = _greyTrayIcon;
+            viejo?.Dispose();
+            return;
+        }
+        _tray.Icon = _greyTrayIcon;
+    }
+
+    /// <summary>Activa o desactiva la sustitución del copiador desde la bandeja. XoPy no se cierra.</summary>
+    private void ToggleCopierFromTray()
+    {
+        _settings.ReplaceWindowsCopier = !_settings.ReplaceWindowsCopier;
+        _store.Save(_settings);
+        try { ApplyCopierReplacement(); } catch (Exception ex) { FileLog.Write("Desactivar desde bandeja: " + ex.Message); }
+        RefreshTrayCopierItem();
+        ApplyTrayCopierIcon();
+        SetStatus(_settings.ReplaceWindowsCopier
+            ? "Copiador de Windows sustituido: Ctrl+V vuelve a pasar por XoPy."
+            : "XoPy desactivado como copiador: Ctrl+V usa el de Windows. XoPy sigue abierto.");
+    }
     private void BuildTray()
     {
         // Idempotente: si ya está construida (EnsureTrayIcon puede llamarla otra vez)
@@ -6450,8 +8588,7 @@ public sealed partial class MainForm : Form
         }
         _trayBuilt = true;
 
-        _baseIcon ??= Icons.AppIcon();
-        _tray.Icon = _baseIcon;
+        ApplyTrayCopierIcon();
         // NotifyIcon.Text admite como mucho 63 caracteres.
         _tray.Text = TrayBaseText;
         _tray.Visible = true;
@@ -6471,8 +8608,14 @@ public sealed partial class MainForm : Form
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Historial", null, (_, _) => ShowHistory());
         _trayMenu.Items.Add("Opciones", null, (_, _) => ShowOptions());
+        // «Desactivar» apaga SOLO la sustitución del copiador (Ctrl+V y Mayús+Insert vuelven a
+        // Windows) y XoPy sigue abierto. «Activar» la vuelve a encender. No cierra nada.
+        _trayCopierItem = new ToolStripMenuItem("Desactivar", null, (_, _) => ToggleCopierFromTray());
+        _trayMenu.Items.Add(_trayCopierItem);
+        _trayMenu.Opening += (_, _) => RefreshTrayCopierItem();
         _trayMenu.Items.Add(new ToolStripSeparator());
-        _trayMenu.Items.Add("Salir", null, (_, _) => ExitApplication());
+        _trayMenu.Items.Add("Reiniciar XoPy en segundo plano", null, (_, _) => RestartBackground());
+        _trayMenu.Items.Add("Cerrar XoPy", null, (_, _) => ExitApplication());
         _tray.ContextMenuStrip = _trayMenu;
     }
 
@@ -6490,7 +8633,7 @@ public sealed partial class MainForm : Form
         {
             Program.Log("MF-FormClosing: Cancel=" + ce.Cancel + " Reason=" + ce.CloseReason);
         };
-        Closed += (_, _) =>
+        FormClosed += (_, _) =>
         {
             Program.Log("MF-Closed: formulario cerrado");
         };
@@ -6672,6 +8815,27 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Prueba de despliegue: plegar y desplegar carpetas en una lista grande.
+        if (_startupRequest.SelfTestExpand)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "desplegar.txt");
+            var expandOk = RunExpandSelfTest(reportPath);
+            Environment.Exit(expandOk ? 0 : 1);
+            return;
+        }
+
+        // Prueba de cola viva: un archivo añadido al principio de una lista que copia se copia
+        // en cuanto hay hueco, no al terminar la tanda.
+        if (_startupRequest.SelfTestQueueOrder)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "cola-viva.txt");
+            var colaOk = RunQueueOrderSelfTest(reportPath);
+            Environment.Exit(colaOk ? 0 : 1);
+            return;
+        }
+
         // Prueba de los arreglos de la 2.6.7: también necesita la ventana lista, porque
         // comprueba la cabecera, los anchos de columna y el tamaño de la propia ventana.
         if (_startupRequest.SelfTestFixes)
@@ -6840,11 +9004,17 @@ public sealed partial class MainForm : Form
 
         // El destino pedido con --to se aplica a la lista y al cuadro de destino antes de
         // añadir los archivos, para que la transferencia arranque sin preguntar nada.
+        // CON LA COPIA EN MARCHA NO SE TOCA EL DESTINO DE LA LISTA: el de la copia que corre ya
+        // está escrito en disco y cambiarlo haría que la siguiente tanda (o la lista) lo heredara
+        // sin que el usuario lo eligiera. Lo que llega con --to va a sus propios archivos.
         if (!string.IsNullOrWhiteSpace(request.Destination))
         {
             EnsureDefaultList();
-            if (_activeList is not null) _activeList.Destination = request.Destination!;
-            if (_destination is not null) _destination.Text = request.Destination!;
+            if (_activeList is not null && !IsListRunning(_activeList))
+            {
+                _activeList.Destination = request.Destination!;
+                if (_destination is not null) _destination.Text = request.Destination!;
+            }
         }
 
         // Las opciones de la línea de comandos (--overwrite, --skip, --algo…) se aplican
@@ -6861,7 +9031,8 @@ public sealed partial class MainForm : Form
             // Mismo cuidado que arriba: con la ventana a medio construir esto era un
             // «Object reference not set» y la pantalla se llenaba de cuadros de error
             // encima de una copia que ya estaba corriendo.
-            if (_destination is not null) _destination.Text = request.Destination!;
+            if (_destination is not null && (_activeList is null || !IsListRunning(_activeList)))
+                _destination.Text = request.Destination!;
             UpdateTargetTab();
         }
         if (request.PasteFromClipboard) await PasteFromClipboardAsync(request.Destination);
@@ -7242,6 +9413,60 @@ public sealed partial class MainForm : Form
         return fresh;
     }
 
+    /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
+    private Func<TransferList, bool, (bool Move, string Destination, TransferList Target, bool PerItem)?>? _dropPlanForTest;
+
+    /// <summary>
+    /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
+    /// Antes se añadía con el destino de la lista y el «copiar» de siempre, sin preguntar.
+    /// Null = cancelado.
+    /// </summary>
+    private (bool Move, string Destination, TransferList Target, bool PerItem)? AskDropDestinationAndOperation(TransferList target, bool move)
+    {
+        if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
+
+        var actual = target.Destination?.Trim() ?? string.Empty;
+        var destino = actual;
+        var porElemento = false;
+        if (actual.Length == 0)
+        {
+            if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
+                || string.IsNullOrWhiteSpace(target.Destination)) return null;
+            destino = target.Destination.Trim();
+        }
+        else
+        {
+            var donde = PromptDialog.Ask(this, _palette, "¿A qué destino?",
+                $"La lista «{target.DisplayName}» copia en:", actual + "\n\n¿Quieres el mismo destino o otro?",
+                new[] { "Mismo destino", "Otro destino…", "Cancelar" });
+            if (donde == 2) return null;
+            if (donde == 1)
+            {
+                // Se elige la carpeta en un contenedor temporal: la lista conserva SU destino. Si la
+                // lista está copiando, lo elegido va a cada elemento nuevo (ver HandleExternalFiles).
+                var eleccion = new TransferList { Name = target.Name };
+                if (!PromptDestinationForList(eleccion, sayNothingIfCancelled: true)
+                    || string.IsNullOrWhiteSpace(eleccion.Destination)) return null;
+                destino = eleccion.Destination.Trim();
+                porElemento = IsListRunning(target);
+                if (!porElemento)
+                {
+                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
+                    target.Destination = destino;
+                    if (target == _activeList) _destination.Text = destino;
+                    UpdateTargetTab();
+                }
+            }
+        }
+
+        var que = PromptDialog.Ask(this, _palette, move ? "¿Cortar?" : "¿Copiar o cortar?",
+            "Los archivos que sueltas van a esta carpeta:",
+            $"Destino: {destino}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
+            new[] { "Copiar", "Cortar", "Cancelar" });
+        if (que is not (0 or 1)) return null;
+        return (que == 1, destino, target, porElemento);
+    }
+
     /// <summary>
     /// Pregunta a qué lista de copia añadir los archivos recibidos mientras hay otra
     /// transferencia activa. Cada opción conserva el destino de esa lista o, explícitamente,
@@ -7250,9 +9475,19 @@ public sealed partial class MainForm : Form
     private (TransferList List, bool ChangeDestination)? AskListDecision(
         IReadOnlyList<string> files, string? detectedDestination, bool move)
     {
+        _listDecisionOffered++;
+        if (_listDecisionForTest is not null) return _listDecisionForTest(files, detectedDestination, move);
+
+        // Si XoPy está en la bandeja o minimizado, el cuadro no tendría dónde colgar: se saca antes.
+        if (!Visible || WindowState == FormWindowState.Minimized)
+        {
+            try { RestoreWindow(); } catch { }
+        }
         var dlg = new Form
         {
-            Text = "Hay otra copia en curso: ¿dónde añado los archivos?",
+            Text = _lists.Any(IsListRunning)
+                ? "Hay otra copia en curso: ¿dónde añado los archivos?"
+                : "¿A qué lista añado los archivos?",
             BackColor = _palette.Canvas,
             ForeColor = _palette.Text,
             StartPosition = FormStartPosition.CenterParent,
@@ -7361,29 +9596,18 @@ public sealed partial class MainForm : Form
         // una lista terminada no se ofrece porque tendría que convertirse en otra nueva.
         foreach (var list in Enumerable.Reverse(_lists))
         {
+            if (!IsOfferableList(list)) continue;
             var running = IsListRunning(list);
-            var unfinished = running || list.Queued || list.Items.Any(item =>
-                item.Kind != ItemKind.Folder && !IsFinished(item));
-            if (!unfinished) continue;
 
             var listDestination = list.Destination?.Trim() ?? string.Empty;
             var same = listDestination.Length > 0
                 && string.Equals(listDestination, detected, StringComparison.OrdinalIgnoreCase);
-            var destinationText = listDestination.Length == 0 ? "sin destino" : listDestination;
-            // Cada opción nombra el estado y deja claro si se conserva el destino actual.
             var paused = running && EngineOf(list).IsPaused;
             var estado = TransferList.StageText(list.Stage(running, paused));
-            var option = AddOption(list,
-                $"Añadir a «{list.DisplayName}»  [{estado}]  ·  conservar destino: {destinationText}"
-                + (same ? "  · mismo destino" : string.Empty));
+            var texto = ListOptionText(list.DisplayName, estado, listDestination, detected);
+            // Con otro destino, la opción pasa a esa lista Y le cambia el destino (changeDestination).
+            var option = AddOption(list, texto, changeDestination: detected.Length > 0 && !same);
             if (same && (list == _activeList || (preferred is null && running))) preferred = option;
-
-            // Se conserva la opción anterior de cambiar el destino de la lista elegida, pero
-            // ahora es distinta de «conservar destino» y realmente respeta lo que se marcó.
-            if (detected.Length > 0 && !same)
-                AddOption(list,
-                    $"Añadir a «{list.DisplayName}» cambiando su destino a: {detected}",
-                    changeDestination: true);
         }
 
         // UNA SOLA MARCA, y siempre después de que todas tengan padre.
@@ -7450,6 +9674,8 @@ public sealed partial class MainForm : Form
             Ui.PaintAll(dlg, _palette);
             Ui.DarkScrollbars(dlg, _palette);
         };
+        // Sale al frente (ver PromptDialog): un TopMost breve al mostrarse, y luego vuelve a ser normal.
+        dlg.Shown += (_, _) => { dlg.TopMost = true; dlg.TopMost = false; dlg.Activate(); };
         using (dlg)
         using (optionTips)
         {
@@ -7468,11 +9694,29 @@ public sealed partial class MainForm : Form
     /// arrastrar archivos a la pestaña). Ofrece añadir a la lista actual, a otra lista activa
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
+    private string _ultimaPeticionExterna = string.Empty;
+    private long _ultimaPeticionExternaTick;
+
     private async Task HandleExternalFiles(
-        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false)
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
+
+        // UNA SOLA PETICIÓN POR PEGADO. Un mismo Ctrl+V llega dos veces (el gancho del teclado y la
+        // copia predeterminada del Explorador) y cada llegada abría su cuadro: dos cuadros idénticos,
+        // uno detrás de otro. Si llega la misma selección, al mismo destino y con la misma operación
+        // en menos de tres segundos, es el eco del mismo gesto y se descarta.
+        var firma = string.Join("|", files.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                    + "#" + (detectedDestination ?? string.Empty) + "#" + move;
+        var ahora = Environment.TickCount64;
+        if (firma == _ultimaPeticionExterna && ahora - _ultimaPeticionExternaTick < 3000)
+        {
+            FileLog.Write("Petición repetida (mismo pegado en menos de 3 s): se ignora el eco.");
+            return;
+        }
+        _ultimaPeticionExterna = firma;
+        _ultimaPeticionExternaTick = ahora;
 
         EnsureDefaultList();
         var target = _activeList;
@@ -7495,12 +9739,34 @@ public sealed partial class MainForm : Form
         var activeListEmpty = _activeList is null || _activeList.Items.Count == 0;
         var hasRunningTransfer = _lists.Any(IsListRunning);
         var askWhenBusy = isPaste ? _settings.AskWhenPasting : _settings.AskWhenBusy;
-        if (hasRunningTransfer && askWhenBusy && !_startupRequest.Screenshot)
+        // (Antes había aquí una rama «quiet» que añadía en silencio a la lista en marcha. Ninguna
+        // llamada la usaba ya, y era justo el «se añade sin cuadro» que pidió quitar el usuario.)
+        // ARRASTRAR A LA VENTANA: se pregunta SIEMPRE que haya alguna lista a la que añadir
+        // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
+        var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
+        if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
             changeDestination = decision.Value.ChangeDestination;
+            if (fromDrop)
+            {
+                // ARRASTRE: tras la lista, destino (mismo u otro) y copiar o cortar. El destino
+                // «detectado» del arrastre es el de la lista de ahora, así que sin esto se
+                // añadía con el destino de la lista y sin preguntar nada más.
+                var plan = AskDropDestinationAndOperation(target, move);
+                if (plan is null)
+                {
+                    SetStatus("Cancelado: no se ha añadido nada.");
+                    return;
+                }
+                move = plan.Value.Move;
+                target = plan.Value.Target;
+                resolvedDestination = plan.Value.Destination;
+                // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
+                changeDestination = plan.Value.PerItem;
+            }
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {
@@ -7520,7 +9786,13 @@ public sealed partial class MainForm : Form
         // se reanude. La decisión automática ya abre una lista nueva cuando corresponde.
 
         SwitchToList(target);
-        if (changeDestination && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
+        // DESTINO DISTINTO CON LA LISTA COPIANDO: no se cambia el destino de la lista (la copia en
+        // marcha seguiría su carpeta). Lo que se añade lleva su propia carpeta, y el motor la usa.
+        var carpetaPropia = changeDestination && !string.IsNullOrEmpty(resolvedDestination)
+                            && target is not null && IsListRunning(target)
+                            && !string.Equals(target.Destination?.Trim(), resolvedDestination, StringComparison.OrdinalIgnoreCase)
+            ? resolvedDestination : null;
+        if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
@@ -7537,7 +9809,14 @@ public sealed partial class MainForm : Form
             && !_startupRequest.Screenshot;
         var itemCountBeforeAdd = target?.Items.Count ?? 0;
         var idsAntesDeAnadir = IdsOf(target);
-        await AddPathsAsync(files, target, askDestination: false);
+        // Un corte puede entrar aunque el mismo archivo ya se esté copiando en esta lista.
+        await AddPathsAsync(files, target, askDestination: false, coexistWithCopies: move);
+        if (!string.IsNullOrEmpty(carpetaPropia) && target is not null)
+        {
+            // Solo lo NUEVO lleva la carpeta elegida; lo que ya estaba en la lista sigue como estaba.
+            foreach (var nuevo in target.Items.Where(item => !idsAntesDeAnadir.Contains(item.Id)))
+                nuevo.DestinationRoot = carpetaPropia;
+        }
         if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
             PromptDestinationForList(target, sayNothingIfCancelled: true);
@@ -7554,33 +9833,47 @@ public sealed partial class MainForm : Form
 
         var operation = move ? OperationType.Move : OperationType.Copy;
         if (target is null) return;
+        TransferList lista = target;   // no nulo a partir de aquí
 
         // El análisis de carpetas puede haber cedido el hilo de la ventana. Volvemos a la
         // lista que el usuario eligió para que el destino y StartTransfer correspondan a esa
         // lista, no a otra que se haya seleccionado mientras se analizaba.
-        SwitchToList(target);
-        var addedItems = target.Items.Count > itemCountBeforeAdd;
-        if (addedItems && IsListRunning(target))
+        SwitchToList(lista);
+        var addedItems = lista.Items.Count > itemCountBeforeAdd;
+        // Lista detenida: pegar o arrastrar pide copiar. Se reanuda (lo cancelado vuelve a pendiente)
+        // y así también cuenta lo que se volvió a poner en cola.
+        if (lista.Detenida && !IsListRunning(lista))
+        {
+            // Lo nuevo lleva SU acción (cortar = mover) antes de que la reanudación lo tome.
+            MarkAddedItems(lista, idsAntesDeAnadir, move ? OperationType.Move : OperationType.Copy);
+            ResumeStoppedList();
+            return;
+        }
+        // Ya estaba en la lista y la copia sigue: no se vuelve a arrancar la lista (eso reordenaba
+        // lo pendiente y el archivo volvía a salir el primero). AddPathsAsync ya avisó de «ya estaba».
+        if (!addedItems && IsListRunning(lista)) return;
+        if (addedItems && IsListRunning(lista))
         {
             // El motor tiene la instantánea de la tanda actual; lo nuevo queda para la
             // siguiente. Conservar aquí Copiar/Mover evita que un «Cortar y pegar» que se
             // añade a una lista activa pierda la operación al esperar a que termine.
             // Cada elemento conserva SU operación (cortado = mover). La tanda que sigue vuelve a
             // la operación con la que corrió la lista, para no mover también lo que se copiaba.
-            MarkAddedItems(target, idsAntesDeAnadir, operation);
-            SetFollowUp(target, BatchOperationOf(target));
+            var enCola = QueueIntoRunningList(lista, idsAntesDeAnadir, operation);
             var verb = operation == OperationType.Move ? "moverán" : "copiarán";
-            SetStatus(EngineOf(target).IsPaused
-                ? $"{Format.Files(files.Count)} en «{target.DisplayName}» (EN PAUSA): se {verb} al reanudar."
-                : $"{Format.Files(files.Count)} en «{target.DisplayName}»: se {verb} al terminar la tanda de ahora.");
+            SetStatus(EngineOf(lista).IsPaused
+                ? $"{Format.Files(files.Count)} en «{lista.DisplayName}» (EN PAUSA): se {verb} al reanudar."
+                : enCola
+                    ? $"{Format.Files(files.Count)} en «{lista.DisplayName}»: se {verb} en el orden de la lista."
+                    : $"{Format.Files(files.Count)} en «{lista.DisplayName}»: se {verb} al terminar la tanda de ahora.");
             return;
         }
 
-        target.Queued = false;
+        lista.Queued = false;
         var otras = RunningLists().Count;
         StartTransfer(operation);
         if (otras > 0)
-            SetStatus($"Copiando «{target.DisplayName}» a la vez que las otras {otras}.");
+            SetStatus($"Copiando «{lista.DisplayName}» a la vez que las otras {otras}.");
     }
 
     private void PromptDestinationAndStart(OperationType operation)

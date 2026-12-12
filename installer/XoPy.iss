@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=2.8.0
-AppVerName=XoPy 2.8.0
+AppVersion=2.8.7
+AppVerName=XoPy 2.8.7
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 2.8.0
+UninstallDisplayName=XoPy 2.8.7
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,8 +37,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=2.8.0.0
-VersionInfoProductVersion=2.8.0.0
+VersionInfoVersion=2.8.7.0
+VersionInfoProductVersion=2.8.7.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -75,8 +75,6 @@ Name: "{autodesktop}\XoPy"; Filename: "{app}\XoPy.exe"; Comment: "Gestor de copi
 ; Ruta de la aplicación (se borra automaticamente al desinstalar con uninsdeletekey)
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe"; ValueType: string; ValueData: "{app}\XoPy.exe"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"; Flags: uninsdeletekey
-; Inicio automático opcional — SIN comillas en ValueData (se borra con uninsdeletevalue)
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "XoPy"; ValueData: {app}\XoPy.exe; Flags: uninsdeletevalue; Tasks: autostart
 ; Extensión COM del comando «Pegar» (CLSID 3B1E92A7-7AD6-4E71-A218-75449CE13061).
 Root: HKCU; Subkey: "Software\Classes\CLSID\{{3B1E92A7-7AD6-4E71-A218-75449CE13061}"; ValueType: string; ValueData: "XoPy Shell Extension"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\CLSID\{{3B1E92A7-7AD6-4E71-A218-75449CE13061}\InprocServer32"; ValueType: string; ValueData: "{app}\XoPyShell.dll"; Flags: uninsdeletekey
@@ -88,6 +86,14 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Shell Extensions\
 ; «--install-hooks» fija en el registro de XoPy el copiador integrado y el arranque con
 ; Windows según lo elegido en el instalador, para que quede configurado desde el primer día.
 Filename: "{app}\XoPy.exe"; Parameters: "--install-hooks"; Flags: postinstall nowait skipifsilent; Tasks: replacecopier
+; Arranque automático: tarea programada con privilegios máximos (sin UAC al iniciar sesión).
+; Antes se borra la entrada Run antigua, que pedía UAC.
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v XoPy /f"; Flags: runhidden waituntilterminated
+; Sin «Inicio automático» la tarea existe igualmente (disparador de fecha lejana: no arranca sola),
+; para que XoPy pueda arrancar en segundo plano sin UAC desde el primer momento.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Check: not IsTaskSelected('autostart')
+; Con «Inicio automático» marcado, la tarea arranca al iniciar sesión (la versión anterior de la línea).
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart
 Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy"; Flags: postinstall nowait skipifsilent
 
 [Code]
@@ -312,6 +318,40 @@ begin
   Result := '';
 end;
 
+// Claves que XoPy escribe en tiempo de ejecución (no las crea el instalador) y los menús
+// contextuales de versiones anteriores. XoPy los borra al arrancar, pero si el usuario
+// desinstala sin haber abierto la versión nueva, se quedaban en el registro (HKCU).
+procedure RemoveRuntimeRegistry();
+begin
+  // Indicador «copiador predeterminado» (HKCU\Software\XoPy, lo escribe la app).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\XoPy');
+  // Menús contextuales de archivos y carpetas de versiones anteriores.
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyCopy');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyCopyTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyMove');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyMoveTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\XoPyVerify');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyCopy');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyCopyTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyMove');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyMoveTo');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\XoPyVerify');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\XoPyOpen');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
+  // Manejador de arrastrar y soltar («copiar» en vez del Explorador): se registra en tres sitios.
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Drive\shellex\DragDropHandlers\XoPyCopier');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Folder\shellex\DragDropHandlers\XoPyCopier');
+  // Clase COM de la extensión «Pegar» (por si la DLL ya no se pudo desregistrar).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + CLSID_XoPy);
+  // Clave de «Aplicaciones registradas» (la crea la app y el instalador).
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
+end;
+
 function InitializeUninstall(): Boolean;
 var
   ResultCode: Integer;
@@ -324,6 +364,13 @@ begin
        ewWaitUntilTerminated, ResultCode);
   Sleep(600);
   Result := True;
+end;
+
+procedure RemoveAutoStartTask();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN XoPyInicio /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -410,10 +457,13 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', CLSID_XoPy);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy');
+    RemoveAutoStartTask();
     RegDeleteKeyIfEmpty(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
     // «Enviar a → XoPy»: la búsqueda por nombre borra también accesos obsoletos, no solo
     // el XoPy.lnk que crea la versión actual. Se revisan las dos rutas posibles del perfil.
     RemoveAllXoPySendToEntries();
+    // Claves de la app en tiempo de ejecución y menús de versiones anteriores.
+    RemoveRuntimeRegistry();
     // NO se lanza explorer.exe: abriría una ventana nueva («Este equipo») al desinstalar.
   end;
 end;

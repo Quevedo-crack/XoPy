@@ -9,6 +9,9 @@ on:
         default: ""
   pull_request:
     branches: [main]
+    # Los commits del bot con capturas (docs/) no compilan nada: no disparan un build que luego pide aprobación.
+    paths-ignore:
+      - "docs/**"
   push:
     branches: [main]
     tags: ["v*"]
@@ -406,12 +409,27 @@ jobs:
           Remove-Item $report -ErrorAction SilentlyContinue
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
-          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
+          # Límite de 25 min: la prueba de arreglos crece con cada prueba nueva (copias grandes y esperas).
+          # Con 600 000 ms se cortaba sin dejar informe (runs 47713031854 y 48078002064).
+          if (-not $process.WaitForExit(1500000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
           if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
           $lines = Get-Content $report
+          # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo
+          # son 50 como máximo y los avisos de «Arreglos» las agotan).
+          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'maximizar_*' -or $_ -like 'anadir_*' }) -join ' | '
+          if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
+          # Aviso propio para lo de 2.8.5 (maximizar y añadir): no compite con el de arriba por el espacio.
+          $mx = ($lines | Where-Object { $_ -like 'maximizar_*' -or $_ -like 'anadir_*' -or $_ -like 'detener_*' -or $_ -like 'pegar_*' -or $_ -like 'arrastrar_*' -or $_ -like 'resultado=*' -or $_ -like 'excepcion=*' -or $_ -like 'error=*' }) -join ' | '
+          if ($mx) { Write-Host ("::notice title=Maximizar y añadir 2.8.5::" + ($mx.Substring(0, [Math]::Min(3500, $mx.Length)) -replace '%','%25')) }
           $lines | ForEach-Object { Write-Host $_ }
           # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Arreglos::" + (($lines -join ' | ') -replace '%','%25'))
+          # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.
+          $texto = $lines -join ' | '
+          $trozo = 3500
+          for ($i = 0; $i -lt $texto.Length; $i += $trozo) {
+            $parte = $texto.Substring($i, [Math]::Min($trozo, $texto.Length - $i)) -replace '%','%25'
+            Write-Host ("::notice title=Arreglos " + ([int]($i / $trozo) + 1) + "::" + $parte)
+          }
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
 
@@ -432,6 +450,40 @@ jobs:
           Write-Host ("::notice title=Operación mixta::" + (($lines -join ' | ') -replace '%','%25'))
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Operación mixta::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
+
+      # Cola viva: un archivo añadido al principio de una lista que copia se copia en cuanto
+      # hay hueco (no al terminar la tanda). Sin ese arreglo esta prueba falla.
+      - name: Probar cola viva (archivo puesto al principio mientras la lista copia)
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-cola-viva.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cola-viva', $report) -PassThru
+          if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'La prueba de cola viva no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de cola viva no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Cola viva::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cola viva::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de cola viva falló: $($lines -join ' | ')" }
+
+      # Despliegue: plegar y desplegar carpetas en una lista de 22.000 filas debe dejar la lista
+      # igual que una reconstrucción completa (y se usa el camino parcial, que es el que no congela).
+      - name: Probar despliegue de carpetas en lista grande
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-desplegar.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-desplegar', $report) -PassThru
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de despliegue no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de despliegue no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Despliegue::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
       # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
@@ -512,6 +564,7 @@ jobs:
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
             $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
+            Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
 
             $exe = Join-Path $env:ProgramFiles 'XoPy\XoPy.exe'
             "exe_instalado=$(Test-Path $exe)" | Add-Content $log
@@ -623,6 +676,23 @@ jobs:
             'datos' | Set-Content (Join-Path $dataDir 'transfer.log')
             "datos_antes=$(Test-Path $dataDir)" | Add-Content $log
 
+            # Claves que XoPy escribe mientras funciona (HKCU\Software\XoPy) y menús de versiones
+            # anteriores (*\shell\XoPyCopy, Directory\Background\shell\XoPyOpen). Se crean aquí
+            # para comprobar que la desinstalación también las borra. Se usa la API del registro
+            # porque en PowerShell el * de la ruta actúa como comodín.
+            $hkcu = [Microsoft.Win32.Registry]::CurrentUser
+            $hkcu.CreateSubKey('Software\XoPy') | Out-Null
+            $hkcu.CreateSubKey('Software\Classes\*\shell\XoPyCopy') | Out-Null
+            $hkcu.CreateSubKey('Software\Classes\Directory\Background\shell\XoPyOpen') | Out-Null
+            # Restos de arrastrar y soltar, «Aplicaciones registradas» y «aprobado» del Explorador (2.8.7).
+            $hkcu.CreateSubKey('Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier') | Out-Null
+            $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe') | Out-Null
+            $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved') | Out-Null
+            [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', 'XoPy Pegar', [Microsoft.Win32.RegistryValueKind]::String)
+            # Get-ScheduledTask y no schtasks: un programa externo que devuelve 1 (tarea ausente) deja
+            # \$LASTEXITCODE distinto de 0 y GitHub da por fallido el paso aunque no haya error.
+            "tarea_antes=$([bool](Get-ScheduledTask -TaskName 'XoPyInicio' -ErrorAction SilentlyContinue))" | Add-Content $log
+
             $uninstaller = Join-Path $env:ProgramFiles 'XoPy\unins000.exe'
             "desinstalador=$(Test-Path $uninstaller)" | Add-Content $log
             if (Test-Path $uninstaller) {
@@ -649,6 +719,15 @@ jobs:
             $sendToRestos = @(Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue)
             "sendto_restos=$($sendToRestos.Count)" | Add-Content $log
             if ($sendToRestos.Count -gt 0) { $restos += 'sendto' }
+            # Claves de la app y de menús antiguos: no deben sobrevivir a la desinstalación (2.8.7).
+            $hkcuTras = [Microsoft.Win32.Registry]::CurrentUser
+            if ($null -ne $hkcuTras.OpenSubKey('Software\XoPy')) { $restos += 'registro_xopy' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\*\shell\XoPyCopy')) { $restos += 'menu_antiguo' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\Background\shell\XoPyOpen')) { $restos += 'menu_antiguo' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier')) { $restos += 'arrastrar_xopy' }
+            if ($null -ne $hkcuTras.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe')) { $restos += 'app_paths' }
+            if ($null -ne [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', $null)) { $restos += 'aprobado_explorador' }
+            if (Get-ScheduledTask -TaskName 'XoPyInicio' -ErrorAction SilentlyContinue) { $restos += 'tarea_inicio' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva
@@ -662,11 +741,13 @@ jobs:
               $restos += 'archivos_app'
               "detalle_archivos=$((($appFiles | ForEach-Object { "$($_.Name)($($_.Length))" }) -join ','))" | Add-Content $log
             }
+            Write-Host "::notice title=Instalador fase::restos=$($restos -join ',')"
             $bad = $restos | Where-Object { $_ -ne 'carpeta_app' }
             if ($bad) { throw "La desinstalación dejó restos: $($bad -join ', ')" }
             "OK" | Add-Content $log
           } catch {
             "ERROR: $_" | Add-Content $log
+            Write-Host "::notice title=Instalador error::$($_.Exception.Message) (linea $($_.InvocationInfo.ScriptLineNumber))"
             Get-Content $log | Write-Host
             # El log se publica como anotación: es la vía fiable para verlo desde fuera.
             $detail = (Get-Content $log -ErrorAction SilentlyContinue) -join ' | '
@@ -761,6 +842,18 @@ jobs:
             }
           }
           $lineas | Set-Content SHA256.txt -Encoding utf8
+
+      # Con el paquete alternativo (carpeta) y las huellas SHA-256 en los artefactos del PR,
+      # no solo en la release: así se puede comprobar la descarga y hay plan B si el
+      # ejecutable único no arranca.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XoPy-Alternativa-y-SHA256-win-x64
+          path: |
+            XoPy-portable-carpeta-win-x64.zip
+            SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publicar en GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')

@@ -794,8 +794,17 @@ public sealed partial class MainForm
         if (string.IsNullOrWhiteSpace(current) && !string.IsNullOrWhiteSpace(runningLeaf?.CurrentFile))
             current = runningLeaf!.CurrentFile;
         _hdrTargetPath.Text = string.IsNullOrWhiteSpace(current)
-            ? (running ? "Preparando la transferencia…" : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first
-                ? first : "—")
+            // Entre un archivo y otro no hay ninguno «en curso»: se muestra el siguiente pendiente
+            // (lo que se copia ahora mismo). «Preparando» solo si de verdad no queda nada que mostrar.
+            // Con la copia en marcha NUNCA se dice «Preparando» mientras haya algo que nombrar: primero
+            // el archivo que se está moviendo (leyendo, escribiendo, verificando o en pausa), luego el
+            // siguiente pendiente y por último el último terminado. «Preparando» solo al empezar de cero.
+            ? (running ? (_items.FirstOrDefault(item => item.Kind != ItemKind.Folder
+                              && item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused)?.SourcePath
+                          ?? _items.FirstOrDefault(item => item.State == ItemState.Pending && item.Kind != ItemKind.Folder)?.SourcePath
+                          ?? _items.LastOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Completed)?.SourcePath
+                          ?? "Preparando la transferencia…")
+                : _items.FirstOrDefault()?.SourcePath is { Length: > 0 } first ? first : "—")
             : current;
         if (leafCount == 0)
         {
@@ -1603,7 +1612,7 @@ public sealed partial class MainForm
         if (_list.Columns.Count < 7) return;
         var wideEnough = _list.ClientSize.Width >= 900;
         var show = wideEnough && _settings.ShowHashes && (_settings.VerifyAfterCopy || _lastOperation == OperationType.Test);
-        // 0 = Nombre · 1 = Subcarpeta · 2 = Tamaño · 3 = Estado · 4 = Progreso · 5/6 = hashes
+        // 0 = Nombre · 1 = Destino · 2 = Tamaño · 3 = Estado · 4 = Progreso · 5/6 = hashes
         // La subcarpeta es corta (normalmente «—»): el espacio que antes se llevaba repetir
         // la ruta de destino se lo queda la columna del nombre, donde está el árbol.
         // Con la ruta completa a la vista, el resto de columnas ceden ancho: lo que importa
@@ -1799,6 +1808,7 @@ public sealed partial class MainForm
         ListStage.Pausada => _palette.Warning,
         ListStage.AMedias => _palette.Warning,
         ListStage.EnEspera => _palette.Muted,
+        ListStage.Detenida => _palette.Muted,
         ListStage.Terminada => _palette.Success,
         ListStage.ConErrores => _palette.Danger,
         _ => _palette.Text
@@ -2220,11 +2230,11 @@ public sealed partial class MainForm
             }
             case 1:
             {
-                // Subcarpeta DENTRO del destino. La carpeta de destino completa está en la
-                // cabecera de la ventana: repetirla en cada fila era uno de los duplicados.
-                var relative = RelativeTargetText(item);
+                // DESTINO de este elemento (su carpeta propia o la de la lista), con puntos suspensivos
+                // por la izquierda si es larga. La ruta completa sale en el globo de ayuda de la fila.
+                var relative = DestinationText(item);
                 var color = item.State == ItemState.Failed ? _palette.Danger
-                    : relative == "—" ? _palette.Muted
+                    : string.IsNullOrEmpty(relative) ? _palette.Muted
                     : _palette.Text;
                 TextRenderer.DrawText(e.Graphics, relative, _list.Font,
                     new Rectangle(e.Bounds.Left + 4, top, Math.Max(0, e.Bounds.Width - 10), height),
@@ -2448,7 +2458,7 @@ public sealed partial class MainForm
                 sangriaLarga = sangria;
             }
 
-            var sub = RelativeTargetText(item);
+            var sub = DestinationText(item);
             if (sub.Length > subLarga.Length) subLarga = sub;
             var tamano = item.SizeText;
             if (tamano.Length > tamanoLargo.Length) tamanoLargo = tamano;
@@ -2459,7 +2469,8 @@ public sealed partial class MainForm
 
         // 8 (margen) + 16 (flecha) + 22 (icono) + 8 (margen derecho) = 54 px de adornos.
         widths[0] = Math.Max(widths[0], Measure(nombreLargo, _list.Font) + sangriaLarga + 54);
-        if (_list.Columns[1].Width > 0) widths[1] = Math.Max(widths[1], Measure(subLarga, _list.Font) + 18);
+        // Destino: tope de 320 px (la ruta completa sale en el globo de ayuda y se recorta con «…»).
+        if (_list.Columns[1].Width > 0) widths[1] = Math.Min(Math.Max(widths[1], Measure(subLarga, _list.Font) + 18), 320);
         if (_list.Columns[2].Width > 0) widths[2] = Math.Max(widths[2], Measure(tamanoLargo, _list.Font) + 20);
         if (_list.Columns[3].Width > 0) widths[3] = Math.Max(widths[3], Measure(estadoLargo, _list.Font) + 34);
         // Progreso: barra (mínimo 90) + hueco + «100 %».
@@ -2508,10 +2519,9 @@ public sealed partial class MainForm
             if (available < 300 && !HasManualWidths())
             {
                 // En ventanas pequeñas se reduce el resto para que quepa el nombre. Con la
-                // ruta completa encendida, la columna «Subcarpeta» se retira del todo: su
-                // dato (la subcarpeta DENTRO del destino) sigue en el globo de ayuda de la
-                // fila, y ese ancho es lo que permite leer la ruta de origen entera.
-                SetWidth(_list.Columns[1], _settings.ShowFullPath ? 0 : 110);
+                // La columna «Destino» NUNCA se oculta (antes, con la ruta completa, desaparecía en
+                // ventanas estrechas y no se veía a dónde iba cada archivo). Se reduce hasta 110 px.
+                SetWidth(_list.Columns[1], 110);
                 SetWidth(_list.Columns[2], 74);
                 SetWidth(_list.Columns[3], _settings.ShowFullPath ? 104 : 112);
                 SetWidth(_list.Columns[4], _settings.ShowFullPath ? 116 : 124);

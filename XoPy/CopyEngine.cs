@@ -171,6 +171,9 @@ public sealed class CopyEngine
     private readonly object _parallelismLock = new();
     private TaskCompletionSource _parallelismChanged = NewSignal();
     private EngineOptions? _activeOptions;
+    /// <summary>Carpeta principal con la que arrancó la copia en marcha: la que se escribe en disco.</summary>
+    private volatile string _runDestination = string.Empty;
+    public string RunDestination => _runDestination;
     private int _parallelism = 1;
     // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
     // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
@@ -188,6 +191,19 @@ public sealed class CopyEngine
     private readonly object _queueLock = new();
     /// <summary>Cuántos archivos de la cola se han repartido ya (los demás se pueden reordenar).</summary>
     private int _dispatched;
+    /// <summary>
+    /// ¿Sigue el bucle de reparto aceptando elementos nuevos en su cola? Se cierra DENTRO del
+    /// mismo cerrojo en el que el bucle decide que no queda nada: así un elemento añadido
+    /// mientras copia entra siempre antes de que el bucle se vaya, o se rechaza y la lista lo
+    /// apunta para la tanda siguiente. Nunca se pierde por el medio.
+    /// </summary>
+    private bool _accepting;
+    /// <summary>
+    /// Copias de la cola que comparten origen con un corte (Mover). Un corte espera a que terminen
+    /// estas copias y, en los destinos que ya escribieron, no vuelve a copiar. Se recalcula al
+    /// arrancar y cada vez que entra algo nuevo en la cola.
+    /// </summary>
+    private Dictionary<string, List<TransferItem>> _siblingCopies = new(StringComparer.OrdinalIgnoreCase);
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
@@ -231,6 +247,24 @@ public sealed class CopyEngine
 
     public bool IsRunning => Volatile.Read(ref _running) != 0;
     public bool IsPaused => _paused;
+
+    /// <summary>
+    /// Archivos que ESTÁN copiándose en este momento (hilos ocupados). Es la cifra real del rayo:
+    /// en pausa o entre archivos vale 0.
+    /// </summary>
+    public int FilesInFlight
+    {
+        get
+        {
+            lock (_queueLock)
+            {
+                var n = 0;
+                foreach (var item in _current)
+                    if (item.Kind != ItemKind.Folder && item.State is ItemState.Running or ItemState.Verifying) n++;
+                return n;
+            }
+        }
+    }
 
     /// <summary>
     /// La copia está parada esperando que el usuario conteste a un cuadro (un conflicto o
@@ -479,9 +513,19 @@ public sealed class CopyEngine
         }
     }
 
+    /// <summary>
+    /// Para las pruebas: la PRÓXIMA copia arranca ya en pausa. Sin esto, en un equipo rápido la
+    /// copia terminaba antes de que la prueba pudiera pausarla (ocurría dentro del mismo hilo de la ventana).
+    /// </summary>
+    internal void HoldOnNextStart() => _holdOnStart = true;
+
+    private bool _holdOnStart;
+
     public bool Start(IEnumerable<TransferItem> items, EngineOptions options)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return false;
+        var hold = _holdOnStart;
+        _holdOnStart = false;
         // Una lista puede reintentarse cuando ya se transfirió entera (o después de mover: el
         // origen ya no existe). Antes se volvía a procesar todo y cada archivo acababa en
         // «Error» al 0 %. Se descartan los ya completados y los que no tienen origen.
@@ -514,16 +558,28 @@ public sealed class CopyEngine
 
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
-        _paused = false;
-        try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
-        _resumeSignal = CompletedSignal();
+        _paused = hold;
+        if (hold)
+        {
+            _resumeSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try { _resumeGate.Reset(); } catch (ObjectDisposedException) { }
+        }
+        else
+        {
+            try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
+            _resumeSignal = CompletedSignal();
+        }
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
         _skipIds.Clear();
+        foreach (var item in list) item.CopiedTargets = null;
         lock (_queueLock)
         {
             _current = list;
+            _extraParents.Clear();
             _dispatched = 0;
+            _accepting = true;
+            RebuildSiblingIndexLocked();
         }
         _stickyConflict = null;
         _stickyError = null;
@@ -531,6 +587,7 @@ public sealed class CopyEngine
         lock (_parallelismLock)
         {
             _activeOptions = options;
+            _runDestination = options.Destination ?? string.Empty;
             Volatile.Write(ref _parallelism, options.Parallelism);
             _speedSampleTicks = 0;
             _speedSampleBytes = 0;
@@ -550,39 +607,21 @@ public sealed class CopyEngine
         _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
-        // COPIAR VARIOS ARCHIVOS A LA VEZ SOLO AYUDA ENTRE DISCOS DISTINTOS. Dentro del
-        // mismo disco, cada hilo manda el cabezal a otra parte y el disco pasa el rato
-        // buscando en vez de copiando: es la razón de que la copia se volviera mucho más
-        // lenta que antes. Si el origen y el destino están en la misma unidad, se copia de
-        // uno en uno aunque el multihilo esté encendido.
-        // …PERO ESO SOLO VALE PARA LOS DISCOS QUE GIRAN. En un SSD o un NVMe no hay
-        // cabezal que mover y copiar de uno en uno deja la mitad del disco sin usar: ahí
-        // el multihilo es justo lo que lo hace ir rápido. Se mira si la unidad tiene
-        // «penalización por búsqueda» (lo que Windows usa para saber si es mecánica) y
-        // solo en ese caso se baja a un hilo.
+        // AUTOMÁTICO SOLO PARA LOS DISCOS QUE GIRAN. Si origen y destino están en el MISMO disco
+        // mecánico se copia de uno en uno (en paralelo el cabezal se pasa buscando y va más lento)
+        // y entre discos distintos con alguno mecánico se usan dos. En SSD o discos no mecánicos
+        // se usa el ajuste «archivos a la vez» tal cual, sin tope: copiar lo más rápido posible.
         if (options.AutoParallelism)
         {
-            var decided = AutoThreads(list, options.Destinations);
-            FileLog.Write($"Archivos a la vez (automático): {decided} "
-                          + $"(lo pedido era {options.Parallelism}).");
+            var decided = AutoThreads(list, options.Destinations, options.Parallelism);
+            FileLog.Write($"Archivos a la vez (automático): {decided} (lo pedido era {options.Parallelism}).");
             options.Parallelism = decided;
         }
-        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations))
+        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations)
+            && Storage.IsSpinningDisk(options.Destinations.FirstOrDefault()))
         {
-            var mechanical = Storage.IsSpinningDisk(options.Destinations.FirstOrDefault());
-            if (mechanical)
-            {
-                FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): "
-                              + "origen y destino están en la misma unidad MECÁNICA.");
-                options.Parallelism = 1;
-            }
-            else
-            {
-                // En SSD se deja multihilo, pero sin pasarse: más de cuatro flujos a la vez
-                // en el mismo disco ya no da más velocidad y sí más tirones.
-                options.Parallelism = Math.Min(options.Parallelism, 4);
-                FileLog.Write($"Misma unidad pero NO es mecánica: se copian {options.Parallelism} archivos a la vez.");
-            }
+            FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): origen y destino en la misma unidad MECÁNICA.");
+            options.Parallelism = 1;
         }
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
@@ -596,6 +635,173 @@ public sealed class CopyEngine
         FileLog.Write($"Inicio: {list.Count} elementos, destinos={string.Join(" | ", options.Destinations)}, verificar={options.VerifyAfterCopy} ({options.Verify}), reanudar={options.ResumePartials}");
         _ = Task.Run(() => RunAsync(list, options, _cts.Token));
         return true;
+    }
+
+    /// <summary>
+    /// Carpetas de los elementos añadidos con la copia en marcha. No entran en la cola, pero hacen
+    /// falta para que sus archivos hereden la carpeta de destino propia (RootFor sube por ellas).
+    /// </summary>
+    private readonly Dictionary<Guid, TransferItem> _extraParents = new();
+
+    /// <summary>
+    /// AÑADE ELEMENTOS A LA COLA VIVA. Lo que llega mientras la lista copia entra al final de
+    /// la cola del motor, con su operación, y después <see cref="Reorder"/> lo coloca en el
+    /// orden visual de la lista: un archivo puesto al principio se copia en cuanto haya hueco,
+    /// no al terminar la tanda de ahora. Devuelve false si el motor ya no acepta (terminó,
+    /// se canceló o está a punto de acabar): entonces el llamador lo deja para la tanda
+    /// siguiente, como antes.
+    /// </summary>
+    public bool TryAppend(IReadOnlyList<TransferItem> nuevos, OperationType fallback, IReadOnlyList<TransferItem>? padres = null)
+    {
+        if (!IsRunning) return false;
+        int destinations;
+        lock (_parallelismLock) destinations = Math.Max(1, _activeOptions?.Destinations.Count ?? 1);
+        long bytes = 0;
+        lock (_queueLock)
+        {
+            if (!_accepting) return false;
+            var token = _cts?.Token;
+            if (token is null || token.Value.IsCancellationRequested) return false;
+            var present = new HashSet<Guid>(_current.Select(item => item.Id));
+            if (padres is not null)
+                foreach (var padre in padres) _extraParents[padre.Id] = padre;
+            foreach (var item in nuevos)
+            {
+                if (item.State == ItemState.Completed) continue;
+                if (!present.Add(item.Id)) continue;
+                if (!HasSource(item))
+                {
+                    item.State = ItemState.Failed;
+                    item.Error = "El archivo de origen ya no existe (puede haberse movido antes).";
+                    continue;
+                }
+                item.Operation = item.RequestedOperation ?? fallback;
+                item.State = ItemState.Pending;
+                item.TransferredBytes = 0;
+                item.Error = null;
+                item.CopiedTargets = null;
+                _current.Add(item);
+                bytes += Math.Max(0, item.SizeBytes);
+            }
+            RebuildSiblingIndexLocked();
+        }
+        if (bytes > 0) Interlocked.Add(ref _totalBytes, bytes * destinations);
+        return true;
+    }
+
+    /// <summary>Índice id → elemento de la tanda, para subir por las carpetas padre. Se reemplaza entero.</summary>
+    private Dictionary<Guid, TransferItem> _byIdIndex = new();
+
+    /// <summary>Carpeta propia del elemento: la suya, la de su carpeta padre o null (= la de la lista).</summary>
+    private string? RootFor(TransferItem item)
+    {
+        var cursor = item;
+        for (var guard = 0; cursor is not null && guard < 64; guard++)
+        {
+            if (!string.IsNullOrWhiteSpace(cursor.DestinationRoot)) return cursor.DestinationRoot;
+            if (cursor.ParentId is null) return null;
+            cursor = _byIdIndex.TryGetValue(cursor.ParentId.Value, out var padre) ? padre : null;
+        }
+        return null;
+    }
+
+    /// <summary>Destinos de un elemento: su carpeta propia si la tiene; si no, los de la lista.</summary>
+    private List<string> DestinationsFor(TransferItem item, EngineOptions options)
+    {
+        var propia = RootFor(item);
+        return string.IsNullOrWhiteSpace(propia) ? DestinationList(options) : new List<string> { propia };
+    }
+
+    /// <summary>Recalcula qué copias comparten origen con un corte. Se llama con el cerrojo tomado.</summary>
+    private void RebuildSiblingIndexLocked()
+    {
+        var byId = new Dictionary<Guid, TransferItem>(_current.Count + _extraParents.Count);
+        foreach (var item in _current) byId.TryAdd(item.Id, item);
+        foreach (var padre in _extraParents.Values) byId.TryAdd(padre.Id, padre);
+        _byIdIndex = byId;
+        var index = new Dictionary<string, List<TransferItem>>(StringComparer.OrdinalIgnoreCase);
+        var moveSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _current)
+            if (item.Operation == OperationType.Move && !string.IsNullOrEmpty(item.SourcePath))
+                moveSources.Add(item.SourcePath);
+        if (moveSources.Count > 0)
+        {
+            foreach (var item in _current)
+            {
+                if (item.Operation != OperationType.Copy || string.IsNullOrEmpty(item.SourcePath)
+                    || !moveSources.Contains(item.SourcePath)) continue;
+                if (!index.TryGetValue(item.SourcePath, out var copies))
+                    index[item.SourcePath] = copies = new List<TransferItem>();
+                copies.Add(item);
+            }
+        }
+        _siblingCopies = index;
+    }
+
+    /// <summary>¿Este corte tiene todavía copias del mismo origen sin terminar? Con el cerrojo tomado.</summary>
+    private bool IsWaitingForCopy(TransferItem item)
+    {
+        if (item.Operation != OperationType.Move || item.SourcePath is null) return false;
+        if (!_siblingCopies.TryGetValue(item.SourcePath, out var copies)) return false;
+        return copies.Any(copy => !ReferenceEquals(copy, item)
+            && (copy.State is ItemState.Pending or ItemState.Running or ItemState.Paused or ItemState.Verifying));
+    }
+
+    /// <summary>
+    /// El siguiente elemento que se puede ejecutar desde «next». Un corte que aún espera a sus
+    /// copias se manda al final de la cola y se sigue con el resto. Devuelve null si todo lo que
+    /// queda espera (el llamador aguarda a que termine algo en marcha). Con el cerrojo tomado.
+    /// </summary>
+    private TransferItem? TakeRunnableLocked(List<TransferItem> items, int next, bool force = false)
+    {
+        if (next >= items.Count) return null;
+        if (force || _siblingCopies.Count == 0) return items[next];
+        if (!IsWaitingForCopy(items[next])) return items[next];
+
+        // EL CORTE NO SE MUEVE DE SU SITIO. Antes se mandaba al final de la cola en cada despacho, y
+        // subirlo a mano al principio no servía: volvía a caer. Lo que le falta es su copia del mismo
+        // archivo: esa copia se adelanta justo delante del corte, y el orden que puso el usuario se conserva.
+        var head = items[next];
+        if (head.SourcePath is { } origen && _siblingCopies.TryGetValue(origen, out var copias))
+        {
+            foreach (var copia in copias.ToList())
+            {
+                if (ReferenceEquals(copia, head) || copia.Operation == OperationType.Move || copia.State != ItemState.Pending) continue;
+                for (var k = next + 1; k < items.Count; k++)
+                {
+                    if (!ReferenceEquals(items[k], copia)) continue;
+                    items.RemoveAt(k);
+                    items.Insert(next, copia);
+                    return copia;
+                }
+            }
+        }
+
+        // Si su copia ya se está haciendo, pasa delante el siguiente que sí se puede copiar.
+        // El corte se queda donde estaba, justo detrás.
+        for (var k = next + 1; k < items.Count; k++)
+        {
+            if (IsWaitingForCopy(items[k])) continue;
+            var candidato = items[k];
+            items.RemoveAt(k);
+            items.Insert(next, candidato);
+            return candidato;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Un corte cuyo mismo archivo ya escribió este destino en la tanda: no se vuelve a copiar.
+    /// Solo se quita el origen al final, con la misma comprobación de siempre.
+    /// </summary>
+    private bool AlreadyCopiedBySibling(TransferItem item, string target)
+    {
+        if (item.Operation != OperationType.Move || item.SourcePath is null) return false;
+        if (!_siblingCopies.TryGetValue(item.SourcePath, out var copies)) return false;
+        return copies.Any(copy => !ReferenceEquals(copy, item)
+            && copy.State == ItemState.Completed
+            && copy.CopiedTargets is { } done
+            && done.Any(path => string.Equals(path, target, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>
@@ -638,6 +844,28 @@ public sealed class CopyEngine
     }
 
     /// <summary>
+    /// El elemento que el motor está copiando ahora mismo, leído de su propia cola. La cabecera
+    /// de la ventana lo usa cuando la lista visible no marca ninguno como «en curso»: antes decía
+    /// «Preparando la transferencia…» mientras la barra avanzaba.
+    /// </summary>
+    public TransferItem? ItemInProgress()
+    {
+        lock (_queueLock)
+        {
+            TransferItem? partial = null;
+            foreach (var item in _current)
+            {
+                if (item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused or ItemState.Measuring)
+                    return item;
+                if (partial is null && item.TransferredBytes > 0 && item.TransferredBytes < item.SizeBytes
+                    && item.State is ItemState.Pending)
+                    partial = item;
+            }
+            return partial;
+        }
+    }
+
+    /// <summary>
     /// Lo que al motor le queda POR EMPEZAR, en su orden real. Lo usan las autopruebas
     /// para comprobar que reordenar la lista reordena de verdad la copia.
     /// </summary>
@@ -654,6 +882,10 @@ public sealed class CopyEngine
     public void SetPaused(bool paused)
     {
         if (paused == _paused) return;
+        // Quedan anotadas en el registro: el tiempo en pausa NO cuenta en «Fin» y, sin esta
+        // línea, un parón de minutos parecía una copia rapidísima (33 s para 12 min de reloj).
+        FileLog.Write(paused ? "Pausa de la copia (" + DateTime.Now.ToString("HH:mm:ss") + ")."
+                             : "Reanudada la copia (" + DateTime.Now.ToString("HH:mm:ss") + ").");
         if (paused)
         {
             Interlocked.Exchange(ref _pauseStarted, _clock.Elapsed.Ticks);
@@ -723,8 +955,22 @@ public sealed class CopyEngine
         return false;
     }
 
-    /// <summary>Marca para saltar un archivo concreto (menú de la lista).</summary>
-    public void SkipItem(TransferItem item) => _skipIds[item.Id] = 1;
+    /// <summary>
+    /// Saca de la copia en marcha los elementos que el usuario ha quitado de la lista. Un archivo
+    /// que aún no se ha abierto ya no se abre; uno que se está copiando se corta. Antes la lista
+    /// solo quitaba las filas y el motor seguía copiando su instantánea.
+    /// </summary>
+    public int ForgetItems(IEnumerable<Guid> ids)
+    {
+        if (!IsRunning) return 0;
+        var marked = 0;
+        foreach (var id in ids)
+        {
+            _skipIds[id] = 1;
+            marked++;
+        }
+        return marked;
+    }
 
     private bool ShouldSkip(TransferItem item) => !_skipIds.IsEmpty && _skipIds.ContainsKey(item.Id);
 
@@ -736,28 +982,25 @@ public sealed class CopyEngine
     }
 
     /// <summary>
-    /// CUÁNTOS ARCHIVOS A LA VEZ. El disco manda:
-    ///   · dentro del MISMO disco mecánico → uno solo (en paralelo el cabezal se pasa el
-    ///     rato buscando y la copia va más lenta);
-    ///   · dentro del mismo disco rápido (SSD/NVMe) → cuatro;
-    ///   · entre discos DISTINTOS, con alguno mecánico → dos;
-    ///   · entre discos rápidos distintos → hasta ocho.
-    /// Con muchos archivos pequeños esto es la diferencia entre 25 MB/s y la velocidad
-    /// real del disco: el tiempo se va en abrir y cerrar archivos, no en copiar bytes, y
-    /// eso solo se gana solapando varios.
+    /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
+    /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
     /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations)
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
     {
         try
         {
             var destination = destinations.FirstOrDefault();
             var destinationSpinning = Storage.IsSpinningDisk(destination);
-            if (SameVolume(list, destinations)) return destinationSpinning ? 1 : 4;
+            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
+            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
+            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
+            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
+            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
 
             var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
             var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning) return 2;
-            return Math.Clamp(Environment.ProcessorCount, 4, 8);
+            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
+            return requested;
         }
         catch { return 2; }
     }
@@ -768,28 +1011,65 @@ public sealed class CopyEngine
         {
             var active = new List<Task>();
             var next = 0;
-            while (next < items.Count || active.Count > 0)
+            var idleWaits = 0;
+            while (true)
             {
+                lock (_queueLock)
+                {
+                    if (next >= items.Count && active.Count == 0)
+                    {
+                        _accepting = false;
+                        break;
+                    }
+                }
                 if (token.IsCancellationRequested)
                     for (; next < items.Count; next++) items[next].State = ItemState.Cancelled;
 
                 var snapshot = ConcurrencySnapshot();
-                while (next < items.Count && active.Count < snapshot.Limit && !token.IsCancellationRequested)
+                // EN PAUSA NO SE DESPACHA NADA NUEVO. Antes el bucle seguía tomando archivos hasta
+                // el límite de hilos y los dejaba esperando dentro de la pausa: quedaban por delante
+                // de la cola (marcados como ya empezados) y reordenar la lista no podía moverlos,
+                // así que el primero de la lista no era el primero que se copiaba.
+                while (next < items.Count && active.Count < snapshot.Limit && !token.IsCancellationRequested && !_paused)
                 {
                     // El siguiente archivo se saca CON EL CERROJO: mientras tanto nadie
                     // puede recolocar la cola, así que reordenar la lista durante la copia
                     // no se salta ni repite ningún archivo.
-                    TransferItem item;
+                    TransferItem? item;
                     lock (_queueLock)
                     {
-                        item = items[next++];
-                        _dispatched = next;
+                        // Si no hay nada en marcha y el corte lleva más de 10 s esperando, algo
+                        // no terminó como debía: se ejecuta igualmente para no colgar la tanda.
+                        item = TakeRunnableLocked(items, next, force: active.Count == 0 && idleWaits > 250);
+                        if (item is not null)
+                        {
+                            next++;
+                            _dispatched = next;
+                            idleWaits = 0;
+                        }
                     }
+                    // Lo que queda está esperando a sus copias del mismo origen: se espera.
+                    if (item is null) break;
                     active.Add(ProcessItemAsync(item, options, token));
                 }
 
-                if (active.Count == 0) continue;
-                if (next < items.Count && active.Count >= snapshot.Limit)
+                if (active.Count == 0)
+                {
+                    if (next < items.Count && !token.IsCancellationRequested)
+                    {
+                        // Parado no es «esperar al corte»: al reanudar no debe forzarse nada.
+                        if (_paused) idleWaits = 0; else idleWaits++;
+                        await Task.Delay(40).ConfigureAwait(false);
+                    }
+                    continue;
+                }
+                if (_paused)
+                {
+                    // Con la copia parada solo quedan archivos ya empezados (esperando a la
+                    // reanudación): se vuelve a mirar cada décima de segundo para retomar el despacho.
+                    await Task.WhenAny(active.Append(Task.Delay(100))).ConfigureAwait(false);
+                }
+                else if (next < items.Count && active.Count >= snapshot.Limit)
                     await Task.WhenAny(active.Append(snapshot.Changed)).ConfigureAwait(false);
                 else
                     await Task.WhenAny(active).ConfigureAwait(false);
@@ -825,12 +1105,16 @@ public sealed class CopyEngine
                 if (hecho > 0) Interlocked.Exchange(ref _totalBytes, hecho);
             }
             _clock.Stop();
+            lock (_queueLock) _accepting = false;
             Volatile.Write(ref _running, 0);
             Interlocked.Exchange(ref _finishedAtUtcTicks, DateTime.UtcNow.Ticks);
             lock (_parallelismLock) _activeOptions = null;
             if (items.Any(item => item.Operation == OperationType.Move) && Errors == 0)
                 CleanupMovedFolders(items);
-            FileLog.Write($"Fin: {DoneBytes} bytes en {Elapsed.TotalSeconds:0.0}s, errores={Errors}");
+            // Dos tiempos: el de copia (sin pausas) y el de reloj. Si difieren, hubo pausa o espera.
+            FileLog.Write($"Fin: {DoneBytes} bytes en {Elapsed.TotalSeconds:0.0}s de copia, " +
+                          $"{ElapsedIncludingPauses.TotalSeconds:0.0}s de reloj (pausas y esperas: " +
+                          $"{(ElapsedIncludingPauses - Elapsed).TotalSeconds:0.0}s), errores={Errors}");
             // Al terminar una copia el registro se guarda entero: si luego cierran XoPy a
             // lo bruto (o lo cierra el sistema), el resumen ya está en el disco.
             FileLog.Flush();
@@ -1046,7 +1330,7 @@ public sealed class CopyEngine
 
         if (item.Kind == ItemKind.DirectoryEntry)
         {
-            var destinations = DestinationList(options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+            var destinations = DestinationsFor(item, options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
             if (destinations.Count == 0) throw new IOException("No hay ninguna carpeta de destino.");
             foreach (var destination in destinations)
             {
@@ -1071,7 +1355,7 @@ public sealed class CopyEngine
         var source = Path.GetFullPath(item.SourcePath);
         if (!File.Exists(source)) throw new FileNotFoundException("No se encontró el archivo: " + source, source);
 
-        var destinations = DestinationList(options);
+        var destinations = DestinationsFor(item, options);
         if (destinations.Count == 0 && !string.IsNullOrWhiteSpace(item.DestinationPath))
         {
             var folder = Path.GetDirectoryName(item.DestinationPath);
@@ -1092,7 +1376,7 @@ public sealed class CopyEngine
         // pasaba por todo el camino de la copia, que es donde salían los cientos de
         // «Acceso denegado». Windows sabe mover un archivo dentro del mismo volumen con un
         // simple renombrado: instantáneo y sin leer ni un byte.
-        if (item.Operation == OperationType.Move && destinations.Count == 1)
+        if (item.Operation == OperationType.Move && destinations.Count == 1 && !_siblingCopies.ContainsKey(source))
         {
             var fastTarget = Path.Combine(destinations[0], relative);
             var fastDirectory = Path.GetDirectoryName(fastTarget);
@@ -1143,6 +1427,16 @@ public sealed class CopyEngine
             if (string.IsNullOrEmpty(directory)) throw new IOException("Ruta de destino no válida: " + target);
             EnsureDirectory(directory);
 
+            if (AlreadyCopiedBySibling(item, target))
+            {
+                copied++;
+                item.DestinationPath = target;
+                successfulTargets.Add(target);
+                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                FileLog.Write($"Mover: {target} ya lo escribió una copia de esta lista; solo se quita el origen.");
+                continue;
+            }
+
             item.TransferredBytes = 0;
             var resolved = ResolveTarget(source, target, options, token);
             if (resolved is null)
@@ -1168,6 +1462,7 @@ public sealed class CopyEngine
             }
             item.DestinationPath = resolved;
             successfulTargets.Add(resolved);
+            (item.CopiedTargets ??= new List<string>()).Add(resolved);
             copied++;
         }
 
@@ -2007,7 +2302,7 @@ public sealed class CopyEngine
         var algorithm = options.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : options.Verify;
         if (!File.Exists(source)) throw new FileNotFoundException("No se encontró el archivo: " + source, source);
 
-        var destinations = DestinationList(options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+        var destinations = DestinationsFor(item, options).Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
         if (destinations.Count == 0 && !string.IsNullOrWhiteSpace(item.DestinationPath))
         {
             var folder = Path.GetDirectoryName(item.DestinationPath);
@@ -2454,6 +2749,23 @@ public sealed class CopyEngine
         return false;
     }
 
+    /// <summary>
+    /// True si la carpeta está en Windows o en Archivos de programa: ahí el usuario normal no puede
+    /// escribir y hace falta ejecutar XoPy como administrador o elegir otra carpeta.
+    /// </summary>
+    public static bool IsProtectedSystemFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return false;
+        try
+        {
+            var full = Path.GetFullPath(folder);
+            return IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.Windows) ||
+                   IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFiles) ||
+                   IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFilesX86);
+        }
+        catch { return false; }
+    }
+
     private static bool IsInside(string folder, Environment.SpecialFolder special)
     {
         try
@@ -2498,8 +2810,8 @@ public sealed class CopyEngine
                 IsInside(full, Environment.SpecialFolder.ProgramFiles) ||
                 IsInside(full, Environment.SpecialFolder.ProgramFilesX86))
                 return "Es una carpeta protegida del sistema (Windows o Archivos de programa): hace falta " +
-                       "ejecutar XoPy como administrador (Herramientas → Reiniciar XoPy como administrador) " +
-                       "o copiar a otra carpeta.";
+                       "XoPy ya se ejecuta como administrador; si aun así Windows lo deniega, revisa la " +
+                       "protección de carpetas o copia a otra carpeta.";
 
             if (personal)
                 return "Es una de tus carpetas personales y Windows está denegando la escritura. " +
@@ -2541,8 +2853,8 @@ public sealed class CopyEngine
         if (!sourceReadable)
         {
             text.Append("Acceso denegado (error 5) AL LEER EL ARCHIVO DE ORIGEN. Windows no deja abrirlo con tu usuario: ");
-            text.Append("puede ser de otro usuario o de una instalación antigua. Prueba a reiniciar XoPy como administrador ");
-            text.Append("(Herramientas → Reiniciar XoPy como administrador) o activa «Copiar archivos bloqueados» en Opciones.");
+            text.Append("puede ser de otro usuario o de una instalación antigua. ");
+            text.Append("Activa «Copiar archivos bloqueados» en Opciones.");
         }
         else if (!folderWritable)
         {
@@ -2748,6 +3060,23 @@ public sealed class CopyEngine
 /// </summary>
 public static class Storage
 {
+    /// <summary>
+    /// Unidad EXTRAÍBLE (memoria USB, tarjeta, disco USB). Escribir varios archivos a la vez en
+    /// una memoria flash no acelera: se pelean por el mismo controlador y cada escritura
+    /// pequeña cuesta más. Por eso el reparto de hilos la trata como a un mecánico.
+    /// </summary>
+    public static bool IsRemovable(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            return new System.IO.DriveInfo(root).DriveType == System.IO.DriveType.Removable;
+        }
+        catch { return false; }
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>true si la unidad de esa ruta es un disco mecánico (o no se ha podido averiguar y parece serlo).</summary>
@@ -2761,6 +3090,67 @@ public static class Storage
             // Una ruta de red no es «la misma unidad» en el sentido que nos importa.
             if (root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
             return Cache.GetOrAdd(root, Probe);
+        }
+        catch { return false; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> UsbCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// true si el disco de esa ruta va por bus USB. Un disco USB externo casi siempre sale como
+    /// «fijo» (no «extraíble»), así que la comprobación de DriveType no lo veía: copiaba con varios
+    /// hilos y era más lento que con uno. Aquí se pregunta el tipo de bus de verdad.
+    /// </summary>
+    public static bool IsUsbBus(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            return UsbCache.GetOrAdd(root, ProbeUsb);
+        }
+        catch { return false; }
+    }
+
+    private static bool ProbeUsb(string root)
+    {
+        try
+        {
+            var letter = root.TrimEnd('\\');
+            if (letter.Length < 2) return false;
+            using var handle = NativeMethods.CreateFileW("\\\\.\\" + letter, 0,
+                NativeMethods.FileShareAll, IntPtr.Zero, NativeMethods.OpenExisting, 0, IntPtr.Zero);
+            if (handle.IsInvalid) return false;
+
+            var query = new NativeMethods.StoragePropertyQuery
+            {
+                PropertyId = NativeMethods.StorageDeviceProperty,
+                QueryType = NativeMethods.PropertyStandardQuery,
+                AdditionalParameters = new byte[1]
+            };
+            var querySize = Marshal.SizeOf<NativeMethods.StoragePropertyQuery>();
+            const int resultSize = 1024;
+            var queryPtr = Marshal.AllocHGlobal(querySize);
+            var resultPtr = Marshal.AllocHGlobal(resultSize);
+            try
+            {
+                Marshal.StructureToPtr(query, queryPtr, false);
+                for (var i = 0; i < resultSize; i += 4) Marshal.WriteInt32(resultPtr, i, 0);
+                var ok = NativeMethods.DeviceIoControl(handle, NativeMethods.IoctlStorageQueryProperty,
+                    queryPtr, (uint)querySize, resultPtr, (uint)resultSize, out _, IntPtr.Zero);
+                if (!ok) return false;
+                // STORAGE_DEVICE_DESCRIPTOR: el campo BusType va en el desplazamiento 28.
+                var busType = Marshal.ReadInt32(resultPtr, 28);
+                var usb = busType == NativeMethods.BusTypeUsb;
+                FileLog.Write($"Unidad {root}: bus {busType}{(usb ? " (USB: de uno en uno)" : string.Empty)}.");
+                return usb;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(queryPtr);
+                Marshal.FreeHGlobal(resultPtr);
+            }
         }
         catch { return false; }
     }
@@ -2832,6 +3222,8 @@ internal static class NativeMethods
     // ── Saber si una unidad es mecánica o de estado sólido ──────────────────────────
     public const uint IoctlStorageQueryProperty = 0x002D1400;
     public const uint StorageDeviceSeekPenaltyProperty = 7;
+    public const uint StorageDeviceProperty = 0;
+    public const int BusTypeUsb = 7;
     public const uint PropertyStandardQuery = 0;
 
     [StructLayout(LayoutKind.Sequential)]
