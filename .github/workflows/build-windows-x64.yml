@@ -689,7 +689,9 @@ jobs:
             $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe') | Out-Null
             $hkcu.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved') | Out-Null
             [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', 'XoPy Pegar', [Microsoft.Win32.RegistryValueKind]::String)
-            $tareaAntes = (schtasks.exe /Query /TN XoPyInicio 2>$null); "tarea_antes=$($LASTEXITCODE -eq 0)" | Add-Content $log
+            # Get-ScheduledTask y no schtasks: un programa externo que devuelve 1 (tarea ausente) deja
+            # \$LASTEXITCODE distinto de 0 y GitHub da por fallido el paso aunque no haya error.
+            "tarea_antes=$([bool](Get-ScheduledTask -TaskName 'XoPyInicio' -ErrorAction SilentlyContinue))" | Add-Content $log
 
             $uninstaller = Join-Path $env:ProgramFiles 'XoPy\unins000.exe'
             "desinstalador=$(Test-Path $uninstaller)" | Add-Content $log
@@ -725,8 +727,7 @@ jobs:
             if ($null -ne $hkcuTras.OpenSubKey('Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier')) { $restos += 'arrastrar_xopy' }
             if ($null -ne $hkcuTras.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe')) { $restos += 'app_paths' }
             if ($null -ne [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', '{3B1E92A7-7AD6-4E71-A218-75449CE13061}', $null)) { $restos += 'aprobado_explorador' }
-            schtasks.exe /Query /TN XoPyInicio 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) { $restos += 'tarea_inicio' }
+            if (Get-ScheduledTask -TaskName 'XoPyInicio' -ErrorAction SilentlyContinue) { $restos += 'tarea_inicio' }
             "restos_desinstalacion=$($restos -join ',')" | Add-Content $log
             Write-Host "restos_desinstalacion=$($restos -join ',')"
             # Se comprueba que la SUBCARPETA (restos de la extracción del .exe) no sobreviva
