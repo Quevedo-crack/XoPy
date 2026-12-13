@@ -1201,6 +1201,9 @@ public sealed class CopyEngine
         {
             item.State = ItemState.Failed;
             item.Error = Describe(ex, item.SourcePath, item.DestinationPath);
+            // Error fuera de la copia en sí (por ejemplo, no se puede crear la carpeta de destino): también
+            // cuenta como error y, si la política es «Omitir», lleva el mismo motivo que el resto.
+            if (options.OnError == ErrorPolicy.Skip) item.Error = "Omitido tras error: " + item.Error;
             Interlocked.Increment(ref _errors);
             FileLog.Write($"ERROR {item.SourcePath}: {ex}");
         }

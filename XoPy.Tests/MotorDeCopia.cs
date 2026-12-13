@@ -56,8 +56,9 @@ public sealed class MotorDeCopiaFallos : IDisposable
         var limite = DateTime.UtcNow.AddSeconds(60);
         while (engine.IsRunning && DateTime.UtcNow < limite) Thread.Sleep(20);
 
-        Assert.Equal(ItemState.Failed, item.State);
-        Assert.StartsWith("Omitido tras error", item.Error ?? string.Empty);
-        Assert.Equal(1, engine.Errors);
+        var detalle = $"estado={item.State}, error=\"{item.Error}\", errores={engine.Errors}";
+        Assert.True(item.State == ItemState.Failed, detalle);
+        Assert.True((item.Error ?? string.Empty).StartsWith("Omitido tras error", StringComparison.Ordinal), detalle);
+        Assert.True(engine.Errors == 1, detalle);
     }
 }
