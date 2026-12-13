@@ -4870,6 +4870,20 @@ public sealed partial class MainForm
     /// pequeños hacen que la parada caiga a mitad con cualquier motor, también con Robocopy,
     /// que es demasiado rápido para una sola copia grande.
     /// </summary>
+    /// <summary>
+    /// Archivos «.bin» de una carpeta, recursivo, IGNORANDO lo que no se puede leer en ese instante.
+    /// Robocopy crea y quita carpetas temporales («.xopy-rc-…») mientras se copia; contar con
+    /// Directory.GetFiles(…, AllDirectories) lanzaba «acceso denegado» y tiraba la prueba entera.
+    /// </summary>
+    private static string[] ArchivosBinVisibles(string carpeta)
+    {
+        if (!Directory.Exists(carpeta)) return Array.Empty<string>();
+        return new DirectoryInfo(carpeta)
+            .EnumerateFiles("*.bin", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+            .Select(f => f.FullName)
+            .ToArray();
+    }
+
     private bool RunCancelSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -4938,7 +4952,7 @@ public sealed partial class MainForm
                 // Se detiene cuando ya hay algo copiado, pero no todo.
                 var aMitad = WaitUntil(() =>
                 {
-                    var hechos = Directory.GetFiles(destinoMotor, "*.bin", SearchOption.AllDirectories).Length;
+                    var hechos = ArchivosBinVisibles(destinoMotor).Length;
                     return hechos >= 20 && hechos < archivos;
                 }, 60000);
                 Check(aMitad, $"{nombre}: no se llegó a copiar a mitad antes de detenerla");
@@ -4951,7 +4965,7 @@ public sealed partial class MainForm
                 Pump(300);
                 Check(paro, $"{nombre}: la copia no se detuvo en 20 s");
 
-                var copiados = Directory.GetFiles(destinoMotor, "*.bin", SearchOption.AllDirectories).Length;
+                var copiados = ArchivosBinVisibles(destinoMotor).Length;
                 var pendientes = lista.Items.Count(item => item.Kind == ItemKind.File && item.State != ItemState.Completed);
                 report.Add($"{nombre}: parada_s={segundos:0.0},copiados_al_parar={copiados},pendientes={pendientes}");
                 Check(copiados < archivos, $"{nombre}: se copiaron todos los archivos antes de poder detenerla (no se probó la cancelación)");
@@ -5379,14 +5393,14 @@ public sealed partial class MainForm
             report.Add($"cortados_en_lista={marcados}");
             Check(marcados == 7, $"los cortados no se marcaron como mover ({marcados} de 7: 3 sueltos y 4 de la carpeta)");
 
-            WaitUntil(() => Directory.GetFiles(destino, "*.bin", SearchOption.AllDirectories).Length >= 127, 240000);
+            WaitUntil(() => ArchivosBinVisibles(destino).Length >= 127, 240000);
             WaitForEngineIdle(60000);
             Pump(500);
 
             var copiados = Directory.GetFiles(destino, "c*.bin").Length;
             var movidos = Directory.GetFiles(destino, "m*.bin").Length
-                          + Directory.GetFiles(Path.Combine(destino, "arbol"), "*.bin", SearchOption.AllDirectories).Length;
-            var cortadoRestante = Directory.GetFiles(cortado, "*.bin", SearchOption.AllDirectories).Length;
+                          + ArchivosBinVisibles(Path.Combine(destino, "arbol")).Length;
+            var cortadoRestante = ArchivosBinVisibles(cortado).Length;
             var origenRestante = Directory.GetFiles(origen, "*.bin").Length;
             report.Add($"copiados={copiados},movidos={movidos},cortado_restante={cortadoRestante},origen_restante={origenRestante}");
             Check(copiados == 120, $"no se copiaron los 120 archivos de la lista ({copiados})");
@@ -5475,7 +5489,7 @@ public sealed partial class MainForm
             _destination.Text = dest2;
             StartTransfer(OperationType.Move);
             WaitForEngineIdle(60000);
-            var movedFiles = Directory.Exists(dest2) ? Directory.GetFiles(dest2, "*.bin", SearchOption.AllDirectories).Length : 0;
+            var movedFiles = Directory.Exists(dest2) ? ArchivosBinVisibles(dest2).Length : 0;
             report.Add($"movidos={movedFiles}");
             if (movedFiles != 4) { report.Add("error=el movimiento no llevo los 4 archivos"); ok = false; }
 
@@ -5510,17 +5524,17 @@ public sealed partial class MainForm
             WaitForQueueTask(AddPathsAsync(Directory.GetFiles(source2, "*.bin"), askDestination: false));
             StartTransfer(OperationType.Copy);
             WaitForEngineIdle(60000);
-            var copiadosC = Directory.Exists(dest3) ? Directory.GetFiles(dest3, "*.bin", SearchOption.AllDirectories).Length : 0;
+            var copiadosC = Directory.Exists(dest3) ? ArchivosBinVisibles(dest3).Length : 0;
             report.Add("copia_destino_nuevo=" + copiadosC);
             if (copiadosC != 4) { report.Add("error=no se copio al destino nuevo"); ok = false; }
 
             // Ahora se BORRA del destino y se vuelve a pulsar Copiar: debe copiarlo de nuevo.
-            foreach (var file in Directory.GetFiles(dest3, "*.bin", SearchOption.AllDirectories))
+            foreach (var file in ArchivosBinVisibles(dest3))
                 File.Delete(file);
-            report.Add("borrados_del_destino=" + (Directory.GetFiles(dest3, "*.bin", SearchOption.AllDirectories).Length == 0));
+            report.Add("borrados_del_destino=" + (ArchivosBinVisibles(dest3).Length == 0));
             StartTransfer(OperationType.Copy);
             WaitForEngineIdle(60000);
-            var recopiados = Directory.Exists(dest3) ? Directory.GetFiles(dest3, "*.bin", SearchOption.AllDirectories).Length : 0;
+            var recopiados = Directory.Exists(dest3) ? ArchivosBinVisibles(dest3).Length : 0;
             var estadoRecopia = _statusLabel.Text;
             report.Add($"recopiados_tras_borrar={recopiados},estado={estadoRecopia}");
             if (recopiados != 4)
