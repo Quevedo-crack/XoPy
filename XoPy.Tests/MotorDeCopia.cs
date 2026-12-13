@@ -1,0 +1,63 @@
+using XoPy;
+using Xunit;
+
+namespace XoPy.Tests;
+
+/// <summary>Casos de FALLO del motor de copia, sin interfaz.</summary>
+public sealed class MotorDeCopiaFallos : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "xopy-tests-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public MotorDeCopiaFallos()
+    {
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); } catch { }
+    }
+
+    [Fact]
+    public void OmitirTrasError_CuentaComoErrorYLlevaMotivo()
+    {
+        var origen = Path.Combine(_root, "origen");
+        Directory.CreateDirectory(origen);
+        var archivo = Path.Combine(origen, "a.bin");
+        File.WriteAllBytes(archivo, new byte[4096]);
+
+        // Un ARCHIVO donde la copia necesita una CARPETA: el destino no se puede crear.
+        var destino = Path.Combine(_root, "destino");
+        Directory.CreateDirectory(destino);
+        File.WriteAllText(Path.Combine(destino, "sub"), "bloquea la carpeta");
+
+        var item = new TransferItem
+        {
+            Kind = ItemKind.File,
+            Operation = OperationType.Copy,
+            SourcePath = archivo,
+            RelativePath = Path.Combine("sub", "a.bin"),
+            SizeBytes = 4096,
+            State = ItemState.Pending,
+        };
+        var options = new EngineOptions
+        {
+            Destination = destino,
+            Conflict = ConflictPolicy.Overwrite,
+            OnError = ErrorPolicy.Skip,
+            Parallelism = 1,
+            PreserveTimestamps = false,
+            Engine = CopyEngineKind.Managed,
+            UseRecycleBin = false,
+        };
+
+        var engine = new CopyEngine();
+        Assert.True(engine.Start(new[] { item }, options));
+        var limite = DateTime.UtcNow.AddSeconds(60);
+        while (engine.IsRunning && DateTime.UtcNow < limite) Thread.Sleep(20);
+
+        Assert.Equal(ItemState.Failed, item.State);
+        Assert.StartsWith("Omitido tras error", item.Error ?? string.Empty);
+        Assert.Equal(1, engine.Errors);
+    }
+}

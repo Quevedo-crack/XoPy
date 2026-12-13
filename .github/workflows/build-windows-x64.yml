@@ -36,6 +36,12 @@ jobs:
       - name: Verificar metadatos de versión del código fuente
         run: python .github/scripts/verify-build-metadata.py
 
+      - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
+        shell: pwsh
+        run: |
+          dotnet test XoPy.Tests/XoPy.Tests.csproj -c Release --logger "trx;LogFileName=unitarias.trx" --results-directory test-results 2>&1 | Tee-Object -FilePath unitarias.log
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas unitarias (ver unitarias.log)" }
+
       - name: Publicar aplicación autocontenida
         shell: pwsh
         run: |

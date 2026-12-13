@@ -1,12 +1,16 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Windows.Forms;
 
 namespace XoPy;
+
+/// <summary>Resultado de entregar una petición a la instancia en segundo plano.</summary>
+internal enum ResultadoEnvio { Entregado, Rechazado, OtraCopia, SinRespuesta }
 
 /// <summary>
 /// ARQUITECTURA DE INSTANCIA ÚNICA. XoPy tiene una sola instancia ELEVADA en segundo plano (la que arranca
@@ -22,6 +26,12 @@ internal static class Ipc
     /// <summary>Respuesta que envía la instancia que SÍ tiene la ventana en pie.</summary>
     public const string Ack = "XOPY-OK";
 
+    /// <summary>Respuesta de la instancia elevada a una orden que no acepta por la tubería (no se pide UAC).</summary>
+    public const string Rechazo = "XOPY-RECHAZADO";
+
+    /// <summary>Respuesta a un cliente que no es la misma copia de XoPy (otro programa o un exe distinto).</summary>
+    public const string OtraCopia = "XOPY-OTRA-COPIA";
+
     /// <summary>Tarea programada con privilegios máximos que arranca XoPy en segundo plano.</summary>
     public const string TaskName = "XoPyInicio";
 
@@ -29,6 +39,28 @@ internal static class Ipc
     {
         try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
         catch { return false; }
+    }
+
+    /// <summary>
+    /// Órdenes que NUNCA se ejecutan a través de un proceso sin elevar: borrar, script al terminar,
+    /// capturas, autopruebas e interruptores que solo sirven a la línea de comandos del instalador.
+    /// Se revisan los argumentos crudos, porque la ventana aparte los reenvía a un proceso hijo elevado.
+    /// </summary>
+    public static bool EsPeticionPeligrosa(StartupRequest request)
+    {
+        if (request.Operation == OperationType.Delete) return true;
+        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) return true;
+        if (request.Screenshot || request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
+        foreach (var raw in request.RawArgs ?? new List<string>())
+        {
+            var arg = (raw ?? string.Empty).Trim();
+            if (arg.StartsWith("--self-test", StringComparison.OrdinalIgnoreCase)) return true;
+            if (arg.StartsWith("--screenshot", StringComparison.OrdinalIgnoreCase)) return true;
+            if (arg.Equals("--install-hooks", StringComparison.OrdinalIgnoreCase)) return true;
+            if (arg.Equals("--delete", StringComparison.OrdinalIgnoreCase)) return true;
+            if (arg.Equals("--script", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     /// <summary>Arranca la instancia elevada en segundo plano con la tarea. No pide UAC.</summary>
@@ -92,17 +124,32 @@ internal static class IpcServer
                     using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
                     using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
 
+                    // Solo atiende a la MISMA copia de XoPy (mismo .exe) que tiene la ventana. Cualquier otro
+                    // programa del mismo usuario, aunque hable el protocolo, recibe un no.
+                    var cliente = RutaDelCliente(server.SafePipeHandle.DangerousGetHandle());
+                    if (cliente is null || !MismaRuta(cliente, Application.ExecutablePath))
+                    {
+                        FileLog.Write("Tubería: petición de otro programa u otra copia de XoPy (no atendida)");
+                        try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        continue;
+                    }
+
                     // Una sola línea por mensaje: el cliente no tiene que cerrar la tubería para que se le conteste.
                     var json = await reader.ReadLineAsync().ConfigureAwait(false);
                     var request = json is null ? null : StartupRequest.FromJson(json);
-                    if (request is null) continue;
-
-                    // La tubería la puede usar cualquier proceso del mismo usuario, esté o no elevado.
-                    // Borrar archivos o fijar un script que la instancia elevada ejecutará NO se acepta
-                    // por aquí: no se contesta, y el cliente abre su propia ventana con sus permisos.
-                    if (request.Operation == OperationType.Delete || !string.IsNullOrWhiteSpace(request.CompletionScript))
+                    if (request is null)
                     {
-                        FileLog.Write("Tubería: petición rechazada (borrado o script al terminar no se aceptan por IPC)");
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        continue;
+                    }
+
+                    // Borrar, script al terminar, capturas o interruptores de instalación NO se aceptan por aquí.
+                    // Se responde «rechazado» y el cliente NO pide UAC: antes el rechazo sin respuesta acababa en
+                    // un aviso de UAC que, si se aceptaba, ejecutaba la orden elevada.
+                    if (Ipc.EsPeticionPeligrosa(request))
+                    {
+                        FileLog.Write("Tubería: petición rechazada (orden que solo se acepta desde la ventana)");
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
                         continue;
                     }
 
@@ -143,6 +190,64 @@ internal static class IpcServer
         });
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint clientProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern uint GetLongPathNameW(string shortPath, StringBuilder longPath, uint length);
+
+    /// <summary>Ruta del .exe del proceso que está al otro lado de la tubería (null si no se puede saber).</summary>
+    private static string? RutaDelCliente(IntPtr pipe)
+    {
+        try
+        {
+            if (!GetNamedPipeClientProcessId(pipe, out var pid) || pid == 0) return null;
+            var proceso = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if (proceso == IntPtr.Zero) return null;
+            try
+            {
+                var sb = new StringBuilder(32768);
+                uint size = (uint)sb.Capacity;
+                return QueryFullProcessImageNameW(proceso, 0, sb, ref size) ? sb.ToString(0, (int)size) : null;
+            }
+            finally
+            {
+                CloseHandle(proceso);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool MismaRuta(string a, string b) =>
+        string.Equals(NormalizarRuta(a), NormalizarRuta(b), StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizarRuta(string ruta)
+    {
+        try
+        {
+            var completa = Path.GetFullPath(ruta);
+            var sb = new StringBuilder(32768);
+            var n = GetLongPathNameW(completa, sb, (uint)sb.Capacity);
+            return n > 0 && n < sb.Capacity ? sb.ToString(0, (int)n) : completa;
+        }
+        catch
+        {
+            return ruta;
+        }
+    }
+
     private static bool LanzarVentanaAparte(StartupRequest request)
     {
         try
@@ -158,9 +263,10 @@ internal static class IpcServer
 internal static class IpcClient
 {
     /// <summary>
-    /// Entrega la petición a la instancia elevada y espera su confirmación. Devuelve false si nadie contesta.
+    /// Entrega la petición a la instancia elevada y espera su respuesta. Distingue «rechazada» (la instancia
+    /// está viva pero no acepta la orden: NO se debe pedir UAC) de «sin respuesta» (no hay instancia).
     /// </summary>
-    public static bool Send(StartupRequest request)
+    public static ResultadoEnvio Send(StartupRequest request)
     {
         try
         {
@@ -172,12 +278,18 @@ internal static class IpcClient
             writer.Flush();
 
             var reply = reader.ReadLineAsync();
-            if (!reply.Wait(TimeSpan.FromSeconds(10))) return false;
-            return string.Equals(reply.Result?.Trim(), Ipc.Ack, StringComparison.Ordinal);
+            if (!reply.Wait(TimeSpan.FromSeconds(10))) return ResultadoEnvio.SinRespuesta;
+            return reply.Result?.Trim() switch
+            {
+                Ipc.Ack => ResultadoEnvio.Entregado,
+                Ipc.Rechazo => ResultadoEnvio.Rechazado,
+                Ipc.OtraCopia => ResultadoEnvio.OtraCopia,
+                _ => ResultadoEnvio.SinRespuesta,
+            };
         }
         catch
         {
-            return false;
+            return ResultadoEnvio.SinRespuesta;
         }
     }
 }

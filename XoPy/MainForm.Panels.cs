@@ -1227,7 +1227,7 @@ public sealed partial class MainForm
                 {
                     FileLog.Write("Informe guardado en " + target);
                     SetStatus("Informe guardado: " + target);
-                    try { Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + target + "\"") { UseShellExecute = true }); }
+                    try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + target + "\"") { UseShellExecute = true }); }
                     catch { }
                     return;
                 }

@@ -134,8 +134,27 @@ internal static class Program
                 // ventana propia. Entrega la petición a la instancia elevada en segundo plano, o la arranca
                 // con su tarea programada (sin UAC). Solo si nada de eso funciona se pide UAC una vez.
                 Log("10e. Proceso sin elevar: entregar a la instancia en segundo plano");
-                if (DeliverOrStartServer(request))
+                // Órdenes que solo se aceptan desde la ventana (borrar, script, capturas…): aquí no se
+                // entregan ni se pide UAC para ellas. Antes podían acabar ejecutadas como administrador.
+                if (Ipc.EsPeticionPeligrosa(request))
                 {
+                    Log("10d. Orden que solo se acepta desde la ventana: rechazada sin UAC");
+                    MostrarAviso("Esta orden solo se acepta desde la ventana de XoPy. Ábrela desde el menú Inicio y repítela allí.");
+                    return;
+                }
+                var envio = DeliverOrStartServer(request);
+                if (envio == ResultadoEnvio.Entregado)
+                {
+                    try { mutex?.Dispose(); } catch { }
+                    return;
+                }
+                if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia)
+                {
+                    // Hay una instancia viva que no atiende esta orden: NO se pide UAC.
+                    Log("10g. La instancia en segundo plano rechaza la orden (" + envio + "): sin UAC");
+                    MostrarAviso(envio == ResultadoEnvio.OtraCopia
+                        ? "La instancia de XoPy que está en segundo plano es de otra copia. Usa esa copia o ciérrala."
+                        : "La instancia de XoPy en segundo plano no ha aceptado la orden.");
                     try { mutex?.Dispose(); } catch { }
                     return;
                 }
@@ -167,7 +186,9 @@ internal static class Program
                 var delivered = false;
                 for (var attempt = 0; attempt < 8 && !delivered; attempt++)
                 {
-                    delivered = IpcClient.Send(request);
+                    var envio = IpcClient.Send(request);
+                    delivered = envio == ResultadoEnvio.Entregado;
+                    if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia) break;
                     if (!delivered) Thread.Sleep(250);
                 }
                 if (delivered)
@@ -210,21 +231,30 @@ internal static class Program
     /// Entrega la petición a la instancia elevada. Si no contesta, arranca su tarea (sin UAC) y espera
     /// a que la tubería esté lista. Devuelve false si nada de eso funciona.
     /// </summary>
-    private static bool DeliverOrStartServer(StartupRequest request)
+    private static ResultadoEnvio DeliverOrStartServer(StartupRequest request)
     {
         for (var intento = 0; intento < 4; intento++)
         {
-            if (IpcClient.Send(request)) return true;
+            var envio = IpcClient.Send(request);
+            if (envio != ResultadoEnvio.SinRespuesta) return envio;
             Thread.Sleep(150);
         }
-        if (!Ipc.RunTask()) return false;
+        if (!Ipc.RunTask()) return ResultadoEnvio.SinRespuesta;
         var limite = DateTime.UtcNow.AddSeconds(25);
         while (DateTime.UtcNow < limite)
         {
             Thread.Sleep(400);
-            if (IpcClient.Send(request)) return true;
+            var envio = IpcClient.Send(request);
+            if (envio != ResultadoEnvio.SinRespuesta) return envio;
         }
-        return false;
+        return ResultadoEnvio.SinRespuesta;
+    }
+
+    /// <summary>Aviso sin ventana elevada: el proceso es el que el usuario abrió, sin privilegios.</summary>
+    private static void MostrarAviso(string texto)
+    {
+        try { MessageBox.Show(texto, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        catch { }
     }
 
     /// <summary>
