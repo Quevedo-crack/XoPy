@@ -6,6 +6,8 @@ XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/1
 misma idea de interfaz compacta, misma forma de trabajar y las mismas opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
+**Versión actual: 3.0.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases/tag/v3.0.0) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+
 ## Descargar el instalador
 
 **[XoPy-Setup-win-x64.exe](https://github.com/Quevedo-crack/XoPy/releases/latest/download/XoPy-Setup-win-x64.exe)**
