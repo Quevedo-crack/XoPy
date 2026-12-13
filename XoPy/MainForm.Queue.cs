@@ -971,51 +971,96 @@ public sealed partial class MainForm
         }
     }
 
+    private Task<ScanResult> ScanRowsAsync(TransferItem folder, bool followLinks)
+    {
+        var path = folder.SourcePath;
+        var folderId = folder.Id;
+        var folderDepth = folder.Depth;
+        var folderPath = folder.SourcePath;
+        var relativePath = folder.RelativePath;
+        return Task.Run(() =>
+        {
+            var scanned = ScanFolderCore(path, followLinks);
+            // Convertir 137.000 ScanNode en TransferItem también se hace en el worker:
+            // antes ese bucle corría en el hilo de la ventana justo al terminar el scan.
+            if (scanned.Root is { } root && (scanned.Complete || root.Children.Count > 0))
+            {
+                scanned.Rows = new List<TransferItem>();
+                if (root.Children.Count == 0)
+                {
+                    scanned.Rows.Add(new TransferItem
+                    {
+                        ParentId = folderId,
+                        Depth = folderDepth + 1,
+                        Kind = ItemKind.DirectoryEntry,
+                        SourcePath = folderPath,
+                        RelativePath = relativePath,
+                        SizeBytes = 0,
+                        SizeKnown = true,
+                        State = ItemState.Pending
+                    });
+                }
+                else
+                {
+                    AppendScanRows(root, folderId, folderDepth, scanned.Rows);
+                }
+            }
+            return scanned;
+        });
+    }
+
     private async Task ScanAndApplyAsync(TransferItem folder)
     {
         ScanResult result;
         try
         {
-            var path = folder.SourcePath;
-            var folderId = folder.Id;
-            var folderDepth = folder.Depth;
-            var folderPath = folder.SourcePath;
-            var relativePath = folder.RelativePath;
-            result = await Task.Run(() =>
-            {
-                var scanned = ScanFolderCore(path);
-                // Convertir 137.000 ScanNode en TransferItem también se hace en el worker:
-                // antes ese bucle corría en el hilo de la ventana justo al terminar el scan.
-                if (scanned.Root is { } root && (scanned.Complete || root.Children.Count > 0))
-                {
-                    scanned.Rows = new List<TransferItem>();
-                    if (root.Children.Count == 0)
-                    {
-                        scanned.Rows.Add(new TransferItem
-                        {
-                            ParentId = folderId,
-                            Depth = folderDepth + 1,
-                            Kind = ItemKind.DirectoryEntry,
-                            SourcePath = folderPath,
-                            RelativePath = relativePath,
-                            SizeBytes = 0,
-                            SizeKnown = true,
-                            State = ItemState.Pending
-                        });
-                    }
-                    else
-                    {
-                        AppendScanRows(root, folderId, folderDepth, scanned.Rows);
-                    }
-                }
-                return scanned;
-            });
+            result = await ScanRowsAsync(folder, false);
         }
         catch (Exception ex)
         {
             result = new ScanResult();
             result.Complete = false;
             result.Error = ex.Message;
+        }
+
+        // ENLACES, UNIONES Y ARCHIVOS DE LA NUBE. Antes se saltaban en silencio. Ahora se pregunta:
+        // Saltar (no se copian, se avisa), Seguir (se copia lo que apuntan, sin bucles) o Cancelar
+        // la carpeta. Esta continuación corre en el hilo de la ventana.
+        var skippedLinks = 0;
+        if (!IsDisposed && !InvokeRequired && result.Links.Count > 0)
+        {
+            skippedLinks = result.Links.Count;
+            var nombre = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder.SourcePath));
+            var eleccion = PromptDialog.Ask(this, _palette, "¿Enlaces o uniones?",
+                $"«{nombre}» contiene {skippedLinks} enlace(s), unión(es) o archivo(s) especiales.",
+                "· Saltar: no se copian; XoPy lo indica en la barra de estado.\n" +
+                "· Seguir: se copia lo que apuntan. Cada carpeta se recorre una sola vez.\n" +
+                "· Cancelar: la carpeta no se añade.",
+                new[] { "Saltar", "Seguir", "Cancelar" });
+            if (eleccion == 1)
+            {
+                try { result = await ScanRowsAsync(folder, true); }
+                catch (Exception ex)
+                {
+                    result = new ScanResult { Complete = false, Error = ex.Message };
+                }
+                skippedLinks = 0;
+            }
+            else if (eleccion != 0)
+            {
+                result = new ScanResult
+                {
+                    Complete = false,
+                    Error = "Cancelado: la carpeta contiene enlaces o uniones.",
+                    Root = new ScanNode { Path = folder.SourcePath, Name = nombre, Relative = nombre, IsDirectory = true }
+                };
+                skippedLinks = 0;
+            }
+        }
+        if (skippedLinks > 0)
+        {
+            FileLog.Write($"Enlaces o uniones saltados en «{folder.SourcePath}»: {skippedLinks}");
+            SetStatus($"Se saltaron {skippedLinks} enlace(s) o unión(es) de «{Path.GetFileName(Path.TrimEndingDirectorySeparator(folder.SourcePath))}».");
         }
 
         if (IsDisposed) return;
@@ -1046,9 +1091,25 @@ public sealed partial class MainForm
         public int Files;
         public bool Complete = true;
         public string? Error;
+        /// <summary>Enlaces, uniones y archivos de la nube (reparse points) encontrados durante el análisis.</summary>
+        public List<string> Links = new();
     }
 
-    private static ScanResult ScanFolderCore(string root)
+    /// <summary>Ruta absoluta del destino real de un enlace (o de la propia carpeta si no lo es).</summary>
+    private static string FullPathOf(string path)
+    {
+        try
+        {
+            var info = new DirectoryInfo(path);
+            return (info.ResolveLinkTarget(true)?.FullName ?? info.FullName).TrimEnd('\\', '/');
+        }
+        catch
+        {
+            return path.TrimEnd('\\', '/');
+        }
+    }
+
+    private static ScanResult ScanFolderCore(string root, bool followLinks = false)
     {
         var result = new ScanResult();
         var rootName = Path.GetFileName(Path.TrimEndingDirectorySeparator(root));
@@ -1057,6 +1118,11 @@ public sealed partial class MainForm
         var rootNode = new ScanNode { Path = root, Name = rootName, Relative = rootName, IsDirectory = true };
         var stack = new Stack<(ScanNode Node, string Directory)>();
         stack.Push((rootNode, root));
+
+        // Con «seguir» cada carpeta real o destino de enlace se recorre una sola vez: un enlace
+        // que apunta a un antepasado no puede hacer el bucle infinito.
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (followLinks) visited.Add(FullPathOf(root));
 
         while (stack.Count > 0)
         {
@@ -1080,16 +1146,26 @@ public sealed partial class MainForm
                 try
                 {
                     var info = new FileInfo(file);
-                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    long length = info.Length;
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        // Un enlace a archivo solo se copia (su contenido) si se pidió seguir.
+                        if (!followLinks)
+                        {
+                            result.Links.Add(info.FullName);
+                            continue;
+                        }
+                        length = (info.ResolveLinkTarget(true) as FileInfo)?.Length ?? 0;
+                    }
                     node.Children.Add(new ScanNode
                     {
                         Path = info.FullName,
                         Name = info.Name,
                         Relative = Path.Combine(node.Relative, info.Name),
-                        Size = info.Length,
+                        Size = length,
                         IsDirectory = false
                     });
-                    result.Bytes += info.Length;
+                    result.Bytes += length;
                     result.Files++;
                 }
                 catch
@@ -1103,7 +1179,20 @@ public sealed partial class MainForm
                 try
                 {
                     var info = new DirectoryInfo(child);
-                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        if (!followLinks)
+                        {
+                            result.Links.Add(info.FullName);
+                            continue;
+                        }
+                    }
+                    // Siguiendo enlaces, cada carpeta real o destino se visita una sola vez.
+                    if (followLinks && !visited.Add(FullPathOf(info.FullName)))
+                    {
+                        result.Links.Add(info.FullName);
+                        continue;
+                    }
                     var childNode = new ScanNode
                     {
                         Path = info.FullName,
@@ -4463,6 +4552,7 @@ public sealed partial class MainForm
             Destinations = additionalDestinations
         };
 
+        EndRunOverrides();
         _lastOperation = operation;
         _lastDestination = destination;
         // Y APUNTADO TAMBIÉN POR LISTA: con dos o tres copias a la vez, «lo último» no
@@ -7778,15 +7868,19 @@ public sealed partial class MainForm
     private void RunCompletionTask(int failed)
     {
         WriteChecksumManifest();
+        // Lo fijado para esta copia (ver MainForm.RunOverrides) ya no hace falta.
+        _runChecksums = null;
+        _runChecksumAlgorithm = null;
         RunCompletionScript(failed);
     }
 
     private void WriteChecksumManifest()
     {
-        if (!_settings.WriteChecksumFile) return;
+        if (!(_runChecksums ?? _settings.WriteChecksumFile)) return;
         try
         {
-            var algorithm = _settings.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : _settings.Verify;
+            var verify = _runChecksumAlgorithm ?? _settings.Verify;
+            var algorithm = verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : verify;
             var rows = _items
                 .Where(item => item.Kind == ItemKind.File && item.State == ItemState.Completed && !string.IsNullOrWhiteSpace(item.HashSource))
                 .ToList();
@@ -7827,16 +7921,27 @@ public sealed partial class MainForm
 
     private void RunCompletionScript(int failed)
     {
-        var script = _settings.CompletionScript;
+        // El script de la línea de comandos vale solo para su ejecución (ver MainForm.RunOverrides).
+        var script = _runCompletionScript ?? _settings.CompletionScript;
+        _runCompletionScript = null;
         if (string.IsNullOrWhiteSpace(script) || !File.Exists(script)) return;
+        // NO SE EJECUTA CON PRIVILEGIOS DE ADMINISTRADOR. XoPy suele estar elevado: un script lanzado
+        // desde aquí heredaría ese poder y podría cambiar cualquier cosa del equipo. Se avisa en vez
+        // de ejecutarlo en silencio.
+        if (Ipc.IsElevated())
+        {
+            FileLog.Write("Script al terminar NO ejecutado: XoPy tiene privilegios de administrador (" + script + ")");
+            SetStatus("El script al terminar no se ejecuta porque XoPy tiene privilegios de administrador.");
+            return;
+        }
         try
         {
             var arguments = $"\"{_lastDestination}\" {failed} \"{_lastOperation}\"";
             ProcessStartInfo info;
             if (script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
+                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
             else if (script.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || script.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo("cmd.exe", $"/c \"\"{script}\" {arguments}\"");
+                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\" {arguments}\"");
             else
                 info = new ProcessStartInfo(script, arguments);
             info.UseShellExecute = true;
@@ -8060,7 +8165,7 @@ public sealed partial class MainForm
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
             { UseShellExecute = false, CreateNoWindow = true });
         }

@@ -61,10 +61,59 @@ public sealed class ShellPasteHook : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsClipboardFormatAvailable(uint format);
 
+    // ApplicationFrameWindow SE QUITÓ: es el marco de TODAS las apps UWP (Configuración, Fotos,
+    // Microsoft Store…). Ahí Ctrl+V es de la aplicación y XoPy no debe robarlo.
     private static readonly string[] ExplorerClasses =
     {
-        "CabinetWClass", "ExploreWClass", "Progman", "WorkerW", "ApplicationFrameWindow", "MultitaskingViewFrame"
+        "CabinetWClass", "ExploreWClass", "Progman", "WorkerW", "MultitaskingViewFrame"
     };
+
+    // Controles de texto: la barra de direcciones, el cuadro de búsqueda y el cambio de nombre
+    // del Explorador son "Edit" o "RichEdit". Ctrl+V ahí es pegar texto, no archivos.
+    private static readonly string[] TextInputClasses = { "Edit", "RichEdit", "RICHEDIT", "TextBox" };
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int cbSize;
+        public uint flags;
+        public IntPtr hwndActive;
+        public IntPtr hwndFocus;
+        public IntPtr hwndCapture;
+        public IntPtr hwndMenuOwner;
+        public IntPtr hwndMoveSize;
+        public IntPtr hwndCaret;
+        public int caretLeft;
+        public int caretTop;
+        public int caretRight;
+        public int caretBottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    /// <summary>true si el foco de la ventana del Explorador está en un cuadro de texto.</summary>
+    private static bool FocusIsTextInput(IntPtr window)
+    {
+        try
+        {
+            var thread = GetWindowThreadProcessId(window, out _);
+            if (thread == 0) return false;
+            var info = new GuiThreadInfo { cbSize = Marshal.SizeOf<GuiThreadInfo>() };
+            if (!GetGUIThreadInfo(thread, ref info) || info.hwndFocus == IntPtr.Zero) return false;
+            var builder = new StringBuilder(64);
+            if (GetClassName(info.hwndFocus, builder, builder.Capacity) == 0) return false;
+            var name = builder.ToString();
+            return TextInputClasses.Any(candidate => name.StartsWith(candidate, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private readonly HookProc _callback;
     private readonly BlockingCollection<Action> _work = new();
@@ -199,6 +248,8 @@ public sealed class ShellPasteHook : IDisposable
 
             var window = GetForegroundWindow();
             if (!IsExplorer(window)) return CallNextHookEx(_hook, code, wParam, lParam);
+            // Con el foco en un cuadro de texto, Ctrl+V pega texto: no se intercepta.
+            if (FocusIsTextInput(window)) return CallNextHookEx(_hook, code, wParam, lParam);
 
             _explorerWindow = window;
 

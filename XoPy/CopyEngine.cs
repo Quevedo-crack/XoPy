@@ -1444,6 +1444,7 @@ public sealed class CopyEngine
                     if (resolvedFast is null)
                     {
                         item.State = ItemState.Skipped;
+                        item.Error = "Omitido: ya existe en el destino (política «Omitir»).";
                         item.TransferredBytes = item.SizeBytes;
                         Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
                         return;
@@ -1544,7 +1545,7 @@ public sealed class CopyEngine
         if (copied == 0 && failed == 0)
         {
             item.State = ItemState.Skipped;
-            item.Error = null;
+            item.Error = skipped > 0 ? "Omitido: ya existe en el destino (política «Omitir»)." : null;
             item.TransferredBytes = item.SizeBytes;
             return;
         }
@@ -1600,6 +1601,20 @@ public sealed class CopyEngine
                         var alreadyVerified = options.VerifyAfterCopy && !string.IsNullOrEmpty(item.HashTarget);
                         if (!alreadyVerified && original.Length <= 16L * 1024 * 1024
                             && !SameContent(source, candidate)) continue;
+                        // Por encima de 16 MB se compara el HASH del origen con el del destino, leyendo
+                        // el contenido real de ambos antes de borrar nada. Solo tamaño ya no basta: un
+                        // destino de igual tamaño pero con otros bytes daría por buena una copia rota.
+                        if (!alreadyVerified && original.Length > 16L * 1024 * 1024)
+                        {
+                            var algorithm = options.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : options.Verify;
+                            var sourceHash = await Hashing.ComputeAsync(algorithm, source, token).ConfigureAwait(false);
+                            var targetHash = await Hashing.ComputeAsync(algorithm, candidate, token).ConfigureAwait(false);
+                            if (!Hashing.Equal(sourceHash, targetHash))
+                            {
+                                FileLog.Write($"Mover: el hash de {candidate} no coincide con el origen; se conserva {source}");
+                                continue;
+                            }
+                        }
                         verifiedDone = true;
                         break;
                     }
@@ -1729,7 +1744,14 @@ public sealed class CopyEngine
                     throw;
                 }
                 item.Error = Describe(ex, source, target);
-                item.State = choice is ErrorChoice.Skip or ErrorChoice.SkipAll ? ItemState.Skipped : ItemState.Failed;
+                if (choice is ErrorChoice.Skip or ErrorChoice.SkipAll)
+                {
+                    // Omitir TRAS UN ERROR no es un «Omitido» silencioso: cuenta como error y lleva
+                    // el motivo. Solo se omite el archivo; el lote sigue.
+                    item.Error = "Omitido tras error: " + item.Error;
+                    Interlocked.Increment(ref _errors);
+                }
+                item.State = ItemState.Failed;
                 if (choice == ErrorChoice.SkipAll) _stickyError = ErrorChoice.SkipAll;
                 return;
             }
@@ -2195,22 +2217,26 @@ public sealed class CopyEngine
         ClearReadOnly(target);
         var length = new FileInfo(source).Length;
 
-        var arguments = new StringBuilder()
-            .Append('"').Append(sourceDirectory).Append("\" \"").Append(targetDirectory).Append("\" \"")
-            .Append(sourceName).Append('"')
-            .Append(" /COPY:DAT /DCOPY:T /IS /IT /R:").Append(Math.Max(0, options.RetryCount))
-            .Append(" /W:1 /NJH /NJS /NP /NDL /NFL /NS /NC /XJ")
-            .ToString();
+        // Los argumentos van como lista: ArgumentList escapa bien las barras finales (una ruta
+        // «C:\\carpeta\\» con concatenación manual rompía la comilla de cierre).
+        var arguments = new List<string>
+        {
+            sourceDirectory, targetDirectory, sourceName,
+            "/COPY:DAT", "/DCOPY:T", "/IS", "/IT", "/R:" + Math.Max(0, options.RetryCount),
+            "/W:1", "/NJH", "/NJS", "/NP", "/NDL", "/NFL", "/NS", "/NC", "/XJ"
+        };
 
         using var process = new Process
         {
-            StartInfo = new ProcessStartInfo("robocopy", arguments)
+            // Ruta completa: sin ella Windows busca robocopy en el directorio actual y en el PATH.
+            StartInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "robocopy.exe"))
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden
             }
         };
+        foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
         if (!process.Start()) throw new IOException("No se pudo iniciar Robocopy.");
 
         var reported = 0L;
@@ -3086,7 +3112,7 @@ public sealed class CopyEngine
             }
 
             var command = "Add-MpPreference -ControlledFolderAccessAllowedApplications '" + exe.Replace("'", "''") + "'";
-            var info = new ProcessStartInfo("powershell.exe",
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
                 "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"" + command + "\"")
             {
                 UseShellExecute = true,

@@ -9059,6 +9059,7 @@ public sealed partial class MainForm : Form
     private async Task ApplyStartupRequestSettingsAsync()
     {
         var request = _startupRequest;
+        BeginRunOverrides(request, fromPipe: false);
         if (!string.IsNullOrWhiteSpace(request.Destination))
         {
             EnsureDefaultList();
@@ -9128,6 +9129,7 @@ public sealed partial class MainForm : Form
 
         // Las opciones de la línea de comandos (--overwrite, --skip, --algo…) se aplican
         // ANTES de la transferencia: si no, se usaba la política guardada y no sobrescribía.
+        BeginRunOverrides(request, fromPipe: true);
         if (request.Conflict is not null) _settings.Conflict = request.Conflict.Value;
         if (request.VerifyAlgorithm is not null) _settings.Verify = request.VerifyAlgorithm.Value;
         if (request.VerifyAfterCopy) _settings.VerifyAfterCopy = true;
@@ -9154,7 +9156,6 @@ public sealed partial class MainForm : Form
             if (_settings.Verify == VerifyAlgorithm.None) _settings.Verify = VerifyAlgorithm.Sha256;
         }
         if (request.SecureDeletePasses is not null) _settings.SecureDeletePasses = Math.Clamp(request.SecureDeletePasses.Value, 0, 7);
-        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) _settings.CompletionScript = request.CompletionScript!;
         FileLog.Write($"Comando: destinos extra recibidos=[{string.Join(" | ", request.ExtraDestinations)}] " +
                       $"existen=[{string.Join(" | ", request.ExtraDestinations.Where(Directory.Exists))}] " +
                       $"guardados=[{string.Join(" | ", _settings.ExtraDestinations)}]");
