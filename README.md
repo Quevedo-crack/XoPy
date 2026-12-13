@@ -54,6 +54,42 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
   `--secure N` sobrescribe N veces antes de borrar.
 - `--ask-destination` abre el selector de carpeta antes de empezar (es lo que hace «Copiar a… con XoPy»).
 
+## Cómo funciona
+
+- **Una sola instancia en segundo plano.** XoPy trabaja con un proceso elevado (con privilegios de
+  administrador) que se queda en segundo plano. Las demás veces, la orden llega a ese proceso por una
+  tubería interna: un acceso directo, el menú contextual, «Enviar a», Ctrl+V o el menú Inicio no piden
+  UAC cada vez. Si el proceso en segundo plano no está en marcha, XoPy lo arranca con su tarea
+  programada `XoPyInicio` (sin UAC). Solo si nada de eso funciona se pide UAC una vez.
+- **Bandeja.** El icono de la bandeja tiene «Abrir XoPy», «Reiniciar XoPy en segundo plano» y
+  «Cerrar XoPy». Si el proceso en segundo plano no responde, se puede reiniciar a mano desde ahí.
+- **Arranque con Windows.** «Inicio automático» decide si XoPy arranca al iniciar sesión, en la
+  bandeja. La tarea `XoPyInicio` se mantiene aparte y no pide UAC. En la versión portable no hay tarea.
+- **Listas.** Cada lista tiene sus elementos, cada uno con su destino y su acción (copiar, cortar o
+  mover). Un elemento añadido a una lista en marcha entra en la carpeta de esa lista; el destino que
+  se muestra es el que se escribe en disco. Si el mismo archivo o carpeta ya está en la lista con el
+  mismo destino, XoPy avisa y pregunta antes de añadirlo otra vez.
+- **Conflictos.** Si el destino ya tiene un archivo con el mismo nombre, puedes elegir: preguntar,
+  sobrescribir, omitir, renombrar, sobrescribir solo si es más antiguo o solo si es más pequeño.
+- **Enlaces y uniones.** Al encontrar un enlace simbólico, una unión o un archivo de la nube dentro
+  de una carpeta, XoPy pregunta si lo saltas, lo sigues o cancelas la carpeta. Si lo sigues, cada
+  carpeta real se recorre una sola vez.
+- **Copia y pausa.** Los archivos a medio copiar se escriben en un temporal `.xopy-part` junto al
+  destino, y el destino anterior no se toca hasta que la copia nueva está completa. Al pausar o
+  cancelar, el temporal se conserva. Al reanudar, la copia continúa desde ese punto, siempre que el
+  origen siga siendo el mismo (XoPy guarda su tamaño y fecha en `.xopy-part.id`).
+- **Motores.** Nativo (`CopyFileExW` de Windows), administrado (lectura y escritura propias con
+  búfer configurable) y Robocopy. Se elige en Opciones.
+- **Verificación.** Opcional, con CRC32, MD5, SHA-1, SHA-256 o SHA-512. En una operación de mover,
+  el original solo se borra cuando la copia está confirmada: los archivos de hasta 16 MB se comparan
+  byte a byte, y los mayores comparando su hash con el de un archivo leído de nuevo.
+- **Unidades de red con XoPy elevado.** Las unidades asignadas (Z:, Y:…) se envían a la instancia
+  elevada como su ruta de red (`\\servidor\recurso`), que sí es visible para ella.
+- **Datos.** La configuración (`settings.json`), el historial (`history.json`) y los informes se
+  guardan en `%LOCALAPPDATA%\XoPy`.
+- **Desinstalación.** El desinstalador pregunta antes de cerrar XoPy si está abierto. Si dices que
+  no, se cancela la desinstalación. Las copias interrumpidas se reanudan después desde su último trozo.
+
 ## Funciones
 
 - **Copia, mueve, elimina y verifica** archivos o carpetas completas (con subcarpetas).
