@@ -129,7 +129,6 @@ public sealed partial class MainForm : Form
     private CheckBox _optLocked = null!, _optResume = null!, _optChecksums = null!;
     private ChoiceButton _optEngine = null!;
     private NumericUpDown _optSecurePasses = null!;
-    private TextBox _optScript = null!;
     private Label _statusLabel = null!;
     private Label _summaryLabel = null!;
     private Label _speedLabel = null!;

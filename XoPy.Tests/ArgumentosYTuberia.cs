@@ -29,18 +29,11 @@ public class PeticionesDeLaTuberia
         Assert.True(Ipc.EsPeticionPeligrosa(new StartupRequest { Operation = OperationType.Delete }));
     }
 
-    [Fact]
-    public void ScriptAlTerminar_NoSeAceptaPorLaTuberia()
-    {
-        Assert.True(Ipc.EsPeticionPeligrosa(new StartupRequest { CompletionScript = @"C:\Scripts\fin.ps1" }));
-    }
-
     [Theory]
     [InlineData("--install-hooks")]
     [InlineData("--self-test-motor")]
     [InlineData("--screenshot")]
     [InlineData("--delete")]
-    [InlineData("--script")]
     public void InterruptoresPeligrososEnLosArgumentosCrudos(string argumento)
     {
         // La ventana aparte reenvía los argumentos crudos a un proceso hijo elevado: también se revisan.

@@ -379,7 +379,6 @@ public sealed class AppSettings
     public CopyEngineKind Engine { get; set; } = CopyEngineKind.Native;
     public int SecureDeletePasses { get; set; }
     public bool WriteChecksumFile { get; set; }
-    public string CompletionScript { get; set; } = string.Empty;
     public List<string> ExtraDestinations { get; set; } = new();
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
@@ -566,7 +565,6 @@ public sealed class StartupRequest
     public bool ResumePartials { get; set; } = true;
     public bool WriteChecksumFile { get; set; }
     public int? SecureDeletePasses { get; set; }
-    public string? CompletionScript { get; set; }
     public List<string> ExtraDestinations { get; set; } = new();
     public CopyEngineKind? Engine { get; set; }
 
@@ -654,8 +652,9 @@ public sealed class StartupRequest
                 case "--to2":
                     if (i + 1 < args.Length) request.ExtraDestinations.Add(Normalize(args[++i]));
                     break;
+                // --script se retiró: su valor se salta para que no se tome como carpeta, y no hace nada.
                 case "--script":
-                    if (i + 1 < args.Length) request.CompletionScript = Normalize(args[++i]);
+                    if (i + 1 < args.Length) i++;
                     break;
                 case "--secure":
                     if (i + 1 < args.Length && int.TryParse(args[++i], out var passes)) request.SecureDeletePasses = passes;

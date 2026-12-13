@@ -327,7 +327,6 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _resumePartials;
     private readonly CheckBox _writeChecksums;
     private readonly NumericUpDown _securePasses;
-    private readonly TextBox _completionScript;
     private readonly ListBox _extraDestinations;
     // Opciones del estilo TeraCopy (una sola pantalla, todo en español).
     private readonly CheckBox _registerCopyManager;
@@ -433,7 +432,6 @@ internal sealed class OptionsDialog : Form
         _resumePartials = Check("Reanudar copias parciales al reintentar", settings.ResumePartials);
         _writeChecksums = Check("Crear un archivo de checksums al terminar", settings.WriteChecksumFile);
         _securePasses = Numeric(settings.SecureDeletePasses, 0, 7, 1);
-        _completionScript = TextBox(settings.CompletionScript);
         _extraDestinations.Items.AddRange(settings.ExtraDestinations.Cast<object>().ToArray());
 
         _verifyAlgorithm = new ChoiceButton(palette, new[]
@@ -1024,8 +1022,7 @@ internal sealed class OptionsDialog : Form
             ("Motor de copia", _engine, 40),
             ("", _resumePartials, 32),
             ("", _writeChecksums, 32),
-            ("Pasadas de borrado seguro (0 = normal)", _securePasses, 40),
-            ("Script al finalizar", _completionScript, 40)));
+            ("Pasadas de borrado seguro (0 = normal)", _securePasses, 40)));
 
         _tabs.TabPages.Add(Page("Copias extra", 3,
             ("Carpetas que reciben una copia de todo", extraPanel, 260),
@@ -1335,7 +1332,6 @@ internal sealed class OptionsDialog : Form
         Result.ResumePartials = _resumePartials.Checked;
         Result.WriteChecksumFile = _writeChecksums.Checked;
         Result.SecureDeletePasses = (int)_securePasses.Value;
-        Result.CompletionScript = _completionScript.Text.Trim();
         Result.ExtraDestinations = _extraDestinations.Items.Cast<object>()
             .Select(entry => entry.ToString() ?? string.Empty)
             .Where(path => path.Length > 0)
@@ -1402,7 +1398,6 @@ internal sealed class OptionsDialog : Form
         target.ResumePartials = Result.ResumePartials;
         target.WriteChecksumFile = Result.WriteChecksumFile;
         target.SecureDeletePasses = Result.SecureDeletePasses;
-        target.CompletionScript = Result.CompletionScript;
         target.ExtraDestinations = Result.ExtraDestinations.ToList();
         target.Verify = Result.Verify;
         target.VerifyAfterCopy = Result.VerifyAfterCopy;
@@ -1453,7 +1448,6 @@ internal sealed class OptionsDialog : Form
         ResumePartials = source.ResumePartials,
         WriteChecksumFile = source.WriteChecksumFile,
         SecureDeletePasses = source.SecureDeletePasses,
-        CompletionScript = source.CompletionScript,
         ExtraDestinations = source.ExtraDestinations.ToList(),
         Verify = source.Verify,
         VerifyAfterCopy = source.VerifyAfterCopy,

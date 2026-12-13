@@ -42,14 +42,13 @@ internal static class Ipc
     }
 
     /// <summary>
-    /// Órdenes que NUNCA se ejecutan a través de un proceso sin elevar: borrar, script al terminar,
+    /// Órdenes que NUNCA se ejecutan a través de un proceso sin elevar: borrar,
     /// capturas, autopruebas e interruptores que solo sirven a la línea de comandos del instalador.
     /// Se revisan los argumentos crudos, porque la ventana aparte los reenvía a un proceso hijo elevado.
     /// </summary>
     public static bool EsPeticionPeligrosa(StartupRequest request)
     {
         if (request.Operation == OperationType.Delete) return true;
-        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) return true;
         if (request.Screenshot || request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
         foreach (var raw in request.RawArgs ?? new List<string>())
         {
@@ -58,7 +57,6 @@ internal static class Ipc
             if (arg.StartsWith("--screenshot", StringComparison.OrdinalIgnoreCase)) return true;
             if (arg.Equals("--install-hooks", StringComparison.OrdinalIgnoreCase)) return true;
             if (arg.Equals("--delete", StringComparison.OrdinalIgnoreCase)) return true;
-            if (arg.Equals("--script", StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
     }
@@ -143,7 +141,7 @@ internal static class IpcServer
                         continue;
                     }
 
-                    // Borrar, script al terminar, capturas o interruptores de instalación NO se aceptan por aquí.
+                    // Borrar, capturas o interruptores de instalación NO se aceptan por aquí.
                     // Se responde «rechazado» y el cliente NO pide UAC: antes el rechazo sin respuesta acababa en
                     // un aviso de UAC que, si se aceptaba, ejecutaba la orden elevada.
                     if (Ipc.EsPeticionPeligrosa(request))

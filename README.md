@@ -49,7 +49,7 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - `--engine native|robocopy|managed` elige el motor de copia solo para esa ejecución.
 - `--multi` abre una ventana nueva de XoPy (permite dos copias a la vez).
 - `--locked` fuerza la lectura de archivos bloqueados, `--no-resume` desactiva la reanudación y
-  `--secure N` sobrescribe N veces antes de borrar. `--script "C:\ruta\tarea.ps1"` se ejecuta al finalizar.
+  `--secure N` sobrescribe N veces antes de borrar.
 - `--ask-destination` abre el selector de carpeta antes de empezar (es lo que hace «Copiar a… con XoPy»).
 
 ## Funciones
@@ -94,8 +94,9 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
   origen** (tamaño y fecha guardados en `.xopy-part.id`); si el origen cambió, el trozo se descarta
   y el archivo se copia entero. La cola se guarda sola al cerrar y se puede reabrir desde
   Archivo → «Abrir la última cola y reanudar».
-- **Checksums y tareas finales**: genera archivos `.sfv/.md5/.sha1/.sha256/.sha512`, ejecuta un
-  script al terminar (PowerShell, BAT o EXE) y permite el borrado seguro con 1–7 pasadas.
+- **Checksums y sonido al terminar**: genera archivos `.sfv/.md5/.sha1/.sha256/.sha512`, avisa con un
+  sonido al terminar (Opciones → «Reproducir un sonido al terminar», con el del sistema o un .wav propio)
+  y permite el borrado seguro con 1–7 pasadas.
 - **Informes HTML y CSV** de la transferencia en curso y del historial.
 - **Ajustes por defecto para equipos modernos** (4 transferencias simultáneas y búfer de 4 MB,
   pensados para un Ryzen 7 con 24 GB de RAM y NVMe). Todo se puede cambiar en Opciones.
@@ -160,15 +161,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 ## Novedades de la versión 3.0.0
 
 - Versión **3.0.0** en el ejecutable, el instalador y los metadatos (`3.0.0.0`).
-- **Ajustes de la línea de comandos solo para esa copia.** `--overwrite`, `--to2`, `--script`, `--secure`
+- **Ajustes de la línea de comandos solo para esa copia.** `--overwrite`, `--to2`, `--secure`
   y demás ya no cambian `settings.json`: valen para la copia que los pide y después vuelven los
   ajustes guardados.
-- **La tubería de instancia única no acepta borrados ni scripts.** Un proceso del mismo usuario
-  puede hablar con XoPy por la tubería; las peticiones de borrado o de script al terminar se
-  rechazan, y el cliente abre su propia ventana con sus permisos.
-- **El script al terminar no se ejecuta con privilegios de administrador.** XoPy suele estar
-  elevado, así que con la configuración actual el script no se lanza y XoPy lo indica en la barra
-  de estado. Si necesitas el script, hay que decidir cómo ejecutarlo sin privilegios.
+- **La tubería de instancia única no acepta borrados ni capturas.** Un proceso del mismo usuario
+  puede hablar con XoPy por la tubería; las peticiones de borrado se rechazan, y el cliente abre su
+  propia ventana con sus permisos.
+- **Script al terminar retirado.** Desde que XoPy va elevado nunca se ejecutaba, así que se quitó del
+  programa. El aviso al terminar es el sonido de Opciones.
 - **Inicio automático con tarea solo en la copia instalada** (Archivos de programa). Una copia
   portable no crea la tarea con privilegios máximos, porque cualquiera que pueda escribir en su
   carpeta podría cambiar el ejecutable.
@@ -190,15 +190,13 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   matarlo sin avisar. Si dices que no, la instalación o desinstalación se cancela.
 - **Solo la copia de XoPy habla por la tubería.** La instancia en segundo plano comprueba que el proceso
   que le escribe sea el mismo `XoPy.exe` que ella; cualquier otro programa del mismo usuario recibe un no.
-- **Un rechazo nunca pide UAC.** Si la instancia en segundo plano no acepta una orden (borrar, script,
+- **Un rechazo nunca pide UAC.** Si la instancia en segundo plano no acepta una orden (borrar,
   capturas), XoPy lo dice en un aviso y no abre el aviso de administrador, así que no hay forma de
   ejecutar esas órdenes elevadas desde un proceso sin privilegios.
 - **La ventana aparte también revisa sus argumentos** (no reenvía `--install-hooks`, `--self-test-*`
   ni `--screenshot`), porque se abre con un proceso hijo elevado.
 - **Las herramientas del sistema se lanzan por ruta completa**: `robocopy`, `powershell`, `cmd`,
   `shutdown`, `schtasks` y `explorer` (desde `C:\Windows`), nunca por el PATH ni desde la carpeta de la app.
-- **El script al terminar recibe sus argumentos escapados** (una carpeta que acaba en `\` ya no rompe la
-  comilla de cierre).
 - **Mover archivos grandes:** antes de borrar el original, el destino se vacía a disco (no solo a la caché),
   para que un corte de luz no deje la copia a medias.
 - **El instalador cierra XoPy pidiendo el cierre normal** (guarda ajustes e historial y deja las copias para
@@ -207,7 +205,6 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   fallo «Omitir tras error». Se ejecutan en CI antes de publicar.
 - **Ajustes e historial guardados de forma atómica:** se escriben en un temporal y luego se cambian,
   así un corte de luz no deja el archivo a medias.
-- **Seguridad: el comando «al terminar» ya no llega por la tubería.** Un proceso del mismo usuario que no está elevado ya no puede cambiar el script que la instancia elevada ejecuta al terminar una copia. Ese script solo se fija desde la línea de comandos propia o desde los ajustes.
 - **Enlaces, uniones y archivos especiales al copiar carpetas.** Antes se saltaban en silencio. Ahora XoPy pregunta: **Saltar** (no se copian, y la barra de estado lo indica), **Seguir** (se copia lo que apuntan; cada carpeta se recorre una sola vez, así que un enlace a un antepasado no entra en bucle) o **Cancelar** (la carpeta no se añade).
 
 ## Novedades de la versión 2.8.8

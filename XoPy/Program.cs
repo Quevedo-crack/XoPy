@@ -134,7 +134,7 @@ internal static class Program
                 // ventana propia. Entrega la petición a la instancia elevada en segundo plano, o la arranca
                 // con su tarea programada (sin UAC). Solo si nada de eso funciona se pide UAC una vez.
                 Log("10e. Proceso sin elevar: entregar a la instancia en segundo plano");
-                // Órdenes que solo se aceptan desde la ventana (borrar, script, capturas…): aquí no se
+                // Órdenes que solo se aceptan desde la ventana (borrar, capturas…): aquí no se
                 // entregan ni se pide UAC para ellas. Antes podían acabar ejecutadas como administrador.
                 if (Ipc.EsPeticionPeligrosa(request))
                 {
