@@ -517,6 +517,25 @@ jobs:
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
+      # Seguridad de datos del motor: cancelar un «sobrescribir» no pierde el destino, un trozo ajeno no
+      # se reanuda, una unión al mismo archivo no lo borra y dos elementos al mismo destino no se mezclan.
+      - name: Probar seguridad de datos del motor de copia
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-motor.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-motor', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba del motor no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba del motor no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ('::notice title=Motor de copia::' + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ('::error title=Motor de copia::' + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba del motor falló: $($lines -join ' | ')" }
+
       # Carpeta grande (captura 113): 60.000 archivos. Mide el bloqueo de la ventana al añadirla y al
       # volver a añadirla, y cuánto cuesta cada rutina del tic con la lista llena.
       - name: Medir bloqueo con carpeta grande

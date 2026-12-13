@@ -33,6 +33,15 @@ internal static class Program
     {
         Log("1. Inicio Main");
 
+        // Prueba de seguridad de datos del motor de copia (--self-test-motor <informe>): sin ventana
+        // ni instancia única, para que CI la ejecute en una sola línea.
+        if (args.Length >= 1 && args[0] == "--self-test-motor")
+        {
+            var motorReport = args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "xopy-motor.txt");
+            Environment.Exit(CopyEngineSelfTest.Run(motorReport));
+            return;
+        }
+
         try
         {
             Log("2. ApplicationConfiguration.Initialize");

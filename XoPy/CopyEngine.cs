@@ -218,6 +218,32 @@ public sealed class CopyEngine
     // seguían preguntando. Ahora las preguntas se hacen en fila y, antes de enseñar la
     // siguiente, se vuelve a mirar si el usuario ya dijo «todos».
     private readonly object _promptGate = new();
+
+    // ---- seguridad de datos ----
+    /// <summary>Origen (tamaño y fecha) de cada trozo «.xopy-part» que ESTE proceso creó.</summary>
+    private readonly ConcurrentDictionary<string, (long Length, long Ticks)> _partialIdentity = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Destinos que una copia de este motor está escribiendo ahora mismo.</summary>
+    private readonly ConcurrentDictionary<string, byte> _inFlightTargets = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Candados por destino: dos elementos nunca escriben el mismo archivo a la vez.</summary>
+    private readonly SemaphoreSlim[] _targetStripes = CreateStripes(256);
+
+    private static SemaphoreSlim[] CreateStripes(int count)
+    {
+        var stripes = new SemaphoreSlim[count];
+        for (var i = 0; i < count; i++) stripes[i] = new SemaphoreSlim(1, 1);
+        return stripes;
+    }
+
+    private SemaphoreSlim StripeFor(string target)
+    {
+        var key = target;
+        try { key = Path.GetFullPath(target); } catch { }
+        var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(key) & 0x7FFFFFFF;
+        return _targetStripes[hash % _targetStripes.Length];
+    }
+
+    private bool PartialBelongsTo(string temp, long sourceLength, long sourceTicks)
+        => _partialIdentity.TryGetValue(temp, out var known) && known.Length == sourceLength && known.Ticks == sourceTicks;
     private int _waitingForUser;
     // Huella del ORIGEN ya calculada en esta copia. Con dos destinos, cada archivo se leía
     // y se cifraba dos veces para sacar exactamente el mismo número; ahora solo una.
@@ -1385,23 +1411,33 @@ public sealed class CopyEngine
                 && SameVolume(source, fastTarget))
             {
                 Directory.CreateDirectory(fastDirectory);
-                var resolvedFast = ResolveTarget(source, fastTarget, options, token);
-                if (resolvedFast is null)
+                var stripeFast = StripeFor(fastTarget);
+                await stripeFast.WaitAsync(token).ConfigureAwait(false);
+                try
                 {
-                    item.State = ItemState.Skipped;
-                    item.TransferredBytes = item.SizeBytes;
-                    Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
-                    return;
+                    var resolvedFast = ResolveTarget(source, fastTarget, options, token);
+                    if (resolvedFast is null)
+                    {
+                        item.State = ItemState.Skipped;
+                        item.TransferredBytes = item.SizeBytes;
+                        Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                        return;
+                    }
+                    try
+                    {
+                        if (TryFastMove(source, resolvedFast))
+                        {
+                            item.DestinationPath = resolvedFast;
+                            item.TransferredBytes = item.SizeBytes;
+                            Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                            if (item.State is ItemState.Failed) item.State = ItemState.Completed;
+                            FileLog.Write($"Movido en el mismo disco (renombrado): {source} -> {resolvedFast}");
+                            return;
+                        }
+                    }
+                    finally { _inFlightTargets.TryRemove(resolvedFast, out _); }
                 }
-                if (TryFastMove(source, resolvedFast))
-                {
-                    item.DestinationPath = resolvedFast;
-                    item.TransferredBytes = item.SizeBytes;
-                    Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
-                    if (item.State is ItemState.Failed) item.State = ItemState.Completed;
-                    FileLog.Write($"Movido en el mismo disco (renombrado): {source} -> {resolvedFast}");
-                    return;
-                }
+                finally { stripeFast.Release(); }
             }
         }
         // ------------------------------------------------------------------------------
@@ -1438,15 +1474,27 @@ public sealed class CopyEngine
             }
 
             item.TransferredBytes = 0;
-            var resolved = ResolveTarget(source, target, options, token);
-            if (resolved is null)
+            // Un único escritor por destino: dos elementos con el mismo nombre no se pisan ni
+            // comparten el mismo trozo temporal. Se toma un solo candado a la vez (sin bloqueos cruzados).
+            var stripe = StripeFor(target);
+            await stripe.WaitAsync(token).ConfigureAwait(false);
+            string resolved = string.Empty;
+            try
             {
-                skipped++;
-                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
-                continue;
+                resolved = ResolveTarget(source, target, options, token) ?? string.Empty;
+                if (resolved.Length == 0)
+                {
+                    skipped++;
+                    Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                    continue;
+                }
+                try
+                {
+                    await CopyWithRetryAsync(source, resolved, item, options, token).ConfigureAwait(false);
+                }
+                finally { _inFlightTargets.TryRemove(resolved, out _); }
             }
-
-            await CopyWithRetryAsync(source, resolved, item, options, token).ConfigureAwait(false);
+            finally { stripe.Release(); }
             // Un fallo en UN destino no debe impedir escribir en los demás. Se conserva el
             // fallo para no borrar el origen si cualquiera de las copias quedó incompleta.
             if (item.State is ItemState.Failed)
@@ -1610,12 +1658,8 @@ public sealed class CopyEngine
                             ClearReadOnly(leftover);
                             TryDeleteFile(leftover);
                         }
-                        // EL DESTINO QUE YA ESTÁ TAMBIÉN ESTORBA. Si se llegó hasta aquí es
-                        // porque toca sobrescribirlo, y Windows niega el acceso al volver a
-                        // crear encima de un archivo que está «pendiente de borrado», es un
-                        // enlace o lo dejó a medias otro programa. Borrarlo y escribir
-                        // limpio es lo que de verdad desatasca el archivo.
-                        if (File.Exists(target)) TryDeleteFile(target);
+                        // El destino que ya existe NO se borra aquí: la copia se escribe aparte y solo
+                        // al final reemplaza al anterior. Así un fallo nunca deja el destino sin archivo.
                     }
                     catch { }
                     continue;
@@ -1686,8 +1730,13 @@ public sealed class CopyEngine
         var directory = Path.GetDirectoryName(target)!;
         var name = Path.GetFileName(target);
         var temp = Path.Combine(directory, "." + name + ".xopy-part");
+        // Temporal para las copias nativa y de Robocopy: el destino anterior NO se toca hasta que
+        // la copia nueva está completa y verificada.
+        var stage = Path.Combine(directory, "." + name + ".xopy-new");
         long sourceLength;
         try { sourceLength = new FileInfo(source).Length; } catch { sourceLength = 0; }
+        long sourceTicks;
+        try { sourceTicks = new FileInfo(source).LastWriteTimeUtc.Ticks; } catch { sourceTicks = 0; }
 
         // SEGUNDA COPIA SOBRE ARCHIVOS QUE YA ESTÁN. Si el destino existe y es de solo
         // lectura, oculto o de sistema, Windows contesta «Acceso denegado (5)» aunque
@@ -1708,7 +1757,10 @@ public sealed class CopyEngine
             // (o tocado por el antivirus) dejaba el archivo imposible de copiar una y otra
             // vez, que es el error que salía al pausar y reanudar.
             ClearReadOnly(temp);
-            if (options.ResumePartials)
+            // SOLO SE REANUDA UN TROZO QUE ESTE PROCESO ESCRIBIÓ DESDE ESTE MISMO ORIGEN. Antes se
+            // continuaba cualquier «.xopy-part»: si el original había cambiado, el resultado era una
+            // mezcla de dos contenidos que además pasaba la comprobación de tamaño.
+            if (options.ResumePartials && PartialBelongsTo(temp, sourceLength, sourceTicks))
             {
                 try { existing = new FileInfo(temp).Length; } catch { existing = 0; }
             }
@@ -1746,6 +1798,7 @@ public sealed class CopyEngine
                 Interlocked.Add(ref _doneBytes, sourceLength);
                 await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
                 MoveWithRetry(temp, target);
+                _partialIdentity.TryRemove(temp, out _);
                 ApplyMetadata(source, target, options);
                 FileLog.Write($"Reanudada (completa) la copia parcial de {target}");
                 return;
@@ -1783,12 +1836,10 @@ public sealed class CopyEngine
             }
             catch (OperationCanceledException)
             {
-                TryDeleteFile(target);
                 throw;
             }
             catch (SkipRequestedException)
             {
-                TryDeleteFile(target);
                 throw;
             }
             catch (Exception ex)
@@ -1814,24 +1865,28 @@ public sealed class CopyEngine
         {
             try
             {
-                await NativeCopyAsync(source, target, item, options, token).ConfigureAwait(false);
+                TryDeleteFile(stage);
+                await NativeCopyAsync(source, stage, item, options, token).ConfigureAwait(false);
                 item.TransferredBytes = item.SizeBytes;
-                await FinishFileAsync(source, target, item, options, token).ConfigureAwait(false);
+                await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
+                MoveWithRetry(stage, target);
+                ApplyMetadata(source, target, options);
                 FileLog.Write($"Copia nativa: {source} -> {target}");
                 return;
             }
             catch (OperationCanceledException)
             {
-                TryDeleteFile(target);
+                TryDeleteFile(stage);
                 throw;
             }
             catch (SkipRequestedException)
             {
-                TryDeleteFile(target);
+                TryDeleteFile(stage);
                 throw;
             }
             catch (Exception ex)
             {
+                TryDeleteFile(stage);
                 // Disco lleno: el camino administrado no puede arreglarlo y volvería a
                 // escribir el mismo archivo antes de preguntar al usuario.
                 if (IsDiskFullErrorCode(Win32ErrorCode(ex))) throw;
@@ -1844,6 +1899,7 @@ public sealed class CopyEngine
             }
         }
 
+        _partialIdentity[temp] = (sourceLength, sourceTicks);
         var keepTemp = false;
         try
         {
@@ -1877,9 +1933,16 @@ public sealed class CopyEngine
             TryDeleteFile(temp);
             if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
             item.TransferredBytes = 0;
-            FileLog.Write($"Temporal no disponible para {target}: {ex.Message}. Se copia directamente.");
-            await WriteFileAsync(source, target, item, options, token).ConfigureAwait(false);
-            await FinishFileAsync(source, target, item, options, token).ConfigureAwait(false);
+            FileLog.Write($"Temporal no disponible para {target}: {ex.Message}. Se copia por otro temporal.");
+            TryDeleteFile(stage);
+            try
+            {
+                await WriteFileAsync(source, stage, item, options, token).ConfigureAwait(false);
+                await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
+                MoveWithRetry(stage, target);
+                ApplyMetadata(source, target, options);
+            }
+            finally { TryDeleteFile(stage); }
             return;
         }
 
@@ -1896,7 +1959,11 @@ public sealed class CopyEngine
         }
         finally
         {
-            if (!keepTemp) TryDeleteFile(temp);
+            if (!keepTemp)
+            {
+                TryDeleteFile(temp);
+                _partialIdentity.TryRemove(temp, out _);
+            }
         }
     }
 
@@ -2067,6 +2134,25 @@ public sealed class CopyEngine
     private static extern int NtResumeProcess(IntPtr processHandle);
 
     private async Task RobocopyAsync(string source, string target, TransferItem item, EngineOptions options, CancellationToken token)
+    {
+        var targetDirectoryName = Path.GetDirectoryName(target);
+        if (string.IsNullOrEmpty(targetDirectoryName)) throw new IOException("Ruta no válida para Robocopy.");
+        // Robocopy escribe en una carpeta propia y el archivo se coloca en el destino al final con un
+        // renombrado. Una cancelación o un fallo nunca tocan lo que ya había en el destino.
+        var stageDirectory = Path.Combine(targetDirectoryName, ".xopy-rc-" + Guid.NewGuid().ToString("N")[..8]);
+        var stagedFile = Path.Combine(stageDirectory, Path.GetFileName(target));
+        try
+        {
+            await RobocopyIntoAsync(source, stagedFile, item, options, token).ConfigureAwait(false);
+            MoveWithRetry(stagedFile, target);
+        }
+        finally
+        {
+            try { if (Directory.Exists(stageDirectory)) Directory.Delete(stageDirectory, true); } catch { }
+        }
+    }
+
+    private async Task RobocopyIntoAsync(string source, string target, TransferItem item, EngineOptions options, CancellationToken token)
     {
         var sourceDirectory = Path.GetDirectoryName(source);
         var targetDirectory = Path.GetDirectoryName(target);
@@ -2386,6 +2472,9 @@ public sealed class CopyEngine
         if (!File.Exists(target))
         {
             if (Directory.Exists(target)) throw new IOException("Ya existe una carpeta con ese nombre: " + target);
+            // Otra copia de este motor ya escribe ese nombre (un «(1)» generado): se elige otro.
+            if (_inFlightTargets.ContainsKey(target)) target = GetUniquePath(target);
+            _inFlightTargets[target] = 0;
             return target;
         }
 
@@ -2394,6 +2483,7 @@ public sealed class CopyEngine
         {
             case ConflictChoice.Overwrite:
                 ClearReadOnly(target);
+                _inFlightTargets[target] = 0;
                 return target;
             case ConflictChoice.Skip:
                 return null;
@@ -2401,7 +2491,9 @@ public sealed class CopyEngine
                 _cts?.Cancel();
                 throw new OperationCanceledException(token);
             default:
-                return GetUniquePath(target);
+                var unique = GetUniquePath(target);
+                _inFlightTargets[unique] = 0;
+                return unique;
         }
     }
 
@@ -2409,7 +2501,7 @@ public sealed class CopyEngine
     {
         // Si la ruta de origen y destino es idéntica, nunca sobrescribimos el origen:
         // preguntamos si se omite o si se crea una copia con nombre único.
-        if (string.Equals(source.FullName, target.FullName, StringComparison.OrdinalIgnoreCase))
+        if (SameFilePath(source.FullName, target.FullName))
         {
             var samePathPrompt = ConflictResolver;
             if (samePathPrompt is null) return ConflictChoice.Skip;
@@ -2615,7 +2707,30 @@ public sealed class CopyEngine
         {
             var a = Path.TrimEndingDirectorySeparator(Path.GetFullPath(first));
             var b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(second));
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+            // Dos rutas distintas pueden ser el MISMO archivo (unión de directorio, unidad subst,
+            // enlace duro, otro nombre de servidor). Entonces cuenta la identidad del archivo.
+            return SameFileIdentity(a, b);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>¿Dos rutas existentes apuntan al mismo archivo en disco (mismo volumen e índice)?</summary>
+    private static bool SameFileIdentity(string first, string second)
+    {
+        try
+        {
+            if (!File.Exists(first) || !File.Exists(second)) return false;
+            using var a = NativeMethods.CreateFileW(first, 0, NativeMethods.FileShareAll, IntPtr.Zero,
+                NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
+            using var b = NativeMethods.CreateFileW(second, 0, NativeMethods.FileShareAll, IntPtr.Zero,
+                NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
+            if (a.IsInvalid || b.IsInvalid) return false;
+            if (!NativeMethods.GetFileInformationByHandle(a, out var infoA)) return false;
+            if (!NativeMethods.GetFileInformationByHandle(b, out var infoB)) return false;
+            return infoA.VolumeSerialNumber == infoB.VolumeSerialNumber
+                   && infoA.FileIndexHigh == infoB.FileIndexHigh
+                   && infoA.FileIndexLow == infoB.FileIndexLow;
         }
         catch { return false; }
     }
@@ -2644,13 +2759,12 @@ public sealed class CopyEngine
     {
         try
         {
-            if (File.Exists(target))
-            {
-                ClearReadOnly(target);
-                // MOVEFILE_REPLACE_EXISTING no vale con archivos de solo lectura/ocultos:
-                // se quita el destino antes, ya con los atributos limpios.
-                try { File.Delete(target); } catch { }
-            }
+            // Si el destino ES el mismo archivo que el origen, no se toca nada: antes se borraba
+            // el destino (que era el origen) y el renombrado fallaba: archivo perdido.
+            if (SameFilePath(source, target)) return false;
+            // El renombrado con reemplazo es atómico: el destino anterior sigue intacto hasta que el
+            // nuevo está en su sitio. Solo se quitan los atributos que lo bloquean.
+            if (File.Exists(target)) ClearReadOnly(target);
             ClearReadOnly(source);
             const int replaceExisting = 0x1;
             const int writeThrough = 0x8;
@@ -2690,7 +2804,7 @@ public sealed class CopyEngine
         try { return new FileInfo(path).Length; } catch { return 0; }
     }
 
-    private static string GetUniquePath(string path)
+    private string GetUniquePath(string path)
     {
         var directory = Path.GetDirectoryName(path) ?? string.Empty;
         var name = Path.GetFileNameWithoutExtension(path);
@@ -2698,7 +2812,7 @@ public sealed class CopyEngine
         for (var i = 1; i < 10000; i++)
         {
             var candidate = Path.Combine(directory, $"{name} ({i}){extension}");
-            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
+            if (!File.Exists(candidate) && !Directory.Exists(candidate) && !_inFlightTargets.ContainsKey(candidate)) return candidate;
         }
         return path;
     }
@@ -3218,6 +3332,20 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle hFile, out ByHandleFileInformation info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public uint CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh, FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh, FileIndexLow;
+    }
 
     // ── Saber si una unidad es mecánica o de estado sólido ──────────────────────────
     public const uint IoctlStorageQueryProperty = 0x002D1400;
