@@ -4749,37 +4749,34 @@ public sealed partial class MainForm
         WaitForEngineIdle(60000);
         Pump(900);
 
+        // Detener: la lista SALE de Trabajos y su copia queda en el Historial como «detenida».
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
         var textoBoton = _stopButton.Text;
         var enCompacta = _compactView;
-        var estadoLista = listaParar.Stage(false, false);
-        report.Add($"detener_queda_en_trabajos={sigueEnTrabajos},detenida={listaParar.Detenida},boton={textoBoton}," +
-                   $"compacta={enCompacta},estado={estadoLista},historial={historialAntes}->{_history.Count}");
-        Check(sigueEnTrabajos, "al detener la copia, la lista salió de Trabajos (debe quedarse parada allí)");
-        Check(listaParar.Detenida, "la lista no quedó marcada como detenida");
-        Check(textoBoton == "Reanudar", $"tras Detener el botón dice «{textoBoton}» y debería decir «Reanudar»");
+        var entradaParada = _history.Count > historialAntes ? _history[^1] : null;
+        report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
+                   $"parada_en_historial={entradaParada?.Stopped == true},compacta={enCompacta}");
+        Check(!sigueEnTrabajos, "al detener la copia, la lista no salió de Trabajos");
+        Check(entradaParada is not null && entradaParada.Stopped, "la copia detenida no quedó en el Historial marcada como detenida");
         Check(enCompacta, "tras Detener la ventana no volvió a la vista compacta");
-        Check(estadoLista == ListStage.Detenida, "la lista no muestra el icono de detenida");
         _settings.SpeedLimitMiB = frenoAntes;
 
-        // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
-        var detenidaAntesReanudar = listaParar.Detenida;
-        StopTransfer();
-        // La copia que queda es corta y puede acabar antes de que esta prueba vea «en marcha»:
-        // se espera a que termine y se mira lo que hay en el destino, que es lo que importa.
-        WaitUntil(() => ViewEngine.IsRunning || listaParar.Items.All(i => i.State == ItemState.Completed), 15000);
+        // Devolver a Trabajos desde el Historial: la copia sigue donde se quedó (lo ya copiado no se repite).
+        var destinoParar = Path.Combine(raiz, "destinoParar");
+        if (entradaParada is not null)
+        {
+            _restoreChoiceForTest = _ => 0;
+            try { WaitForQueueTask(RestoreFromHistoryAsync(entradaParada, true)); }
+            finally { _restoreChoiceForTest = null; }
+        }
+        WaitUntil(() => ViewEngine.IsRunning || _lists.All(lista => lista.Items.All(i => i.State == ItemState.Completed)), 15000);
         WaitForEngineIdle(60000);
         Pump(300);
-        var destinoParar = Path.Combine(raiz, "destinoParar");
-        var copiadosTrasReanudar = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
-        var estadoTexto = _statusLabel?.Text ?? string.Empty;
-        report.Add($"reanudar_tras_detener=copiados:{copiadosTrasReanudar}/12,detenida_antes={detenidaAntesReanudar}," +
-                   $"detenida_tras_reanudar={listaParar.Detenida},estado_texto={estadoTexto}");
-        Check(detenidaAntesReanudar, "tras Detener la lista no estaba marcada como detenida antes de Reanudar");
-        Check(copiadosTrasReanudar == 12, $"Reanudar no dejó la copia completa: hay {copiadosTrasReanudar} de 12 archivos en el destino");
-        Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
-        if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
-        if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
+        var copiadosTrasDevolver = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
+        report.Add($"devolver_desde_historial=copiados:{copiadosTrasDevolver}/12");
+        Check(copiadosTrasDevolver == 12, $"devolver la copia detenida no dejó todo copiado: hay {copiadosTrasDevolver} de 12 archivos");
+        var restaurada = _activeList;
+        if (restaurada is not null && _lists.Contains(restaurada) && !IsListRunning(restaurada)) DeleteLists(new[] { restaurada }, ask: false);
         _archiveWhenFinished = archivarAntes;
 
         // ══════════ nº 5: GUARDAR LA LISTA Y VOLVER A ABRIRLA ══════════
@@ -5963,6 +5960,13 @@ public sealed partial class MainForm
     /// <summary>¿Esta lista es la que está copiando ahora mismo?</summary>
     private bool IsListRunning(TransferList? list)
         => list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning;
+
+    /// <summary>
+    /// Copiando de verdad. Una lista EN PAUSA cuenta como «en marcha» para el motor (sigue viva),
+    /// pero no está copiando: al cerrarla o cerrar varias, la pausada se detiene y pasa al Historial.
+    /// </summary>
+    private bool IsListCopying(TransferList? list)
+        => list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning && !engine.IsPaused;
 
     private void ApplyCopierReplacement()
     {
