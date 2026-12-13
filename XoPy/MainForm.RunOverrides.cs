@@ -65,14 +65,43 @@ public sealed partial class MainForm
         _runOverridePending = null;
         _runChecksums = _settings.WriteChecksumFile;
         _runChecksumAlgorithm = _settings.Verify;
-        _settings.Conflict = saved.Conflict;
-        _settings.Verify = saved.Verify;
-        _settings.VerifyAfterCopy = saved.VerifyAfterCopy;
-        _settings.CopyLockedFiles = saved.CopyLockedFiles;
-        _settings.ResumePartials = saved.ResumePartials;
-        _settings.WriteChecksumFile = saved.WriteChecksumFile;
-        _settings.SecureDeletePasses = saved.SecureDeletePasses;
-        _settings.ExtraDestinations = saved.ExtraDestinations;
+        ApplyRunOverrideSnapshot(saved);
         try { RefreshExtraDestinations(); } catch { }
+    }
+
+    /// <summary>Pone en _settings los valores de la foto (copiando la lista de destinos, sin compartirla).</summary>
+    private void ApplyRunOverrideSnapshot(RunOverrideSnapshot s)
+    {
+        _settings.Conflict = s.Conflict;
+        _settings.Verify = s.Verify;
+        _settings.VerifyAfterCopy = s.VerifyAfterCopy;
+        _settings.CopyLockedFiles = s.CopyLockedFiles;
+        _settings.ResumePartials = s.ResumePartials;
+        _settings.WriteChecksumFile = s.WriteChecksumFile;
+        _settings.SecureDeletePasses = s.SecureDeletePasses;
+        _settings.ExtraDestinations = new List<string>(s.ExtraDestinations);
+    }
+
+    /// <summary>
+    /// Escribe settings.json con los valores PERMANENTES. Si hay ajustes de una sola ejecución
+    /// («--overwrite», «--to2»…) pendientes de restaurar, se escriben los guardados y luego se
+    /// devuelven los de la ejecución, para que nunca se queden grabados como permanentes.
+    /// </summary>
+    private void SaveSettingsFile()
+    {
+        var pending = _runOverridePending;
+        if (pending is null) { _store.Save(_settings); return; }
+        var current = new RunOverrideSnapshot(
+            _settings.Conflict,
+            _settings.Verify,
+            _settings.VerifyAfterCopy,
+            _settings.CopyLockedFiles,
+            _settings.ResumePartials,
+            _settings.WriteChecksumFile,
+            _settings.SecureDeletePasses,
+            new List<string>(_settings.ExtraDestinations));
+        ApplyRunOverrideSnapshot(pending);
+        try { _store.Save(_settings); }
+        finally { ApplyRunOverrideSnapshot(current); }
     }
 }

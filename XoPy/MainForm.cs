@@ -708,7 +708,7 @@ public sealed partial class MainForm : Form
             }
             _settings.CompactView = compact;
             _settings.ShowList = !compact;
-            _store.Save(_settings);
+            SaveSettingsFile();
             // Último repaso: pase lo que pase, la ventana TIENE que seguir viéndose.
             RescueOffScreen();
             SetStatus(compact
@@ -1223,7 +1223,7 @@ public sealed partial class MainForm : Form
             _verifyCheck.Text = _settings.VerifyAfterCopy
                 ? $"Verificar ({Format.Algorithm(_settings.Verify)})"
                 : "Verificar";
-            _store.Save(_settings);
+            SaveSettingsFile();
             UpdateHashColumns();
         };
     }
@@ -2302,7 +2302,7 @@ public sealed partial class MainForm : Form
     private void ToggleFullPath()
     {
         _settings.ShowFullPath = !_settings.ShowFullPath;
-        _store.Save(_settings);
+        SaveSettingsFile();
         if (_fullPathMenuItem is not null) _fullPathMenuItem.Checked = _settings.ShowFullPath;
         if (_list is not null)
         {
@@ -3322,7 +3322,7 @@ public sealed partial class MainForm : Form
 
         _destination.Text = path;
         _settings.Destination = path;
-        _store.Save(_settings);
+        SaveSettingsFile();
         UpdateTargetTab();
         StartTransfer(operation);
     }

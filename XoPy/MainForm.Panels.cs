@@ -401,7 +401,7 @@ public sealed partial class MainForm
         _optShowHashes.CheckedChanged += (_, _) =>
         {
             _settings.ShowHashes = _optShowHashes.Checked;
-            _store.Save(_settings);
+            SaveSettingsFile();
             UpdateHashColumns();
         };
 
@@ -425,7 +425,7 @@ public sealed partial class MainForm
         }
         if (!_settings.ExtraDestinations.Contains(path, StringComparer.OrdinalIgnoreCase))
             _settings.ExtraDestinations.Add(path);
-        _store.Save(_settings);
+        SaveSettingsFile();
         RefreshExtraDestinations();
         SetStatus($"Destinos: {1 + _settings.ExtraDestinations.Count}. Cada archivo se copiará en todos.");
     }
@@ -434,7 +434,7 @@ public sealed partial class MainForm
     {
         if (_extraDestinations.SelectedItem is not string path) return;
         _settings.ExtraDestinations.RemoveAll(candidate => string.Equals(candidate, path, StringComparison.OrdinalIgnoreCase));
-        _store.Save(_settings);
+        SaveSettingsFile();
         RefreshExtraDestinations();
     }
 
@@ -533,7 +533,7 @@ public sealed partial class MainForm
         _settings.ResumePartials = _optResume.Checked;
         _settings.WriteChecksumFile = _optChecksums.Checked;
         _settings.SecureDeletePasses = (int)_optSecurePasses.Value;
-        _store.Save(_settings);
+        SaveSettingsFile();
 
         _verifyCheck.Checked = _settings.VerifyAfterCopy;
         _verifyCheck.Text = _settings.VerifyAfterCopy
@@ -1544,7 +1544,7 @@ public sealed partial class MainForm
         widths[index] = width;
         // ColumnWidthChanged salta UNA vez, al soltar el ratón: se puede guardar aquí mismo
         // sin castigar el disco, y así el ancho sigue puesto en el próximo arranque.
-        try { _store.Save(_settings); } catch { }
+        try { SaveSettingsFile(); } catch { }
         SetStatus($"Ancho de «{_list.Columns[index].Text}» fijado en {width} px. "
                   + "Para volver al reparto automático: menú de la lista → Restablecer anchos.");
         UpdateScrollCover();
@@ -1559,7 +1559,7 @@ public sealed partial class MainForm
     {
         ForgetMeasuredWidths();
         _settings.ColumnWidths = new List<int> { 0, 0, 0, 0, 0, 0, 0 };
-        _store.Save(_settings);
+        SaveSettingsFile();
         _lastSizedClient = Size.Empty;
         UpdateHashColumns();
         SetStatus("Anchos de columna restablecidos: XoPy vuelve a repartirlos según la ventana.");
@@ -1588,7 +1588,7 @@ public sealed partial class MainForm
     {
         _settings.ShowHashes = !_settings.ShowHashes;
         if (_optShowHashes is not null) _optShowHashes.Checked = _settings.ShowHashes;
-        _store.Save(_settings);
+        SaveSettingsFile();
         UpdateHashColumns();
         SetStatus(_settings.ShowHashes ? "Hashes visibles en la lista." : "Hashes ocultos.");
     }

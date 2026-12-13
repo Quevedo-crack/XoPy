@@ -1196,7 +1196,7 @@ public sealed class CopyEngine
             }
         }
         catch (OperationCanceledException) { item.State = ItemState.Cancelled; }
-        catch (SkipRequestedException) { item.State = ItemState.Skipped; }
+        catch (SkipRequestedException) { item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
         catch (Exception ex)
         {
             item.State = ItemState.Failed;
@@ -1548,7 +1548,7 @@ public sealed class CopyEngine
         if (copied == 0 && failed == 0)
         {
             item.State = ItemState.Skipped;
-            item.Error = skipped > 0 ? "Omitido: ya existe en el destino (política «Omitir»)." : null;
+            item.Error = skipped > 0 ? "Omitido: ya existe en el destino (política «Omitir»)." : "Omitido: no quedó nada que escribir en el destino.";
             item.TransferredBytes = item.SizeBytes;
             return;
         }
@@ -1666,7 +1666,7 @@ public sealed class CopyEngine
             catch (SkipRequestedException)
             {
                 item.State = ItemState.Skipped;
-                item.Error = null;
+                item.Error = "Omitido a petición del usuario (Saltar).";
                 // OJO: NO se le ponen los bytes del archivo entero. Se hacía para que la
                 // fila quedara «al 100 %», pero esos megas nunca se escribieron y nadie
                 // los había sumado a lo copiado: el descuento de más abajo

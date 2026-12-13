@@ -5827,7 +5827,7 @@ public sealed partial class MainForm
                 _settings.WindowY = bounds.Y;
             }
             _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
-            _store.Save(_settings);
+            SaveSettingsFile();
         }
         catch { }
     }
@@ -5862,7 +5862,7 @@ public sealed partial class MainForm
         if (!_settings.Favorites.Any(existing => string.Equals(existing, path, StringComparison.OrdinalIgnoreCase)))
             _settings.Favorites.Add(path);
         _settings.Destination = path;
-        _store.Save(_settings);
+        SaveSettingsFile();
         UpdateTargetTab();
         SetStatus("Carpeta añadida a favoritos: " + path);
     }
@@ -5971,7 +5971,7 @@ public sealed partial class MainForm
             if (_settings.ReplaceWindowsCopier && !_settings.StartWithWindows)
             {
                 _settings.StartWithWindows = true;
-                _store.Save(_settings);
+                SaveSettingsFile();
                 ShellIntegration.SetAutoStart(true);
                 FileLog.Write("Sustitución real: se activa el arranque de XoPy con Windows " +
                               "para que Ctrl+V siga pasando por XoPy tras reiniciar.");
@@ -6037,7 +6037,7 @@ public sealed partial class MainForm
                 SetStatus("El interceptor de Ctrl+V se ha desactivado solo porque la sesión anterior no cerró bien. " +
                           "Puedes volver a activarlo en Preferencias → Integración con el Explorador.");
                 _settings.ReplaceWindowsCopier = false;
-                try { _store.Save(_settings); } catch { }
+                try { SaveSettingsFile(); } catch { }
                 try { File.Delete(HookGuardPath); } catch { }
                 return;
             }
@@ -6165,7 +6165,7 @@ public sealed partial class MainForm
     private void ToggleCopierFromTray()
     {
         _settings.ReplaceWindowsCopier = !_settings.ReplaceWindowsCopier;
-        _store.Save(_settings);
+        SaveSettingsFile();
         try { ApplyCopierReplacement(); } catch (Exception ex) { FileLog.Write("Desactivar desde bandeja: " + ex.Message); }
         RefreshTrayCopierItem();
         ApplyTrayCopierIcon();
