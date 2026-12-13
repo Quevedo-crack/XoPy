@@ -4007,6 +4007,18 @@ public sealed partial class MainForm
         var basis = ReferenceEquals(list, _activeList) && !automatica
             ? BasisItems()
             : list?.Items.Where(item => item.ParentId is null).ToList() ?? new List<TransferItem>();
+        // Lo que se copia pertenece a ESTA lista. La selección de la vista puede venir de otra
+        // lista; se descarta lo ajeno y se dice, en vez de copiar archivos que no son de la lista.
+        if (list is not null)
+        {
+            var propios = new HashSet<Guid>(list.Items.Select(item => item.Id));
+            var ajenos = basis.Count(item => !propios.Contains(item.Id));
+            if (ajenos > 0)
+            {
+                FileLog.Write($"Copia de «{list.DisplayName}»: {ajenos} elemento(s) ajenos a la lista descartados.");
+                basis = basis.Where(item => propios.Contains(item.Id)).ToList();
+            }
+        }
         if (basis.Count == 0)
         {
             SetStatus("Añade archivos o carpetas para empezar. Puedes arrastrarlos a esta ventana.");

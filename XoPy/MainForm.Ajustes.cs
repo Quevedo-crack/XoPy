@@ -2774,6 +2774,7 @@ public sealed partial class MainForm
             Pump(300);
             var antes = Limites();
             BotonMaximizar();
+            report.Add($"maximizar_diag=visible:{Visible},estado:{WindowState},hijos:{Controls.Count},hijos_visibles:{Controls.Cast<Control>().Count(c => c.Visible)},tabla:{(Controls.Count > 0 ? Controls[0].GetType().Name + ":" + Controls[0].Visible + ":" + Controls[0].Bounds : "-")}");
             var inferior = InferiorVisible(this, 0);
             var despues = Limites();
             var area = Screen.FromControl(this).WorkingArea;
@@ -3622,6 +3623,7 @@ public sealed partial class MainForm
         _settings.SpeedLimitMiB = 0;
         var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
         report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
+        report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join("";"", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(Path.GetFileName))}");
         Check(copiadosDetrás == 3,
             $"copiar una lista que no está delante solo movió {copiadosDetrás} de 3 archivos");
         Check(ReferenceEquals(_activeList, listaUno),
@@ -3699,6 +3701,7 @@ public sealed partial class MainForm
         var aCerrar = new List<TransferList>();
         if (listaDos is not null) aCerrar.Add(listaDos);
         if (listaTres is not null) aCerrar.Add(listaTres);
+        report.Add("cerrar_estado=" + string.Join(";", aCerrar.Select(l => $"{l.DisplayName}:copiando={IsListCopying(l)},pausa={IsListRunning(l)},en_lista={_lists.Contains(l)}")));
         var cerradas = DeleteLists(aCerrar, ask: false);
         Pump(200);
         report.Add($"listas_cerradas={cerradas},quedan={_lists.Count},antes={antesDeCerrar}");
