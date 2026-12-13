@@ -272,6 +272,9 @@ internal static class IpcClient
             client.Connect(1500);
             using var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
             using var reader = new StreamReader(client, Encoding.UTF8, false, 1024, leaveOpen: true);
+            // Las unidades de red asignadas no existen para la instancia elevada: se envían como UNC.
+            request.Paths = request.Paths.Select(RutasDeRed.ParaElevado).ToList();
+            request.Destination = request.Destination is null ? null : RutasDeRed.ParaElevado(request.Destination);
             writer.WriteLine(request.ToJson());
             writer.Flush();
 

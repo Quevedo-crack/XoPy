@@ -265,21 +265,6 @@ begin
   Log('XoPyShell.dll sigue bloqueada: se sustituirá en el próximo arranque.');
 end;
 
-// Reinicia el Explorador para que suelte la DLL vieja y cargue la nueva. Se vuelve a
-// lanzar a mano porque, matado con taskkill, Windows no siempre lo levanta solo.
-procedure RestartExplorer();
-var
-  ResultCode: Integer;
-begin
-  Log('Reiniciando el Explorador para cargar la extensión nueva.');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM explorer.exe /F', '', SW_HIDE,
-       ewWaitUntilTerminated, ResultCode);
-  Sleep(900);
-  if not ShellExec('open', ExpandConstant('{win}\explorer.exe'), '', '', SW_SHOW,
-                   ewNoWait, ResultCode) then
-    Log('No se pudo relanzar el Explorador; Windows lo levantará solo.');
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
@@ -296,18 +281,15 @@ begin
 
     // ...pero NO para cambiar una entrada que ya estaba: el Explorador conserva en memoria
     // la DLL anterior y seguiría enseñando su texto viejo («Pegar  (XoPy)») hasta cerrar la
-    // sesión. Si la DLL estaba cargada, se ofrece reiniciar el Explorador (tarda un segundo
-    // y no cierra ningún programa, solo la barra de tareas parpadea).
+    // sesión. Si la DLL estaba cargada, el cambio se ve al iniciar sesión de nuevo: no se
+    // reinicia ni se mata el Explorador.
     if ShellWasLoaded then
     begin
-      if WizardSilent() then
-        RestartExplorer()
-      else if MsgBox('XoPy ha actualizado el menú del botón derecho del Explorador.' + #13#10#13#10 +
-                     'Para que el cambio se vea ahora mismo hay que reiniciar el Explorador de Windows: ' +
-                     'la barra de tareas parpadea un instante y no se cierra ningún programa. ' +
-                     'Si prefieres no hacerlo, el menú nuevo aparecerá la próxima vez que inicies sesión.' + #13#10#13#10 +
-                     '¿Reinicio el Explorador ahora?', mbConfirmation, MB_YESNO) = IDYES then
-        RestartExplorer();
+      // XoPy NO mata ni reinicia el Explorador (lo dice el README): el menú nuevo aparece al iniciar sesión.
+      Log('La extensión del Explorador estaba en uso: el menú nuevo aparecerá al iniciar sesión de nuevo.');
+      if not WizardSilent() then
+        MsgBox('XoPy ha actualizado el menú del botón derecho del Explorador. Para que el cambio se vea, ' +
+               'cierra la sesión o reinicia el equipo; XoPy no reinicia el Explorador.', mbInformation, MB_OK);
     end;
   end;
 end;
