@@ -151,6 +151,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 3.0.0
+
+- Versión **3.0.0** en el ejecutable, el instalador y los metadatos (`3.0.0.0`).
+- **Seguridad: el comando «al terminar» ya no llega por la tubería.** Un proceso del mismo usuario que no está elevado ya no puede cambiar el script que la instancia elevada ejecuta al terminar una copia. Ese script solo se fija desde la línea de comandos propia o desde los ajustes.
+- **Enlaces, uniones y archivos especiales al copiar carpetas.** Antes se saltaban en silencio. Ahora XoPy pregunta: **Saltar** (no se copian, y la barra de estado lo indica), **Seguir** (se copia lo que apuntan; cada carpeta se recorre una sola vez, así que un enlace a un antepasado no entra en bucle) o **Cancelar** (la carpeta no se añade).
+
 ## Novedades de la versión 2.8.8
 
 - Versión **2.8.8** en el ejecutable, el instalador y los metadatos (`2.8.8.0`).
