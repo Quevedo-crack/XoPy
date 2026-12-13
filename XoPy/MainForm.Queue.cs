@@ -3736,7 +3736,7 @@ public sealed partial class MainForm
         try
         {
             if (Directory.Exists(path))
-                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + path + "\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch { }
     }
@@ -4109,7 +4109,7 @@ public sealed partial class MainForm
                     foreach (var quieto in yaEstan)
                     {
                         quieto.State = ItemState.Skipped;
-                        quieto.Error = null;
+                        quieto.Error = "Omitido: ya está en esa carpeta; no hay nada que copiar ni mover.";
                     }
                     SyncRows();
                     UpdateFooter();
@@ -4123,7 +4123,11 @@ public sealed partial class MainForm
                 // Parte dentro y parte fuera: se mueve lo que de verdad viene de otro sitio.
                 basis = quedan;
                 leaves = leaves.Where(item => !sobran.Contains(item.Id)).ToList();
-                foreach (var quieto in yaEstan) quieto.State = ItemState.Skipped;
+                foreach (var quieto in yaEstan)
+                {
+                    quieto.State = ItemState.Skipped;
+                    quieto.Error = "Omitido: ya estaba en esa carpeta; no se mueve.";
+                }
                 SetStatus($"{Format.Files(yaEstan.Count)} ya estaban en esa carpeta; se mueve el resto.");
                 yaEstan.Clear();
             }
@@ -4280,7 +4284,7 @@ public sealed partial class MainForm
             if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
             if (list is not null) list.Destination = destination;
             _settings.Destination = destination;
-            _store.Save(_settings);
+            SaveSettingsFile();
 
             // COMPROBACIÓN DE ESCRITURA ANTES DE EMPEZAR. Si Windows no deja escribir en el
             // destino (acceso controlado a carpetas, carpeta del sistema, unidad en solo
@@ -4318,7 +4322,7 @@ public sealed partial class MainForm
                     if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
                     if (list is not null) list.Destination = destination;
                     _settings.Destination = destination;
-                    _store.Save(_settings);
+                    SaveSettingsFile();
                 }
             }
         }
@@ -4353,7 +4357,7 @@ public sealed partial class MainForm
             foreach (var item in noOp)
             {
                 item.State = ItemState.Skipped;
-                item.Error = null;
+                item.Error = "Omitido: el origen ya es el destino.";
                 item.TransferredBytes = 0;
             }
             skippedSamePath = noOp.Count;
@@ -4450,7 +4454,7 @@ public sealed partial class MainForm
             foreach (var item in dropped)
             {
                 item.State = ItemState.Skipped;
-                item.Error = null;
+                item.Error = "Omitido: no cabe en el espacio libre del destino.";
                 item.TransferredBytes = 0;
             }
             leaves = kept;
@@ -4750,7 +4754,7 @@ public sealed partial class MainForm
     private void ToggleMultiThread()
     {
         _settings.MultiThreadCopy = !_settings.MultiThreadCopy;
-        _store.Save(_settings);
+        SaveSettingsFile();
         UpdateMultiThreadButton();
         var threads = _settings.MultiThreadCopy ? Math.Clamp(_settings.Parallelism, 1, 16) : 1;
         try { ViewEngine.SetParallelism(threads); }
@@ -6218,7 +6222,7 @@ public sealed partial class MainForm
         {
             _settings.ShowJobs = visible;
             _settings.CollapseJobs = !visible;
-            _store.Save(_settings);
+            SaveSettingsFile();
             SetStatus(visible ? "Historial de listas visible." : "Historial de listas oculto.");
         }
     }
@@ -6818,7 +6822,7 @@ public sealed partial class MainForm
         list.Destination = path;
         if (list == _activeList) _destination.Text = path;
         _settings.Destination = path;
-        _store.Save(_settings);
+        SaveSettingsFile();
         UpdateTargetTab();
         SetStatus("Destino: " + path);
         return true;
@@ -6934,7 +6938,7 @@ public sealed partial class MainForm
             if (_destination is not null) _destination.Text = destination;
         }
         _settings.Destination = destination;
-        _store.Save(_settings);
+        SaveSettingsFile();
         RebuildRows();
         UpdateTargetTab();
         UpdateFooter();
@@ -6965,7 +6969,7 @@ public sealed partial class MainForm
 
         var themeChanged = dialog.Result.DarkTheme != _settings.DarkTheme;
         dialog.ApplyTo(_settings);
-        _store.Save(_settings);
+        SaveSettingsFile();
         RefreshExtraDestinations();
 
         try
@@ -8210,7 +8214,7 @@ public sealed partial class MainForm
             if (!_settings.TrayHintShown)
             {
                 _settings.TrayHintShown = true;
-                _store.Save(_settings);
+                SaveSettingsFile();
                 try
                 {
                     _tray.ShowBalloonTip(5000, "XoPy sigue aquí",

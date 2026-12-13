@@ -347,9 +347,13 @@ begin
         if not XoPyEnEjecucion() then break;
         Sleep(500);
       end;
+      // Sin cierre limpio en 10 s puede que XoPy esté copiando: no se fuerza sin preguntar.
       if XoPyEnEjecucion() then
-        Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
-             ewWaitUntilTerminated, Code);
+        if MsgBox('XoPy no ha cerrado en 10 segundos. Puede que esté copiando. Si lo fuerzas, las copias se reanudan al volver a abrirlo. ¿Forzar el cierre?', mbConfirmation, MB_YESNO) = IDYES then
+          Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
+               ewWaitUntilTerminated, Code)
+        else
+          Result := False;
     end
     else
       Result := False;

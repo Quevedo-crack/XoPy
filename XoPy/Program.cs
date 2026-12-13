@@ -299,8 +299,9 @@ internal static class Program
             {
                 UseShellExecute = true,
                 Verb = "runas",
-                Arguments = string.Join(" ", args.Select(QuoteWindowsArgument)),
             };
+            // ArgumentList: .NET escapa cada argumento; sin comillas a mano (una ruta que acaba en barra invertida rompía la orden).
+            foreach (var arg in args) info.ArgumentList.Add(arg);
             System.Diagnostics.Process.Start(info);
         }
         catch { }
