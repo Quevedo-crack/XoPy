@@ -74,15 +74,54 @@ public sealed partial class MainForm
             Medir("columnas", () => ResizeColumns());
             Medir("tic", () => TimerTick());
 
-            // 3) Volver a añadir la misma carpeta (captura 113).
+            // 3) Volver a añadir la misma carpeta, en reposo (captura 113 sin copia).
             maxGap = 0; ultimo = Stopwatch.GetTimestamp(); sw.Restart();
             await AddPathsAsync(new[] { carpeta }, lista, askDestination: false);
             var gap2 = maxGap;
             report.Add("reanadir_ms=" + sw.ElapsedMilliseconds + ",latido_max_ms=" + Math.Round(gap2) + ",items=" + lista.Items.Count);
 
-            if (gap1 >= 5000 || gap2 >= 5000)
+            // 4) Copia en marcha con la lista llena: volver a añadir mientras copia y después con la copia en pausa
+            //    (es el estado de las capturas 110–113). El latido mide el bloqueo durante todo el tramo.
+            double gap3 = 0, gap4 = 0;
+            await StartTransferAsync(OperationType.Copy);
+            var espera = Stopwatch.StartNew();
+            while (!AnyEngineRunning && espera.ElapsedMilliseconds < 20000) await Task.Delay(20);
+            report.Add("copia_arranca=" + AnyEngineRunning + ",ms=" + espera.ElapsedMilliseconds);
+            if (AnyEngineRunning)
             {
-                report.Add("error=la ventana se quedó sin responder más de 5 s (" + Math.Round(Math.Max(gap1, gap2)) + " ms)");
+                Medir("tic_copiando", () => TimerTick());
+                await Task.Delay(400);
+                maxGap = 0; ultimo = Stopwatch.GetTimestamp(); sw.Restart();
+                await AddPathsAsync(new[] { carpeta }, lista, askDestination: false);
+                gap3 = maxGap;
+                report.Add("reanadir_copiando_ms=" + sw.ElapsedMilliseconds + ",latido_max_ms=" + Math.Round(gap3) + ",items=" + lista.Items.Count);
+
+                EngineOf(lista).SetPaused(true);
+                await Task.Delay(400);
+                maxGap = 0; ultimo = Stopwatch.GetTimestamp(); sw.Restart();
+                await AddPathsAsync(new[] { carpeta }, lista, askDestination: false);
+                gap4 = maxGap;
+                report.Add("reanadir_en_pausa_ms=" + sw.ElapsedMilliseconds + ",latido_max_ms=" + Math.Round(gap4) + ",items=" + lista.Items.Count);
+                Medir("tic_en_pausa", () => TimerTick());
+                EngineOf(lista).SetPaused(false);
+            }
+
+            // Espera a que acabe la copia (la ventana sigue viva mientras tanto: el latido lo mide).
+            espera.Restart();
+            maxGap = 0; ultimo = Stopwatch.GetTimestamp();
+            var maxFin = 0.0;
+            while (AnyEngineRunning && espera.ElapsedMilliseconds < 300000)
+            {
+                await Task.Delay(100);
+                if (maxGap > maxFin) maxFin = maxGap;
+                maxGap = 0; ultimo = Stopwatch.GetTimestamp();
+            }
+            report.Add("copia_fin_ms=" + espera.ElapsedMilliseconds + ",latido_max_durante_copia_ms=" + Math.Round(maxFin)
+                + ",copiados=" + lista.Items.Count(i => i.State == ItemState.Completed));
+
+            if (gap1 >= 5000 || gap2 >= 5000 || gap3 >= 5000 || gap4 >= 5000 || maxFin >= 5000)
+            {
+                report.Add("error=la ventana se quedó sin responder más de 5 s (" + Math.Round(new[] { gap1, gap2, gap3, gap4, maxFin }.Max()) + " ms)");
                 ok = false;
             }
         }
@@ -105,6 +144,7 @@ public sealed partial class MainForm
                 await Task.Run(() =>
                 {
                     if (Directory.Exists(carpeta)) Directory.Delete(carpeta, recursive: true);
+                    if (Directory.Exists(destino)) Directory.Delete(destino, recursive: true);
                 });
             }
             catch { }
