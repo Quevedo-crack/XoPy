@@ -301,7 +301,7 @@ jobs:
           $opcion = ''
           if (Test-Path $log) {
             $reanudo = (Select-String -Path $log -Pattern 'Reanudando .*grande\.bin' -Quiet) -eq $true
-            $descarto = (Select-String -Path $log -Pattern 'Trozo peque.o descartado .*pequeno\.bin' -Quiet) -eq $true
+            $descarto = (Select-String -Path $log -Pattern 'Trozo .*descartado .*pequeno\.bin' -Quiet) -eq $true
             $ultima = Select-String -Path $log -Pattern 'reanudar=(\w+)' | Select-Object -Last 1
             if ($ultima) { $opcion = $ultima.Matches[0].Groups[1].Value }
           }

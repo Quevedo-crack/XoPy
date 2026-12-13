@@ -1789,6 +1789,10 @@ public sealed class CopyEngine
             {
                 try { existing = new FileInfo(temp).Length; } catch { existing = 0; }
             }
+            else
+            {
+                FileLog.Write($"Trozo descartado (sin identidad válida del origen): {temp}");
+            }
             // Resto de un intento anterior que NO se va a aprovechar (o que ya no sirve
             // porque es más grande que el origen): se borra ahora. Si se dejaba ahí, la
             // copia terminaba bien pero la carpeta de destino se quedaba con un archivo
