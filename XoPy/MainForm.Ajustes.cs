@@ -3623,7 +3623,7 @@ public sealed partial class MainForm
         _settings.SpeedLimitMiB = 0;
         var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
         report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
-        report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join("";"", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(Path.GetFileName))}");
+        report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join(";", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(f => Path.GetFileName(f)))}");
         Check(copiadosDetrás == 3,
             $"copiar una lista que no está delante solo movió {copiadosDetrás} de 3 archivos");
         Check(ReferenceEquals(_activeList, listaUno),
