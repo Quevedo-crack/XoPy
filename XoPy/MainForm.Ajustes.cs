@@ -1231,6 +1231,12 @@ public sealed partial class MainForm
                 $"mostrar la lista cambió el ancho de la ventana ({anchoBanda} -> {Width})");
 
             // ══════════ nº 12: un icono junto al reloj, no dos ═════════════════════════
+            // La prueba puede correr con la ventana oculta (arranque en bandeja): entonces el
+            // icono de bandeja es el correcto y la comprobación no dice nada. Se pone la
+            // ventana a la vista como lo vería el usuario.
+            EnsureWindowVisible("prueba icono de bandeja");
+            for (var t = 0; t < 10; t++) { Application.DoEvents(); System.Threading.Thread.Sleep(30); }
+            report.Add($"ventana_visible={Visible},arranque_oculto={_startHidden}");
             _settings.AlwaysShowTrayIcon = false;
             EnsureTrayIcon();
             report.Add("icono_bandeja_encendido=" + _tray.Visible);
@@ -2747,6 +2753,10 @@ public sealed partial class MainForm
         var compactaAntes = _compactView;
         try
         {
+            // Con la ventana oculta (arranque en bandeja) ningún control es «Visible» y la
+            // medida del contenido sale vacía. Se pone a la vista antes de medir.
+            EnsureWindowVisible("prueba maximizar");
+            Pump(300);
             // 1) Vista reducida: el botón de maximizar debe estar apagado y no debe maximizar.
             ApplyCompactView(true, persist: false);
             Pump(300);
