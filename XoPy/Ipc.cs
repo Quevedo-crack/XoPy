@@ -97,6 +97,15 @@ internal static class IpcServer
                     var request = json is null ? null : StartupRequest.FromJson(json);
                     if (request is null) continue;
 
+                    // La tubería la puede usar cualquier proceso del mismo usuario, esté o no elevado.
+                    // Borrar archivos o fijar un script que la instancia elevada ejecutará NO se acepta
+                    // por aquí: no se contesta, y el cliente abre su propia ventana con sus permisos.
+                    if (request.Operation == OperationType.Delete || !string.IsNullOrWhiteSpace(request.CompletionScript))
+                    {
+                        FileLog.Write("Tubería: petición rechazada (borrado o script al terminar no se aceptan por IPC)");
+                        continue;
+                    }
+
                     var handled = false;
                     try
                     {

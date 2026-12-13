@@ -121,6 +121,16 @@ static std::wstring Quote(const std::wstring& value)
     return out;
 }
 
+// true si la carpeta es el Escritorio del usuario (y no otra carpeta virtual).
+static bool IsDesktopFolder(PCIDLIST_ABSOLUTE folder)
+{
+    PIDLIST_ABSOLUTE desktop = nullptr;
+    if (FAILED(SHGetSpecialFolderLocation(nullptr, CSIDL_DESKTOPDIRECTORY, &desktop)) || !desktop) return false;
+    const bool same = ILIsEqual(folder, desktop) != FALSE;
+    CoTaskMemFree(desktop);
+    return same;
+}
+
 class XoPyPasteHandler final : public IShellExtInit, public IContextMenu
 {
 public:
@@ -147,7 +157,10 @@ public:
 
     HRESULT STDMETHODCALLTYPE Initialize(PCIDLIST_ABSOLUTE folder, IDataObject* selection, HKEY) override
     {
-        wchar_t path[MAX_PATH] = {};
+        // Buffer de rutas largas (hasta 32 767 caracteres). Con MAX_PATH (260) una ruta más larga
+        // se truncaba y XoPy copiaba a una carpeta que no era la elegida.
+        std::vector<wchar_t> pathBuffer(32768, L'\0');
+        wchar_t* path = pathBuffer.data();
         destination_.clear();
         // OJO con esta comprobación: antes decía «if (!folder || !path[0])» y path acababa
         // de inicializarse a ceros, así que SIEMPRE salía por aquí con E_INVALIDARG. Es
@@ -163,8 +176,12 @@ public:
             // El escritorio no es una ruta normal: su carpeta de sistema es la de escritorio
             // del usuario. Sin esto, pegar en el escritorio no mostraba «Pegar» y seguía
             // copiando Windows.
-            if (SHGetPathFromIDListW(folder, path) && path[0]) destination_ = path;
-            else if (SHGetSpecialFolderPathW(nullptr, path, CSIDL_DESKTOPDIRECTORY, FALSE) && path[0])
+            // SOLO carpetas con ruta real. Antes, si la carpeta era VIRTUAL (Este equipo, Panel de control,
+            // Papelera…) no tenía ruta y se pegaba en el Escritorio sin avisar. Ahora la carpeta virtual no
+            // ofrece «Pegar con XoPy». El Escritorio sí se acepta, pero solo si es de verdad el Escritorio.
+            if (SHGetPathFromIDListEx(folder, path, 32768, GPFIDL_DEFAULT) && path[0]) destination_ = path;
+            else if (IsDesktopFolder(folder)
+                     && SHGetSpecialFolderPathW(nullptr, path, CSIDL_DESKTOPDIRECTORY, FALSE) && path[0])
                 destination_ = path;
         }
         // LO QUE VIENE EN EL OBJETO DE DATOS. Son dos situaciones distintas:
@@ -184,8 +201,8 @@ public:
                 const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
                 for (UINT i = 0; i < count; ++i)
                 {
-                    wchar_t item[MAX_PATH] = {};
-                    if (DragQueryFileW(drop, i, item, MAX_PATH) && item[0]) sources_.push_back(item);
+                    std::vector<wchar_t> itemBuffer(32768, L'\0');
+                    if (DragQueryFileW(drop, i, itemBuffer.data(), 32768) && itemBuffer[0]) sources_.push_back(itemBuffer.data());
                 }
                 ReleaseStgMedium(&medium);
             }

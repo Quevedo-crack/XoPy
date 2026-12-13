@@ -81,6 +81,10 @@ Root: HKCU; Subkey: "Software\Classes\CLSID\{{3B1E92A7-7AD6-4E71-A218-75449CE130
 Root: HKCU; Subkey: "Software\Classes\CLSID\{{3B1E92A7-7AD6-4E71-A218-75449CE13061}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste"; ValueType: string; ValueData: "{{3B1E92A7-7AD6-4E71-A218-75449CE13061}}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"; ValueType: string; ValueName: "{{3B1E92A7-7AD6-4E71-A218-75449CE13061}}"; ValueData: "XoPy Pegar"; Flags: uninsdeletevalue
+; XoPy va elevado. Sin esto, las unidades de red asignadas (Z:, Y:…) no aparecen en las copias con
+; privilegios de administrador. Windows lo aplica al iniciar sesión de nuevo (no hace falta reiniciar
+; el equipo, sí cerrar sesión una vez).
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"; ValueType: dword; ValueName: "EnableLinkedConnections"; ValueData: "1"; Flags: uninsdeletevalue
 
 [Run]
 ; «--install-hooks» fija en el registro de XoPy el copiador integrado y el arranque con
@@ -308,14 +312,38 @@ begin
   end;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Pregunta antes de cerrar XoPy si está abierto. Antes se mataba sin avisar, aunque hubiera
+// una copia en curso. Si el usuario dice que no, la instalación o desinstalación se cancela.
+// Las copias interrumpidas se reanudan después desde su último trozo.
+function StopXoPyAsking(Question: String): Boolean;
 var
-  KillCode: Integer;
+  Code: Integer;
 begin
-  UnregisterShellExtension();
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
-       ewWaitUntilTerminated, KillCode);
-  Result := '';
+  Result := True;
+  Code := 1;
+  // Primero se ejecuta; luego se mira el código (find devuelve 0 solo si XoPy aparece).
+  Exec(ExpandConstant('{sys}\cmd.exe'),
+       '/c tasklist /FI "IMAGENAME eq XoPy.exe" /NH | find /I "XoPy.exe" >nul', '', SW_HIDE,
+       ewWaitUntilTerminated, Code);
+  if Code = 0 then
+  begin
+    if MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES then
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
+           ewWaitUntilTerminated, Code)
+    else
+      Result := False;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if not StopXoPyAsking('XoPy está abierto. Si tiene copias en curso se interrumpirán (se reanudan después). ¿Cerrarlo para instalar?') then
+    Result := 'Instalación cancelada: cierra XoPy o espera a que terminen sus copias y vuelve a intentarlo.'
+  else
+  begin
+    UnregisterShellExtension();
+    Result := '';
+  end;
 end;
 
 // Claves que XoPy escribe en tiempo de ejecución (no las crea el instalador) y los menús
@@ -353,17 +381,14 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
-var
-  ResultCode: Integer;
 begin
   // Sin esto la desinstalación avisaba «Algunos elementos no pudieron eliminarse»: XoPy
   // seguía en la bandeja con XoPy.exe y XoPyShell.dll cargados, y el Explorador mantenía
-  // la DLL de la extensión «Pegar». Se desregistra, se cierran los procesos y se espera.
+  // la DLL de la extensión «Pegar». Se pregunta, se desregistra, se cierran los procesos y se espera.
+  Result := StopXoPyAsking('XoPy está abierto. Si tiene copias en curso se interrumpirán. ¿Cerrarlo para desinstalar?');
+  if not Result then exit;
   UnregisterShellExtension();
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
-       ewWaitUntilTerminated, ResultCode);
   Sleep(600);
-  Result := True;
 end;
 
 procedure RemoveAutoStartTask();

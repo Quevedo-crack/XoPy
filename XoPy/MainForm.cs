@@ -9059,6 +9059,7 @@ public sealed partial class MainForm : Form
     private async Task ApplyStartupRequestSettingsAsync()
     {
         var request = _startupRequest;
+        BeginRunOverrides(request, fromPipe: false);
         if (!string.IsNullOrWhiteSpace(request.Destination))
         {
             EnsureDefaultList();
@@ -9072,11 +9073,6 @@ public sealed partial class MainForm : Form
         if (request.CopyLockedFiles) _settings.CopyLockedFiles = true;
         if (!request.ResumePartials) _settings.ResumePartials = false;
         if (request.Engine is not null) _engineOverride = request.Engine.Value;
-        // El script al terminar solo lo fija la línea de comandos propia: esta función nunca
-        // recibe peticiones de la tubería. Antes se aceptaba también por IPC: cualquier proceso
-        // del mismo usuario, sin elevar, podía hacer que la instancia elevada ejecutara un
-        // programa al terminar una copia.
-        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) _settings.CompletionScript = request.CompletionScript!;
         if (request.WriteChecksumFile)
         {
             _settings.WriteChecksumFile = true;
@@ -9133,6 +9129,7 @@ public sealed partial class MainForm : Form
 
         // Las opciones de la línea de comandos (--overwrite, --skip, --algo…) se aplican
         // ANTES de la transferencia: si no, se usaba la política guardada y no sobrescribía.
+        BeginRunOverrides(request, fromPipe: true);
         if (request.Conflict is not null) _settings.Conflict = request.Conflict.Value;
         if (request.VerifyAlgorithm is not null) _settings.Verify = request.VerifyAlgorithm.Value;
         if (request.VerifyAfterCopy) _settings.VerifyAfterCopy = true;

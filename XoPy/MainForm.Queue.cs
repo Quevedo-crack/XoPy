@@ -4552,6 +4552,7 @@ public sealed partial class MainForm
             Destinations = additionalDestinations
         };
 
+        EndRunOverrides();
         _lastOperation = operation;
         _lastDestination = destination;
         // Y APUNTADO TAMBIÉN POR LISTA: con dos o tres copias a la vez, «lo último» no
@@ -7916,16 +7917,27 @@ public sealed partial class MainForm
 
     private void RunCompletionScript(int failed)
     {
-        var script = _settings.CompletionScript;
+        // El script de la línea de comandos vale solo para su ejecución (ver MainForm.RunOverrides).
+        var script = _runCompletionScript ?? _settings.CompletionScript;
+        _runCompletionScript = null;
         if (string.IsNullOrWhiteSpace(script) || !File.Exists(script)) return;
+        // NO SE EJECUTA CON PRIVILEGIOS DE ADMINISTRADOR. XoPy suele estar elevado: un script lanzado
+        // desde aquí heredaría ese poder y podría cambiar cualquier cosa del equipo. Se avisa en vez
+        // de ejecutarlo en silencio.
+        if (Ipc.IsElevated())
+        {
+            FileLog.Write("Script al terminar NO ejecutado: XoPy tiene privilegios de administrador (" + script + ")");
+            SetStatus("El script al terminar no se ejecuta porque XoPy tiene privilegios de administrador.");
+            return;
+        }
         try
         {
             var arguments = $"\"{_lastDestination}\" {failed} \"{_lastOperation}\"";
             ProcessStartInfo info;
             if (script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
+                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
             else if (script.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || script.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo("cmd.exe", $"/c \"\"{script}\" {arguments}\"");
+                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\" {arguments}\"");
             else
                 info = new ProcessStartInfo(script, arguments);
             info.UseShellExecute = true;
@@ -8149,7 +8161,7 @@ public sealed partial class MainForm
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
             { UseShellExecute = false, CreateNoWindow = true });
         }

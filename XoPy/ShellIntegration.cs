@@ -325,6 +325,16 @@ public static class ShellIntegration
             key?.DeleteValue("XoPy", false);
         }
         catch { }
+        // La tarea arranca XoPy con privilegios máximos. Solo se crea en la copia INSTALADA (Archivos
+        // de programa, donde solo un administrador puede reemplazar el ejecutable). En una copia
+        // portable, cualquiera que pueda escribir en su carpeta podría cambiar el .exe y ejecutarlo
+        // elevado en el siguiente inicio de sesión.
+        if (enabled && !EsCopiaInstalada())
+        {
+            FileLog.Write("Inicio automático no creado: XoPy no está instalado en Archivos de programa.");
+            Ipc.RunSchtasks("/Delete", "/TN", Ipc.TaskName, "/F");
+            return;
+        }
         var disparador = enabled
             ? new[] { "/SC", "ONLOGON" }
             : new[] { "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099" };
@@ -332,6 +342,23 @@ public static class ShellIntegration
         args.AddRange(disparador);
         args.AddRange(new[] { "/RL", "HIGHEST", "/F" });
         Ipc.RunSchtasks(args.ToArray());
+    }
+
+    /// <summary>true si el ejecutable está en Archivos de programa (instalación, no portable).</summary>
+    private static bool EsCopiaInstalada()
+    {
+        try
+        {
+            var exe = Path.GetFullPath(Application.ExecutablePath).TrimEnd('\\') + "\\";
+            foreach (var carpeta in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            {
+                var raiz = Environment.GetFolderPath(carpeta);
+                if (!string.IsNullOrEmpty(raiz) && exe.StartsWith(raiz.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch { }
+        return false;
     }
 
     private static void RegisterAppPath(string exe)

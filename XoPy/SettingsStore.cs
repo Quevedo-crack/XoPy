@@ -177,12 +177,31 @@ public sealed class SettingsStore
         return settings;
     }
 
+    /// <summary>
+    /// Escribe en un archivo temporal y lo cambia por el bueno de una sola vez. Si la luz se va o el
+    /// equipo se apaga a mitad, el archivo anterior sigue intacto (antes se truncaba y se perdía todo).
+    /// </summary>
+    private static void WriteAtomic(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, content);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
     public void Save(AppSettings settings)
     {
         try
         {
             Directory.CreateDirectory(DataFolder);
-            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
+            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
         }
         catch
         {
@@ -208,7 +227,7 @@ public sealed class SettingsStore
         try
         {
             Directory.CreateDirectory(DataFolder);
-            File.WriteAllText(HistoryFile, JsonSerializer.Serialize(entries.Take(500).ToList(), JsonOptions));
+            WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(500).ToList(), JsonOptions));
         }
         catch
         {
@@ -223,7 +242,7 @@ public sealed class SettingsStore
             var history = LoadHistory();
             history.Insert(0, entry);
             Directory.CreateDirectory(DataFolder);
-            File.WriteAllText(HistoryFile, JsonSerializer.Serialize(history.Take(300).ToList(), JsonOptions));
+            WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(300).ToList(), JsonOptions));
         }
         catch
         {

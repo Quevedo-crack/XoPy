@@ -85,10 +85,14 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
   archivos sueltos en la raíz del destino. Las carpetas vacías también se crean.
 - **Varios destinos por tarea**: cada archivo se copia a la vez en el destino principal y en los
   destinos adicionales configurados en Opciones.
-- **Archivos bloqueados**: se abren con permisos de copia de seguridad (`SeBackupPrivilege`) para
-  poder copiar archivos en uso.
+- **Archivos con permisos restrictivos**: se leen con `SeBackupPrivilege`, que salta las listas de
+  control de acceso. **No** sirve para archivos abiertos por otro programa: para esos haría falta
+  una copia en sombra (VSS), que XoPy todavía no usa. Si un archivo está en uso, la copia falla y se
+  avisa; se puede reintentar más tarde.
 - **Reanudar**: si una copia se interrumpe, el siguiente intento continúa desde el byte donde se
-  quedó el archivo `.xopy-part`. La cola se guarda sola al cerrar y se puede reabrir desde
+  quedó el archivo `.xopy-part`. Solo se continúa un trozo que XoPy escribió desde **el mismo
+  origen** (tamaño y fecha guardados en `.xopy-part.id`); si el origen cambió, el trozo se descarta
+  y el archivo se copia entero. La cola se guarda sola al cerrar y se puede reabrir desde
   Archivo → «Abrir la última cola y reanudar».
 - **Checksums y tareas finales**: genera archivos `.sfv/.md5/.sha1/.sha256/.sha512`, ejecuta un
   script al terminar (PowerShell, BAT o EXE) y permite el borrado seguro con 1–7 pasadas.
@@ -96,8 +100,10 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - **Ajustes por defecto para equipos modernos** (4 transferencias simultáneas y búfer de 4 MB,
   pensados para un Ryzen 7 con 24 GB de RAM y NVMe). Todo se puede cambiar en Opciones.
 - **Pausar, reanudar, saltar el archivo actual y detener** en cualquier momento. Los archivos a medio
-  copiar se escriben en un temporal `.xopy-part` que se elimina si cancelas; si la carpeta no permite
-  crear el temporal (permisos, rutas largas o unidades de red) se copia directamente para no fallar.
+  copiar se escriben en un temporal `.xopy-part`. **Al cancelar, el temporal se conserva** para
+  reanudar después (si el origen no cambia); el destino anterior nunca se toca hasta que la copia
+  nueva está completa. Si la carpeta no permite crear el temporal (permisos, rutas largas o
+  unidades de red) se copia directamente para no fallar.
 - **Verificación real**: CRC32, MD5, SHA-1, SHA-256 y SHA-512, comparando origen y destino.
 - **Límite de velocidad**, tamaño de búfer y transferencias simultáneas configurables.
 - **Resolución de conflictos**: preguntar, sobrescribir, omitir, cambiar nombre, sobrescribir si
@@ -154,6 +160,36 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 ## Novedades de la versión 3.0.0
 
 - Versión **3.0.0** en el ejecutable, el instalador y los metadatos (`3.0.0.0`).
+- **Ajustes de la línea de comandos solo para esa copia.** `--overwrite`, `--to2`, `--script`, `--secure`
+  y demás ya no cambian `settings.json`: valen para la copia que los pide y después vuelven los
+  ajustes guardados.
+- **La tubería de instancia única no acepta borrados ni scripts.** Un proceso del mismo usuario
+  puede hablar con XoPy por la tubería; las peticiones de borrado o de script al terminar se
+  rechazan, y el cliente abre su propia ventana con sus permisos.
+- **El script al terminar no se ejecuta con privilegios de administrador.** XoPy suele estar
+  elevado, así que con la configuración actual el script no se lanza y XoPy lo indica en la barra
+  de estado. Si necesitas el script, hay que decidir cómo ejecutarlo sin privilegios.
+- **Inicio automático con tarea solo en la copia instalada** (Archivos de programa). Una copia
+  portable no crea la tarea con privilegios máximos, porque cualquiera que pueda escribir en su
+  carpeta podría cambiar el ejecutable.
+- **Comandos del sistema por ruta completa** (`robocopy`, `powershell`, `cmd`), no por el PATH.
+- **Mover archivos grandes:** por encima de 16 MB el original solo se borra si el **hash** del origen
+  y del destino coinciden (antes solo se comparaba el tamaño).
+- **Un error «omitido» cuenta como error.** Si eliges Omitir tras un error, el archivo queda como
+  fallido con su motivo. Los omitidos por la política de conflictos llevan el motivo escrito.
+- **Enlaces y uniones:** al copiar una carpeta con enlaces, uniones o archivos de la nube, XoPy
+  pregunta: Saltar, Seguir o Cancelar (antes se saltaban sin avisar).
+- **Ctrl+V:** ya no se intercepta en las apps de la tienda (UWP) ni cuando el foco está en un
+  cuadro de texto del Explorador (barra de direcciones, búsqueda, cambio de nombre).
+- **Carpetas virtuales (Este equipo, Panel de control…):** el menú «Pegar con XoPy» ya no pega en el
+  Escritorio. Las rutas de más de 260 caracteres ya no se truncan en la extensión del Explorador.
+- **Unidades de red con XoPy elevado:** el instalador activa `EnableLinkedConnections`, para que las
+  unidades asignadas (Z:, Y:…) aparezcan en las copias con privilegios. Requiere **cerrar sesión una
+  vez** tras instalar; no hace falta reiniciar el equipo.
+- **El instalador y el desinstalador preguntan antes de cerrar XoPy** si está abierto, en vez de
+  matarlo sin avisar. Si dices que no, la instalación o desinstalación se cancela.
+- **Ajustes e historial guardados de forma atómica:** se escriben en un temporal y luego se cambian,
+  así un corte de luz no deja el archivo a medias.
 - **Seguridad: el comando «al terminar» ya no llega por la tubería.** Un proceso del mismo usuario que no está elevado ya no puede cambiar el script que la instancia elevada ejecuta al terminar una copia. Ese script solo se fija desde la línea de comandos propia o desde los ajustes.
 - **Enlaces, uniones y archivos especiales al copiar carpetas.** Antes se saltaban en silencio. Ahora XoPy pregunta: **Saltar** (no se copian, y la barra de estado lo indica), **Seguir** (se copia lo que apuntan; cada carpeta se recorre una sola vez, así que un enlace a un antepasado no entra en bucle) o **Cancelar** (la carpeta no se añade).
 
