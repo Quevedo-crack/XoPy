@@ -185,9 +185,11 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   cuadro de texto del Explorador (barra de direcciones, búsqueda, cambio de nombre).
 - **Carpetas virtuales (Este equipo, Panel de control…):** el menú «Pegar con XoPy» ya no pega en el
   Escritorio. Las rutas de más de 260 caracteres ya no se truncan en la extensión del Explorador.
-- **Unidades de red con XoPy elevado:** el instalador activa `EnableLinkedConnections`, para que las
-  unidades asignadas (Z:, Y:…) aparezcan en las copias con privilegios. Requiere **cerrar sesión una
-  vez** tras instalar; no hace falta reiniciar el equipo.
+- **Unidades de red con XoPy elevado:** al enviar una copia a la instancia en segundo plano, XoPy
+  cambia cada unidad asignada (Z:, Y:…) por su ruta de red (`\\servidor\recurso`), que la instancia
+  elevada sí ve. Así no hace falta cerrar sesión. El instalador además activa `EnableLinkedConnections`
+  para el caso en que XoPy tenga que arrancar con UAC; en ese caso las unidades asignadas aparecen
+  tras **cerrar sesión una vez**.
 - **El instalador y el desinstalador preguntan antes de cerrar XoPy** si está abierto, en vez de
   matarlo sin avisar. Si dices que no, la instalación o desinstalación se cancela.
 - **Solo la copia de XoPy habla por la tubería.** La instancia en segundo plano comprueba que el proceso
