@@ -9072,6 +9072,11 @@ public sealed partial class MainForm : Form
         if (request.CopyLockedFiles) _settings.CopyLockedFiles = true;
         if (!request.ResumePartials) _settings.ResumePartials = false;
         if (request.Engine is not null) _engineOverride = request.Engine.Value;
+        // El script al terminar solo lo fija la línea de comandos propia: esta función nunca
+        // recibe peticiones de la tubería. Antes se aceptaba también por IPC: cualquier proceso
+        // del mismo usuario, sin elevar, podía hacer que la instancia elevada ejecutara un
+        // programa al terminar una copia.
+        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) _settings.CompletionScript = request.CompletionScript!;
         if (request.WriteChecksumFile)
         {
             _settings.WriteChecksumFile = true;
@@ -9154,7 +9159,6 @@ public sealed partial class MainForm : Form
             if (_settings.Verify == VerifyAlgorithm.None) _settings.Verify = VerifyAlgorithm.Sha256;
         }
         if (request.SecureDeletePasses is not null) _settings.SecureDeletePasses = Math.Clamp(request.SecureDeletePasses.Value, 0, 7);
-        if (!string.IsNullOrWhiteSpace(request.CompletionScript)) _settings.CompletionScript = request.CompletionScript!;
         FileLog.Write($"Comando: destinos extra recibidos=[{string.Join(" | ", request.ExtraDestinations)}] " +
                       $"existen=[{string.Join(" | ", request.ExtraDestinations.Where(Directory.Exists))}] " +
                       $"guardados=[{string.Join(" | ", _settings.ExtraDestinations)}]");
