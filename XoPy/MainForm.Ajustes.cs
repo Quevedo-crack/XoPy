@@ -4753,7 +4753,7 @@ public sealed partial class MainForm
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
         var textoBoton = _stopButton.Text;
         var enCompacta = _compactView;
-        var entradaParada = _history.Count > historialAntes ? _history[^1] : null;
+        var entradaParada = _history.Count > historialAntes ? _history[0] : null; // el historial guarda lo más nuevo primero
         report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
                    $"parada_en_historial={entradaParada?.Stopped == true},compacta={enCompacta}");
         Check(!sigueEnTrabajos, "al detener la copia, la lista no salió de Trabajos");
