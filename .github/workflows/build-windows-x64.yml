@@ -517,6 +517,25 @@ jobs:
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
+      # Carpeta grande (captura 113): 60.000 archivos. Mide el bloqueo de la ventana al añadirla y al
+      # volver a añadirla, y cuánto cuesta cada rutina del tic con la lista llena.
+      - name: Medir bloqueo con carpeta grande
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-grande.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-grande', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La medición de carpeta grande no terminó' }
+          if (-not (Test-Path $report)) { throw 'La medición de carpeta grande no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Carpeta grande::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Carpeta grande::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La medición de carpeta grande falló: $($lines -join ' | ')" }
+
       # Continuación (capturas 110–113): subir un archivo sobre «(continuación)» plegada lo deja justo
       # encima de ese tramo; «Cancelar» en el aviso de espacio no vuelve a preguntar solo; y el destino
       # de 20.000 archivos profundos se resuelve en tiempo acotado.

@@ -8914,6 +8914,16 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Medición del bloqueo con una carpeta de 60.000 archivos (asíncrona: la ventana sigue bombeando).
+        if (_startupRequest.SelfTestGrande)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "grande.txt");
+            var grandeOk = await RunGrandeSelfTestAsync(reportPath);
+            Environment.Exit(grandeOk ? 0 : 1);
+            return;
+        }
+
         // Prueba de la 2.8.8.x: reordenar sobre «(continuación)», Cancelar por espacio y destino en tiempo acotado.
         if (_startupRequest.SelfTestContinuacion)
         {
