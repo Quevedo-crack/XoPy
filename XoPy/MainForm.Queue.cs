@@ -7868,15 +7868,19 @@ public sealed partial class MainForm
     private void RunCompletionTask(int failed)
     {
         WriteChecksumManifest();
+        // Lo fijado para esta copia (ver MainForm.RunOverrides) ya no hace falta.
+        _runChecksums = null;
+        _runChecksumAlgorithm = null;
         RunCompletionScript(failed);
     }
 
     private void WriteChecksumManifest()
     {
-        if (!_settings.WriteChecksumFile) return;
+        if (!(_runChecksums ?? _settings.WriteChecksumFile)) return;
         try
         {
-            var algorithm = _settings.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : _settings.Verify;
+            var verify = _runChecksumAlgorithm ?? _settings.Verify;
+            var algorithm = verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : verify;
             var rows = _items
                 .Where(item => item.Kind == ItemKind.File && item.State == ItemState.Completed && !string.IsNullOrWhiteSpace(item.HashSource))
                 .ToList();

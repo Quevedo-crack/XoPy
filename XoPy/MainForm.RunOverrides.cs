@@ -22,6 +22,13 @@ public sealed partial class MainForm
     /// <summary>Script al terminar que pidió la línea de comandos para esta ejecución (no se guarda).</summary>
     private string? _runCompletionScript;
 
+    /// <summary>
+    /// Checksums y algoritmo EFECTIVOS de la copia en curso, fijados al empezarla: el archivo de
+    /// checksums se escribe al terminar, cuando ya se han devuelto los ajustes permanentes.
+    /// </summary>
+    private bool? _runChecksums;
+    private VerifyAlgorithm? _runChecksumAlgorithm;
+
     private static bool HasRunOverrides(StartupRequest request) =>
         request.Conflict is not null
         || request.VerifyAlgorithm is not null
@@ -63,6 +70,8 @@ public sealed partial class MainForm
         var saved = _runOverridePending;
         if (saved is null) return;
         _runOverridePending = null;
+        _runChecksums = _settings.WriteChecksumFile;
+        _runChecksumAlgorithm = _settings.Verify;
         _settings.Conflict = saved.Conflict;
         _settings.Verify = saved.Verify;
         _settings.VerifyAfterCopy = saved.VerifyAfterCopy;
