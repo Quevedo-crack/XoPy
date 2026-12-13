@@ -273,6 +273,9 @@ jobs:
           $mitad = [byte[]]::new(12582912)
           [Array]::Copy($bytes, $mitad, 12582912)
           [IO.File]::WriteAllBytes('C:\xopytest\dest5\.grande.bin.xopy-part', $mitad)
+          # Identidad del origen (tamaño y fecha), como la deja XoPy en una ejecución anterior.
+          $origenGrande = Get-Item 'C:\xopytest\grande.bin'
+          [IO.File]::WriteAllText('C:\xopytest\dest5\.grande.bin.xopy-part.id', "$($origenGrande.Length)|$($origenGrande.LastWriteTimeUtc.Ticks)")
           # Y un archivo pequeño con su trocito: este NO se reanuda a propósito.
           $chico = [byte[]]::new(300000)
           (New-Object Random 9).NextBytes($chico)

@@ -36,6 +36,7 @@ internal static class CopyEngineSelfTest
             CancelKeepsOld(root, CopyEngineKind.Managed, 64L << 20, 8L << 20, Check);
             CancelKeepsOld(root, CopyEngineKind.Robocopy, 1L << 30, 0, Check);
             ForeignPartial(root, Check);
+            RecognizedPartial(root, Check);
             AliasSameFile(root, Check);
             SameTarget(root, CopyEngineKind.Native, Check);
             SameTarget(root, CopyEngineKind.Managed, Check);
@@ -140,6 +141,39 @@ internal static class CopyEngineSelfTest
                 started && File.Exists(target) && Hash(target) == expected,
                 "el archivo final mezcla el trozo ajeno con el origen");
         }
+    }
+
+    /// <summary>
+    /// Con la identidad del origen guardada (como deja una ejecución anterior), el trozo SÍ se reanuda:
+    /// el archivo final empieza con los bytes del trozo.
+    /// </summary>
+    private static void RecognizedPartial(string root, Action<string, bool, string> check)
+    {
+        var src = Path.Combine(root, "reanuda-origen");
+        var dst = Path.Combine(root, "reanuda-destino");
+        Directory.CreateDirectory(src);
+        Directory.CreateDirectory(dst);
+        var origen = Path.Combine(src, "r.bin");
+        MakeRandom(origen, 16L << 20);
+        var trozo = new byte[9 << 20];
+        Array.Fill(trozo, (byte)0xAB);
+        var parcial = Path.Combine(dst, ".r.bin.xopy-part");
+        File.WriteAllBytes(parcial, trozo);
+        var info = new FileInfo(origen);
+        File.WriteAllText(parcial + ".id", info.Length + "|" + info.LastWriteTimeUtc.Ticks);
+
+        var options = Options(dst, ConflictPolicy.Overwrite, CopyEngineKind.Managed, 1);
+        options.ResumePartials = true;
+        var started = RunEngine(new[] { FileItem(origen, "r.bin") }, options, out _);
+        var prefijo = new byte[16];
+        var target = Path.Combine(dst, "r.bin");
+        if (File.Exists(target))
+        {
+            using var stream = File.OpenRead(target);
+            stream.ReadExactly(prefijo);
+        }
+        check("trozo_propio_si_se_reanuda", started && prefijo.All(b => b == 0xAB),
+            "con la identidad válida el trozo no se reanudó");
     }
 
     /// <summary>

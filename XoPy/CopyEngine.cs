@@ -220,8 +220,6 @@ public sealed class CopyEngine
     private readonly object _promptGate = new();
 
     // ---- seguridad de datos ----
-    /// <summary>Origen (tamaño y fecha) de cada trozo «.xopy-part» que ESTE proceso creó.</summary>
-    private readonly ConcurrentDictionary<string, (long Length, long Ticks)> _partialIdentity = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Destinos que una copia de este motor está escribiendo ahora mismo.</summary>
     private readonly ConcurrentDictionary<string, byte> _inFlightTargets = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Candados por destino: dos elementos nunca escriben el mismo archivo a la vez.</summary>
@@ -242,8 +240,35 @@ public sealed class CopyEngine
         return _targetStripes[hash % _targetStripes.Length];
     }
 
-    private bool PartialBelongsTo(string temp, long sourceLength, long sourceTicks)
-        => _partialIdentity.TryGetValue(temp, out var known) && known.Length == sourceLength && known.Ticks == sourceTicks;
+    /// <summary>
+    /// Identidad del ORIGEN de un trozo «.xopy-part»: tamaño y fecha de modificación, guardados en un
+    /// archivo oculto «.xopy-part.id» junto al trozo. Así se reanuda entre reinicios, pero solo si el
+    /// original no ha cambiado desde que se empezó a copiar.
+    /// </summary>
+    private static string PartialIdentityPath(string temp) => temp + ".id";
+
+    private static bool PartialBelongsTo(string temp, long sourceLength, long sourceTicks)
+    {
+        try
+        {
+            var path = PartialIdentityPath(temp);
+            return File.Exists(path) && File.ReadAllText(path).Trim() == sourceLength + "|" + sourceTicks;
+        }
+        catch { return false; }
+    }
+
+    private static void RecordPartialIdentity(string temp, long sourceLength, long sourceTicks)
+    {
+        try
+        {
+            var path = PartialIdentityPath(temp);
+            File.WriteAllText(path, sourceLength + "|" + sourceTicks);
+            File.SetAttributes(path, FileAttributes.Hidden);
+        }
+        catch { }
+    }
+
+    private static void ForgetPartialIdentity(string temp) => TryDeleteFile(PartialIdentityPath(temp));
     private int _waitingForUser;
     // Huella del ORIGEN ya calculada en esta copia. Con dos destinos, cada archivo se leía
     // y se cifraba dos veces para sacar exactamente el mismo número; ahora solo una.
@@ -1798,7 +1823,7 @@ public sealed class CopyEngine
                 Interlocked.Add(ref _doneBytes, sourceLength);
                 await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
                 MoveWithRetry(temp, target);
-                _partialIdentity.TryRemove(temp, out _);
+                ForgetPartialIdentity(temp);
                 ApplyMetadata(source, target, options);
                 FileLog.Write($"Reanudada (completa) la copia parcial de {target}");
                 return;
@@ -1899,7 +1924,7 @@ public sealed class CopyEngine
             }
         }
 
-        _partialIdentity[temp] = (sourceLength, sourceTicks);
+        RecordPartialIdentity(temp, sourceLength, sourceTicks);
         var keepTemp = false;
         try
         {
@@ -1962,7 +1987,7 @@ public sealed class CopyEngine
             if (!keepTemp)
             {
                 TryDeleteFile(temp);
-                _partialIdentity.TryRemove(temp, out _);
+                ForgetPartialIdentity(temp);
             }
         }
     }
