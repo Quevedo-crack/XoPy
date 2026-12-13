@@ -688,11 +688,19 @@ public sealed partial class MainForm
     /// carpeta que no cabía entraba sin decir nada. Ahora, tras cada añadido, se suma lo que falta
     /// por copiar de cada lista tocada y se compara con el espacio libre de su destino.
     /// </summary>
+    /// <summary>Último aviso de espacio mostrado (para no repetir el mismo cuadro).</summary>
+    private string _ultimoAvisoEspacio = string.Empty;
+
     private void AvisarSiNoCabe(HashSet<Guid> antes)
     {
         var avisos = AvisosDeEspacio(antes);
-        if (avisos.Count == 0) return;
+        if (avisos.Count == 0) { _ultimoAvisoEspacio = string.Empty; return; }
         SetStatus("Espacio insuficiente en el destino para lo que hay en la lista.");
+        // Mismo aviso que el último que ya se mostró (por ejemplo, añadir otro archivo a una lista que ya
+        // no cabe): no se vuelve a abrir el cuadro. Cambia el texto (más o menos sitio, otra lista) → sí se abre.
+        var firma = string.Join("|", avisos);
+        if (string.Equals(firma, _ultimoAvisoEspacio, StringComparison.Ordinal)) return;
+        _ultimoAvisoEspacio = firma;
         // En autopruebas no se abre ningún cuadro (bloquearía la prueba).
         if (_startupRequest.EnAutopruebas) return;
         MessageBox.Show(this,
@@ -706,6 +714,7 @@ public sealed partial class MainForm
     {
         var avisos = new List<string>();
         if (!_settings.CheckFreeSpace) return avisos;
+        var activeIndex = BuildItemIndex(_items);
         foreach (var list in _lists.ToList())
         {
             if (!list.Items.Any(item => !antes.Contains(item.Id))) continue;
@@ -715,7 +724,7 @@ public sealed partial class MainForm
                 if (item.Kind != ItemKind.File) continue;
                 if (item.State is ItemState.Completed or ItemState.Skipped or ItemState.Failed or ItemState.Cancelled) continue;
                 var destino = item.DestinationRoot
-                              ?? (ReferenceEquals(list, _activeList) ? OwnRootOf(item) : null)
+                              ?? (ReferenceEquals(list, _activeList) ? OwnRootWith(item, activeIndex) : null)
                               ?? list.Destination;
                 var unidad = UnidadDe(destino);
                 if (string.IsNullOrEmpty(unidad)) continue;
@@ -1480,6 +1489,8 @@ public sealed partial class MainForm
         public bool Expanded = true;
         /// <summary>Identidad del tramo: carpeta + número de tramo.</summary>
         public string Key = string.Empty;
+        /// <summary>Solo cabeceras: el primer archivo del tramo que abre esta cabecera (su ancla al mover).</summary>
+        public Guid? FirstId;
         /// <summary>La cabecera que contiene esta fila (null en el primer nivel).</summary>
         public RowPlan? Owner;
         /// <summary>Posición de la fila en la lista (-1 si ya no está).</summary>
@@ -1845,6 +1856,7 @@ public sealed partial class MainForm
                     Header = true,
                     Continuation = ordinal > 0,
                     Key = key,
+                    FirstId = item.Id,
                     Expanded = BlockExpanded(folder, key),
                     Owner = stack.Count > 0 ? stack[^1] : null
                 };
@@ -2121,6 +2133,7 @@ public sealed partial class MainForm
     {
         if (_list is null) return;
         _rebuildCount++;
+        _rowsGeneration++;
         // Lo marcado y lo enfocado se leen por índice ANTES de reconstruir: no hace falta crear filas.
         var selectedIds = _list.SelectedIndices.Cast<int>()
             .Where(i => i >= 0 && i < _plan.Count)
@@ -2574,7 +2587,15 @@ public sealed partial class MainForm
     /// Carpeta de destino propia del elemento: la suya o la de su carpeta padre (subiendo por
     /// ParentId). Null = usa la de la lista. Es la misma regla que usa el motor (RootFor).
     /// </summary>
-    private string? OwnRootOf(TransferItem item)
+    private string? OwnRootOf(TransferItem item) => OwnRootWith(item, null);
+
+    /// <summary>
+    /// Igual que OwnRootOf, pero los padres se buscan en un índice por id (ver BuildItemIndex). Sin índice
+    /// se recorría _items ENTERO por cada nivel de profundidad: con miles de archivos cada fila costaba
+    /// millones de comparaciones, y como el ancho de columnas mira todas las filas, la ventana se
+    /// quedaba «No responde» en cada repintado.
+    /// </summary>
+    private string? OwnRootWith(TransferItem item, Dictionary<Guid, TransferItem>? index)
     {
         var cursor = item;
         for (var guard = 0; cursor is not null && guard < 64; guard++)
@@ -2582,9 +2603,40 @@ public sealed partial class MainForm
             if (!string.IsNullOrWhiteSpace(cursor.DestinationRoot)) return cursor.DestinationRoot;
             if (cursor.ParentId is null) return null;
             var parentId = cursor.ParentId.Value;
-            cursor = _items.FirstOrDefault(candidate => candidate.Id == parentId);
+            cursor = index is not null
+                ? (index.TryGetValue(parentId, out var padre) ? padre : null)
+                : _items.FirstOrDefault(candidate => candidate.Id == parentId);
         }
         return null;
+    }
+
+    /// <summary>Índice por id de una lista de elementos (si un id se repite, gana el primero).</summary>
+    private static Dictionary<Guid, TransferItem> BuildItemIndex(IEnumerable<TransferItem> items)
+    {
+        var index = new Dictionary<Guid, TransferItem>();
+        foreach (var item in items) index.TryAdd(item.Id, item);
+        return index;
+    }
+
+    private Dictionary<Guid, TransferItem>? _displayIndex;
+    private int _displayIndexCount = -1;
+    private int _displayIndexGeneration = -1;
+    /// <summary>Sube en cada reconstrucción de filas: el índice de lo que se MUESTRA se rehace entonces.</summary>
+    private int _rowsGeneration;
+
+    /// <summary>
+    /// Índice de _items para textos de pantalla (destino de cada fila). Se rehace si cambia el número de
+    /// elementos o se reconstruyen las filas. Solo se usa para mostrar: lo que se ESCRIBE usa un índice nuevo.
+    /// </summary>
+    private Dictionary<Guid, TransferItem> DisplayIndex()
+    {
+        if (_displayIndex is null || _displayIndexCount != _items.Count || _displayIndexGeneration != _rowsGeneration)
+        {
+            _displayIndex = BuildItemIndex(_items);
+            _displayIndexCount = _items.Count;
+            _displayIndexGeneration = _rowsGeneration;
+        }
+        return _displayIndex;
     }
 
     /// <summary>
@@ -2638,7 +2690,7 @@ public sealed partial class MainForm
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = (_destination?.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(baseDestination)) baseDestination = _lastDestination;
         // Con carpeta propia (arrastre o añadido con la copia en marcha) se muestra esa, no la de la lista.
-        var propia = OwnRootOf(item);
+        var propia = OwnRootWith(item, DisplayIndex());
         if (!string.IsNullOrWhiteSpace(propia)) baseDestination = propia;
         if (string.IsNullOrWhiteSpace(baseDestination)) return string.Empty;
 
@@ -3097,6 +3149,17 @@ public sealed partial class MainForm
                 // esa cabecera no es un escalón, se sigue mirando más arriba.
                 if (candidate.Header && candidate.Expanded) continue;
 
+                // CABECERA PLEGADA (carpeta cerrada o tramo «(continuación)» cerrado): su tramo empieza en
+                // FirstId. Subir sobre ella es quedarse justo delante de ESE tramo. Antes se anclaba al primer
+                // archivo de TODA la carpeta: con «(continuación)» el archivo saltaba por encima de la carpeta original.
+                if (candidate.Header)
+                {
+                    if (candidate.FirstId is { } tramo && !block.Contains(tramo)
+                        && position.TryGetValue(tramo, out var tramoAt) && tramoAt < myFirst
+                        && MoveBlockBefore(item, tramo)) return true;
+                    continue;
+                }
+
                 var vecino = BlockIds(candidate.Item, index);
                 // La PRIMERA FILA de verdad del vecino: delante de ella es donde hay que
                 // ponerse para quedar exactamente una fila más arriba.
@@ -3119,6 +3182,33 @@ public sealed partial class MainForm
         {
             var candidate = plan[probe];
             if (candidate.Header && candidate.Expanded) continue;
+
+            // CABECERA PLEGADA: su tramo acaba donde acaban sus archivos seguidos (no toda la carpeta).
+            // Bajar sobre ella es quedarse justo detrás de ese tramo.
+            if (candidate.Header)
+            {
+                if (candidate.FirstId is not { } tramoBajo || !position.TryGetValue(tramoBajo, out var inicioTramo)
+                    || inicioTramo <= myLast) continue;
+                var subarbol = BlockIds(candidate.Item, index);
+                var finTramo = -1;
+                for (var i = inicioTramo; i < _visualOrder.Count; i++)
+                {
+                    var id = _visualOrder[i];
+                    if (block.Contains(id) || !EsUnaFila(id)) continue;
+                    if (!subarbol.Contains(id)) break;
+                    finTramo = i;
+                }
+                if (finTramo < 0) continue;
+                Guid? detras = null;
+                for (var i = finTramo + 1; i < _visualOrder.Count; i++)
+                {
+                    if (block.Contains(_visualOrder[i]) || !EsUnaFila(_visualOrder[i])) continue;
+                    detras = _visualOrder[i];
+                    break;
+                }
+                if (MoveBlockBefore(item, detras)) return true;
+                continue;
+            }
 
             var vecino = BlockIds(candidate.Item, index);
             // La última hoja de ese vecino que esté por DEBAJO de nosotros: el bloque se
@@ -3731,6 +3821,11 @@ public sealed partial class MainForm
         // Reservar la preparación ANTES del primer await evita que dos clics durante el
         // análisis de una carpeta preparen y arranquen dos veces la misma lista.
         var list = _activeList;
+        if (list is not null)
+        {
+            if (!automatica) _spaceCancelledLists.Remove(list.Id);
+            else if (_spaceCancelledLists.Contains(list.Id)) return;
+        }
         var preparationId = list?.Id ?? Guid.Empty;
         if (_transferPreparations.ContainsKey(preparationId))
         {
@@ -4192,20 +4287,42 @@ public sealed partial class MainForm
 
         // Se apartan antes los ya completados (o los que perdieron el origen): el cálculo
         // de espacio debe contar solo lo que realmente va a escribirse.
+        // Lo que hay que mirar en el DISCO (¿existe el origen?, ¿ya está en el destino?) se mira en UN HILO DE
+        // TRABAJO, en lote, solo para los archivos ya copiados. Antes eran dos llamadas al disco por archivo en el
+        // hilo de la ventana: volver a copiar una carpeta de 60.000 archivos la dejaba «No responde» al preparar.
         var skippedAlreadyThere = 0;
         var effective = new List<TransferItem>(leaves.Count);
+        var yaCopiados = leaves.Where(leaf => leaf.State == ItemState.Completed).ToList();
+        // Listas pequeñas: en línea (la preparación sigue siendo síncrona, como siempre). Solo las grandes
+        // pasan al hilo de trabajo, para no congelar la ventana.
+        static Dictionary<TransferItem, (bool origen, bool enDestino)> ComprobarCopiados(List<TransferItem> items, string destino)
+        {
+            var resultado = new Dictionary<TransferItem, (bool origen, bool enDestino)>(items.Count);
+            foreach (var leaf in items)
+            {
+                var origen = File.Exists(leaf.SourcePath) || Directory.Exists(leaf.SourcePath);
+                var esperado = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destino : leaf.DestinationRoot, leaf.RelativePath);
+                var enDestino = origen && string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase) && File.Exists(esperado);
+                resultado[leaf] = (origen, enDestino);
+            }
+            return resultado;
+        }
+        var comprobados = yaCopiados.Count == 0
+            ? new Dictionary<TransferItem, (bool origen, bool enDestino)>()
+            : yaCopiados.Count < 2000
+                ? ComprobarCopiados(yaCopiados, destination)
+                : await Task.Run(() => ComprobarCopiados(yaCopiados, destination));
         foreach (var leaf in leaves)
         {
             if (leaf.State == ItemState.Completed)
             {
-                if (!File.Exists(leaf.SourcePath) && !Directory.Exists(leaf.SourcePath))
+                var (origen, enDestino) = comprobados.TryGetValue(leaf, out var comprobado) ? comprobado : (true, false);
+                if (!origen)
                 {
                     leaf.Error = "El archivo de origen ya no existe (se movió o se borró). Añádelo de nuevo.";
                     continue;
                 }
-                // Con carpeta propia, lo que cuenta es esa carpeta, no la de la lista.
-                var expected = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destination : leaf.DestinationRoot, leaf.RelativePath);
-                if (string.Equals(leaf.DestinationPath, expected, StringComparison.OrdinalIgnoreCase) && File.Exists(expected))
+                if (enDestino)
                 {
                     skippedAlreadyThere++;
                     continue;
@@ -4286,6 +4403,7 @@ public sealed partial class MainForm
         // La carpeta propia se copia a cada elemento ANTES de arrancar: el motor no conoce a los
         // padres en una tanda siguiente (ver MaterializeOwnRoots).
         MaterializeOwnRoots(list is null ? _items : list.Items);
+        var ownIndex = BuildItemIndex(_items);
 
         foreach (var leaf in leaves)
         {
@@ -4296,7 +4414,7 @@ public sealed partial class MainForm
             leaf.CurrentFile = null;
             leaf.HashSource = null;
             leaf.HashTarget = null;
-            leaf.DestinationPath = Path.Combine(OwnRootOf(leaf) ?? destination, leaf.RelativePath);
+            leaf.DestinationPath = Path.Combine(OwnRootWith(leaf, ownIndex) ?? destination, leaf.RelativePath);
         }
 
         // Las carpetas quedan como contenedor; su estado lo decide el resultado de sus hijos.
@@ -5013,35 +5131,68 @@ public sealed partial class MainForm
         _freeSpaceAnswers.Clear();
     }
 
+    /// <summary>Respuestas simuladas del aviso de espacio (solo pruebas): (raíz, necesario, libre) → 0 seguir, 1 solo lo que quepa, 2 cancelar.</summary>
+    internal Func<string, long, long, int>? _freeSpaceDecisionForTest;
+    /// <summary>Espacio libre simulado (solo pruebas).</summary>
+    internal long? _freeSpaceAvailableForTest;
+    /// <summary>Cuántas veces se ha preguntado por falta de espacio (lo usan las pruebas).</summary>
+    internal int _freeSpacePromptCount;
+    /// <summary>
+    /// Listas que el usuario CANCELÓ por falta de espacio. Mientras no pulse Copiar a mano, ningún arranque
+    /// automático (cola, seguimiento, reintentos al añadir) vuelve a preguntar ni a copiar esa lista.
+    /// </summary>
+    private readonly HashSet<Guid> _spaceCancelledLists = new();
+
+    private static FreeSpaceMode FreeSpaceModeOf(int choice) => choice switch
+    {
+        0 => FreeSpaceMode.Ignore,
+        1 => FreeSpaceMode.FitOnly,
+        _ => FreeSpaceMode.Cancel
+    };
+
     private bool ConfirmFreeSpace(string destination, long requiredBytes, TransferList? targetList,
         out FreeSpaceMode mode, out long availableBytes)
     {
         mode = FreeSpaceMode.Ignore;
         availableBytes = 0;
+
+        // Solo leer la unidad puede no hacerse (ruta rara, unidad que no responde): entonces no hay nada
+        // que comprobar y se copia como antes.
+        string root;
         try
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(destination));
+            root = Path.GetPathRoot(Path.GetFullPath(destination)) ?? string.Empty;
             if (string.IsNullOrEmpty(root)) return true;
             var drive = new DriveInfo(root);
             if (!drive.IsReady || requiredBytes <= 0) return true;
-            availableBytes = drive.AvailableFreeSpace;
-            if (availableBytes >= requiredBytes) return true;
+            availableBytes = _freeSpaceAvailableForTest ?? drive.AvailableFreeSpace;
+        }
+        catch
+        {
+            return true;
+        }
+        if (availableBytes >= requiredBytes) return true;
 
-            // La respuesta se comparte por unidad durante la tanda, y el presupuesto de
-            // «solo lo que quepa» es la cifra leída ahora, no otra consulta posterior que
-            // podría devolver cero o cambiar mientras se abre el diálogo.
-            if (_freeSpaceAnswers.TryGetValue(root, out mode)) return mode != FreeSpaceMode.Cancel;
+        // La respuesta se comparte por unidad durante la tanda, y el presupuesto de «solo lo que quepa»
+        // es la cifra leída ahora.
+        if (_freeSpaceAnswers.TryGetValue(root, out mode)) return mode != FreeSpaceMode.Cancel;
 
-            // ShowDialog bombea mensajes. Si llega otro clic durante la pregunta, no se
-            // anida un segundo aviso ni se arranca esa lista por detrás del primero.
-            if (!_freeSpacePromptsInProgress.Add(root))
+        // ShowDialog bombea mensajes: si llega otro clic durante la pregunta, no se anida un segundo aviso.
+        if (!_freeSpacePromptsInProgress.Add(root))
+        {
+            mode = FreeSpaceMode.Cancel;
+            SetStatus("Ya hay una decisión de espacio pendiente para este disco. Responde primero al aviso abierto.");
+            return false;
+        }
+
+        try
+        {
+            _freeSpacePromptCount++;
+            if (_freeSpaceDecisionForTest is { } decidir)
             {
-                mode = FreeSpaceMode.Cancel;
-                SetStatus("Ya hay una decisión de espacio pendiente para este disco. Responde primero al aviso abierto.");
-                return false;
+                mode = FreeSpaceModeOf(decidir(root, requiredBytes, availableBytes));
             }
-
-            try
+            else
             {
                 var message = $"En el destino quedan {Format.Bytes(availableBytes)} libres y necesitas {Format.Bytes(requiredBytes)}.\n\n" +
                               "Elige cómo continuar:";
@@ -5056,48 +5207,45 @@ public sealed partial class MainForm
                     "La respuesta vale para las listas que vayan a esta unidad durante la tanda.";
                 var choice = PromptDialog.Ask(this, _palette, "Espacio insuficiente", message, detalle,
                     new[] { "Continuar de todos modos", "Copiar solo lo que quepa", "Cancelar" });
-                mode = choice switch
-                {
-                    0 => FreeSpaceMode.Ignore,
-                    1 => FreeSpaceMode.FitOnly,
-                    _ => FreeSpaceMode.Cancel
-                };
-
-                // «Cancelar» también quita la lista en curso y las esperas para esta unidad,
-                // pero no se memoriza: al reintentar explícitamente se vuelve a preguntar.
-                if (mode == FreeSpaceMode.Cancel)
-                {
-                    if (targetList is not null)
-                    {
-                        targetList.Queued = false;
-                        _followUps.Remove(targetList.Id);
-                    }
-                    foreach (var other in _lists.Where(list => list.Queued))
-                    {
-                        if (!string.Equals(UnidadDe(other.Destination), root, StringComparison.OrdinalIgnoreCase)) continue;
-                        other.Queued = false;
-                        _followUps.Remove(other.Id);
-                    }
-                    UpdateJobs();
-                    UpdateButtons();
-                    SetStatus("Cancelado: no hay sitio en el destino. Libera espacio o elige otra carpeta.");
-                }
-                else
-                {
-                    _freeSpaceAnswers[root] = mode;
-                }
-                return mode != FreeSpaceMode.Cancel;
-            }
-            finally
-            {
-                _freeSpacePromptsInProgress.Remove(root);
+                mode = FreeSpaceModeOf(choice);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            mode = FreeSpaceMode.Ignore;
-            return true;
+            // Si el aviso falla, NO se copia sin comprobar: un fallo al preguntar cuenta como «Cancelar».
+            FileLog.Write("Aviso de espacio: " + ex.Message);
+            mode = FreeSpaceMode.Cancel;
         }
+        finally
+        {
+            _freeSpacePromptsInProgress.Remove(root);
+        }
+
+        if (mode == FreeSpaceMode.Cancel)
+        {
+            CancelForLackOfSpace(targetList, root);
+            return false;
+        }
+        _freeSpaceAnswers[root] = mode;
+        return true;
+    }
+
+    /// <summary>«Cancelar»: quita la lista en curso y las esperas de esa unidad, y las deja marcadas como canceladas.</summary>
+    private void CancelForLackOfSpace(TransferList? targetList, string root)
+    {
+        var afectadas = new List<TransferList>();
+        if (targetList is not null) afectadas.Add(targetList);
+        afectadas.AddRange(_lists.Where(list => list.Queued
+            && string.Equals(UnidadDe(list.Destination), root, StringComparison.OrdinalIgnoreCase)));
+        foreach (var list in afectadas.Distinct())
+        {
+            list.Queued = false;
+            _followUps.Remove(list.Id);
+            _spaceCancelledLists.Add(list.Id);
+        }
+        try { UpdateJobs(); UpdateButtons(); }
+        catch (Exception ex) { FileLog.Write("Cancelar por espacio: " + ex.Message); }
+        SetStatus("Cancelado: no hay sitio en el destino. Libera espacio o elige otra carpeta.");
     }
 
     private ConflictChoice ResolveConflict(ConflictPrompt prompt)
@@ -5882,32 +6030,55 @@ public sealed partial class MainForm
     private void CleanupMovedSourceFolders()
     {
         if (_items.Any(item => item.State == ItemState.Failed)) return;
-        foreach (var folder in RootItems().Where(item => item.Kind == ItemKind.Folder))
+        var carpetas = RootItems().Where(item => item.Kind == ItemKind.Folder).ToList();
+        if (carpetas.Count == 0) return;
+        // EL RECORRIDO DE DISCO VA EN SEGUNDO PLANO. Recorrer el árbol entero de una carpeta movida (con
+        // millones de subcarpetas) en el hilo de la ventana la dejaba «No responde». Solo el cambio de
+        // estado vuelve a la ventana.
+        _ = Task.Run(() =>
         {
+            var vaciadas = new List<TransferItem>();
+            foreach (var folder in carpetas)
+            {
+                try
+                {
+                    if (!Directory.Exists(folder.SourcePath)) continue;
+                    // Si la carpeta aún tiene CUALQUIER archivo (aunque sea de otra lista), se deja.
+                    if (Directory.EnumerateFiles(folder.SourcePath, "*", SearchOption.AllDirectories).Any()) continue;
+                    foreach (var directory in Directory.GetDirectories(folder.SourcePath, "*", SearchOption.AllDirectories)
+                                 .OrderByDescending(path => path.Length))
+                    {
+                        try
+                        {
+                            if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+                        }
+                        catch { }
+                    }
+                    if (!Directory.EnumerateFileSystemEntries(folder.SourcePath).Any())
+                    {
+                        Directory.Delete(folder.SourcePath);
+                        vaciadas.Add(folder);
+                        FileLog.Write("Carpeta de origen vacía eliminada tras mover: " + folder.SourcePath);
+                    }
+                }
+                catch { }
+            }
+            if (vaciadas.Count == 0 || IsDisposed || !IsHandleCreated) return;
             try
             {
-                if (!Directory.Exists(folder.SourcePath)) continue;
-                // Si la carpeta aún tiene CUALQUIER archivo (aunque sea de otra lista), se deja.
-                if (Directory.EnumerateFiles(folder.SourcePath, "*", SearchOption.AllDirectories).Any()) continue;
-                foreach (var directory in Directory.GetDirectories(folder.SourcePath, "*", SearchOption.AllDirectories)
-                             .OrderByDescending(path => path.Length))
+                BeginInvoke(new Action(() =>
                 {
-                    try
+                    foreach (var folder in vaciadas)
                     {
-                        if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+                        folder.State = ItemState.Completed;
+                        folder.Error = null;
                     }
-                    catch { }
-                }
-                if (!Directory.EnumerateFileSystemEntries(folder.SourcePath).Any())
-                {
-                    Directory.Delete(folder.SourcePath);
-                    folder.State = ItemState.Completed;
-                    folder.Error = null;
-                    FileLog.Write("Carpeta de origen vacía eliminada tras mover: " + folder.SourcePath);
-                }
+                    UpdateJobs();
+                    UpdateFooter();
+                }));
             }
             catch { }
-        }
+        });
         SyncRows();
     }
 
@@ -6649,6 +6820,7 @@ public sealed partial class MainForm
         // HashSet para no procesar dos veces el mismo archivo (si se seleccionó una carpeta y
         // además un archivo suelto dentro de ella, antes se recalculaba dos veces su destino).
         var seenLeaves = new HashSet<Guid>();
+        var ownIndex = BuildItemIndex(_items);
         var childIndex = ChildIndex(_items);
         foreach (var root in roots)
         {
@@ -6661,7 +6833,7 @@ public sealed partial class MainForm
                 // rellena con el nombre si viniera vacía.
                 if (string.IsNullOrWhiteSpace(leaf.RelativePath)) leaf.RelativePath = leaf.Name;
                 if (enMarcha) leaf.DestinationRoot = destination;
-                leaf.DestinationPath = Path.Combine(OwnRootOf(leaf) ?? destination, leaf.RelativePath);
+                leaf.DestinationPath = Path.Combine(OwnRootWith(leaf, ownIndex) ?? destination, leaf.RelativePath);
             }
         }
 

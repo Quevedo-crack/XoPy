@@ -517,6 +517,64 @@ jobs:
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
+      # Seguridad de datos del motor: cancelar un «sobrescribir» no pierde el destino, un trozo ajeno no
+      # se reanuda, una unión al mismo archivo no lo borra y dos elementos al mismo destino no se mezclan.
+      - name: Probar seguridad de datos del motor de copia
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-motor.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-motor', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba del motor no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba del motor no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ('::notice title=Motor de copia::' + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ('::error title=Motor de copia::' + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba del motor falló: $($lines -join ' | ')" }
+
+      # Carpeta grande (captura 113): 60.000 archivos. Mide el bloqueo de la ventana al añadirla y al
+      # volver a añadirla, y cuánto cuesta cada rutina del tic con la lista llena.
+      - name: Medir bloqueo con carpeta grande
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-grande.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-grande', $report) -PassThru
+          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La medición de carpeta grande no terminó' }
+          if (-not (Test-Path $report)) { throw 'La medición de carpeta grande no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Carpeta grande::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Carpeta grande::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La medición de carpeta grande falló: $($lines -join ' | ')" }
+
+      # Continuación (capturas 110–113): subir un archivo sobre «(continuación)» plegada lo deja justo
+      # encima de ese tramo; «Cancelar» en el aviso de espacio no vuelve a preguntar solo; y el destino
+      # de 20.000 archivos profundos se resuelve en tiempo acotado.
+      - name: Probar reordenación sobre continuación, cancelar espacio y destino
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-continuacion.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-continuacion', $report) -PassThru
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de continuación no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de continuación no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Continuación::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Continuación::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de continuación falló: $($lines -join ' | ')" }
+
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
       # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
       - name: Probar cancelación en los tres motores

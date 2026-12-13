@@ -524,6 +524,8 @@ public sealed class StartupRequest
     /// grande debe dejar la lista IGUAL que una reconstrucción completa, y sin congelar la ventana.
     /// </summary>
     public bool SelfTestExpand { get; set; }
+    public bool SelfTestContinuacion { get; set; }
+    public bool SelfTestGrande { get; set; }
 
     /// <summary>
     /// Prueba de cola viva (--self-test-cola-viva): con una lista copiando, un archivo que
@@ -548,7 +550,7 @@ public sealed class StartupRequest
     public bool SelfTestFixes { get; set; }
 
     /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
-    public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder
+    public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder || SelfTestContinuacion || SelfTestGrande
                                  || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
@@ -616,6 +618,16 @@ public sealed class StartupRequest
                     break;
                 case "--self-test-desplegar":
                     request.SelfTestExpand = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-grande":
+                    request.SelfTestGrande = true;
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
+                        request.ScreenshotPath = Normalize(args[++i]);
+                    break;
+                case "--self-test-continuacion":
+                    request.SelfTestContinuacion = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;

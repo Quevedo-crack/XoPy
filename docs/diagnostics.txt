@@ -1,15 +1,251 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 19 ms).
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1553,56): error CS1503: Argument 1: cannot convert from 'System.Windows.Forms.ListViewItem' to 'XoPy.MainForm.RowPlan' [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1554,21): error CS1503: Argument 1: cannot convert from 'System.Windows.Forms.ListViewItem' to 'XoPy.MainForm.RowPlan' [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 24 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+  XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
-Build FAILED.
+Build succeeded.
 
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1553,56): error CS1503: Argument 1: cannot convert from 'System.Windows.Forms.ListViewItem' to 'XoPy.MainForm.RowPlan' [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
-D:\a\XoPy\XoPy\XoPy\MainForm.Queue.cs(1554,21): error CS1503: Argument 1: cannot convert from 'System.Windows.Forms.ListViewItem' to 'XoPy.MainForm.RowPlan' [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
     1 Warning(s)
-    2 Error(s)
+    0 Error(s)
 
-Time Elapsed 00:00:03.72
+Time Elapsed 00:00:03.93
+FILE: carpeta (1 bytes)
+FILE: dest-rbcopy (1 bytes)
+FILE: dest3 (1 bytes)
+FILE: dest4 (1 bytes)
+FILE: dest5 (1 bytes)
+FILE: destino (1 bytes)
+FILE: destino2 (1 bytes)
+FILE: jerarquia (1 bytes)
+FILE: advanced.png (32507 bytes)
+FILE: compacta.png (11611 bytes)
+FILE: conflict.png (16574 bytes)
+FILE: conflictotest.txt (70 bytes)
+FILE: copiatest.txt (83 bytes)
+FILE: exitcode.txt (24 bytes)
+FILE: grande.bin (25165824 bytes)
+FILE: history.png (31227 bytes)
+FILE: informe.pdf (10242 bytes)
+FILE: jerarquiatest.txt (111 bytes)
+FILE: menu-context.png (8845 bytes)
+FILE: menu-menu.png (26427 bytes)
+FILE: movetest.txt (88 bytes)
+FILE: options.png (53807 bytes)
+FILE: pequeno.bin (300000 bytes)
+FILE: rbcopy.bin (200002 bytes)
+FILE: reanudartest.txt (137 bytes)
+FILE: robocopytest.txt (49 bytes)
+FILE: shot.png (38036 bytes)
+FILE: verify.png (32848 bytes)
+FILE: video.mp4 (20482 bytes)
+--- C:\xopytest\exitcode.txt
+exitcode=0 exited=True
+--- C:\xopytest\copiatest.txt
+archivo_copiado=True
+carpeta_copiada=True
+tamano_copiado=10242
+hash_igual=True
+--- C:\xopytest\movetest.txt
+movido=True
+origen_eliminado=True
+carpeta_movida=True
+carpeta_origen_eliminada=True
+--- C:\xopytest\conflictotest.txt
+tamano=20482
+hash_igual=True
+solo_lectura=False
+omitido_tamano=50
+--- C:\xopytest\jerarquiatest.txt
+anidado_dest1=True
+anidado_dest2=True
+vacia_dest1=True
+plano_dest1=False
+archivo_suelto=True
+checksums=1
+--- C:\xopytest\reanudartest.txt
+final=True
+temporal=0
+hash_igual=True
+reanudo_de_verdad=True
+descarto_trozo_pequeno=False
+pequeno_final=True
+opcion_reanudar=True
+--- C:\xopytest\robocopytest.txt
+robocopy_copiado=True
+robocopy_hash_igual=True
+--- startup.log (últimas 80 líneas)
+MF6. EnsureDefaultList done
+MF7. ApplyWindowGeometry start
+MF7. ApplyWindowGeometry done
+MF8. Timer start
+MF8. Timer start done
+MF9. UpdateButtons start
+MF9. UpdateButtons done
+MF10. UpdateFooter start
+MF10. UpdateFooter done
+MF11. UpdateHashColumns start
+MF11. UpdateHashColumns done
+MF12. UpdateJobs start
+MF12. UpdateJobs done
+MF13. BuildTray start
+MF13. BuildTray done
+MF14. ApplyCopierReplacement start
+MF14. ApplyCopierReplacement done
+MF15. InstallShellHookIfNeeded start
+MF15. InstallShellHookIfNeeded done
+MF-OnShown end (UI lista)
+MF-OnShown HandleExternalAsync(startup) start
+MF17. Arranque con ventana visible
+EnsureWindowVisible arranque
+MinimizeToTray icono_visible=True
+MF-FormClosing: Cancel=False Reason=ApplicationExitCall
+MF-Closed: formulario cerrado
+1. Inicio Main
+2. ApplicationConfiguration.Initialize
+2b. Modo oscuro del sistema
+3. SetUnhandledExceptionMode
+4. ThreadException handler
+5. UnhandledException handler
+8. StartupRequest.Parse
+9. Crear Mutex
+10. Verificar primera instancia
+13. Crear MainForm
+14. Iniciar IpcServer
+15. Application.Run
+MF-OnHandleCreated done
+MF-OnShown start
+MF-OnShown base.OnShown done
+MF-OnShown Activate
+MF-OnShown Activate done
+MF1. BuildUi
+MF1. BuildUi done
+MF2. LoadSettingsIntoUi
+MF2. LoadSettingsIntoUi done
+MF3. ApplyCompactView
+MF3. ApplyCompactView done
+MF4. ApplyJobsCollapsed
+MF4. ApplyJobsCollapsed done
+MF5. WireEngine
+MF5. WireEngine done
+MF6. EnsureDefaultList start
+MF6. EnsureDefaultList done
+MF7. ApplyWindowGeometry start
+MF7. ApplyWindowGeometry done
+MF8. Timer start
+MF8. Timer start done
+MF9. UpdateButtons start
+MF9. UpdateButtons done
+MF10. UpdateFooter start
+MF10. UpdateFooter done
+MF11. UpdateHashColumns start
+MF11. UpdateHashColumns done
+MF12. UpdateJobs start
+MF12. UpdateJobs done
+MF13. BuildTray start
+MF13. BuildTray done
+MF14. ApplyCopierReplacement start
+MF14. ApplyCopierReplacement done
+MF15. InstallShellHookIfNeeded start
+MF15. InstallShellHookIfNeeded done
+MF-OnShown end (UI lista)
+MF-OnShown HandleExternalAsync(startup) start
+MF17. Arranque con ventana visible
+EnsureWindowVisible arranque
+MinimizeToTray icono_visible=True
+MF-FormClosing: Cancel=False Reason=ApplicationExitCall
+MF-Closed: formulario cerrado
+--- transfer.log (últimas 120 líneas)
+2026-12-13 12:31:32.567  Sustitución real: se activa el arranque de XoPy con Windows para que Ctrl+V siga pasando por XoPy tras reiniciar.
+2026-12-13 12:31:32.574  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-13 12:31:32.576  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:31:37.566  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+2026-12-13 12:31:37.571  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:31:47.510  Interceptor de Ctrl+V desactivado: 2 arranques sin cierre limpio.
+2026-12-13 12:31:47.531  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:31:51.845  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:31:56.010  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:31:59.837  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:03.650  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:08.209  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:12.516  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:12.649  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:32:12.649  Unidad C:\: bus 17.
+2026-12-13 12:32:12.650  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:32:12.652  Inicio: 4 elementos, destinos=C:\xopytest\destino, verificar=False (Sha256), reanudar=True
+2026-12-13 12:32:12.681  Copia nativa: C:\xopytest\informe.pdf -> C:\xopytest\destino\informe.pdf
+2026-12-13 12:32:12.739  Copia nativa: C:\xopytest\carpeta\foto3.jpg -> C:\xopytest\destino\carpeta\foto3.jpg
+2026-12-13 12:32:12.739  Copia nativa: C:\xopytest\carpeta\foto2.jpg -> C:\xopytest\destino\carpeta\foto2.jpg
+2026-12-13 12:32:12.739  Copia nativa: C:\xopytest\carpeta\foto1.jpg -> C:\xopytest\destino\carpeta\foto1.jpg
+2026-12-13 12:32:12.739  Fin: 22536 bytes en 0.1s de copia, 0.1s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:32:13.619  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:32:27.947  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:28.054  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:32:28.055  Unidad C:\: bus 17.
+2026-12-13 12:32:28.055  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:32:28.057  Inicio: 1 elementos, destinos=C:\xopytest\destino, verificar=True (Sha256), reanudar=True
+2026-12-13 12:32:28.108  Copia nativa: C:\xopytest\video.mp4 -> C:\xopytest\destino\video.mp4
+2026-12-13 12:32:28.110  Fin: 20482 bytes en 0.1s de copia, 0.1s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:32:28.963  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:32:40.063  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:40.153  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:32:40.154  Unidad C:\: bus 17.
+2026-12-13 12:32:40.154  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:32:40.156  Inicio: 1 elementos, destinos=C:\xopytest\destino, verificar=True (Sha256), reanudar=True
+2026-12-13 12:32:40.174  Fin: 20482 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:32:40.185  Resumen: Copiados 0 archivos · 20.0 KB  ·  sin copiar 1 archivo (ya estaban o se omitieron).  Están en la pestaña «Sin copiar».
+2026-12-13 12:32:40.185    · Omitido: C:\xopytest\video.mp4
+2026-12-13 12:32:41.030  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:32:50.381  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:54.907  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:32:55.016  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:32:55.017  Unidad C:\: bus 17.
+2026-12-13 12:32:55.017  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:32:55.020  Inicio: 1 elementos, destinos=C:\xopytest\destino2, verificar=True (Sha256), reanudar=True
+2026-12-13 12:32:55.047  Movido en el mismo disco (renombrado): C:\xopytest\mover.txt -> C:\xopytest\destino2\mover.txt
+2026-12-13 12:32:55.049  Fin: 5002 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:32:55.922  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:33:06.997  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:33:07.108  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:33:07.108  Unidad C:\: bus 17.
+2026-12-13 12:33:07.109  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:33:07.111  Inicio: 2 elementos, destinos=C:\xopytest\destino2, verificar=True (Sha256), reanudar=True
+2026-12-13 12:33:07.133  Movido en el mismo disco (renombrado): C:\xopytest\movercarpeta\sub\dos.txt -> C:\xopytest\destino2\movercarpeta\sub\dos.txt
+2026-12-13 12:33:07.136  Movido en el mismo disco (renombrado): C:\xopytest\movercarpeta\uno.txt -> C:\xopytest\destino2\movercarpeta\uno.txt
+2026-12-13 12:33:07.137  Fin: 8196 bytes en 0.0s de copia, 0.0s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:33:07.170  Carpeta de origen vacía eliminada tras mover: C:\xopytest\movercarpeta
+2026-12-13 12:33:08.015  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:33:21.308  Arranque: destinos extra=[] guardados=[]
+2026-12-13 12:33:21.402  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:33:21.403  Unidad C:\: bus 17.
+2026-12-13 12:33:21.403  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:33:21.405  Inicio: 1 elementos, destinos=C:\xopytest\dest-rbcopy, verificar=True (Sha256), reanudar=True
+2026-12-13 12:33:21.595  Copia con Robocopy: C:\xopytest\rbcopy.bin -> C:\xopytest\dest-rbcopy\rbcopy.bin
+2026-12-13 12:33:21.597  Fin: 200002 bytes en 0.2s de copia, 0.2s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:33:22.458  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:33:35.676  Arranque: destinos extra=[C:\xopytest\dest4] guardados=[C:\xopytest\dest4]
+2026-12-13 12:33:35.788  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:33:35.789  Unidad C:\: bus 17.
+2026-12-13 12:33:35.789  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:33:35.791  Inicio: 4 elementos, destinos=C:\xopytest\dest3 | C:\xopytest\dest4, verificar=True (Sha256), reanudar=True
+2026-12-13 12:33:35.842  Copia nativa: C:\xopytest\jerarquia\raiz.txt -> C:\xopytest\dest3\jerarquia\raiz.txt
+2026-12-13 12:33:35.842  Copia nativa: C:\xopytest\informe.pdf -> C:\xopytest\dest3\informe.pdf
+2026-12-13 12:33:35.842  Copia nativa: C:\xopytest\jerarquia\sub\anidado.txt -> C:\xopytest\dest3\jerarquia\sub\anidado.txt
+2026-12-13 12:33:35.845  Copia nativa: C:\xopytest\informe.pdf -> C:\xopytest\dest4\informe.pdf
+2026-12-13 12:33:35.845  Copia nativa: C:\xopytest\jerarquia\raiz.txt -> C:\xopytest\dest4\jerarquia\raiz.txt
+2026-12-13 12:33:35.846  Copia nativa: C:\xopytest\jerarquia\sub\anidado.txt -> C:\xopytest\dest4\jerarquia\sub\anidado.txt
+2026-12-13 12:33:35.846  Fin: 40972 bytes en 0.1s de copia, 0.1s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:33:35.878  Archivo de checksums creado: C:\xopytest\dest3\XoPy-checksums-20261213-123335.sha256
+2026-12-13 12:33:36.704  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
+2026-12-13 12:33:40.115  Arranque: destinos extra=[] guardados=[C:\xopytest\dest4]
+2026-12-13 12:33:40.207  Unidad C:\: SSD/NVMe (penalización por búsqueda = False).
+2026-12-13 12:33:40.208  Unidad C:\: bus 17.
+2026-12-13 12:33:40.209  Archivos a la vez (automático): 4 (lo pedido era 4).
+2026-12-13 12:33:40.211  Inicio: 2 elementos, destinos=C:\xopytest\dest5 | C:\xopytest\dest4, verificar=True (Sha256), reanudar=True
+2026-12-13 12:33:40.231  Reanudando C:\xopytest\dest5\.grande.bin.xopy-part desde 12582912 de 25165824 bytes
+2026-12-13 12:33:40.270  Copia nativa: C:\xopytest\pequeno.bin -> C:\xopytest\dest5\pequeno.bin
+2026-12-13 12:33:40.274  Copia nativa: C:\xopytest\pequeno.bin -> C:\xopytest\dest4\pequeno.bin
+2026-12-13 12:33:40.330  Copia nativa: C:\xopytest\grande.bin -> C:\xopytest\dest4\grande.bin
+2026-12-13 12:33:40.330  Fin: 50931648 bytes en 0.1s de copia, 0.1s de reloj (pausas y esperas: 0.0s), errores=0
+2026-12-13 12:33:40.362  Archivo de checksums creado: C:\xopytest\dest5\XoPy-checksums-20261213-123340.sha256
+2026-12-13 12:33:41.189  Cierre de la ventana: motivo=ApplicationExitCall, salir_pedido=True, bandeja=True, copiando=False
