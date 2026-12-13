@@ -1662,10 +1662,14 @@ public sealed partial class MainForm
             var files = 0;
             var done = 0;
             long bytes = 0;
+            // Carpeta de origen SIN tocar el disco: se decide por el tipo del elemento (carpeta o archivo).
+            // Antes se llamaba a Directory.Exists por cada origen en cada repaso (3 veces por segundo):
+            // en un disco lento, de red o con antivirus, eso congelaba la ventana.
             var sources = new List<string>();
             foreach (var item in list.Items)
             {
-                if (item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath)) sources.Add(item.SourcePath);
+                if (item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
+                    sources.Add(item.Kind == ItemKind.Folder ? item.SourcePath : Path.GetDirectoryName(item.SourcePath) ?? item.SourcePath);
                 if (item.Kind == ItemKind.Folder) continue;
                 files++;
                 if (item.State is ItemState.Completed or ItemState.Skipped) done++;
@@ -1681,11 +1685,10 @@ public sealed partial class MainForm
             string source;
             if (sources.Count == 0) source = "Sin archivos añadidos";
             else if (sources.Count == 1)
-                source = Directory.Exists(sources[0]) ? sources[0] : Path.GetDirectoryName(sources[0]) ?? sources[0];
+                source = sources[0];
             else
             {
-                var folders = sources.Select(path => Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var folders = sources.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 source = folders.Count == 1 ? folders[0] : $"{folders.Count} carpetas de origen";
             }
 

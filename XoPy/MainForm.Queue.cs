@@ -4287,20 +4287,37 @@ public sealed partial class MainForm
 
         // Se apartan antes los ya completados (o los que perdieron el origen): el cálculo
         // de espacio debe contar solo lo que realmente va a escribirse.
+        // Lo que hay que mirar en el DISCO (¿existe el origen?, ¿ya está en el destino?) se mira en UN HILO DE
+        // TRABAJO, en lote, solo para los archivos ya copiados. Antes eran dos llamadas al disco por archivo en el
+        // hilo de la ventana: volver a copiar una carpeta de 60.000 archivos la dejaba «No responde» al preparar.
         var skippedAlreadyThere = 0;
         var effective = new List<TransferItem>(leaves.Count);
+        var yaCopiados = leaves.Where(leaf => leaf.State == ItemState.Completed).ToList();
+        var comprobados = yaCopiados.Count == 0
+            ? new Dictionary<TransferItem, (bool origen, bool enDestino)>()
+            : await Task.Run(() =>
+            {
+                var resultado = new Dictionary<TransferItem, (bool origen, bool enDestino)>(yaCopiados.Count);
+                foreach (var leaf in yaCopiados)
+                {
+                    var origen = File.Exists(leaf.SourcePath) || Directory.Exists(leaf.SourcePath);
+                    var esperado = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destination : leaf.DestinationRoot, leaf.RelativePath);
+                    var enDestino = origen && string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase) && File.Exists(esperado);
+                    resultado[leaf] = (origen, enDestino);
+                }
+                return resultado;
+            });
         foreach (var leaf in leaves)
         {
             if (leaf.State == ItemState.Completed)
             {
-                if (!File.Exists(leaf.SourcePath) && !Directory.Exists(leaf.SourcePath))
+                var (origen, enDestino) = comprobados.TryGetValue(leaf, out var comprobado) ? comprobado : (true, false);
+                if (!origen)
                 {
                     leaf.Error = "El archivo de origen ya no existe (se movió o se borró). Añádelo de nuevo.";
                     continue;
                 }
-                // Con carpeta propia, lo que cuenta es esa carpeta, no la de la lista.
-                var expected = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destination : leaf.DestinationRoot, leaf.RelativePath);
-                if (string.Equals(leaf.DestinationPath, expected, StringComparison.OrdinalIgnoreCase) && File.Exists(expected))
+                if (enDestino)
                 {
                     skippedAlreadyThere++;
                     continue;
@@ -6008,32 +6025,55 @@ public sealed partial class MainForm
     private void CleanupMovedSourceFolders()
     {
         if (_items.Any(item => item.State == ItemState.Failed)) return;
-        foreach (var folder in RootItems().Where(item => item.Kind == ItemKind.Folder))
+        var carpetas = RootItems().Where(item => item.Kind == ItemKind.Folder).ToList();
+        if (carpetas.Count == 0) return;
+        // EL RECORRIDO DE DISCO VA EN SEGUNDO PLANO. Recorrer el árbol entero de una carpeta movida (con
+        // millones de subcarpetas) en el hilo de la ventana la dejaba «No responde». Solo el cambio de
+        // estado vuelve a la ventana.
+        _ = Task.Run(() =>
         {
+            var vaciadas = new List<TransferItem>();
+            foreach (var folder in carpetas)
+            {
+                try
+                {
+                    if (!Directory.Exists(folder.SourcePath)) continue;
+                    // Si la carpeta aún tiene CUALQUIER archivo (aunque sea de otra lista), se deja.
+                    if (Directory.EnumerateFiles(folder.SourcePath, "*", SearchOption.AllDirectories).Any()) continue;
+                    foreach (var directory in Directory.GetDirectories(folder.SourcePath, "*", SearchOption.AllDirectories)
+                                 .OrderByDescending(path => path.Length))
+                    {
+                        try
+                        {
+                            if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+                        }
+                        catch { }
+                    }
+                    if (!Directory.EnumerateFileSystemEntries(folder.SourcePath).Any())
+                    {
+                        Directory.Delete(folder.SourcePath);
+                        vaciadas.Add(folder);
+                        FileLog.Write("Carpeta de origen vacía eliminada tras mover: " + folder.SourcePath);
+                    }
+                }
+                catch { }
+            }
+            if (vaciadas.Count == 0 || IsDisposed || !IsHandleCreated) return;
             try
             {
-                if (!Directory.Exists(folder.SourcePath)) continue;
-                // Si la carpeta aún tiene CUALQUIER archivo (aunque sea de otra lista), se deja.
-                if (Directory.EnumerateFiles(folder.SourcePath, "*", SearchOption.AllDirectories).Any()) continue;
-                foreach (var directory in Directory.GetDirectories(folder.SourcePath, "*", SearchOption.AllDirectories)
-                             .OrderByDescending(path => path.Length))
+                BeginInvoke(new Action(() =>
                 {
-                    try
+                    foreach (var folder in vaciadas)
                     {
-                        if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+                        folder.State = ItemState.Completed;
+                        folder.Error = null;
                     }
-                    catch { }
-                }
-                if (!Directory.EnumerateFileSystemEntries(folder.SourcePath).Any())
-                {
-                    Directory.Delete(folder.SourcePath);
-                    folder.State = ItemState.Completed;
-                    folder.Error = null;
-                    FileLog.Write("Carpeta de origen vacía eliminada tras mover: " + folder.SourcePath);
-                }
+                    UpdateJobs();
+                    UpdateFooter();
+                }));
             }
             catch { }
-        }
+        });
         SyncRows();
     }
 

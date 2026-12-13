@@ -119,9 +119,20 @@ public sealed partial class MainForm
             report.Add("copia_fin_ms=" + espera.ElapsedMilliseconds + ",latido_max_durante_copia_ms=" + Math.Round(maxFin)
                 + ",copiados=" + lista.Items.Count(i => i.State == ItemState.Completed));
 
-            if (gap1 >= 5000 || gap2 >= 5000 || gap3 >= 5000 || gap4 >= 5000 || maxFin >= 5000)
+            // 5) Copiar OTRA VEZ la carpeta ya copiada (60.000 archivos completados): la preparación mira el disco
+            //    de cada archivo. Mide cuánto tarda y cuánto bloquea la ventana.
+            maxGap = 0; ultimo = Stopwatch.GetTimestamp(); sw.Restart();
+            await StartTransferAsync(OperationType.Copy);
+            espera.Restart();
+            while (AnyEngineRunning && espera.ElapsedMilliseconds < 300000) await Task.Delay(50);
+            await Task.Delay(300);
+            var gap5 = maxGap;
+            report.Add("recopiar_ms=" + sw.ElapsedMilliseconds + ",latido_max_ms=" + Math.Round(gap5)
+                + ",copiados=" + lista.Items.Count(i => i.State == ItemState.Completed));
+
+            if (gap1 >= 5000 || gap2 >= 5000 || gap3 >= 5000 || gap4 >= 5000 || maxFin >= 5000 || gap5 >= 5000)
             {
-                report.Add("error=la ventana se quedó sin responder más de 5 s (" + Math.Round(new[] { gap1, gap2, gap3, gap4, maxFin }.Max()) + " ms)");
+                report.Add("error=la ventana se quedó sin responder más de 5 s (" + Math.Round(new[] { gap1, gap2, gap3, gap4, maxFin, gap5 }.Max()) + " ms)");
                 ok = false;
             }
         }
