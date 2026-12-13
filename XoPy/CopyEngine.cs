@@ -1201,6 +1201,9 @@ public sealed class CopyEngine
         {
             item.State = ItemState.Failed;
             item.Error = Describe(ex, item.SourcePath, item.DestinationPath);
+            // Error fuera de la copia en sí (por ejemplo, no se puede crear la carpeta de destino): también
+            // cuenta como error y, si la política es «Omitir», lleva el mismo motivo que el resto.
+            if (options.OnError == ErrorPolicy.Skip) item.Error = "Omitido tras error: " + item.Error;
             Interlocked.Increment(ref _errors);
             FileLog.Write($"ERROR {item.SourcePath}: {ex}");
         }
@@ -1615,6 +1618,10 @@ public sealed class CopyEngine
                                 continue;
                             }
                         }
+                        // Antes de borrar el original, el destino se vacía a DISCO (no solo a la caché del
+                        // sistema): si se corta la luz justo después, el original ya no existe y la copia
+                        // tiene que estar entera.
+                        FlushFileToDisk(candidate);
                         verifiedDone = true;
                         break;
                     }
@@ -2744,6 +2751,20 @@ public sealed class CopyEngine
                 yield return child;
                 stack.Push(child);
             }
+        }
+    }
+
+    /// <summary>Obliga a escribir a disco lo que el archivo tenga pendiente (FlushFileBuffers). Best effort.</summary>
+    private static void FlushFileToDisk(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            file.Flush(true);
+        }
+        catch
+        {
+            // Si no se puede (archivo bloqueado de solo lectura, por ejemplo), la verificación ya se hizo.
         }
     }
 

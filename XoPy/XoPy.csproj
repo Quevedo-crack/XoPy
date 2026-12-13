@@ -27,6 +27,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Solo el proyecto de pruebas unitarias ve los tipos internos (Ipc, Program.QuoteWindowsArgument…).
+         No cambia nada del ejecutable. -->
+    <InternalsVisibleTo Include="XoPy.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Rutas de más de 260 caracteres: en TeraCopy es una de las causas reales de «Error».
          .NET ya las soporta en Windows 10+; se declara explícitamente para el runtime.
          Los RuntimeHostConfigurationOption van en un ItemGroup, no en PropertyGroup. -->

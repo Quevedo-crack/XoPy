@@ -188,6 +188,23 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   vez** tras instalar; no hace falta reiniciar el equipo.
 - **El instalador y el desinstalador preguntan antes de cerrar XoPy** si está abierto, en vez de
   matarlo sin avisar. Si dices que no, la instalación o desinstalación se cancela.
+- **Solo la copia de XoPy habla por la tubería.** La instancia en segundo plano comprueba que el proceso
+  que le escribe sea el mismo `XoPy.exe` que ella; cualquier otro programa del mismo usuario recibe un no.
+- **Un rechazo nunca pide UAC.** Si la instancia en segundo plano no acepta una orden (borrar, script,
+  capturas), XoPy lo dice en un aviso y no abre el aviso de administrador, así que no hay forma de
+  ejecutar esas órdenes elevadas desde un proceso sin privilegios.
+- **La ventana aparte también revisa sus argumentos** (no reenvía `--install-hooks`, `--self-test-*`
+  ni `--screenshot`), porque se abre con un proceso hijo elevado.
+- **Las herramientas del sistema se lanzan por ruta completa**: `robocopy`, `powershell`, `cmd`,
+  `shutdown`, `schtasks` y `explorer` (desde `C:\Windows`), nunca por el PATH ni desde la carpeta de la app.
+- **El script al terminar recibe sus argumentos escapados** (una carpeta que acaba en `\` ya no rompe la
+  comilla de cierre).
+- **Mover archivos grandes:** antes de borrar el original, el destino se vacía a disco (no solo a la caché),
+  para que un corte de luz no deje la copia a medias.
+- **El instalador cierra XoPy pidiendo el cierre normal** (guarda ajustes e historial y deja las copias para
+  reanudar) y solo lo fuerza si no sale en 10 segundos.
+- **Pruebas unitarias** (`XoPy.Tests`, xUnit) para el escapado de argumentos, el filtro de la tubería y el
+  fallo «Omitir tras error». Se ejecutan en CI antes de publicar.
 - **Ajustes e historial guardados de forma atómica:** se escriben en un temporal y luego se cambian,
   así un corte de luz no deja el archivo a medias.
 - **Seguridad: el comando «al terminar» ya no llega por la tubería.** Un proceso del mismo usuario que no está elevado ya no puede cambiar el script que la instancia elevada ejecuta al terminar una copia. Ese script solo se fija desde la línea de comandos propia o desde los ajustes.

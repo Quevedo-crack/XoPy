@@ -315,21 +315,42 @@ end;
 // Pregunta antes de cerrar XoPy si está abierto. Antes se mataba sin avisar, aunque hubiera
 // una copia en curso. Si el usuario dice que no, la instalación o desinstalación se cancela.
 // Las copias interrumpidas se reanudan después desde su último trozo.
-function StopXoPyAsking(Question: String): Boolean;
+function XoPyEnEjecucion(): Boolean;
 var
   Code: Integer;
 begin
-  Result := True;
   Code := 1;
-  // Primero se ejecuta; luego se mira el código (find devuelve 0 solo si XoPy aparece).
+  // find devuelve 0 solo si XoPy aparece en la lista de procesos.
   Exec(ExpandConstant('{sys}\cmd.exe'),
        '/c tasklist /FI "IMAGENAME eq XoPy.exe" /NH | find /I "XoPy.exe" >nul', '', SW_HIDE,
        ewWaitUntilTerminated, Code);
-  if Code = 0 then
+  Result := (Code = 0);
+end;
+
+// Pregunta antes de cerrar XoPy si está abierto. Si el usuario dice que no, se cancela.
+// Primero se pide el cierre NORMAL (WM_CLOSE): XoPy guarda ajustes e historial y deja las
+// copias en curso para reanudarlas. Solo si no sale en 10 segundos se fuerza.
+function StopXoPyAsking(Question: String): Boolean;
+var
+  Code: Integer;
+  I: Integer;
+begin
+  Result := True;
+  if XoPyEnEjecucion() then
   begin
     if MsgBox(Question, mbConfirmation, MB_YESNO) = IDYES then
-      Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
-           ewWaitUntilTerminated, Code)
+    begin
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe', '', SW_HIDE,
+           ewWaitUntilTerminated, Code);
+      for I := 1 to 20 do
+      begin
+        if not XoPyEnEjecucion() then break;
+        Sleep(500);
+      end;
+      if XoPyEnEjecucion() then
+        Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
+             ewWaitUntilTerminated, Code);
+    end
     else
       Result := False;
   end;

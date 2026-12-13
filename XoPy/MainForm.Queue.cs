@@ -3736,7 +3736,7 @@ public sealed partial class MainForm
         try
         {
             if (Directory.Exists(path))
-                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + path + "\"") { UseShellExecute = true });
         }
         catch { }
     }
@@ -5870,7 +5870,8 @@ public sealed partial class MainForm
 
         if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
-            try { Process.Start(new ProcessStartInfo("shutdown", "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            // Ruta completa: sin ella, un «shutdown» de otra carpeta del PATH se ejecutaría con privilegios.
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
         }
 
         // En modo captura el cierre lo controla CaptureScreenshot, justo después del PNG.
@@ -7936,7 +7937,10 @@ public sealed partial class MainForm
         }
         try
         {
-            var arguments = $"\"{_lastDestination}\" {failed} \"{_lastOperation}\"";
+            // Argumentos escapados como CommandLineToArgvW: una carpeta que acaba en \ (D:\Datos\) rompía
+            // la comilla de cierre y el script recibía una ruta cortada.
+            var arguments = string.Join(" ", new[] { _lastDestination ?? string.Empty, failed.ToString(), _lastOperation.ToString() }
+                .Select(Program.QuoteWindowsArgument));
             ProcessStartInfo info;
             if (script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
                 info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
