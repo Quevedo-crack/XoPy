@@ -517,6 +517,26 @@ jobs:
           $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
           if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
 
+      # Continuación (capturas 110–113): subir un archivo sobre «(continuación)» plegada lo deja justo
+      # encima de ese tramo; «Cancelar» en el aviso de espacio no vuelve a preguntar solo; y el destino
+      # de 20.000 archivos profundos se resuelve en tiempo acotado.
+      - name: Probar reordenación sobre continuación, cancelar espacio y destino
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:TEMP 'xopy-continuacion.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-continuacion', $report) -PassThru
+          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de continuación no terminó' }
+          if (-not (Test-Path $report)) { throw 'La prueba de continuación no dejó informe' }
+          $lines = Get-Content $report
+          $lines | ForEach-Object { Write-Host $_ }
+          Write-Host ("::notice title=Continuación::" + (($lines -join ' | ') -replace '%','%25'))
+          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Continuación::" + ($_ -replace '%','%25')) }
+          if ($process.ExitCode -ne 0) { throw "La prueba de continuación falló: $($lines -join ' | ')" }
+
       # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
       # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
       - name: Probar cancelación en los tres motores

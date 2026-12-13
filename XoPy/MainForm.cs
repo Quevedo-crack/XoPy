@@ -8914,6 +8914,16 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Prueba de la 2.8.8.x: reordenar sobre «(continuación)», Cancelar por espacio y destino en tiempo acotado.
+        if (_startupRequest.SelfTestContinuacion)
+        {
+            var reportPath = _startupRequest.ScreenshotPath
+                ?? Path.Combine(Path.GetTempPath(), "continuacion.txt");
+            var continuacionOk = RunContinuacionSelfTest(reportPath);
+            Environment.Exit(continuacionOk ? 0 : 1);
+            return;
+        }
+
         // Prueba de cola viva: un archivo añadido al principio de una lista que copia se copia
         // en cuanto hay hueco, no al terminar la tanda.
         if (_startupRequest.SelfTestQueueOrder)
