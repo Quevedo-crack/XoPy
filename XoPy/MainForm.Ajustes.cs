@@ -2774,6 +2774,11 @@ public sealed partial class MainForm
             Pump(300);
             var antes = Limites();
             BotonMaximizar();
+            var visibleTrasMaximizar = Visible;
+            // Si la ventana quedó oculta (no es el caso del usuario, que la ve), la medida sale vacía.
+            // Se deja constancia y se muestra para medir el contenido real.
+            if (!Visible) { Show(); Pump(300); }
+            report.Add($"visible_tras_maximizar={visibleTrasMaximizar},visible_al_medir={Visible}");
             report.Add($"maximizar_diag=visible:{Visible},estado:{WindowState},hijos:{Controls.Count},hijos_visibles:{Controls.Cast<Control>().Count(c => c.Visible)},tabla:{(Controls.Count > 0 ? Controls[0].GetType().Name + ":" + Controls[0].Visible + ":" + Controls[0].Bounds : "-")}");
             var inferior = InferiorVisible(this, 0);
             var despues = Limites();
