@@ -58,58 +58,62 @@ public sealed partial class MainForm
                 hijos.Add(archivo);
                 lista.Items.Add(archivo);
             }
+            var medio = new TransferItem
+            {
+                Kind = ItemKind.File, Name = "medio.bin", RelativePath = "medio.bin",
+                SourcePath = "C:\\prueba\\medio.bin", SizeBytes = 1024, Depth = 0
+            };
             var suelto = new TransferItem
             {
-                Kind = ItemKind.File,
-                Name = "suelto.bin",
-                RelativePath = "suelto.bin",
-                SourcePath = "C:\\prueba\\suelto.bin",
-                SizeBytes = 1024,
-                Depth = 0
+                Kind = ItemKind.File, Name = "suelto.bin", RelativePath = "suelto.bin",
+                SourcePath = "C:\\prueba\\suelto.bin", SizeBytes = 1024, Depth = 0
             };
+            lista.Items.Add(medio);
             lista.Items.Add(suelto);
 
-            // Orden visual: f0..f4, suelto, f5..f9. Así la carpeta tiene DOS tramos y el segundo
-            // («(continuación)») queda detrás del archivo suelto.
+            // Orden visual: carpeta(f0..f4) | medio | carpeta(f5..f9) | suelto. El archivo «medio» separa
+            // los dos tramos de la carpeta; el segundo («(continuación)») queda plegado. Subir «suelto»
+            // sobre ese tramo plegado debe dejarlo justo ENCIMA de él (entre «medio» y f5), no encima de f0.
             lista.VisualOrder.Clear();
+            lista.VisualOrder.Add(carpeta.Id);
             lista.VisualOrder.AddRange(hijos.Take(5).Select(i => i.Id));
-            lista.VisualOrder.Add(suelto.Id);
+            lista.VisualOrder.Add(medio.Id);
             lista.VisualOrder.AddRange(hijos.Skip(5).Select(i => i.Id));
-            lista.VisualOrder.Insert(0, carpeta.Id);
+            lista.VisualOrder.Add(suelto.Id);
 
             RebuildRows();
             _blockState[BlockKey(carpeta, 0)] = true;
             _blockState[BlockKey(carpeta, 1)] = false; // el segundo tramo, plegado
             RebuildRows();
 
-            // Subir el suelto una fila: debe quedar justo ANTES de f4 → tras f3. Con el tramo plegado
-            // detrás, nunca debe colarse encima de la carpeta original (f0).
+            // Subir «suelto» sobre el tramo plegado: debe quedar justo antes de f5 (encima de la cabecera
+            // «(continuación)»), es decir, detrás de «medio». Antes se anclaba a f0 y saltaba encima de la carpeta.
             var movido = MoveBlock(suelto, -1);
             RebuildRows();
             var pos = new Dictionary<Guid, int>();
             for (var i = 0; i < _visualOrder.Count; i++) pos[_visualOrder[i]] = i;
             Check(movido, "el archivo no se movió al subir");
-            Check(pos[suelto.Id] == pos[hijos[4].Id] + 1,
-                "subir sobre «(continuación)» no dejó el archivo justo después del tramo de arriba");
+            Check(pos[suelto.Id] == pos[hijos[5].Id] - 1,
+                "subir sobre «(continuación)» no dejó el archivo justo encima del tramo plegado");
+            Check(pos[suelto.Id] > pos[medio.Id], "el archivo se colocó por encima de «medio» (saltó de sitio)");
             Check(pos[suelto.Id] > pos[hijos[0].Id], "el archivo se colocó encima de la carpeta original");
 
             var plan = BuildRowPlan();
             var cabecera = plan.FindIndex(row => row.Header && row.Key == BlockKey(carpeta, 1));
             report.Add("tramo2_visible=" + (cabecera >= 0));
-            if (cabecera > 0)
-            {
-                Check(plan[cabecera - 1].Item.Id == suelto.Id,
-                    "la fila anterior a «(continuación)» no es el archivo movido");
-            }
+            Check(cabecera > 0 && plan[cabecera - 1].Item.Id == suelto.Id,
+                "la fila anterior a «(continuación)» no es el archivo movido");
 
             // ── (2) «Cancelar» en el aviso de espacio ──
             var prompts = _freeSpacePromptCount;
             _freeSpaceDecisionForTest = (root, needed, available) => 2;
             _freeSpaceAvailableForTest = 0;
+            // Una unidad que EXISTE en el runner (si no, XoPy copia sin preguntar y la prueba no dice nada).
+            var unidad = Path.GetPathRoot(Path.GetTempPath()) ?? "C:\\";
             bool cabe;
             try
             {
-                cabe = ConfirmFreeSpace("E:\\", 1024, lista, out _, out _);
+                cabe = ConfirmFreeSpace(unidad, 1024, lista, out _, out _);
             }
             finally
             {
