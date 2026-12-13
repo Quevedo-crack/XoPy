@@ -7939,7 +7939,7 @@ public sealed partial class MainForm
         {
             // Argumentos escapados como CommandLineToArgvW: una carpeta que acaba en \ (D:\Datos\) rompía
             // la comilla de cierre y el script recibía una ruta cortada.
-            var arguments = string.Join(" ", new[] { _lastDestination ?? string.Empty, failed.ToString(), _lastOperation ?? string.Empty }
+            var arguments = string.Join(" ", new[] { _lastDestination ?? string.Empty, failed.ToString(), _lastOperation.ToString() }
                 .Select(Program.QuoteWindowsArgument));
             ProcessStartInfo info;
             if (script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
