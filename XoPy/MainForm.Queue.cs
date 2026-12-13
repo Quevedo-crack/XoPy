@@ -4293,20 +4293,25 @@ public sealed partial class MainForm
         var skippedAlreadyThere = 0;
         var effective = new List<TransferItem>(leaves.Count);
         var yaCopiados = leaves.Where(leaf => leaf.State == ItemState.Completed).ToList();
+        // Listas pequeñas: en línea (la preparación sigue siendo síncrona, como siempre). Solo las grandes
+        // pasan al hilo de trabajo, para no congelar la ventana.
+        static Dictionary<TransferItem, (bool origen, bool enDestino)> ComprobarCopiados(List<TransferItem> items, string destino)
+        {
+            var resultado = new Dictionary<TransferItem, (bool origen, bool enDestino)>(items.Count);
+            foreach (var leaf in items)
+            {
+                var origen = File.Exists(leaf.SourcePath) || Directory.Exists(leaf.SourcePath);
+                var esperado = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destino : leaf.DestinationRoot, leaf.RelativePath);
+                var enDestino = origen && string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase) && File.Exists(esperado);
+                resultado[leaf] = (origen, enDestino);
+            }
+            return resultado;
+        }
         var comprobados = yaCopiados.Count == 0
             ? new Dictionary<TransferItem, (bool origen, bool enDestino)>()
-            : await Task.Run(() =>
-            {
-                var resultado = new Dictionary<TransferItem, (bool origen, bool enDestino)>(yaCopiados.Count);
-                foreach (var leaf in yaCopiados)
-                {
-                    var origen = File.Exists(leaf.SourcePath) || Directory.Exists(leaf.SourcePath);
-                    var esperado = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destination : leaf.DestinationRoot, leaf.RelativePath);
-                    var enDestino = origen && string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase) && File.Exists(esperado);
-                    resultado[leaf] = (origen, enDestino);
-                }
-                return resultado;
-            });
+            : yaCopiados.Count < 2000
+                ? ComprobarCopiados(yaCopiados, destination)
+                : await Task.Run(() => ComprobarCopiados(yaCopiados, destination));
         foreach (var leaf in leaves)
         {
             if (leaf.State == ItemState.Completed)
