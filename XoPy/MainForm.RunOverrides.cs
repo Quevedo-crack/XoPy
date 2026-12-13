@@ -1,7 +1,7 @@
 namespace XoPy;
 
 /// <summary>
-/// Ajustes que llegan por la línea de comandos (--overwrite, --to2, --script…) o por la tubería.
+/// Ajustes que llegan por la línea de comandos (--overwrite, --to2…) o por la tubería.
 /// Valen SOLO para la copia que los pide: el archivo settings.json no cambia. Se guardan los valores
 /// permanentes antes de tocarlos y se devuelven en cuanto la copia ha recogido sus opciones.
 /// </summary>
@@ -19,9 +19,6 @@ public sealed partial class MainForm
 
     private RunOverrideSnapshot? _runOverridePending;
 
-    /// <summary>Script al terminar que pidió la línea de comandos para esta ejecución (no se guarda).</summary>
-    private string? _runCompletionScript;
-
     /// <summary>
     /// Checksums y algoritmo EFECTIVOS de la copia en curso, fijados al empezarla: el archivo de
     /// checksums se escribe al terminar, cuando ya se han devuelto los ajustes permanentes.
@@ -37,13 +34,11 @@ public sealed partial class MainForm
         || !request.ResumePartials
         || request.WriteChecksumFile
         || request.SecureDeletePasses is not null
-        || request.ExtraDestinations.Count > 0
-        || !string.IsNullOrWhiteSpace(request.CompletionScript);
+        || request.ExtraDestinations.Count > 0;
 
     /// <summary>
     /// Guarda los valores permanentes ANTES de aplicar los de la petición. Solo se guarda la primera
     /// vez: si ya hay una ejecución pendiente, sus valores originales son los buenos.
-    /// El script al terminar solo se acepta de la línea de comandos propia, nunca de la tubería.
     /// </summary>
     private void BeginRunOverrides(StartupRequest request, bool fromPipe)
     {
@@ -57,8 +52,6 @@ public sealed partial class MainForm
             _settings.WriteChecksumFile,
             _settings.SecureDeletePasses,
             new List<string>(_settings.ExtraDestinations));
-        if (!fromPipe && !string.IsNullOrWhiteSpace(request.CompletionScript))
-            _runCompletionScript = request.CompletionScript;
     }
 
     /// <summary>

@@ -5805,7 +5805,7 @@ public sealed partial class MainForm
 
         if (_settings.PlaySoundWhenDone) PlayFinishSound(failed > 0);
 
-        if (failed == 0 && cancelled == 0) RunCompletionTask(failed);
+        if (failed == 0 && cancelled == 0) RunCompletionTask();
 
         if ((ranOperation == OperationType.Move || movedAny) && failed == 0)
         {
@@ -7866,13 +7866,12 @@ public sealed partial class MainForm
 
     private static string Html(string value) => System.Net.WebUtility.HtmlEncode(value);
 
-    private void RunCompletionTask(int failed)
+    private void RunCompletionTask()
     {
         WriteChecksumManifest();
         // Lo fijado para esta copia (ver MainForm.RunOverrides) ya no hace falta.
         _runChecksums = null;
         _runChecksumAlgorithm = null;
-        RunCompletionScript(failed);
     }
 
     private void WriteChecksumManifest()
@@ -7917,44 +7916,6 @@ public sealed partial class MainForm
         catch (Exception ex)
         {
             FileLog.Write("No se pudo crear el archivo de checksums: " + ex.Message);
-        }
-    }
-
-    private void RunCompletionScript(int failed)
-    {
-        // El script de la línea de comandos vale solo para su ejecución (ver MainForm.RunOverrides).
-        var script = _runCompletionScript ?? _settings.CompletionScript;
-        _runCompletionScript = null;
-        if (string.IsNullOrWhiteSpace(script) || !File.Exists(script)) return;
-        // NO SE EJECUTA CON PRIVILEGIOS DE ADMINISTRADOR. XoPy suele estar elevado: un script lanzado
-        // desde aquí heredaría ese poder y podría cambiar cualquier cosa del equipo. Se avisa en vez
-        // de ejecutarlo en silencio.
-        if (Ipc.IsElevated())
-        {
-            FileLog.Write("Script al terminar NO ejecutado: XoPy tiene privilegios de administrador (" + script + ")");
-            SetStatus("El script al terminar no se ejecuta porque XoPy tiene privilegios de administrador.");
-            return;
-        }
-        try
-        {
-            // Argumentos escapados como CommandLineToArgvW: una carpeta que acaba en \ (D:\Datos\) rompía
-            // la comilla de cierre y el script recibía una ruta cortada.
-            var arguments = string.Join(" ", new[] { _lastDestination ?? string.Empty, failed.ToString(), _lastOperation.ToString() }
-                .Select(Program.QuoteWindowsArgument));
-            ProcessStartInfo info;
-            if (script.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}");
-            else if (script.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || script.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
-                info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\" {arguments}\"");
-            else
-                info = new ProcessStartInfo(script, arguments);
-            info.UseShellExecute = true;
-            Process.Start(info);
-            FileLog.Write("Script al finalizar lanzado: " + script);
-        }
-        catch (Exception ex)
-        {
-            FileLog.Write("No se pudo lanzar el script al finalizar: " + ex.Message);
         }
     }
 

@@ -172,7 +172,6 @@ public sealed class SettingsStore
         settings.SpeedLimitMiB = Math.Clamp(settings.SpeedLimitMiB, 0, 100000);
         settings.RetryCount = Math.Clamp(settings.RetryCount, 0, 20);
         settings.SecureDeletePasses = Math.Clamp(settings.SecureDeletePasses, 0, 7);
-        settings.CompletionScript ??= string.Empty;
         if (migrated) Save(settings);
         return settings;
     }

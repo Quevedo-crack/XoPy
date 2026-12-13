@@ -321,34 +321,6 @@ public sealed partial class MainForm
         AddRow(grid, "Pasadas de borrado seguro:", _optSecurePasses, 32,
             "0 borra de forma normal. Con 1 o 3 se sobrescribe el contenido antes de borrarlo (no vale en red).");
 
-        var scriptPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = _palette.Surface,
-            Margin = new Padding(0)
-        };
-        scriptPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        scriptPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
-        _optScript = new TextBox
-        {
-            Text = _settings.CompletionScript,
-            Dock = DockStyle.Fill,
-            BackColor = _palette.SurfaceAlt,
-            ForeColor = _palette.Text,
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9f),
-            Margin = new Padding(0, 0, 8, 0)
-        };
-        var pickScript = Ui.ToolButton("Examinar…", Icons.Folder, _palette);
-        Ui.Fit(pickScript, 96, 28);
-        pickScript.Click += (_, _) => PickCompletionScript();
-        scriptPanel.Controls.Add(_optScript, 0, 0);
-        scriptPanel.Controls.Add(pickScript, 1, 0);
-        AddRow(grid, "Script al finalizar:", scriptPanel, 32,
-            "Recibe la carpeta de destino, los errores y la operación. Admite .ps1, .bat, .cmd o .exe.");
-
         var extraPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -426,7 +398,6 @@ public sealed partial class MainForm
         _optResume.CheckedChanged += (_, _) => SaveQuickOptions();
         _optChecksums.CheckedChanged += (_, _) => SaveQuickOptions();
         _optSecurePasses.ValueChanged += (_, _) => SaveQuickOptions();
-        _optScript.Leave += (_, _) => SaveQuickOptions();
         _optShowHashes.CheckedChanged += (_, _) =>
         {
             _settings.ShowHashes = _optShowHashes.Checked;
@@ -436,18 +407,6 @@ public sealed partial class MainForm
 
         RefreshExtraDestinations();
         return scroll;
-    }
-
-    private void PickCompletionScript()
-    {
-        using var dialog = new OpenFileDialog
-        {
-            Title = "Script al finalizar",
-            Filter = "Scripts|*.ps1;*.bat;*.cmd;*.exe|Todos los archivos (*.*)|*.*"
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        _optScript.Text = dialog.FileName;
-        SaveQuickOptions();
     }
 
     private void AddExtraDestination()
@@ -574,7 +533,6 @@ public sealed partial class MainForm
         _settings.ResumePartials = _optResume.Checked;
         _settings.WriteChecksumFile = _optChecksums.Checked;
         _settings.SecureDeletePasses = (int)_optSecurePasses.Value;
-        _settings.CompletionScript = _optScript.Text.Trim();
         _store.Save(_settings);
 
         _verifyCheck.Checked = _settings.VerifyAfterCopy;
