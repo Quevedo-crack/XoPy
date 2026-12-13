@@ -227,6 +227,39 @@ internal static class Program
         return false;
     }
 
+    /// <summary>
+    /// Entrecomilla un argumento con la regla de CommandLineToArgvW: las barras que preceden a una comilla
+    /// (y las del final, antes de la comilla de cierre) se duplican. Antes, una ruta como «D:\Carpeta\»
+    /// escapaba la comilla de cierre y el argumento se pegaba al siguiente.
+    /// </summary>
+    internal static string QuoteWindowsArgument(string arg)
+    {
+        var text = arg ?? string.Empty;
+        var sb = new System.Text.StringBuilder("\"");
+        for (var i = 0; i < text.Length; i++)
+        {
+            var backslashes = 0;
+            while (i < text.Length && text[i] == '\\') { backslashes++; i++; }
+            if (i == text.Length)
+            {
+                sb.Append('\\', backslashes * 2);
+                break;
+            }
+            if (text[i] == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+            }
+            else
+            {
+                sb.Append('\\', backslashes);
+                sb.Append(text[i]);
+            }
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
     /// <summary>Último recurso (sin tarea programada): arranca XoPy elevado, con la confirmación de UAC.</summary>
     private static void LaunchElevatedFallback(string[] args)
     {
@@ -236,7 +269,7 @@ internal static class Program
             {
                 UseShellExecute = true,
                 Verb = "runas",
-                Arguments = string.Join(" ", args.Select(arg => "\"" + arg.Replace("\"", string.Empty) + "\"")),
+                Arguments = string.Join(" ", args.Select(QuoteWindowsArgument)),
             };
             System.Diagnostics.Process.Start(info);
         }

@@ -39,6 +39,7 @@ internal static class CopyEngineSelfTest
             AliasSameFile(root, Check);
             SameTarget(root, CopyEngineKind.Native, Check);
             SameTarget(root, CopyEngineKind.Managed, Check);
+            QuotedArguments(Check);
         }
         catch (Exception ex)
         {
@@ -201,6 +202,22 @@ internal static class CopyEngineSelfTest
         var h = File.Exists(final) ? Hash(final) : string.Empty;
         check("mismo_destino_" + kind, started && (h == hashA || h == hashB),
             "el archivo final no es igual a ninguno de los dos orígenes (mezcla)");
+    }
+
+    /// <summary>
+    /// Argumentos al elevar XoPy: una ruta que termina en barra («D:\Carpeta\») debe llegar entera,
+    /// sin que su comilla de cierre se escape y se pegue al argumento siguiente.
+    /// </summary>
+    private static void QuotedArguments(Action<string, bool, string> check)
+    {
+        // Ruta con barra final: las barras finales se duplican para que la comilla de cierre no se escape.
+        var conBarra = Program.QuoteWindowsArgument(@"D:\Carpeta\") == "\"" + @"D:\Carpeta\\" + "\"";
+        // Ruta con espacios: va entre comillas sin tocar nada más.
+        var conEspacio = Program.QuoteWindowsArgument(@"D:\Mis cosas") == "\"" + @"D:\Mis cosas" + "\"";
+        // Comilla interna: se escapa con una barra.
+        var conComilla = Program.QuoteWindowsArgument("x\"y") == "\"x" + "\\" + "\"y\"";
+        check("argumentos_elevar", conBarra && conEspacio && conComilla,
+            "el escapado de rutas con barra final, espacios o comillas no coincide");
     }
 
     // ---------------------------------------------------------------- ayudas
