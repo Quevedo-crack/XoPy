@@ -3709,7 +3709,10 @@ public sealed partial class MainForm
         Directory.CreateDirectory(origenDos);
         for (var i = 1; i <= 3; i++)
             File.WriteAllBytes(Path.Combine(origenDos, $"dos{i}.bin"), new byte[32 * 1024]);
-        var destinoDos = Path.Combine(raiz, "destino2");
+        // Carpeta NUEVA: «destino2» ya tiene archivos de las fases anteriores y el recuento de abajo
+        // contaba todo lo que había ahí, no lo copiado desde origen2 (salía 1503 en vez de 3).
+        var destinoDos = Path.Combine(raiz, "destino-atras");
+        Directory.CreateDirectory(destinoDos);
         _settings.Destination = destinoDos;
         _destination.Text = destinoDos;
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenDos), askDestination: false));
@@ -3801,10 +3804,15 @@ public sealed partial class MainForm
         // ══════════ nº 3: CERRAR VARIAS LISTAS DE UNA VEZ ══════════
         // En TRABAJOS solo se podía cerrar una lista cada vez. Ahora se marcan como en el
         // Explorador (Ctrl, Mayús, Ctrl+A) y se cierran todas juntas.
+        // Listas NUEVAS y sin copiar: las de la prueba anterior ya se han archivado al terminar de copiar
+        // (no están en TRABAJOS), así que no se pueden contar como «abiertas».
+        AddNewList(Path.Combine(raiz, "cerrar-uno"));
+        var cerrarUno = _activeList!;
+        AddNewList(Path.Combine(raiz, "cerrar-dos"));
+        var cerrarDos = _activeList!;
+        Pump(120);
         var antesDeCerrar = _lists.Count;
-        var aCerrar = new List<TransferList>();
-        if (listaDos is not null) aCerrar.Add(listaDos);
-        if (listaTres is not null) aCerrar.Add(listaTres);
+        var aCerrar = new List<TransferList> { cerrarUno, cerrarDos };
         report.Add("cerrar_estado=" + string.Join(";", aCerrar.Select(l => $"{l.DisplayName}:copiando={IsListCopying(l)},pausa={IsListRunning(l)},en_lista={_lists.Contains(l)}")));
         var cerradas = DeleteLists(aCerrar, ask: false);
         Pump(200);
@@ -3813,7 +3821,7 @@ public sealed partial class MainForm
             $"cerrar varias listas a la vez solo cerró {cerradas} de {aCerrar.Count}");
         Check(_lists.Count == antesDeCerrar - aCerrar.Count,
             $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
-        Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
+        Check(_lists.All(lista => !ReferenceEquals(lista, cerrarUno) && !ReferenceEquals(lista, cerrarDos)),
             "una de las listas cerradas sigue en TRABAJOS");
     }
 
