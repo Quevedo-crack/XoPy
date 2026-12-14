@@ -792,6 +792,27 @@ public sealed partial class MainForm
     /// Los dos cuadros que maneja su propio temporizador («Hay otra copia», «¿A qué lista») se respetan.
     /// Cada cierre queda anotado en el informe como «modal_inesperado».
     /// </summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowExStatic(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
+
+    /// <summary>Texto del mensaje de un cuadro del sistema (su primer control «Static»), para el informe.</summary>
+    private static string TextoDeCuadro(IntPtr ventana)
+    {
+        try
+        {
+            var estatico = FindWindowExStatic(ventana, IntPtr.Zero, "Static", null);
+            if (estatico == IntPtr.Zero) return "(sin texto)";
+            var texto = new System.Text.StringBuilder(512);
+            GetWindowTextW(estatico, texto, texto.Capacity);
+            var resultado = texto.ToString().Replace('\r', ' ').Replace('\n', ' ');
+            return resultado.Length > 200 ? resultado[..200] : resultado;
+        }
+        catch { return "(no se pudo leer)"; }
+    }
+
     private void CerrarModalesInesperados(List<string> report)
     {
         try
@@ -815,7 +836,7 @@ public sealed partial class MainForm
                     GetWindowThreadProcessId(ventana, pidBuffer);
                     var pid = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(pidBuffer);
                     if (pid != (uint)Environment.ProcessId) continue;
-                    report.Add("modal_inesperado=cuadro del sistema");
+                    report.Add("modal_inesperado=cuadro del sistema: " + TextoDeCuadro(ventana));
                     PostMessageW(ventana, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
                 }
             }
