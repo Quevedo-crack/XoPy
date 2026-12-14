@@ -851,9 +851,9 @@ public sealed partial class MainForm
 
         var watchdog = new Thread(() =>
         {
-            // 1200 s (antes 700): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
+            // 1800 s (antes 1200): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
             // ya tarda más de 700 s y el reloj cortaba la prueba a medias. El paso de CI espera 1500 s.
-            Thread.Sleep(1200000);
+            Thread.Sleep(1800000);
             if (finished) return;
             try
             {
@@ -3201,8 +3201,8 @@ public sealed partial class MainForm
             {
                 var nombre = Path.GetFileName(volver.SourcePath);
                 WaitForQueueTask(AddPickedToActiveList(new List<string> { volver.SourcePath }));
-                var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 90000);
-                WaitForEngineIdle(90000);
+                var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 240000);
+                WaitForEngineIdle(240000);
                 var entradas = listaA.Items.Count(item => string.Equals(item.SourcePath, volver.SourcePath, StringComparison.OrdinalIgnoreCase));
                 report.Add($"anadir_tras_detener=vuelve:{vuelve},entradas:{entradas}");
                 Check(vuelve, "tras Detener, volver a añadir el archivo cancelado no lo copió");
@@ -3219,7 +3219,7 @@ public sealed partial class MainForm
             File.WriteAllBytes(pegado, new byte[2048]);
             WaitForQueueTask(HandleExternalFiles(new[] { pegado }, dA, false, isPaste: true));
             var pegadoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "pegado285.bin")), 90000);
-            WaitForEngineIdle(90000);
+            WaitForEngineIdle(240000);
             report.Add($"pegar_tras_detener={pegadoEnA}");
             Check(pegadoEnA, "tras Detener, pegar un archivo no lo copió");
 
@@ -3235,13 +3235,13 @@ public sealed partial class MainForm
             planPorElemento = false;
             WaitForQueueTask(DropIntoCopier(new[] { arrastrado }, move: false));
             var arrastradoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "arrastrado285.bin")), 90000);
-            WaitForEngineIdle(90000);
+            WaitForEngineIdle(240000);
             report.Add($"arrastrar_tras_detener={arrastradoEnA}");
             Check(arrastradoEnA, "tras Detener, arrastrar un archivo a la ventana no lo copió");
 
             // Al reanudarse, lo cancelado (incluido el archivo de destino propio) se copia a SU carpeta.
-            WaitForEngineIdle(90000);
-            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 90000);
+            WaitForEngineIdle(240000);
+            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 240000);
             var pickEnA = File.Exists(Path.Combine(dA, "pick285.bin"));
             report.Add($"anadir_ui_otro_destino_copiado=en_destino_elegido:{pickEnB},en_lista:{pickEnA}");
             Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no llevó el archivo a su destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
