@@ -19,6 +19,32 @@ public sealed partial class MainForm
 
     private RunOverrideSnapshot? _runOverridePending;
 
+    /// <summary>Ajustes de una sola ejecución pendientes de una lista que todavía no ha arrancado.</summary>
+    private readonly Dictionary<Guid, StartupRequest> _overridesPorLista = new();
+
+    /// <summary>
+    /// Pone en _settings los ajustes de una sola ejecución de la petición (los mismos que aplica el
+    /// manejador de la tubería). Lo usa la lista que los recibió, al arrancar su copia.
+    /// </summary>
+    private void AplicarAjustesPendientes(StartupRequest request)
+    {
+        if (request.Conflict is not null) _settings.Conflict = request.Conflict.Value;
+        if (request.VerifyAlgorithm is not null) _settings.Verify = request.VerifyAlgorithm.Value;
+        if (request.VerifyAfterCopy) _settings.VerifyAfterCopy = true;
+        if (request.CopyLockedFiles) _settings.CopyLockedFiles = true;
+        if (!request.ResumePartials) _settings.ResumePartials = false;
+        if (request.Engine is not null) _engineOverride = request.Engine.Value;
+        if (request.WriteChecksumFile)
+        {
+            _settings.WriteChecksumFile = true;
+            if (_settings.Verify == VerifyAlgorithm.None) _settings.Verify = VerifyAlgorithm.Sha256;
+        }
+        if (request.SecureDeletePasses is not null) _settings.SecureDeletePasses = Math.Clamp(request.SecureDeletePasses.Value, 0, 7);
+        foreach (var extra in request.ExtraDestinations.Where(Directory.Exists))
+            if (!_settings.ExtraDestinations.Contains(extra, StringComparer.OrdinalIgnoreCase))
+                _settings.ExtraDestinations.Add(extra);
+    }
+
     /// <summary>
     /// Checksums y algoritmo EFECTIVOS de la copia en curso, fijados al empezarla: el archivo de
     /// checksums se escribe al terminar, cuando ya se han devuelto los ajustes permanentes.

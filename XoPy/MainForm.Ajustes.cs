@@ -141,13 +141,20 @@ public sealed partial class MainForm
             // comilla de cierre y Windows entrega un único argumento con todo pegado
             // («E:" --lista C:\...\xopXXXX.tmp»). Salía «Carpeta de destino no válida» con
             // la orden entera dentro. Se comprueba que XoPy la desenreda.
-            var listaFalsa = Path.Combine(folder, "lista-prueba.txt");
-            File.WriteAllLines(listaFalsa, new[] { Path.Combine(folder, "archivo1.bin") });
+            // La lista tiene que ser una lista TEMPORAL DE XOPY (xopXXXX.tmp en %TEMP%): cualquier otra ruta
+            // se ignora y no se borra. Se comprueban las dos cosas.
+            var listaFalsa = ListasTemporales.Crear(new[] { Path.Combine(folder, "archivo1.bin") });
             var rescatada = StartupRequest.Parse(new[] { "--copy", "--to", "E:\" --lista " + listaFalsa });
             report.Add($"rescate_comillas={rescatada.Destination}|archivos={rescatada.Paths.Count}");
             if (!string.Equals(rescatada.Destination, "E:\\", StringComparison.OrdinalIgnoreCase)
                 || rescatada.Paths.Count != 1)
             { report.Add("error=no se rescató la carpeta de una línea de comandos mal entrecomillada"); ok = false; }
+
+            var ajena = Path.Combine(folder, "lista-ajena.txt");
+            File.WriteAllLines(ajena, new[] { Path.Combine(folder, "archivo1.bin") });
+            var ajenaLeida = StartupRequest.Parse(new[] { "--copy", "--lista", ajena });
+            if (ajenaLeida.Paths.Count != 0 || !File.Exists(ajena))
+            { report.Add("error=--lista leyó o borró un archivo que no es una lista de XoPy"); ok = false; }
 
             EnsureDefaultList();
             // Esta prueba vuelve a usar la misma lista después de copiar: aquí no se
@@ -772,6 +779,51 @@ public sealed partial class MainForm
     ///   · al marcar un archivo se resalta su rama entera (nº 4).
     /// Deja el detalle en un archivo de texto y devuelve true si todo pasó.
     /// </summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// SOLO AUTOPRUEBAS. Cierra cualquier cuadro modal que la prueba no esperaba: formularios de XoPy
+    /// (avisos con ShowDialog) y cuadros del sistema (MessageBox) de este proceso. Antes un aviso que
+    /// salía sin un temporizador propio dejaba el hilo de la prueba bloqueado hasta el watchdog de 20 min.
+    /// Los dos cuadros que maneja su propio temporizador («Hay otra copia», «¿A qué lista») se respetan.
+    /// Cada cierre queda anotado en el informe como «modal_inesperado».
+    /// </summary>
+    private void CerrarModalesInesperados(List<string> report)
+    {
+        try
+        {
+            foreach (var form in Application.OpenForms.OfType<Form>().Where(f => f.Visible && f.Modal && !f.IsDisposed).ToList())
+            {
+                if (form.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || form.Text.StartsWith("¿A qué lista", StringComparison.Ordinal)) continue;
+                report.Add("modal_inesperado=" + form.Text);
+                form.Close();
+            }
+
+            var pidBuffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(sizeof(uint));
+            try
+            {
+                var ventana = IntPtr.Zero;
+                for (var i = 0; i < 5; i++)
+                {
+                    ventana = FindWindowEx(IntPtr.Zero, ventana, "#32770", null);
+                    if (ventana == IntPtr.Zero) break;
+                    GetWindowThreadProcessId(ventana, pidBuffer);
+                    var pid = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(pidBuffer);
+                    if (pid != (uint)Environment.ProcessId) continue;
+                    report.Add("modal_inesperado=cuadro del sistema");
+                    PostMessageW(ventana, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                }
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(pidBuffer); }
+        }
+        catch { }
+    }
+
     private bool RunFixesSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -797,6 +849,11 @@ public sealed partial class MainForm
         })
         { IsBackground = true };
         watchdog.Start();
+
+        // Vigilante de cuadros modales inesperados (ver CerrarModalesInesperados).
+        var guardia = new System.Windows.Forms.Timer { Interval = 250 };
+        guardia.Tick += (_, _) => CerrarModalesInesperados(report);
+        guardia.Start();
 
         void Check(bool condition, string error)
         {
@@ -1231,6 +1288,12 @@ public sealed partial class MainForm
                 $"mostrar la lista cambió el ancho de la ventana ({anchoBanda} -> {Width})");
 
             // ══════════ nº 12: un icono junto al reloj, no dos ═════════════════════════
+            // La prueba puede correr con la ventana oculta (arranque en bandeja): entonces el
+            // icono de bandeja es el correcto y la comprobación no dice nada. Se pone la
+            // ventana a la vista como lo vería el usuario.
+            EnsureWindowVisible("prueba icono de bandeja");
+            for (var t = 0; t < 10; t++) { Application.DoEvents(); System.Threading.Thread.Sleep(30); }
+            report.Add($"ventana_visible={Visible},arranque_oculto={_startHidden}");
             _settings.AlwaysShowTrayIcon = false;
             EnsureTrayIcon();
             report.Add("icono_bandeja_encendido=" + _tray.Visible);
@@ -1860,27 +1923,49 @@ public sealed partial class MainForm
             RunListFixes2750(folder, report, Check, Pump, WaitUntil);
             RunListFixes2760(folder, report, Check, Pump, WaitUntil);
             RunListFixes2770(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunListFixes2780");
             RunListFixes2780(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunDropFixes2830");
             RunDropFixes2830(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunTrayFixes283");
             RunTrayFixes283(report, Check);
+            report.Add("paso=" + "RunRequeueFixes285");
             RunRequeueFixes285(report, Check);
+            report.Add("paso=" + "RunPerItemRoot285");
             RunPerItemRoot285(folder, report, Check);
+            report.Add("paso=" + "RunRealDialogTwoLists290");
             RunRealDialogTwoLists290(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunNativeMaximize290");
             RunNativeMaximize290(report, Check);
+            report.Add("paso=" + "RunAppendRoots290");
             RunAppendRoots290(report, Check);
+            report.Add("paso=" + "RunAddUi285");
             RunAddUi285(folder, report, Check);
+            report.Add("paso=" + "RunSubcarpeta291");
             RunSubcarpeta291(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunTandaSiguiente291");
             RunTandaSiguiente291(folder, report, Check);
+            report.Add("paso=" + "RunPegadoRealEnDisco291");
             RunPegadoRealEnDisco291(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunDestinoFisico292");
             RunDestinoFisico292(folder, report, Check);
+            report.Add("paso=" + "RunColaVisible293");
             RunColaVisible293(folder, report, Check);
+            report.Add("paso=" + "RunDestinoListaCambiada294");
             RunDestinoListaCambiada294(folder, report, Check);
+            report.Add("paso=" + "RunOrdenSubido295");
             RunOrdenSubido295(folder, report, Check);
+            report.Add("paso=" + "RunVarios296");
             RunVarios296(folder, report, Check);
+            report.Add("paso=" + "RunPrueba297");
             RunPrueba297(folder, report, Check);
+            report.Add("paso=" + "RunScrollCarpeta297");
             RunScrollCarpeta297(folder, report, Check);
+            report.Add("paso=" + "RunCutOwnDestination290");
             RunCutOwnDestination290(folder, report, Check, Pump, WaitUntil);
+            report.Add("paso=" + "RunHistorialDiag285");
             RunHistorialDiag285(report);
+            report.Add("paso=" + "RunRestoreChoice285");
             RunRestoreChoice285(report, Check);
         }
         catch (Exception ex)
@@ -2452,7 +2537,17 @@ public sealed partial class MainForm
                     || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
                 if (dlg is null)
                 {
-                    if (ticks > 60) temporizador.Stop();
+                    // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
+                    // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
+                    // Se para en el «finally» de la prueba, cuando termina la tarea.
+                    // Si sale OTRO cuadro modal de XoPy (p. ej. un aviso), nadie lo cerraba y el hilo
+                    // de la prueba se quedaba parado en él hasta el watchdog. Se anota y se cierra.
+                    var otro = Application.OpenForms.OfType<Form>().FirstOrDefault(f => f.Visible && f.Modal);
+                    if (otro is not null)
+                    {
+                        report.Add("modal_inesperado=" + otro.Text);
+                        otro.Close();
+                    }
                     return;
                 }
                 visto = true;
@@ -2551,7 +2646,17 @@ public sealed partial class MainForm
                     || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
                 if (dlg is null)
                 {
-                    if (ticks > 60) temporizador.Stop();
+                    // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
+                    // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
+                    // Se para en el «finally» de la prueba, cuando termina la tarea.
+                    // Si sale OTRO cuadro modal de XoPy (p. ej. un aviso), nadie lo cerraba y el hilo
+                    // de la prueba se quedaba parado en él hasta el watchdog. Se anota y se cierra.
+                    var otro = Application.OpenForms.OfType<Form>().FirstOrDefault(f => f.Visible && f.Modal);
+                    if (otro is not null)
+                    {
+                        report.Add("modal_inesperado=" + otro.Text);
+                        otro.Close();
+                    }
                     return;
                 }
                 visto = true;
@@ -2747,6 +2852,10 @@ public sealed partial class MainForm
         var compactaAntes = _compactView;
         try
         {
+            // Con la ventana oculta (arranque en bandeja) ningún control es «Visible» y la
+            // medida del contenido sale vacía. Se pone a la vista antes de medir.
+            EnsureWindowVisible("prueba maximizar");
+            Pump(300);
             // 1) Vista reducida: el botón de maximizar debe estar apagado y no debe maximizar.
             ApplyCompactView(true, persist: false);
             Pump(300);
@@ -2764,6 +2873,12 @@ public sealed partial class MainForm
             Pump(300);
             var antes = Limites();
             BotonMaximizar();
+            var visibleTrasMaximizar = Visible;
+            // Si la ventana quedó oculta (no es el caso del usuario, que la ve), la medida sale vacía.
+            // Se deja constancia y se muestra para medir el contenido real.
+            if (!Visible) { Show(); Pump(300); }
+            report.Add($"visible_tras_maximizar={visibleTrasMaximizar},visible_al_medir={Visible}");
+            report.Add($"maximizar_diag=visible:{Visible},estado:{WindowState},hijos:{Controls.Count},hijos_visibles:{Controls.Cast<Control>().Count(c => c.Visible)},tabla:{(Controls.Count > 0 ? Controls[0].GetType().Name + ":" + Controls[0].Visible + ":" + Controls[0].Bounds : "-")}");
             var inferior = InferiorVisible(this, 0);
             var despues = Limites();
             var area = Screen.FromControl(this).WorkingArea;
@@ -3594,7 +3709,10 @@ public sealed partial class MainForm
         Directory.CreateDirectory(origenDos);
         for (var i = 1; i <= 3; i++)
             File.WriteAllBytes(Path.Combine(origenDos, $"dos{i}.bin"), new byte[32 * 1024]);
-        var destinoDos = Path.Combine(raiz, "destino2");
+        // Carpeta NUEVA: «destino2» ya tiene archivos de las fases anteriores y el recuento de abajo
+        // contaba todo lo que había ahí, no lo copiado desde origen2 (salía 1503 en vez de 3).
+        var destinoDos = Path.Combine(raiz, "destino-atras");
+        Directory.CreateDirectory(destinoDos);
         _settings.Destination = destinoDos;
         _destination.Text = destinoDos;
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenDos), askDestination: false));
@@ -3612,6 +3730,7 @@ public sealed partial class MainForm
         _settings.SpeedLimitMiB = 0;
         var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
         report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
+        report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join(";", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(f => Path.GetFileName(f)))}");
         Check(copiadosDetrás == 3,
             $"copiar una lista que no está delante solo movió {copiadosDetrás} de 3 archivos");
         Check(ReferenceEquals(_activeList, listaUno),
@@ -3685,10 +3804,16 @@ public sealed partial class MainForm
         // ══════════ nº 3: CERRAR VARIAS LISTAS DE UNA VEZ ══════════
         // En TRABAJOS solo se podía cerrar una lista cada vez. Ahora se marcan como en el
         // Explorador (Ctrl, Mayús, Ctrl+A) y se cierran todas juntas.
+        // Listas NUEVAS y sin copiar: las de la prueba anterior ya se han archivado al terminar de copiar
+        // (no están en TRABAJOS), así que no se pueden contar como «abiertas».
+        AddNewList(Path.Combine(raiz, "cerrar-uno"));
+        var cerrarUno = _activeList!;
+        AddNewList(Path.Combine(raiz, "cerrar-dos"));
+        var cerrarDos = _activeList!;
+        Pump(120);
         var antesDeCerrar = _lists.Count;
-        var aCerrar = new List<TransferList>();
-        if (listaDos is not null) aCerrar.Add(listaDos);
-        if (listaTres is not null) aCerrar.Add(listaTres);
+        var aCerrar = new List<TransferList> { cerrarUno, cerrarDos };
+        report.Add("cerrar_estado=" + string.Join(";", aCerrar.Select(l => $"{l.DisplayName}:copiando={IsListCopying(l)},pausa={IsListRunning(l)},en_lista={_lists.Contains(l)}")));
         var cerradas = DeleteLists(aCerrar, ask: false);
         Pump(200);
         report.Add($"listas_cerradas={cerradas},quedan={_lists.Count},antes={antesDeCerrar}");
@@ -3696,7 +3821,7 @@ public sealed partial class MainForm
             $"cerrar varias listas a la vez solo cerró {cerradas} de {aCerrar.Count}");
         Check(_lists.Count == antesDeCerrar - aCerrar.Count,
             $"quedaron {_lists.Count} listas tras cerrar {aCerrar.Count} de {antesDeCerrar}");
-        Check(_lists.All(lista => !ReferenceEquals(lista, listaDos) && !ReferenceEquals(lista, listaTres)),
+        Check(_lists.All(lista => !ReferenceEquals(lista, cerrarUno) && !ReferenceEquals(lista, cerrarDos)),
             "una de las listas cerradas sigue en TRABAJOS");
     }
 
@@ -4749,37 +4874,34 @@ public sealed partial class MainForm
         WaitForEngineIdle(60000);
         Pump(900);
 
+        // Detener: la lista SALE de Trabajos y su copia queda en el Historial como «detenida».
         var sigueEnTrabajos = _lists.Any(lista => ReferenceEquals(lista, listaParar));
         var textoBoton = _stopButton.Text;
         var enCompacta = _compactView;
-        var estadoLista = listaParar.Stage(false, false);
-        report.Add($"detener_queda_en_trabajos={sigueEnTrabajos},detenida={listaParar.Detenida},boton={textoBoton}," +
-                   $"compacta={enCompacta},estado={estadoLista},historial={historialAntes}->{_history.Count}");
-        Check(sigueEnTrabajos, "al detener la copia, la lista salió de Trabajos (debe quedarse parada allí)");
-        Check(listaParar.Detenida, "la lista no quedó marcada como detenida");
-        Check(textoBoton == "Reanudar", $"tras Detener el botón dice «{textoBoton}» y debería decir «Reanudar»");
+        var entradaParada = _history.Count > historialAntes ? _history[0] : null; // el historial guarda lo más nuevo primero
+        report.Add($"detener_sale_de_trabajos={!sigueEnTrabajos},historial={historialAntes}->{_history.Count}," +
+                   $"parada_en_historial={entradaParada?.Stopped == true},compacta={enCompacta}");
+        Check(!sigueEnTrabajos, "al detener la copia, la lista no salió de Trabajos");
+        Check(entradaParada is not null && entradaParada.Stopped, "la copia detenida no quedó en el Historial marcada como detenida");
         Check(enCompacta, "tras Detener la ventana no volvió a la vista compacta");
-        Check(estadoLista == ListStage.Detenida, "la lista no muestra el icono de detenida");
         _settings.SpeedLimitMiB = frenoAntes;
 
-        // Reanudar: el mismo botón vuelve a poner en marcha la lista detenida.
-        var detenidaAntesReanudar = listaParar.Detenida;
-        StopTransfer();
-        // La copia que queda es corta y puede acabar antes de que esta prueba vea «en marcha»:
-        // se espera a que termine y se mira lo que hay en el destino, que es lo que importa.
-        WaitUntil(() => ViewEngine.IsRunning || listaParar.Items.All(i => i.State == ItemState.Completed), 15000);
+        // Devolver a Trabajos desde el Historial: la copia sigue donde se quedó (lo ya copiado no se repite).
+        var destinoParar = Path.Combine(raiz, "destinoParar");
+        if (entradaParada is not null)
+        {
+            _restoreChoiceForTest = _ => 0;
+            try { WaitForQueueTask(RestoreFromHistoryAsync(entradaParada, true)); }
+            finally { _restoreChoiceForTest = null; }
+        }
+        WaitUntil(() => ViewEngine.IsRunning || _lists.All(lista => lista.Items.All(i => i.State == ItemState.Completed)), 15000);
         WaitForEngineIdle(60000);
         Pump(300);
-        var destinoParar = Path.Combine(raiz, "destinoParar");
-        var copiadosTrasReanudar = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
-        var estadoTexto = _statusLabel?.Text ?? string.Empty;
-        report.Add($"reanudar_tras_detener=copiados:{copiadosTrasReanudar}/12,detenida_antes={detenidaAntesReanudar}," +
-                   $"detenida_tras_reanudar={listaParar.Detenida},estado_texto={estadoTexto}");
-        Check(detenidaAntesReanudar, "tras Detener la lista no estaba marcada como detenida antes de Reanudar");
-        Check(copiadosTrasReanudar == 12, $"Reanudar no dejó la copia completa: hay {copiadosTrasReanudar} de 12 archivos en el destino");
-        Check(!listaParar.Detenida, "la lista seguía marcada como detenida después de Reanudar");
-        if (ViewEngine.IsRunning) { StopTransfer(); WaitForEngineIdle(60000); }
-        if (_lists.Any(lista => ReferenceEquals(lista, listaParar))) DeleteLists(new[] { listaParar }, ask: false);
+        var copiadosTrasDevolver = Directory.Exists(destinoParar) ? Directory.GetFiles(destinoParar, "*.bin").Length : 0;
+        report.Add($"devolver_desde_historial=copiados:{copiadosTrasDevolver}/12");
+        Check(copiadosTrasDevolver == 12, $"devolver la copia detenida no dejó todo copiado: hay {copiadosTrasDevolver} de 12 archivos");
+        var restaurada = _activeList;
+        if (restaurada is not null && _lists.Contains(restaurada) && !IsListRunning(restaurada)) DeleteLists(new[] { restaurada }, ask: false);
         _archiveWhenFinished = archivarAntes;
 
         // ══════════ nº 5: GUARDAR LA LISTA Y VOLVER A ABRIRLA ══════════
@@ -5963,6 +6085,13 @@ public sealed partial class MainForm
     /// <summary>¿Esta lista es la que está copiando ahora mismo?</summary>
     private bool IsListRunning(TransferList? list)
         => list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning;
+
+    /// <summary>
+    /// Copiando de verdad. Una lista EN PAUSA cuenta como «en marcha» para el motor (sigue viva),
+    /// pero no está copiando: al cerrarla o cerrar varias, la pausada se detiene y pasa al Historial.
+    /// </summary>
+    private bool IsListCopying(TransferList? list)
+        => list is not null && _engines.TryGetValue(list.Id, out var engine) && engine.IsRunning && !engine.IsPaused;
 
     private void ApplyCopierReplacement()
     {

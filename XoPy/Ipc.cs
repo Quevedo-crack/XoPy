@@ -251,7 +251,27 @@ internal static class IpcServer
         try
         {
             var info = new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
-            foreach (var arg in request.RawArgs) info.ArgumentList.Add(arg);
+            // Los argumentos NO se reenvían tal cual: el proceso hijo los volvería a analizar (y a
+            // borrar la lista que se le pase). Se quitan las rutas sueltas y la lista original, y las
+            // rutas YA VALIDADAS van en una lista temporal propia de XoPy, que el hijo borra al leerla.
+            var rutas = new HashSet<string>(request.Paths, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < request.RawArgs.Count; i++)
+            {
+                var arg = request.RawArgs[i] ?? string.Empty;
+                if (arg.Equals("--lista", StringComparison.OrdinalIgnoreCase)
+                    || arg.Equals("--list-file", StringComparison.OrdinalIgnoreCase))
+                {
+                    i++;
+                    continue;
+                }
+                if (!arg.StartsWith("-", StringComparison.Ordinal) && rutas.Contains(arg.Trim().Trim('"'))) continue;
+                info.ArgumentList.Add(arg);
+            }
+            if (request.Paths.Count > 0)
+            {
+                info.ArgumentList.Add("--lista");
+                info.ArgumentList.Add(ListasTemporales.Crear(request.Paths));
+            }
             return Process.Start(info) is not null;
         }
         catch { return false; }

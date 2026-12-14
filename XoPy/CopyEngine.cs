@@ -1610,8 +1610,14 @@ public sealed class CopyEngine
                         if (!alreadyVerified && original.Length > 16L * 1024 * 1024)
                         {
                             var algorithm = options.Verify == VerifyAlgorithm.None ? VerifyAlgorithm.Sha256 : options.Verify;
-                            var sourceHash = await Hashing.ComputeAsync(algorithm, source, token).ConfigureAwait(false);
-                            var targetHash = await Hashing.ComputeAsync(algorithm, candidate, token).ConfigureAwait(false);
+                            byte[] sourceHash, targetHash;
+                            item.State = ItemState.Verifying;
+                            try
+                            {
+                                sourceHash = await Hashing.ComputeAsync(algorithm, source, token).ConfigureAwait(false);
+                                targetHash = await Hashing.ComputeAsync(algorithm, candidate, token).ConfigureAwait(false);
+                            }
+                            finally { item.State = ItemState.Running; }
                             if (!Hashing.Equal(sourceHash, targetHash))
                             {
                                 FileLog.Write($"Mover: el hash de {candidate} no coincide con el origen; se conserva {source}");
@@ -1699,7 +1705,7 @@ public sealed class CopyEngine
                     try
                     {
                         var leftover = Path.Combine(Path.GetDirectoryName(target) ?? string.Empty,
-                            "." + Path.GetFileName(target) + ".xopy-part");
+                            TempName(Path.GetFileName(target), "xopy-part"));
                         if (File.Exists(leftover))
                         {
                             ClearReadOnly(leftover);
@@ -1779,14 +1785,32 @@ public sealed class CopyEngine
     /// </summary>
     private const long ResumeWorthBytes = 8L * 1024 * 1024;
 
+    /// <summary>
+    /// Nombre del temporal junto al destino. El nombre normal («.archivo.xopy-part») se conserva para que
+    /// las copias a medias se reanuden como siempre; si el original es tan largo que el temporal pasaría
+    /// de 255 caracteres (límite de Windows), se usa un nombre corto derivado del original.
+    /// </summary>
+    internal static string TempName(string name, string kind)
+    {
+        if (name.Length <= 200) return "." + name + "." + kind;
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name));
+        return "." + Convert.ToHexString(hash, 0, 8).ToLowerInvariant() + "." + kind;
+    }
+
+    /// <summary>Fallo de la comprobación de hash o de tamaño tras escribir. El trozo nunca se reanuda.</summary>
+    internal sealed class VerificacionFallidaException : IOException
+    {
+        public VerificacionFallidaException(string message) : base(message) { }
+    }
+
     private async Task CopyCoreAsync(string source, string target, TransferItem item, EngineOptions options, CancellationToken token)
     {
         var directory = Path.GetDirectoryName(target)!;
         var name = Path.GetFileName(target);
-        var temp = Path.Combine(directory, "." + name + ".xopy-part");
+        var temp = Path.Combine(directory, TempName(name, "xopy-part"));
         // Temporal para las copias nativa y de Robocopy: el destino anterior NO se toca hasta que
         // la copia nueva está completa y verificada.
-        var stage = Path.Combine(directory, "." + name + ".xopy-new");
+        var stage = Path.Combine(directory, TempName(name, "xopy-new"));
         long sourceLength;
         try { sourceLength = new FileInfo(source).Length; } catch { sourceLength = 0; }
         long sourceTicks;
@@ -1885,9 +1909,11 @@ public sealed class CopyEngine
         {
             try
             {
-                await RobocopyAsync(source, target, item, options, token).ConfigureAwait(false);
+                // Se verifica DENTRO de RobocopyAsync, antes de poner el archivo en el destino: si no
+                // coincide, el destino anterior no se ha tocado.
+                await RobocopyAsync(source, target, item, options, token,
+                    staged => FinishFileAsync(source, staged, item, options, token)).ConfigureAwait(false);
                 item.TransferredBytes = item.SizeBytes;
-                await FinishFileAsync(source, target, item, options, token).ConfigureAwait(false);
                 ApplyMetadata(source, target, options);
                 FileLog.Write($"Copia con Robocopy: {source} -> {target}");
                 return;
@@ -1989,6 +2015,7 @@ public sealed class CopyEngine
             // «acceso denegado (5)» en CADA intento, una y otra vez. Ahora se descarta el
             // trozo y se copia el archivo entero, que es lo que el usuario quiere.
             TryDeleteFile(temp);
+            ForgetPartialIdentity(temp);
             if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
             item.TransferredBytes = 0;
             FileLog.Write($"Temporal no disponible para {target}: {ex.Message}. Se copia por otro temporal.");
@@ -2009,6 +2036,13 @@ public sealed class CopyEngine
             await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
             MoveWithRetry(temp, target);
             ApplyMetadata(source, target, options);
+        }
+        catch (VerificacionFallidaException)
+        {
+            // Una copia que no coincide con el original NO se reanuda: el trozo se borra (keepTemp
+            // sigue en falso) y la siguiente pasada vuelve a copiarla entera y a verificarla.
+            FileLog.Write($"Verificación fallida para {target}: se descarta el temporal.");
+            throw;
         }
         catch
         {
@@ -2041,7 +2075,7 @@ public sealed class CopyEngine
                 item.HashSource = Hashing.ToText(options.Verify, sourceHash);
                 item.HashTarget = Hashing.ToText(options.Verify, targetHash);
                 if (options.VerifyAfterCopy && !Hashing.Equal(sourceHash, targetHash))
-                    throw new IOException($"{Format.Algorithm(options.Verify)} no coincide al verificar la copia.");
+                    throw new VerificacionFallidaException($"{Format.Algorithm(options.Verify)} no coincide al verificar la copia.");
             }
             finally
             {
@@ -2191,7 +2225,8 @@ public sealed class CopyEngine
     [DllImport("ntdll.dll")]
     private static extern int NtResumeProcess(IntPtr processHandle);
 
-    private async Task RobocopyAsync(string source, string target, TransferItem item, EngineOptions options, CancellationToken token)
+    private async Task RobocopyAsync(string source, string target, TransferItem item, EngineOptions options, CancellationToken token,
+        Func<string, Task>? verificar = null)
     {
         var targetDirectoryName = Path.GetDirectoryName(target);
         if (string.IsNullOrEmpty(targetDirectoryName)) throw new IOException("Ruta no válida para Robocopy.");
@@ -2202,6 +2237,7 @@ public sealed class CopyEngine
         try
         {
             await RobocopyIntoAsync(source, stagedFile, item, options, token).ConfigureAwait(false);
+            if (verificar is not null) await verificar(stagedFile).ConfigureAwait(false);
             MoveWithRetry(stagedFile, target);
         }
         finally
@@ -2473,7 +2509,7 @@ public sealed class CopyEngine
             item.HashTarget = Hashing.ToText(algorithm, targetHash);
             item.DestinationPath = target;
             if (!Hashing.Equal(sourceHash, targetHash))
-                throw new IOException($"{Format.Algorithm(algorithm)} no coincide con el original en {target}.");
+                throw new VerificacionFallidaException($"{Format.Algorithm(algorithm)} no coincide con el original en {target}.");
             checkedTargets++;
         }
 
@@ -2509,7 +2545,10 @@ public sealed class CopyEngine
             return;
         }
 
-        foreach (var file in EnumerateFiles(source))
+        // Enlaces, uniones y archivos de la nube que NO se copiaron (Saltar) se quedan en el origen.
+        // Antes el borrado recursivo los eliminaba sin aviso: se conserva la carpeta y se dice por qué.
+        var skippedLinks = new List<string>();
+        foreach (var file in EnumerateFiles(source, skippedLinks.Add))
         {
             token.ThrowIfCancellationRequested();
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
@@ -2519,9 +2558,19 @@ public sealed class CopyEngine
             item.TransferredBytes += length;
             Interlocked.Add(ref _doneBytes, length);
         }
-        foreach (var directory in EnumerateDirectories(source).Reverse())
+        foreach (var directory in EnumerateDirectories(source, skippedLinks.Add).Reverse())
         {
             try { Directory.Delete(directory, false); } catch { }
+        }
+        if (skippedLinks.Count > 0)
+        {
+            var names = string.Join(", ", skippedLinks.Take(3).Select(ruta => Path.GetFileName(ruta)));
+            item.Error ??= $"Omitido por política: {skippedLinks.Count} enlace(s), unión(es) o archivo(s) especiales " +
+                           $"se quedan en el origen (no se copiaron: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
+                           "La carpeta de origen no se borra.";
+            FileLog.Write($"Mover: se conserva {source}; enlaces sin copiar: {skippedLinks.Count}");
+            item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
+            return;
         }
         Directory.Delete(source, true);
         item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
@@ -2703,7 +2752,7 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
-    private static IEnumerable<string> EnumerateFiles(string root)
+    private static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2724,17 +2773,19 @@ public sealed class CopyEngine
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(file); } catch { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) yield return file;
+                else skipped?.Invoke(file);
             }
             foreach (var child in children)
             {
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(child); } catch { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) stack.Push(child);
+                else skipped?.Invoke(child);
             }
         }
     }
 
-    private static IEnumerable<string> EnumerateDirectories(string root)
+    private static IEnumerable<string> EnumerateDirectories(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2747,7 +2798,7 @@ public sealed class CopyEngine
             {
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(child); } catch { continue; }
-                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped?.Invoke(child); continue; }
                 yield return child;
                 stack.Push(child);
             }
@@ -2791,15 +2842,23 @@ public sealed class CopyEngine
         catch { return false; }
     }
 
+    /// <summary>Ruta con prefijo \\?\ para las API de Windows que no aceptan más de 260 caracteres.</summary>
+    internal static string RutaLarga(string ruta)
+    {
+        if (ruta.StartsWith(@"\\?\", StringComparison.Ordinal)) return ruta;
+        if (ruta.StartsWith(@"\\", StringComparison.Ordinal)) return @"\\?\UNC\" + ruta[2..];
+        return Path.IsPathRooted(ruta) ? @"\\?\" + ruta : ruta;
+    }
+
     /// <summary>¿Dos rutas existentes apuntan al mismo archivo en disco (mismo volumen e índice)?</summary>
     private static bool SameFileIdentity(string first, string second)
     {
         try
         {
             if (!File.Exists(first) || !File.Exists(second)) return false;
-            using var a = NativeMethods.CreateFileW(first, 0, NativeMethods.FileShareAll, IntPtr.Zero,
+            using var a = NativeMethods.CreateFileW(RutaLarga(first), 0, NativeMethods.FileShareAll, IntPtr.Zero,
                 NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
-            using var b = NativeMethods.CreateFileW(second, 0, NativeMethods.FileShareAll, IntPtr.Zero,
+            using var b = NativeMethods.CreateFileW(RutaLarga(second), 0, NativeMethods.FileShareAll, IntPtr.Zero,
                 NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
             if (a.IsInvalid || b.IsInvalid) return false;
             if (!NativeMethods.GetFileInformationByHandle(a, out var infoA)) return false;
@@ -3097,7 +3156,7 @@ public sealed class CopyEngine
                           (marks.Count > 0 ? " y está marcado como " + string.Join(", ", marks) + "." : "."));
             }
 
-            var leftover = Path.Combine(folder, "." + Path.GetFileName(target ?? string.Empty) + ".xopy-part");
+            var leftover = Path.Combine(folder, TempName(Path.GetFileName(target ?? string.Empty), "xopy-part"));
             if (File.Exists(leftover))
                 lines.Add("· Hay un resto de una copia anterior en la carpeta (" + Path.GetFileName(leftover) + ").");
 
@@ -3170,6 +3229,17 @@ public sealed class CopyEngine
             if (quien.Length == 0 && !string.IsNullOrWhiteSpace(target)) quien = LockFinder.Sentence(target);
             if (quien.Length > 0) return Describe(ex) + "\n\n" + quien;
         }
+        // Al cortar o mover, el original no se borra hasta que la copia esté confirmada. Si ya había un
+        // archivo en el destino, se dice qué queda intacto y qué hace cada opción, ANTES de elegir.
+        if (IsDiskFullErrorCode(code) && !string.IsNullOrEmpty(target) && File.Exists(target))
+        {
+            return Describe(ex) + "\n\nEl archivo que ya había en el destino sigue intacto y el original no se ha borrado." +
+                   "\nOpciones:" +
+                   "\n· Reintentar: cuando liberes espacio, se continúa desde donde se quedó el trozo guardado." +
+                   "\n· Omitir: deja este archivo como está; en Mover, el original se queda donde estaba." +
+                   "\n· Omitir todos: lo mismo con los siguientes que fallen por espacio." +
+                   "\n· Detener: para la lista; lo ya copiado se conserva.";
+        }
         if (ex is UnauthorizedAccessException || code == 5) return DescribeAccessDenied(source, target);
         if (code == 87 || code == 123)
             return "La ruta de destino no es válida:\n" + (target ?? "(sin destino)") +
@@ -3206,6 +3276,12 @@ public sealed class CopyEngine
     private static void TryDeleteFile(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); } catch { }
+        // Un trozo «.xopy-part» que se borra se lleva consigo su «.xopy-part.id»: antes, al borrar el
+        // trozo por cualquier otra ruta (verificación fallida, copia sin reanudar, restos), el id quedaba suelto.
+        if (path.EndsWith(".xopy-part", StringComparison.OrdinalIgnoreCase))
+        {
+            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch { }
+        }
     }
 
     /// <summary>Sobrescribe el contenido antes de borrar (borrado seguro).</summary>

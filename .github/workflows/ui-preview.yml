@@ -448,7 +448,14 @@ jobs:
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-arreglos', $report) -PassThru
-          if (-not $process.WaitForExit(780000)) { $process.Kill(); throw 'La prueba de los arreglos no terminó' }
+          # El watchdog de la propia prueba escribe el informe parcial a los 1200 s y sale con código 1.
+          # Esta espera debe ser MAYOR que la del watchdog: antes era de 780 s, el paso matababa la
+          # prueba sin imprimir nada y el fallo no mostraba dónde se había quedado.
+          if (-not $process.WaitForExit(1500000)) {
+            $process.Kill()
+            if (Test-Path $report) { Get-Content $report | Select-Object -Last 40 | ForEach-Object { Write-Host $_ } }
+            throw 'La prueba de los arreglos no terminó en 1500 s'
+          }
           if (Test-Path $report) { Get-Content $report }
           $detail = if (Test-Path $report) { (Get-Content $report) -join ' | ' } else { 'sin informe' }
           $detail = $detail -replace '%','%25' -replace '\r','' -replace '\n','%0A'

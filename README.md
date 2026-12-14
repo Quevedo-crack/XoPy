@@ -6,7 +6,7 @@ XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/1
 misma idea de interfaz compacta, misma forma de trabajar y las mismas opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases/tag/v3.0.0) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.1** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases/tag/v3.0.1) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -195,6 +195,37 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.1
+
+- Versión **3.0.1** en el ejecutable, el instalador y los metadatos (`3.0.1.0`).
+- **Carpetas protegidas: una sola confirmación.** Copiar o mover a Windows, Archivos de programa,
+  ProgramData, las carpetas de inicio comunes o a los perfiles de otros usuarios pide confirmación
+  al mandar la copia, también si llega por tubería, por línea de comandos o por Ctrl+V. Una vez
+  confirmada, no vuelve a preguntar en las tandas siguientes de esa lista, mientras no cambien el
+  destino ni los orígenes.
+- **`--lista` solo acepta listas temporales de XoPy o de la extensión** (`xopXXXX.tmp` en la carpeta
+  temporal). Cualquier otra ruta se ignora y no se borra. La instancia elevada ya no vuelve a
+  analizar los argumentos originales.
+- **Ajustes de una sola ejecución por lista.** `--overwrite` y similares que llegan mientras otra
+  copia está en marcha se aplican a su lista y no a la siguiente copia del usuario.
+- **Nombres muy largos.** Los archivos con nombres de más de 200 caracteres usan un temporal con
+  nombre corto y se copian igual.
+- **Verificación fallida.** Si el hash o el tamaño no coinciden, el temporal se borra y la siguiente
+  pasada copia el archivo entero: nunca se reanuda una copia que no ha pasado la verificación.
+- **Robocopy verifica antes de reemplazar.** El destino anterior no se toca si la copia nueva no
+  coincide.
+- **Mover archivos grandes** muestra «Verificando» mientras calcula el hash.
+- **Instalador:** `EnableLinkedConnections` es una casilla opcional y no se borra al desinstalar.
+- **Rutas largas** en la comprobación de «mismo archivo».
+- **Sin espacio y archivo antiguo en el destino.** El aviso explica qué queda intacto (el archivo
+  que ya estaba y, al mover, el original) y qué hace cada opción: Reintentar, Omitir, Omitir todos
+  o Detener. Se elige después de leerlo.
+- **Mover sin borrar enlaces.** Si al mover quedan enlaces, uniones o archivos de la nube que no se
+  copiaron (Saltar), la carpeta de origen se conserva y la fila dice por qué. Antes se borraban sin
+  aviso.
+- **Sin restos `.xopy-part.id`.** Al borrar un trozo se borra también su archivo de identidad.
+- **Licencia:** [The Unlicense](LICENSE). Dominio público: gratuita y sin condiciones.
 
 ## Novedades de la versión 3.0.0
 

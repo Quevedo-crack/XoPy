@@ -27,7 +27,26 @@ public sealed partial class MainForm
     /// así cada lista de copia conserva su orden (a mano, por tamaño, por nombre…) aunque
     /// se pase a otra y se vuelva, y el motor copia SIEMPRE en el orden que se ve.
     /// </summary>
-    private List<Guid> _visualOrder => _activeList?.VisualOrder ?? _looseVisualOrder;
+    private List<Guid> _visualOrder => _activeList is null
+        ? _looseVisualOrder
+        : OrdenDeVista(_activeList, _queueView);
+
+    /// <summary>
+    /// Orden de una vista de la lista. La COLA usa el orden de copia (VisualOrder). Las demás vistas
+    /// tienen el suyo: empiezan en el orden natural de la carpeta y se reordenan por separado, sin que
+    /// el orden de la cola cambie ni cambie el de las otras vistas.
+    /// </summary>
+    private static List<Guid> OrdenDeVista(TransferList list, QueueView view)
+    {
+        if (view == QueueView.Queued) return list.VisualOrder;
+        if (list.ViewOrders.TryGetValue(view, out var orden)) return orden;
+        orden = list.Items
+            .OrderBy(item => item.SourcePath ?? string.Empty, Comparer<string>.Create(OrdenNatural.Comparar))
+            .Select(item => item.Id)
+            .ToList();
+        list.ViewOrders[view] = orden;
+        return orden;
+    }
 
     /// <summary>El orden de una lista cualquiera (la activa si no se dice otra cosa).</summary>
     private List<Guid> VisualOrderOf(TransferList? list)
@@ -373,6 +392,23 @@ public sealed partial class MainForm
     /// Al devolver una lista del historial, lo que ya se había copiado entero entra como
     /// TERMINADO: aparece en Finalizados y no se vuelve a copiar.
     /// </summary>
+    /// <summary>Los archivos que dieron error en la copia anterior vuelven como ERROR, con su motivo.</summary>
+    private void MarkRestoredAsFailed(TransferList lista, List<string> failed)
+    {
+        if (failed is null || failed.Count == 0) return;
+        var set = new HashSet<string>(failed, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in lista.Items.Where(item => item.Kind == ItemKind.File
+                     && set.Contains(item.SourcePath) && item.State != ItemState.Completed).ToList())
+        {
+            item.State = ItemState.Failed;
+            item.Error = "Con error en la copia anterior (al devolver la lista a Trabajos).";
+        }
+        RebuildRows();
+        UpdateFooter();
+        UpdateButtons();
+        UpdateJobs();
+    }
+
     private void MarkRestoredAsFinished(TransferList lista, List<string> finished)
     {
         if (finished is null || finished.Count == 0) return;
@@ -695,18 +731,12 @@ public sealed partial class MainForm
     {
         var avisos = AvisosDeEspacio(antes);
         if (avisos.Count == 0) { _ultimoAvisoEspacio = string.Empty; return; }
-        SetStatus("Espacio insuficiente en el destino para lo que hay en la lista.");
-        // Mismo aviso que el último que ya se mostró (por ejemplo, añadir otro archivo a una lista que ya
-        // no cabe): no se vuelve a abrir el cuadro. Cambia el texto (más o menos sitio, otra lista) → sí se abre.
-        var firma = string.Join("|", avisos);
-        if (string.Equals(firma, _ultimoAvisoEspacio, StringComparison.Ordinal)) return;
-        _ultimoAvisoEspacio = firma;
-        // En autopruebas no se abre ningún cuadro (bloquearía la prueba).
-        if (_startupRequest.EnAutopruebas) return;
-        MessageBox.Show(this,
-            string.Join("\n", avisos) + "\n\nQuita elementos de la lista o libera espacio. " +
-            "Al arrancar la copia, XoPy volverá a preguntar qué hacer.",
-            "XoPy — Espacio insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // Solo la barra de estado: el cuadro de «Espacio insuficiente» (con el estilo de XoPy y sus
+        // opciones) sale al EMPEZAR la copia, que es cuando hay que decidir algo. Un cuadro sin estilo
+        // al añadir archivos molestaba y repetía el aviso con cada añadido.
+        _ultimoAvisoEspacio = string.Join("|", avisos);
+        SetStatus("Espacio insuficiente para lo que hay en la lista: " + string.Join(" ", avisos) +
+                  " Al empezar la copia, XoPy preguntará qué hacer.");
     }
 
     /// <summary>Textos de las listas tocadas cuyo pendiente no cabe en su destino (vacío = todo cabe).</summary>
@@ -3905,11 +3935,54 @@ public sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// Pide UNA confirmación al mandar una copia o un movimiento a una carpeta que un usuario normal no
+    /// puede escribir (Windows, Archivos de programa, ProgramData, inicio común, otros perfiles), o si se
+    /// va a MOVER archivos que están en una de ellas (se borrarían con permisos de administrador).
+    /// </summary>
+    private bool ConfirmarDestinoProtegido(OperationType operation, TransferList? list)
+    {
+        if (operation == OperationType.Delete || list is null) return true;
+        var destino = ReferenceEquals(list, _activeList)
+            ? _destination.Text.Trim()
+            : (list.Destination ?? string.Empty).Trim();
+        var motivos = new List<string>();
+        if (destino.Length > 0 && RutasProtegidas.EsProtegida(destino))
+            motivos.Add("Destino: " + destino);
+        if (operation == OperationType.Move)
+        {
+            var origen = list.Items.FirstOrDefault(item => item.ParentId is null && item.SourcePath is not null
+                                                          && RutasProtegidas.EsProtegida(item.SourcePath));
+            if (origen is not null) motivos.Add("Origen (se borrará al mover): " + origen.SourcePath);
+        }
+        if (motivos.Count == 0) return true;
+        var clave = operation + "\n" + string.Join("\n", motivos);
+        if (clave == list.ProtectedConfirmedKey) return true;
+
+        var answer = MessageBox.Show(this,
+            "Esta copia escribe en una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
+            "permisos de administrador, así que puede modificar archivos que un usuario normal no puede tocar.\n\n" +
+            string.Join("\n", motivos) + "\n\n" +
+            "¿Continuar? No volverá a preguntarse mientras no cambien el destino ni los orígenes.",
+            "XoPy: carpeta protegida", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes)
+        {
+            SetStatus("Copia cancelada: no se confirmó la carpeta protegida.");
+            return false;
+        }
+        list.ProtectedConfirmedKey = clave;
+        return true;
+    }
+
     private async Task StartTransferAsync(OperationType operation, bool automatica = false)
     {
         // Reservar la preparación ANTES del primer await evita que dos clics durante el
         // análisis de una carpeta preparen y arranquen dos veces la misma lista.
         var list = _activeList;
+        // CARPETA PROTEGIDA: XoPy escribe con permisos de administrador. Se pregunta UNA vez al
+        // mandar la copia (también si llega por tubería, línea de comandos o Ctrl+V); si se pone
+        // en cola, la tanda automática siguiente ya viene confirmada.
+        if (!ConfirmarDestinoProtegido(operation, list)) return;
         if (list is not null)
         {
             if (!automatica) _spaceCancelledLists.Remove(list.Id);
@@ -3996,6 +4069,18 @@ public sealed partial class MainForm
         var basis = ReferenceEquals(list, _activeList) && !automatica
             ? BasisItems()
             : list?.Items.Where(item => item.ParentId is null).ToList() ?? new List<TransferItem>();
+        // Lo que se copia pertenece a ESTA lista. La selección de la vista puede venir de otra
+        // lista; se descarta lo ajeno y se dice, en vez de copiar archivos que no son de la lista.
+        if (list is not null)
+        {
+            var propios = new HashSet<Guid>(list.Items.Select(item => item.Id));
+            var ajenos = basis.Count(item => !propios.Contains(item.Id));
+            if (ajenos > 0)
+            {
+                FileLog.Write($"Copia de «{list.DisplayName}»: {ajenos} elemento(s) ajenos a la lista descartados.");
+                basis = basis.Where(item => propios.Contains(item.Id)).ToList();
+            }
+        }
         if (basis.Count == 0)
         {
             SetStatus("Añade archivos o carpetas para empezar. Puedes arrastrarlos a esta ventana.");
@@ -4529,6 +4614,12 @@ public sealed partial class MainForm
         var targets = operation == OperationType.Delete ? InVisualOrder(deleteTargets, list) : leaves;
         if (targets.Count == 0) { SetStatus("No hay elementos que transferir."); return; }
 
+        // Si esta lista recibió ajustes de una sola ejecución que no llegaron a usarse, se aplican ahora.
+        if (list is not null && _overridesPorLista.Remove(list.Id, out var pedidoPendiente))
+        {
+            BeginRunOverrides(pedidoPendiente, fromPipe: true);
+            AplicarAjustesPendientes(pedidoPendiente);
+        }
         var options = new EngineOptions
         {
             Destination = destination,
@@ -5013,7 +5104,7 @@ public sealed partial class MainForm
         }
         engine.Cancel();
         if (!_compactView) ApplyCompactView(true, persist: false);
-        SetStatus("Copia detenida. La lista sigue en Trabajos: pulsa Reanudar para seguir por donde iba.");
+        SetStatus("Copia detenida: la lista pasa al Historial. Desde ahí puedes devolverla a Trabajos y seguir donde se quedó.");
         UpdateJobs();
         UpdateButtons();
     }
@@ -5060,6 +5151,7 @@ public sealed partial class MainForm
         // SIEMPRE se pregunta (2.8.5): también una copia que terminó bien, porque «tal como
         // quedó» y «la inicial» son cosas distintas (la inicial vuelve a copiarlo todo).
         var finalizados = entry.Finished;
+        var talComoQuedo = true;
         if (entry.Sources.Count > 0)
         {
             var estado = entry.Stopped ? "se detuvo"
@@ -5075,7 +5167,7 @@ public sealed partial class MainForm
                 "· La lista inicial: todo el origen otra vez en la cola.",
                 new[] { "Tal como quedó", "La lista inicial", "Cancelar" });
             if (eleccion is not (0 or 1)) return;
-            if (eleccion == 1) finalizados = new List<string>();
+            if (eleccion == 1) { finalizados = new List<string>(); talComoQuedo = false; }
         }
 
         var lista = NewSideList(entry.Destination);
@@ -5083,6 +5175,7 @@ public sealed partial class MainForm
         SwitchToList(lista);
         await AddPathsAsync(existentes, lista, askDestination: false);
         MarkRestoredAsFinished(lista, finalizados);
+        if (talComoQuedo) MarkRestoredAsFailed(lista, entry.Failed);
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
@@ -5697,11 +5790,10 @@ public sealed partial class MainForm
         _runSources.Remove(finishedList?.Id ?? Guid.Empty);
         // Orígenes con algún archivo en ERROR: el historial los guarda para que al devolver la
         // copia se sepa cuáles fallaron (vuelven a Pendientes, no a Finalizados).
-        var conError = tops.Where(item =>
-        {
-            if (item.Kind != ItemKind.Folder) return item.State == ItemState.Failed;
-            return DescendantsWith(childIndexDeLaLista, item).Any(hijo => hijo.Kind == ItemKind.File && hijo.State == ItemState.Failed);
-        }).Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Ahora se guardan los ARCHIVOS con error (no solo el origen de la carpeta): al devolverla,
+        // cada uno vuelve como error con su motivo y no como pendiente.
+        var conError = ownItems.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Failed)
+            .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         // ¿ESTA LISTA LA PARÓ EL USUARIO? Se mira (y se tacha de la lista de paradas) UNA
         // sola vez: hace falta dos veces más abajo —para apuntarlo en el Historial y para
         // decidir si la lista se archiva— y si se consultara otra vez ya no estaría.
@@ -5866,8 +5958,8 @@ public sealed partial class MainForm
         // mano se archiva aunque haya cancelados y aunque quede cosa pendiente: es justo
         // lo que la hace recuperable.
         if (finishedList is not null && !followUpLaunched && !_startupRequest.Screenshot
-            && !laParoElUsuario && failed == 0 && cancelled == 0 && todoHecho)
-            ArchiveFinishedList(finishedList);
+            && (laParoElUsuario || (failed == 0 && cancelled == 0 && todoHecho)))
+            ArchiveFinishedList(finishedList, force: laParoElUsuario);
 
         if (_settings.OpenDestinationWhenDone && failed == 0 && cancelled == 0 && ranOperation is OperationType.Copy or OperationType.Move)
             OpenFolder(string.IsNullOrWhiteSpace(ranDestination) ? _destination.Text.Trim() : ranDestination);
@@ -5925,9 +6017,9 @@ public sealed partial class MainForm
     /// que se estaba viendo, en su sitio aparece una LISTA NUEVA Y VACÍA, lista para la
     /// siguiente copia. Así nunca se vuelve a copiar lo que ya estaba copiado.
     /// </summary>
-    private void ArchiveFinishedList(TransferList list)
+    private void ArchiveFinishedList(TransferList list, bool force = false)
     {
-        if (!_archiveWhenFinished) return;
+        if (!_archiveWhenFinished && !force) return;
         if (!_lists.Contains(list)) return;
 
         // Nada que archivar si la lista está vacía (p. ej. se canceló antes de empezar).
@@ -6352,13 +6444,17 @@ public sealed partial class MainForm
         if (!_tray.Visible) { ClearJobTrays(); return; }
 
         var jobs = ActiveJobs();
-        if (jobs.Count == 0) { ClearJobTrays(); return; }
+        if (jobs.Count == 0) { _jobNumbers.Clear(); ClearJobTrays(); return; }
+        // Las copias que ya no existen dejan libre su número.
+        var vivas = jobs.Select(job => job.List?.Id ?? Guid.Empty).ToHashSet();
+        foreach (var clave in _jobNumbers.Keys.ToList())
+            if (!vivas.Contains(clave)) _jobNumbers.Remove(clave);
 
         // EL PRIMERO VA EN EL ICONO DE SIEMPRE y los demás ponen el suyo al lado: una
         // copia, un icono. Según van terminando se retiran, hasta que queda uno solo; y
         // cuando termina ese, TimerTick devuelve el icono normal de XoPy.
         var first = jobs[0];
-        var signature = string.Join("|", jobs.Select(job => $"{job.Percent}:{job.Paused}:{job.Error}"));
+        var signature = string.Join("|", jobs.Select(job => $"{JobNumberOf(job.List)}:{job.Percent}:{job.Paused}:{job.Error}"));
         if (!string.Equals(signature, _traySignature, StringComparison.Ordinal))
         {
             _traySignature = signature;
@@ -6366,12 +6462,14 @@ public sealed partial class MainForm
             _trayPaused = first.Paused;
             _trayError = first.Error;
             _trayJobs = jobs.Count;
-            // El icono de siempre es el de la copia 1; el numerito solo sale si hay más
-            // de una copia (con una sola no hay nada que distinguir).
+            // El icono principal es el de la primera copia; con varias, lleva SU número (el que tuvo
+            // antes de pausarse, no el de su posición en la lista).
             ReplaceTrayIcon(Icons.ProgressIcon(first.Percent, _settings.DarkTheme, first.Paused, first.Error,
-                first.Percent >= 100, jobs.Count > 1 ? 1 : 0));
+                first.Percent >= 100, jobs.Count > 1 ? JobNumberOf(first.List) : 0));
+            // Cada copia por su nombre: «copia 1: 2 % · copia 2: 21 % (en pausa)».
             SetTrayText(jobs.Count > 1
-                ? $"XoPy — {jobs.Count} copias: " + string.Join(", ", jobs.Select(job => job.Percent + " %"))
+                ? "XoPy — " + string.Join(" · ", jobs.OrderBy(job => JobNumberOf(job.List)).Select(job =>
+                    $"copia {JobNumberOf(job.List)}: {job.Percent} %" + (job.Paused ? " (en pausa)" : string.Empty)))
                 : $"XoPy — {first.Percent} %" + (first.Paused ? " · en pausa" : string.Empty));
         }
 
@@ -6382,7 +6480,7 @@ public sealed partial class MainForm
             var job = jobs[index];
             if (job.List is null) continue;
             alive.Add(job.List.Id);
-            ShowJobTray(job.List, index + 1, jobs.Count, job.Percent, job.Paused, job.Error);
+            ShowJobTray(job.List, JobNumberOf(job.List), jobs.Count, job.Percent, job.Paused, job.Error);
         }
         foreach (var id in _jobTrays.Keys.ToList())
         {
@@ -6393,6 +6491,22 @@ public sealed partial class MainForm
 
     /// <summary>Firma de lo que hay pintado ahora en la bandeja (para no repintar en balde).</summary>
     private string _traySignature = string.Empty;
+
+    /// <summary>
+    /// Número de cada copia en la bandeja. Se asigna al empezar la copia y se conserva mientras
+    /// viva: pausarla o que otra termine no cambia el número que se ve en su icono.
+    /// </summary>
+    private readonly Dictionary<Guid, int> _jobNumbers = new();
+
+    private int JobNumberOf(TransferList? list)
+    {
+        var clave = list?.Id ?? Guid.Empty;
+        if (_jobNumbers.TryGetValue(clave, out var numero)) return numero;
+        var libre = 1;
+        while (_jobNumbers.ContainsValue(libre)) libre++;
+        _jobNumbers[clave] = libre;
+        return libre;
+    }
 
     /// <summary>Un icono junto al reloj por cada copia a partir de la segunda.</summary>
     private readonly Dictionary<Guid, NotifyIcon> _jobTrays = new();

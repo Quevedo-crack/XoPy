@@ -2561,7 +2561,7 @@ public sealed partial class MainForm : Form
         if (list is null) return;
         // Solo se bloquea si la lista que se quiere cerrar es LA QUE SE ESTÁ COPIANDO: las
         // demás se pueden cerrar aunque el motor esté trabajando en otra.
-        if (IsListRunning(list))
+        if (IsListCopying(list))
         {
             SetStatus("Esta lista se está copiando ahora mismo: detén la copia para cerrarla.");
             return;
@@ -2571,13 +2571,25 @@ public sealed partial class MainForm : Form
         {
             var answer = MessageBox.Show(this,
                 $"¿Cerrar la lista «{list.DisplayName}»?\n\n" +
-                "Esto sólo la quita del panel de la izquierda. No borra ningún archivo del disco.\n\n" +
+                (IsListRunning(list)
+                    ? "Está en pausa: se detiene su copia y la lista pasa al Historial, de donde se puede devolver a Trabajos.\n\n"
+                    : "Esto sólo la quita del panel de la izquierda. No borra ningún archivo del disco.\n\n") +
                 "Atajo: con la tecla Mayús pulsada se cierra sin preguntar.",
                 "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
         }
 
         var name = list.DisplayName;
+        // Lista en pausa: se detiene como con «Detener». Al terminar la parada, la copia queda en el
+        // Historial y la lista sale de Trabajos (lo hace OnEngineFinished).
+        if (IsListRunning(list))
+        {
+            _stoppedByUser.Add(list.Id);
+            if (_engines.TryGetValue(list.Id, out var parada)) { try { parada.Cancel(); } catch { } }
+            UpdateJobs();
+            SetStatus($"«{name}» detenida: pasa al Historial. No se ha borrado ningún archivo.");
+            return;
+        }
         var wasActive = list == _activeList;
         _lists.Remove(list);
         // Su motor se va con ella: si no, quedaría un motor huérfano en memoria por cada
@@ -2616,8 +2628,8 @@ public sealed partial class MainForm : Form
         if (lists.Count == 0) { SetStatus("Marca en el panel TRABAJOS las listas que quieras cerrar."); return 0; }
         if (lists.Count == 1) { DeleteList(lists[0], ask); return _lists.Contains(lists[0]) ? 0 : 1; }
 
-        var copiando = lists.Where(IsListRunning).ToList();
-        var cerrables = lists.Where(list => _lists.Contains(list) && !IsListRunning(list)).ToList();
+        var copiando = lists.Where(IsListCopying).ToList();
+        var cerrables = lists.Where(list => _lists.Contains(list) && !IsListCopying(list)).ToList();
         if (cerrables.Count == 0)
         {
             SetStatus($"Las {copiando.Count} listas marcadas se están copiando: detén la copia para cerrarlas.");
@@ -2632,6 +2644,9 @@ public sealed partial class MainForm : Form
                 $"¿Cerrar {cerrables.Count} listas de copia?\n\n· {nombres}\n\n" +
                 (copiando.Count > 0
                     ? $"({copiando.Count} de las marcadas se están copiando y NO se tocan.)\n\n"
+                    : string.Empty) +
+                (cerrables.Any(IsListRunning)
+                    ? "Las que están en pausa se detienen y pasan al Historial.\n\n"
                     : string.Empty) +
                 "Esto sólo las quita del panel de la izquierda. No borra ningún archivo del disco.\n\n" +
                 "Atajo: con la tecla Mayús pulsada se cierran sin preguntar.",
