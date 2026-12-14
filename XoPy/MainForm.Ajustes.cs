@@ -2468,6 +2468,14 @@ public sealed partial class MainForm
                     // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
                     // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
                     // Se para en el «finally» de la prueba, cuando termina la tarea.
+                    // Si sale OTRO cuadro modal de XoPy (p. ej. un aviso), nadie lo cerraba y el hilo
+                    // de la prueba se quedaba parado en él hasta el watchdog. Se anota y se cierra.
+                    var otro = Application.OpenForms.OfType<Form>().FirstOrDefault(f => f.Visible && f.Modal);
+                    if (otro is not null)
+                    {
+                        report.Add("modal_inesperado=" + otro.Text);
+                        otro.Close();
+                    }
                     return;
                 }
                 visto = true;
@@ -2569,6 +2577,14 @@ public sealed partial class MainForm
                     // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
                     // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
                     // Se para en el «finally» de la prueba, cuando termina la tarea.
+                    // Si sale OTRO cuadro modal de XoPy (p. ej. un aviso), nadie lo cerraba y el hilo
+                    // de la prueba se quedaba parado en él hasta el watchdog. Se anota y se cierra.
+                    var otro = Application.OpenForms.OfType<Form>().FirstOrDefault(f => f.Visible && f.Modal);
+                    if (otro is not null)
+                    {
+                        report.Add("modal_inesperado=" + otro.Text);
+                        otro.Close();
+                    }
                     return;
                 }
                 visto = true;
