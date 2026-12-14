@@ -2545,7 +2545,10 @@ public sealed class CopyEngine
             return;
         }
 
-        foreach (var file in EnumerateFiles(source))
+        // Enlaces, uniones y archivos de la nube que NO se copiaron (Saltar) se quedan en el origen.
+        // Antes el borrado recursivo los eliminaba sin aviso: se conserva la carpeta y se dice por qué.
+        var skippedLinks = new List<string>();
+        foreach (var file in EnumerateFiles(source, skippedLinks.Add))
         {
             token.ThrowIfCancellationRequested();
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
@@ -2555,9 +2558,19 @@ public sealed class CopyEngine
             item.TransferredBytes += length;
             Interlocked.Add(ref _doneBytes, length);
         }
-        foreach (var directory in EnumerateDirectories(source).Reverse())
+        foreach (var directory in EnumerateDirectories(source, skippedLinks.Add).Reverse())
         {
             try { Directory.Delete(directory, false); } catch { }
+        }
+        if (skippedLinks.Count > 0)
+        {
+            var names = string.Join(", ", skippedLinks.Take(3).Select(ruta => Path.GetFileName(ruta)));
+            item.Error ??= $"Omitido por política: {skippedLinks.Count} enlace(s), unión(es) o archivo(s) especiales " +
+                           $"se quedan en el origen (no se copiaron: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
+                           "La carpeta de origen no se borra.";
+            FileLog.Write($"Mover: se conserva {source}; enlaces sin copiar: {skippedLinks.Count}");
+            item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
+            return;
         }
         Directory.Delete(source, true);
         item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
@@ -2739,7 +2752,7 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
-    private static IEnumerable<string> EnumerateFiles(string root)
+    private static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2760,17 +2773,19 @@ public sealed class CopyEngine
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(file); } catch { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) yield return file;
+                else skipped?.Invoke(file);
             }
             foreach (var child in children)
             {
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(child); } catch { continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) stack.Push(child);
+                else skipped?.Invoke(child);
             }
         }
     }
 
-    private static IEnumerable<string> EnumerateDirectories(string root)
+    private static IEnumerable<string> EnumerateDirectories(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2783,7 +2798,7 @@ public sealed class CopyEngine
             {
                 FileAttributes attributes;
                 try { attributes = File.GetAttributes(child); } catch { continue; }
-                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped?.Invoke(child); continue; }
                 yield return child;
                 stack.Push(child);
             }
@@ -3239,7 +3254,21 @@ public sealed class CopyEngine
         if (code == 1224)
             return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
         if (IsDiskFullErrorCode(code))
-            return $"No hay espacio suficiente en el disco de destino (error {code}).";
+        {
+            var text = $"No hay espacio suficiente en el disco de destino (error {code}).";
+            // Al cortar o mover, el original no se borra hasta que la copia esté confirmada. Si ya había
+            // un archivo en el destino, se dice qué queda intacto y qué opción hace qué, ANTES de elegir.
+            if (!string.IsNullOrEmpty(target) && File.Exists(target))
+            {
+                text += "\n\nEl archivo que ya había en el destino sigue intacto y el original no se ha borrado." +
+                        "\nOpciones:" +
+                        "\n· Reintentar: cuando liberes espacio, se continúa desde donde se quedó el trozo guardado." +
+                        "\n· Omitir: deja este archivo como está; en Mover, el original se queda donde estaba." +
+                        "\n· Omitir todos: lo mismo con los siguientes que fallen por espacio." +
+                        "\n· Detener: para la lista; lo ya copiado se conserva.";
+            }
+            return text;
+        }
         if (code == 1235)
             return "La copia se canceló.";
         if (code == 87 || code == 123)
@@ -3250,6 +3279,12 @@ public sealed class CopyEngine
     private static void TryDeleteFile(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); } catch { }
+        // Un trozo «.xopy-part» que se borra se lleva consigo su «.xopy-part.id»: antes, al borrar el
+        // trozo por cualquier otra ruta (verificación fallida, copia sin reanudar, restos), el id quedaba suelto.
+        if (path.EndsWith(".xopy-part", StringComparison.OrdinalIgnoreCase))
+        {
+            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch { }
+        }
     }
 
     /// <summary>Sobrescribe el contenido antes de borrar (borrado seguro).</summary>

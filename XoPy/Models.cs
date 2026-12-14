@@ -955,10 +955,10 @@ public sealed class TransferList
 {
     public Guid Id { get; } = Guid.NewGuid();
     /// <summary>
-    /// El usuario ya confirmó que este envío escriba en una carpeta protegida (sistema u otro perfil).
-    /// Vale para TODO el envío, incluidas las tandas automáticas que siguen. Se borra al terminar.
+    /// Qué motivos de carpeta protegida ya confirmó el usuario para esta lista (operación + destino + origen
+    /// a borrar). Mientras no cambie, no vuelve a preguntar en las tandas siguientes; si cambia, sí.
     /// </summary>
-    public bool ProtectedConfirmed { get; set; }
+    public string? ProtectedConfirmedKey { get; set; }
     public string Name { get; set; } = "Lista de copia";
     public string Destination { get; set; } = string.Empty;
     public List<TransferItem> Items { get; } = new();

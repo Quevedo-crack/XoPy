@@ -81,4 +81,21 @@ public class SeguridadYNombres
         var ordenado = new[] { "archivo10", "archivo2", "archivo1" }.OrderBy(x => x, Comparer<string>.Create(OrdenNatural.Comparar)).ToArray();
         Assert.Equal(new[] { "archivo1", "archivo2", "archivo10" }, ordenado);
     }
+    [Fact]
+    public void SinEspacio_ConArchivoAntiguoEnDestino_ExplicaLasOpciones()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "xopy-espacio-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var target = Path.Combine(dir, "antiguo.bin");
+            File.WriteAllText(target, "viejo");
+            var texto = CopyEngine.Describe(new IOException("disco lleno", 112), "origen.bin", target);
+            Assert.Contains("sigue intacto", texto);
+            Assert.Contains("Opciones:", texto);
+            Assert.Contains("Reintentar", texto);
+            Assert.Contains("Detener", texto);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

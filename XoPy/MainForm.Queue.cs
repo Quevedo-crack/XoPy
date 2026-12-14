@@ -3943,7 +3943,6 @@ public sealed partial class MainForm
     private bool ConfirmarDestinoProtegido(OperationType operation, TransferList? list)
     {
         if (operation == OperationType.Delete || list is null) return true;
-        if (list.ProtectedConfirmed) return true;
         var destino = ReferenceEquals(list, _activeList)
             ? _destination.Text.Trim()
             : (list.Destination ?? string.Empty).Trim();
@@ -3957,19 +3956,21 @@ public sealed partial class MainForm
             if (origen is not null) motivos.Add("Origen (se borrará al mover): " + origen.SourcePath);
         }
         if (motivos.Count == 0) return true;
+        var clave = operation + "\n" + string.Join("\n", motivos);
+        if (clave == list.ProtectedConfirmedKey) return true;
 
         var answer = MessageBox.Show(this,
             "Esta copia escribe en una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
             "permisos de administrador, así que puede modificar archivos que un usuario normal no puede tocar.\n\n" +
             string.Join("\n", motivos) + "\n\n" +
-            "¿Continuar? Esta confirmación vale solo para este envío.",
+            "¿Continuar? No volverá a preguntarse mientras no cambien el destino ni los orígenes.",
             "XoPy: carpeta protegida", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes)
         {
             SetStatus("Copia cancelada: no se confirmó la carpeta protegida.");
             return false;
         }
-        list.ProtectedConfirmed = true;
+        list.ProtectedConfirmedKey = clave;
         return true;
     }
 
@@ -5744,8 +5745,6 @@ public sealed partial class MainForm
         // parada. La lista que acaba de terminar puede NO ser la que se está viendo, así
         // que los recuentos y el historial se hacen sobre la que ha copiado de verdad.
         var finishedList = ListOf(engine);
-        // La confirmación de carpeta protegida vale solo para ESTE envío: al terminar, se pide de nuevo.
-        if (finishedList is not null) finishedList.ProtectedConfirmed = false;
         var finishedItems = finishedList?.Items ?? _items;
         // ¿Queda alguna OTRA copia en marcha? Mientras la haya, ni el título, ni la barra
         // de tareas, ni «apagar al terminar» pueden darse por terminados.

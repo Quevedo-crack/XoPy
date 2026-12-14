@@ -201,8 +201,9 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Versión **3.0.1** en el ejecutable, el instalador y los metadatos (`3.0.1.0`).
 - **Carpetas protegidas: una sola confirmación.** Copiar o mover a Windows, Archivos de programa,
   ProgramData, las carpetas de inicio comunes o a los perfiles de otros usuarios pide confirmación
-  al mandar la copia, también si llega por tubería, por línea de comandos o por Ctrl+V. La
-  confirmación vale solo para ese envío.
+  al mandar la copia, también si llega por tubería, por línea de comandos o por Ctrl+V. Una vez
+  confirmada, no vuelve a preguntar en las tandas siguientes de esa lista, mientras no cambien el
+  destino ni los orígenes.
 - **`--lista` solo acepta listas temporales de XoPy o de la extensión** (`xopXXXX.tmp` en la carpeta
   temporal). Cualquier otra ruta se ignora y no se borra. La instancia elevada ya no vuelve a
   analizar los argumentos originales.
@@ -217,6 +218,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Mover archivos grandes** muestra «Verificando» mientras calcula el hash.
 - **Instalador:** `EnableLinkedConnections` es una casilla opcional y no se borra al desinstalar.
 - **Rutas largas** en la comprobación de «mismo archivo».
+- **Sin espacio y archivo antiguo en el destino.** El aviso explica qué queda intacto (el archivo
+  que ya estaba y, al mover, el original) y qué hace cada opción: Reintentar, Omitir, Omitir todos
+  o Detener. Se elige después de leerlo.
+- **Mover sin borrar enlaces.** Si al mover quedan enlaces, uniones o archivos de la nube que no se
+  copiaron (Saltar), la carpeta de origen se conserva y la fila dice por qué. Antes se borraban sin
+  aviso.
+- **Sin restos `.xopy-part.id`.** Al borrar un trozo se borra también su archivo de identidad.
+- **Licencia:** [The Unlicense](LICENSE). Dominio público: gratuita y sin condiciones.
 
 ## Novedades de la versión 3.0.0
 
