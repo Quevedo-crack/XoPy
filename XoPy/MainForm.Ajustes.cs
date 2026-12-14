@@ -779,6 +779,51 @@ public sealed partial class MainForm
     ///   · al marcar un archivo se resalta su rama entera (nº 4).
     /// Deja el detalle en un archivo de texto y devuelve true si todo pasó.
     /// </summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// SOLO AUTOPRUEBAS. Cierra cualquier cuadro modal que la prueba no esperaba: formularios de XoPy
+    /// (avisos con ShowDialog) y cuadros del sistema (MessageBox) de este proceso. Antes un aviso que
+    /// salía sin un temporizador propio dejaba el hilo de la prueba bloqueado hasta el watchdog de 20 min.
+    /// Los dos cuadros que maneja su propio temporizador («Hay otra copia», «¿A qué lista») se respetan.
+    /// Cada cierre queda anotado en el informe como «modal_inesperado».
+    /// </summary>
+    private void CerrarModalesInesperados(List<string> report)
+    {
+        try
+        {
+            foreach (var form in Application.OpenForms.OfType<Form>().Where(f => f.Visible && f.Modal && !f.IsDisposed).ToList())
+            {
+                if (form.Text.StartsWith("Hay otra copia", StringComparison.Ordinal)
+                    || form.Text.StartsWith("¿A qué lista", StringComparison.Ordinal)) continue;
+                report.Add("modal_inesperado=" + form.Text);
+                form.Close();
+            }
+
+            var pidBuffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(sizeof(uint));
+            try
+            {
+                var ventana = IntPtr.Zero;
+                for (var i = 0; i < 5; i++)
+                {
+                    ventana = FindWindowEx(IntPtr.Zero, ventana, "#32770", null);
+                    if (ventana == IntPtr.Zero) break;
+                    GetWindowThreadProcessId(ventana, pidBuffer);
+                    var pid = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(pidBuffer);
+                    if (pid != (uint)Environment.ProcessId) continue;
+                    report.Add("modal_inesperado=cuadro del sistema");
+                    PostMessageW(ventana, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                }
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(pidBuffer); }
+        }
+        catch { }
+    }
+
     private bool RunFixesSelfTest(string reportPath)
     {
         var report = new List<string>();
@@ -804,6 +849,11 @@ public sealed partial class MainForm
         })
         { IsBackground = true };
         watchdog.Start();
+
+        // Vigilante de cuadros modales inesperados (ver CerrarModalesInesperados).
+        var guardia = new System.Windows.Forms.Timer { Interval = 250 };
+        guardia.Tick += (_, _) => CerrarModalesInesperados(report);
+        guardia.Start();
 
         void Check(bool condition, string error)
         {
