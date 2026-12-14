@@ -1,5 +1,5 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 187 ms).
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 279 ms).
 CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.manifest and configure via Application.SetHighDpiMode API or 'ApplicationHighDpiMode' project property (https://aka.ms/winforms-warnings/wfo0003) [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
   XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
 
@@ -9,7 +9,7 @@ CSC : warning WFO0003: Remove high DPI settings from D:\a\XoPy\XoPy\XoPy\app.man
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:05.82
+Time Elapsed 00:00:10.83
 FILE: carpeta (1 bytes)
 FILE: dest-rbcopy (1 bytes)
 FILE: dest3 (1 bytes)
@@ -21,30 +21,31 @@ FILE: jerarquia (1 bytes)
 FILE: misma (1 bytes)
 FILE: perf (1 bytes)
 FILE: perf-destino (1 bytes)
-FILE: advanced.png (32394 bytes)
+FILE: advanced.png (35565 bytes)
+FILE: arreglos.txt (8386 bytes)
 FILE: cola.txt (1492 bytes)
-FILE: compacta.png (11499 bytes)
+FILE: compacta.png (13855 bytes)
 FILE: conflict.png (16574 bytes)
 FILE: conflictotest.txt (70 bytes)
 FILE: copiatest.txt (83 bytes)
 FILE: exitcode.txt (24 bytes)
 FILE: grande.bin (25165824 bytes)
-FILE: history.png (31168 bytes)
+FILE: history.png (31791 bytes)
 FILE: informe.pdf (10242 bytes)
 FILE: jerarquiatest.txt (111 bytes)
 FILE: menu-context.png (8845 bytes)
-FILE: menu-menu.png (26280 bytes)
+FILE: menu-menu.png (26294 bytes)
 FILE: mismacarpeta.txt (59 bytes)
 FILE: movetest.txt (88 bytes)
-FILE: options.png (53734 bytes)
+FILE: options.png (56647 bytes)
 FILE: pequeno.bin (300000 bytes)
 FILE: perf.txt (175 bytes)
 FILE: rbcopy.bin (200002 bytes)
 FILE: reanudartest.txt (136 bytes)
 FILE: repeticion.txt (490 bytes)
 FILE: robocopytest.txt (49 bytes)
-FILE: shot.png (37903 bytes)
-FILE: verify.png (32711 bytes)
+FILE: shot.png (37914 bytes)
+FILE: verify.png (32727 bytes)
 FILE: video.mp4 (20482 bytes)
 --- C:\xopytest\exitcode.txt
 exitcode=0 exited=True
@@ -103,11 +104,11 @@ espacio_fit=orden:True,con_cero:1 dentro/2 fuera
 mover_misma_ruta=inició:True,fin:True,estado:Skipped,ok:True
 mover_destino_mismo_mas_adicional=inició:True,fin:True,estado:Completed,ok:True
 mover_conflicto_resuelto=inició:True,fin:True,estado:Completed,ok:True
-orden_escala=137399,ms:271,orden:True,filas_visibles:1,selección:True,repintado_ms:172
-desplegada_ms=354,filas_creadas=32,filas_plan=137400
-mover_en_grande_ms=425,antes=68700,despues=68699
-ctrl_a_ms=388,marcadas=137400,filas_plan=137400,filas_antes=32,filas_creadas=33
-quitar_grande_ms=212,quitadas=3,salieron=3/3,filas_creadas_quitar=-5
+orden_escala=137399,ms:372,orden:True,filas_visibles:1,selección:True,repintado_ms:251
+desplegada_ms=408,filas_creadas=32,filas_plan=137400
+mover_en_grande_ms=467,antes=68700,despues=68699
+ctrl_a_ms=584,marcadas=137400,filas_plan=137400,filas_antes=32,filas_creadas=33
+quitar_grande_ms=288,quitadas=3,salieron=3/3,filas_creadas_quitar=-5
 resultado=OK
 --- C:\xopytest\robocopytest.txt
 robocopy_copiado=True
@@ -194,123 +195,123 @@ EnsureWindowVisible prueba maximizar
 MinimizeToTray icono_visible=True
 MinimizeToTray icono_visible=True
 --- transfer.log (últimas 120 líneas)
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0426.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0427.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0428.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0429.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0430.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0431.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0432.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0433.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0434.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0435.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0436.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0437.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0438.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0439.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0440.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0441.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0442.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0443.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0444.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0445.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0446.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0447.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0448.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0449.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0450.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0451.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0452.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0453.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0454.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0455.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0456.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0457.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0458.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0459.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0460.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0461.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0462.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0463.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0464.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0465.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0466.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0467.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0468.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0469.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0470.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0471.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0472.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0473.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0474.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0475.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0476.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0477.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0478.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0479.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0480.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0481.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0482.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0483.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0484.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0485.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0486.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0487.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0488.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0489.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0490.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0491.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0492.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0493.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0494.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0495.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0496.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0497.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0498.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0499.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0500.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0501.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0502.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0503.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0504.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0505.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0506.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0507.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0508.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0509.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0510.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0511.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0512.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0513.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0514.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0515.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0516.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0517.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0518.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0519.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0520.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0521.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0522.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0523.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0524.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0525.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0526.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0527.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0528.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0529.bin
-2026-12-14 18:53:30.229    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0530.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0531.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0532.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0533.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0534.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0535.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0536.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0537.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0538.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0539.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0540.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0541.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0542.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0543.bin
-2026-12-14 18:53:30.230    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0544.bin
-2026-12-14 18:53:30.230    · …y 457 más.
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0416.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0417.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0418.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0419.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0420.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0421.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0422.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0423.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0424.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0425.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0426.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0427.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0428.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0429.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0430.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0431.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0432.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0433.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0434.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0435.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0436.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0437.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0438.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0439.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0440.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0441.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0442.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0443.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0444.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0445.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0446.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0447.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0448.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0449.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0450.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0451.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0452.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0453.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0454.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0455.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0456.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0457.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0458.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0459.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0460.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0461.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0462.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0463.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0464.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0465.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0466.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0467.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0468.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0469.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0470.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0471.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0472.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0473.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0474.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0475.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0476.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0477.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0478.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0479.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0480.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0481.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0482.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0483.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0484.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0485.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0486.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0487.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0488.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0489.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0490.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0491.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0492.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0493.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0494.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0495.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0496.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0497.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0498.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0499.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0500.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0501.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0502.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0503.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0504.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0505.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0506.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0507.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0508.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0509.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0510.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0511.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0512.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0513.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0514.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0515.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0516.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0517.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0518.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0519.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0520.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0521.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0522.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0523.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0524.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0525.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0526.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0527.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0528.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0529.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0530.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0531.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0532.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0533.bin
+2026-12-14 19:13:59.768    · Cancelado: C:\Users\runneradmin\AppData\Local\Temp\xopy-arreglos\anadir-ui285\origen\g0534.bin
+2026-12-14 19:13:59.768    · …y 467 más.
