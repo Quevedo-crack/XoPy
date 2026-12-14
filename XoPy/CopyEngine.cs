@@ -3229,6 +3229,17 @@ public sealed class CopyEngine
             if (quien.Length == 0 && !string.IsNullOrWhiteSpace(target)) quien = LockFinder.Sentence(target);
             if (quien.Length > 0) return Describe(ex) + "\n\n" + quien;
         }
+        // Al cortar o mover, el original no se borra hasta que la copia esté confirmada. Si ya había un
+        // archivo en el destino, se dice qué queda intacto y qué hace cada opción, ANTES de elegir.
+        if (IsDiskFullErrorCode(code) && !string.IsNullOrEmpty(target) && File.Exists(target))
+        {
+            return Describe(ex) + "\n\nEl archivo que ya había en el destino sigue intacto y el original no se ha borrado." +
+                   "\nOpciones:" +
+                   "\n· Reintentar: cuando liberes espacio, se continúa desde donde se quedó el trozo guardado." +
+                   "\n· Omitir: deja este archivo como está; en Mover, el original se queda donde estaba." +
+                   "\n· Omitir todos: lo mismo con los siguientes que fallen por espacio." +
+                   "\n· Detener: para la lista; lo ya copiado se conserva.";
+        }
         if (ex is UnauthorizedAccessException || code == 5) return DescribeAccessDenied(source, target);
         if (code == 87 || code == 123)
             return "La ruta de destino no es válida:\n" + (target ?? "(sin destino)") +
@@ -3254,21 +3265,7 @@ public sealed class CopyEngine
         if (code == 1224)
             return "No se puede mover el archivo mientras otro programa lo tiene abierto (error 1224).";
         if (IsDiskFullErrorCode(code))
-        {
-            var text = $"No hay espacio suficiente en el disco de destino (error {code}).";
-            // Al cortar o mover, el original no se borra hasta que la copia esté confirmada. Si ya había
-            // un archivo en el destino, se dice qué queda intacto y qué opción hace qué, ANTES de elegir.
-            if (!string.IsNullOrEmpty(target) && File.Exists(target))
-            {
-                text += "\n\nEl archivo que ya había en el destino sigue intacto y el original no se ha borrado." +
-                        "\nOpciones:" +
-                        "\n· Reintentar: cuando liberes espacio, se continúa desde donde se quedó el trozo guardado." +
-                        "\n· Omitir: deja este archivo como está; en Mover, el original se queda donde estaba." +
-                        "\n· Omitir todos: lo mismo con los siguientes que fallen por espacio." +
-                        "\n· Detener: para la lista; lo ya copiado se conserva.";
-            }
-            return text;
-        }
+            return $"No hay espacio suficiente en el disco de destino (error {code}).";
         if (code == 1235)
             return "La copia se canceló.";
         if (code == 87 || code == 123)
