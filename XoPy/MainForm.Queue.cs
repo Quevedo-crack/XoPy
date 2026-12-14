@@ -5124,7 +5124,11 @@ public sealed partial class MainForm
             item.Error = null;
         }
         SetStatus($"Reanudando «{list.DisplayName}»…");
-        StartTransfer(BatchOperationOf(list));
+        // Reanudar copia TODA la lista pendiente, no lo que esté seleccionado en la vista (sin
+        // automatica, la copia usa la selección: un archivo recién vuelto a la cola se quedaba fuera).
+        // Quitar la marca de «espacio insuficiente» es parte de pedir la reanudación a mano.
+        _spaceCancelledLists.Remove(list.Id);
+        StartTransfer(BatchOperationOf(list), automatica: true);
     }
 
     /// <summary>

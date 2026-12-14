@@ -3205,6 +3205,7 @@ public sealed partial class MainForm
                 WaitForEngineIdle(240000);
                 var entradas = listaA.Items.Count(item => string.Equals(item.SourcePath, volver.SourcePath, StringComparison.OrdinalIgnoreCase));
                 report.Add($"anadir_tras_detener=vuelve:{vuelve},entradas:{entradas}");
+                report.Add($"anadir_tras_detener_estado=archivo:{volver.State},lista_detenida:{listaA.Detenida},lista_corre:{IsListRunning(listaA)},activa_es_listaA:{ReferenceEquals(_activeList, listaA)},pendientes:{listaA.Items.Count(item => item.State == ItemState.Pending)}");
                 Check(vuelve, "tras Detener, volver a añadir el archivo cancelado no lo copió");
                 Check(entradas == 1, $"al volver a añadir tras Detener se duplicó el archivo ({entradas} entradas)");
             }
