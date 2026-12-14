@@ -3721,20 +3721,28 @@ public sealed partial class MainForm
         // ══════════ nº 4: COPIAR UNA LISTA QUE NO ES LA QUE SE ESTÁ MIRANDO ══════════
         // Con varias listas, Copiar no hacía NADA: se expandían las carpetas mirando
         // siempre la lista de delante, así que la que copiaba se quedaba vacía.
-        SwitchToList(listaDos!);
+        // Lista NUEVA para esta prueba: «destino2» (nº 1b) arrastra elementos de fases anteriores
+        // que el motor también copia y caían en esta carpeta (salían 1503 archivos en vez de 3).
+        if (ViewEngine.IsRunning) StopTransfer();
+        WaitForEngineIdle(90000);
+        SwitchToList(listaUno!);
+        Pump(120);
+        if (listaDos is not null) DeleteLists(new[] { listaDos }, ask: false);
         Pump(120);
         var origenDos = Path.Combine(raiz, "origen2");
         Directory.CreateDirectory(origenDos);
         for (var i = 1; i <= 3; i++)
             File.WriteAllBytes(Path.Combine(origenDos, $"dos{i}.bin"), new byte[32 * 1024]);
-        // Carpeta NUEVA: «destino2» ya tiene archivos de las fases anteriores y el recuento de abajo
-        // contaba todo lo que había ahí, no lo copiado desde origen2 (salía 1503 en vez de 3).
         var destinoDos = Path.Combine(raiz, "destino-atras");
         Directory.CreateDirectory(destinoDos);
+        AddNewList(destinoDos);
+        listaDos = _activeList;
         _settings.Destination = destinoDos;
         _destination.Text = destinoDos;
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenDos), askDestination: false));
         listaDos!.Destination = destinoDos;
+        SwitchToList(listaDos);
+        Pump(120);
 
         // Se arranca ESTA lista y, sin esperar, el usuario se va a la otra: justo lo que
         // dejaba la copia vacía (se miraban los archivos de la lista de delante).
@@ -3746,7 +3754,7 @@ public sealed partial class MainForm
         WaitForEngineIdle(90000);
         Pump(400);
         _settings.SpeedLimitMiB = 0;
-        var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
+        var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos, "dos*.bin").Length : 0;
         report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
         report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join(";", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(f => Path.GetFileName(f)))}");
         Check(copiadosDetrás == 3,
