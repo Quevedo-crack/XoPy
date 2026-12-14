@@ -733,16 +733,14 @@ public sealed class StartupRequest
                     if (i + 1 < args.Length)
                     {
                         var listPath = Normalize(args[++i]);
-                        try
+                        // Solo listas temporales de XoPy o de la extensión: cualquier otra ruta se ignora
+                        // y NO se borra (esta línea la ejecuta también la instancia elevada).
+                        foreach (var line in ListasTemporales.Leer(listPath))
                         {
-                            foreach (var line in File.ReadAllLines(listPath))
-                            {
-                                var entry = Normalize(line);
-                                if (entry.Length > 0) request.Paths.Add(entry);
-                            }
+                            var entry = Normalize(line);
+                            if (entry.Length > 0) request.Paths.Add(entry);
                         }
-                        catch { }
-                        try { File.Delete(listPath); } catch { }
+                        ListasTemporales.Borrar(listPath);
                     }
                     break;
                 default:
@@ -956,6 +954,11 @@ public enum ListStage
 public sealed class TransferList
 {
     public Guid Id { get; } = Guid.NewGuid();
+    /// <summary>
+    /// El usuario ya confirmó que este envío escriba en una carpeta protegida (sistema u otro perfil).
+    /// Vale para TODO el envío, incluidas las tandas automáticas que siguen. Se borra al terminar.
+    /// </summary>
+    public bool ProtectedConfirmed { get; set; }
     public string Name { get; set; } = "Lista de copia";
     public string Destination { get; set; } = string.Empty;
     public List<TransferItem> Items { get; } = new();
@@ -969,6 +972,12 @@ public sealed class TransferList
     /// </summary>
     [JsonIgnore]
     public List<Guid> VisualOrder { get; } = new();
+
+    /// <summary>
+    /// Orden propio de cada vista que NO es la cola (Finalizados, Errores…). Empieza en el orden natural
+    /// de la carpeta y se cambia sin tocar el de la cola ni el de las demás vistas. Es solo de la sesión.
+    /// </summary>
+    public Dictionary<QueueView, List<Guid>> ViewOrders { get; } = new();
 
     /// <summary>Esta lista está esperando turno: se copiará al terminar la que va delante.</summary>
     public bool Queued { get; set; }

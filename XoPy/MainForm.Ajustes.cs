@@ -141,13 +141,20 @@ public sealed partial class MainForm
             // comilla de cierre y Windows entrega un único argumento con todo pegado
             // («E:" --lista C:\...\xopXXXX.tmp»). Salía «Carpeta de destino no válida» con
             // la orden entera dentro. Se comprueba que XoPy la desenreda.
-            var listaFalsa = Path.Combine(folder, "lista-prueba.txt");
-            File.WriteAllLines(listaFalsa, new[] { Path.Combine(folder, "archivo1.bin") });
+            // La lista tiene que ser una lista TEMPORAL DE XOPY (xopXXXX.tmp en %TEMP%): cualquier otra ruta
+            // se ignora y no se borra. Se comprueban las dos cosas.
+            var listaFalsa = ListasTemporales.Crear(new[] { Path.Combine(folder, "archivo1.bin") });
             var rescatada = StartupRequest.Parse(new[] { "--copy", "--to", "E:\" --lista " + listaFalsa });
             report.Add($"rescate_comillas={rescatada.Destination}|archivos={rescatada.Paths.Count}");
             if (!string.Equals(rescatada.Destination, "E:\\", StringComparison.OrdinalIgnoreCase)
                 || rescatada.Paths.Count != 1)
             { report.Add("error=no se rescató la carpeta de una línea de comandos mal entrecomillada"); ok = false; }
+
+            var ajena = Path.Combine(folder, "lista-ajena.txt");
+            File.WriteAllLines(ajena, new[] { Path.Combine(folder, "archivo1.bin") });
+            var ajenaLeida = StartupRequest.Parse(new[] { "--copy", "--lista", ajena });
+            if (ajenaLeida.Paths.Count != 0 || !File.Exists(ajena))
+            { report.Add("error=--lista leyó o borró un archivo que no es una lista de XoPy"); ok = false; }
 
             EnsureDefaultList();
             // Esta prueba vuelve a usar la misma lista después de copiar: aquí no se

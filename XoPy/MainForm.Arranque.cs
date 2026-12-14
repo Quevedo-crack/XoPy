@@ -502,5 +502,14 @@ public sealed partial class MainForm
         // archivos, pegado o destino, así que con «--tray» a secas nunca llegaba a correr.
         // Se decide al final de OnShown, que siempre se ejecuta.
         if (!isStartup) EnsureWindowVisible("activacion");
+
+        // Ajustes de una sola ejecución que NO ha recogido ninguna copia (otra en marcha, o la lista
+        // espera turno): se guardan para la lista que los recibió y se devuelven ya los permanentes.
+        // Antes quedaban activos y los heredaba la siguiente copia del usuario.
+        if (_runOverridePending is not null && HasRunOverrides(request) && _activeList is not null)
+        {
+            _overridesPorLista[_activeList.Id] = request;
+            EndRunOverrides();
+        }
     }
 }

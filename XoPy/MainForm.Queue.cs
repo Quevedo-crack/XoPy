@@ -27,7 +27,26 @@ public sealed partial class MainForm
     /// así cada lista de copia conserva su orden (a mano, por tamaño, por nombre…) aunque
     /// se pase a otra y se vuelva, y el motor copia SIEMPRE en el orden que se ve.
     /// </summary>
-    private List<Guid> _visualOrder => _activeList?.VisualOrder ?? _looseVisualOrder;
+    private List<Guid> _visualOrder => _activeList is null
+        ? _looseVisualOrder
+        : OrdenDeVista(_activeList, _queueView);
+
+    /// <summary>
+    /// Orden de una vista de la lista. La COLA usa el orden de copia (VisualOrder). Las demás vistas
+    /// tienen el suyo: empiezan en el orden natural de la carpeta y se reordenan por separado, sin que
+    /// el orden de la cola cambie ni cambie el de las otras vistas.
+    /// </summary>
+    private static List<Guid> OrdenDeVista(TransferList list, QueueView view)
+    {
+        if (view == QueueView.Queued) return list.VisualOrder;
+        if (list.ViewOrders.TryGetValue(view, out var orden)) return orden;
+        orden = list.Items
+            .OrderBy(item => item.SourcePath ?? string.Empty, Comparer<string>.Create(OrdenNatural.Comparar))
+            .Select(item => item.Id)
+            .ToList();
+        list.ViewOrders[view] = orden;
+        return orden;
+    }
 
     /// <summary>El orden de una lista cualquiera (la activa si no se dice otra cosa).</summary>
     private List<Guid> VisualOrderOf(TransferList? list)
@@ -3916,11 +3935,53 @@ public sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// Pide UNA confirmación al mandar una copia o un movimiento a una carpeta que un usuario normal no
+    /// puede escribir (Windows, Archivos de programa, ProgramData, inicio común, otros perfiles), o si se
+    /// va a MOVER archivos que están en una de ellas (se borrarían con permisos de administrador).
+    /// </summary>
+    private bool ConfirmarDestinoProtegido(OperationType operation, TransferList? list)
+    {
+        if (operation == OperationType.Delete || list is null) return true;
+        if (list.ProtectedConfirmed) return true;
+        var destino = ReferenceEquals(list, _activeList)
+            ? _destination.Text.Trim()
+            : (list.Destination ?? string.Empty).Trim();
+        var motivos = new List<string>();
+        if (destino.Length > 0 && RutasProtegidas.EsProtegida(destino))
+            motivos.Add("Destino: " + destino);
+        if (operation == OperationType.Move)
+        {
+            var origen = list.Items.FirstOrDefault(item => item.ParentId is null && item.SourcePath is not null
+                                                          && RutasProtegidas.EsProtegida(item.SourcePath));
+            if (origen is not null) motivos.Add("Origen (se borrará al mover): " + origen.SourcePath);
+        }
+        if (motivos.Count == 0) return true;
+
+        var answer = MessageBox.Show(this,
+            "Esta copia escribe en una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
+            "permisos de administrador, así que puede modificar archivos que un usuario normal no puede tocar.\n\n" +
+            string.Join("\n", motivos) + "\n\n" +
+            "¿Continuar? Esta confirmación vale solo para este envío.",
+            "XoPy: carpeta protegida", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes)
+        {
+            SetStatus("Copia cancelada: no se confirmó la carpeta protegida.");
+            return false;
+        }
+        list.ProtectedConfirmed = true;
+        return true;
+    }
+
     private async Task StartTransferAsync(OperationType operation, bool automatica = false)
     {
         // Reservar la preparación ANTES del primer await evita que dos clics durante el
         // análisis de una carpeta preparen y arranquen dos veces la misma lista.
         var list = _activeList;
+        // CARPETA PROTEGIDA: XoPy escribe con permisos de administrador. Se pregunta UNA vez al
+        // mandar la copia (también si llega por tubería, línea de comandos o Ctrl+V); si se pone
+        // en cola, la tanda automática siguiente ya viene confirmada.
+        if (!ConfirmarDestinoProtegido(operation, list)) return;
         if (list is not null)
         {
             if (!automatica) _spaceCancelledLists.Remove(list.Id);
@@ -4552,6 +4613,12 @@ public sealed partial class MainForm
         var targets = operation == OperationType.Delete ? InVisualOrder(deleteTargets, list) : leaves;
         if (targets.Count == 0) { SetStatus("No hay elementos que transferir."); return; }
 
+        // Si esta lista recibió ajustes de una sola ejecución que no llegaron a usarse, se aplican ahora.
+        if (list is not null && _overridesPorLista.Remove(list.Id, out var pedidoPendiente))
+        {
+            BeginRunOverrides(pedidoPendiente, fromPipe: true);
+            AplicarAjustesPendientes(pedidoPendiente);
+        }
         var options = new EngineOptions
         {
             Destination = destination,
@@ -5677,6 +5744,8 @@ public sealed partial class MainForm
         // parada. La lista que acaba de terminar puede NO ser la que se está viendo, así
         // que los recuentos y el historial se hacen sobre la que ha copiado de verdad.
         var finishedList = ListOf(engine);
+        // La confirmación de carpeta protegida vale solo para ESTE envío: al terminar, se pide de nuevo.
+        if (finishedList is not null) finishedList.ProtectedConfirmed = false;
         var finishedItems = finishedList?.Items ?? _items;
         // ¿Queda alguna OTRA copia en marcha? Mientras la haya, ni el título, ni la barra
         // de tareas, ni «apagar al terminar» pueden darse por terminados.
