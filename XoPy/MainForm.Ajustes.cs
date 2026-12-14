@@ -2465,7 +2465,9 @@ public sealed partial class MainForm
                     || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
                 if (dlg is null)
                 {
-                    if (ticks > 60) temporizador.Stop();
+                    // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
+                    // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
+                    // Se para en el «finally» de la prueba, cuando termina la tarea.
                     return;
                 }
                 visto = true;
@@ -2564,7 +2566,9 @@ public sealed partial class MainForm
                     || f.Text.StartsWith("¿A qué lista", StringComparison.Ordinal));
                 if (dlg is null)
                 {
-                    if (ticks > 60) temporizador.Stop();
+                    // Sin límite de tiempo: si el cuadro sale tarde (la copia de la otra lista va lenta),
+                    // antes el temporizador dejaba de mirar a los 18 s y el cuadro se quedaba abierto para siempre.
+                    // Se para en el «finally» de la prueba, cuando termina la tarea.
                     return;
                 }
                 visto = true;
