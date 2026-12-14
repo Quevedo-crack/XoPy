@@ -792,10 +792,7 @@ public sealed partial class MainForm
     /// Los dos cuadros que maneja su propio temporizador («Hay otra copia», «¿A qué lista») se respetan.
     /// Cada cierre queda anotado en el informe como «modal_inesperado».
     /// </summary>
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern IntPtr FindWindowExStatic(IntPtr parent, IntPtr childAfter, string? className, string? windowName);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetWindowTextW")]
     private static extern int GetWindowTextW(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
 
     /// <summary>Texto del mensaje de un cuadro del sistema (su primer control «Static»), para el informe.</summary>
@@ -803,7 +800,7 @@ public sealed partial class MainForm
     {
         try
         {
-            var estatico = FindWindowExStatic(ventana, IntPtr.Zero, "Static", null);
+            var estatico = FindWindowEx(ventana, IntPtr.Zero, "Static", null);
             if (estatico == IntPtr.Zero) return "(sin texto)";
             var texto = new System.Text.StringBuilder(512);
             GetWindowTextW(estatico, texto, texto.Capacity);
