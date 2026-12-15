@@ -271,6 +271,8 @@ public sealed partial class MainForm
     /// propio arrastre (reordenar y soltar archivos). Los demás reenvían al mismo sitio que el formulario.
     /// Se aplica también a los controles que se añadan después (ControlAdded).
     /// </summary>
+    private readonly HashSet<Control> _dropWired = new();
+
     private void WireFileDropEverywhere(Control raiz)
     {
         void Wire(Control control)
@@ -278,20 +280,16 @@ public sealed partial class MainForm
             if (control is not ListView)
             {
                 control.AllowDrop = true;
-                control.DragEnter -= FileDragEnter;
-                control.DragEnter += FileDragEnter;
-                control.DragDrop -= FileDropOnControl;
-                control.DragDrop += FileDropOnControl;
-                control.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(control.Handle);
+                if (_dropWired.Add(control))
+                {
+                    control.DragEnter += FileDragEnter;
+                    control.DragDrop += FileDropOnControl;
+                    control.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(control.Handle);
+                    control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
+                }
                 if (control.IsHandleCreated) PermitDropsFromLowerIntegrity(control.Handle);
             }
             foreach (Control child in control.Controls) Wire(child);
-            control.ControlAdded -= WireOnControlAdded;
-            control.ControlAdded += WireOnControlAdded;
-        }
-        void WireOnControlAdded(object? sender, ControlEventArgs e)
-        {
-            if (e.Control is not null) Wire(e.Control);
         }
         Wire(raiz);
     }

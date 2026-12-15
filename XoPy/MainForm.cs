@@ -362,6 +362,8 @@ public sealed partial class MainForm : Form
         HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(Handle);
         Shown += (_, _) =>
         {
+            // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
+            WireFileDropEverywhere(this);
             LayoutRootRows();
             ResizeColumns();
             SelectTab(0);

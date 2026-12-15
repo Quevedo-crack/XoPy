@@ -4586,9 +4586,12 @@ public sealed partial class MainForm
         var sinArrastre = new List<string>();
         void RevisarArrastre(Control control)
         {
-            if (control is not ListView && !control.AllowDrop) sinArrastre.Add(control.GetType().Name);
+            // Solo los visibles: los ocultos no reciben nada del Explorador.
+            if (control.Visible && control is not ListView && !control.AllowDrop)
+                sinArrastre.Add($"{control.GetType().Name}:{control.Name}");
             foreach (Control hijo in control.Controls) RevisarArrastre(hijo);
         }
+        WireFileDropEverywhere(this);
         RevisarArrastre(this);
         report.Add($"arrastre_controles_sin_aceptar={sinArrastre.Count}");
         Check(sinArrastre.Count == 0, "hay controles de la ventana que no aceptan archivos arrastrados: " + string.Join(", ", sinArrastre.Take(5)));
