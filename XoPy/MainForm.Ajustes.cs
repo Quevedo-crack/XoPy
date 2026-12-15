@@ -3194,7 +3194,7 @@ public sealed partial class MainForm
             var historialAntesDeParar = _history.Count;
             report.Add("detener_" + PararConTrabajoPendiente285(listaA));
             // Detener deja la lista en el Historial: esa entrada es la que se devuelve al final.
-            Pump(300);
+            EsperarHasta(() => _history.Count > historialAntesDeParar, 10000);
             var entradaParadaA = _history.Count > historialAntesDeParar ? _history[0] : null;
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
             report.Add($"detener_cancelados={cancelados.Count}");
