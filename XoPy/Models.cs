@@ -194,6 +194,13 @@ public sealed class HistoryEntry
     /// </summary>
     public Dictionary<string, string> DestinationsBySource { get; set; } = new(System.StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Archivos YA COPIADOS de carpetas que no llegaron a terminarse (la parada cortó en medio). Al
+    /// devolver la copia «tal como quedó» entran como terminados: aparecen en Finalizados y no se
+    /// vuelven a copiar. Vacío si la carpeta ya estaba entera en «Finished».
+    /// </summary>
+    public List<string> FinishedFiles { get; set; } = new();
+
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 

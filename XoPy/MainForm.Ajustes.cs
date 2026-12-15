@@ -4581,6 +4581,18 @@ public sealed partial class MainForm
         if (Directory.Exists(raiz)) Directory.Delete(raiz, true);
         Directory.CreateDirectory(raiz);
 
+        // ARRASTRAR A CUALQUIER PARTE DE LA VENTANA: todo control (salvo la lista, que tiene su propio
+        // arrastre) acepta archivos. Antes solo el fondo del formulario y la lista lo hacían.
+        var sinArrastre = new List<string>();
+        void RevisarArrastre(Control control)
+        {
+            if (control is not ListView && !control.AllowDrop) sinArrastre.Add(control.GetType().Name);
+            foreach (Control hijo in control.Controls) RevisarArrastre(hijo);
+        }
+        RevisarArrastre(this);
+        report.Add($"arrastre_controles_sin_aceptar={sinArrastre.Count}");
+        Check(sinArrastre.Count == 0, "hay controles de la ventana que no aceptan archivos arrastrados: " + string.Join(", ", sinArrastre.Take(5)));
+
         var preguntarAntes = _settings.AskWhenBusy;
         var frenoAntes = _settings.SpeedLimitMiB;
         var testAntes = _listDecisionForTest;
@@ -6316,6 +6328,20 @@ public sealed partial class MainForm
     private ToolStripMenuItem? _trayCopierItem;
 
     /// <summary>Pone «Desactivar» o «Activar» según esté o no sustituido el copiador.</summary>
+    private ToolStripMenuItem? _traySkipItem;
+    private ToolStripMenuItem? _trayStopItem;
+
+    /// <summary>
+    /// «Saltar» y «Detener» del icono solo tienen sentido con una copia viva (copiando o en pausa).
+    /// Sin copia salen apagados, como «Pausar».
+    /// </summary>
+    private void RefreshTrayTransferItems()
+    {
+        var viva = RunningLists().Count > 0;
+        if (_traySkipItem is not null) _traySkipItem.Enabled = viva;
+        if (_trayStopItem is not null) _trayStopItem.Enabled = viva;
+    }
+
     private void RefreshTrayCopierItem()
     {
         if (_trayCopierItem is null) return;
@@ -6388,8 +6414,10 @@ public sealed partial class MainForm
         _trayPauseItem = pauseItem;
         _trayMenu.Items.Add("Abrir XoPy", null, (_, _) => RestoreWindow());
         _trayMenu.Items.Add(pauseItem);
-        _trayMenu.Items.Add("Saltar el archivo actual", null, (_, _) => SkipCurrent());
-        _trayMenu.Items.Add("Detener", null, (_, _) => StopTransfer());
+        _traySkipItem = new ToolStripMenuItem("Saltar el archivo actual", null, (_, _) => SkipCurrent());
+        _trayStopItem = new ToolStripMenuItem("Detener", null, (_, _) => StopTransfer());
+        _trayMenu.Items.Add(_traySkipItem);
+        _trayMenu.Items.Add(_trayStopItem);
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Historial", null, (_, _) => ShowHistory());
         _trayMenu.Items.Add("Opciones", null, (_, _) => ShowOptions());
@@ -6397,7 +6425,7 @@ public sealed partial class MainForm
         // Windows) y XoPy sigue abierto. «Activar» la vuelve a encender. No cierra nada.
         _trayCopierItem = new ToolStripMenuItem("Desactivar", null, (_, _) => ToggleCopierFromTray());
         _trayMenu.Items.Add(_trayCopierItem);
-        _trayMenu.Opening += (_, _) => RefreshTrayCopierItem();
+        _trayMenu.Opening += (_, _) => { RefreshTrayCopierItem(); RefreshTrayTransferItems(); };
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Reiniciar XoPy en segundo plano", null, (_, _) => RestartBackground());
         _trayMenu.Items.Add("Cerrar XoPy", null, (_, _) => ExitApplication());
