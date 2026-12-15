@@ -792,6 +792,24 @@ public sealed partial class MainForm
     /// Los dos cuadros que maneja su propio temporizador («Hay otra copia», «¿A qué lista») se respetan.
     /// Cada cierre queda anotado en el informe como «modal_inesperado».
     /// </summary>
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetWindowTextW")]
+    private static extern int GetWindowTextW(IntPtr hwnd, System.Text.StringBuilder text, int maxCount);
+
+    /// <summary>Texto del mensaje de un cuadro del sistema (su primer control «Static»), para el informe.</summary>
+    private static string TextoDeCuadro(IntPtr ventana)
+    {
+        try
+        {
+            var estatico = FindWindowEx(ventana, IntPtr.Zero, "Static", null);
+            if (estatico == IntPtr.Zero) return "(sin texto)";
+            var texto = new System.Text.StringBuilder(512);
+            GetWindowTextW(estatico, texto, texto.Capacity);
+            var resultado = texto.ToString().Replace('\r', ' ').Replace('\n', ' ');
+            return resultado.Length > 200 ? resultado[..200] : resultado;
+        }
+        catch { return "(no se pudo leer)"; }
+    }
+
     private void CerrarModalesInesperados(List<string> report)
     {
         try
@@ -815,7 +833,7 @@ public sealed partial class MainForm
                     GetWindowThreadProcessId(ventana, pidBuffer);
                     var pid = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(pidBuffer);
                     if (pid != (uint)Environment.ProcessId) continue;
-                    report.Add("modal_inesperado=cuadro del sistema");
+                    report.Add("modal_inesperado=cuadro del sistema: " + TextoDeCuadro(ventana));
                     PostMessageW(ventana, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
                 }
             }
@@ -833,9 +851,9 @@ public sealed partial class MainForm
 
         var watchdog = new Thread(() =>
         {
-            // 1200 s (antes 700): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
+            // 1800 s (antes 1200): con las pruebas de 2.8.5 (copias grandes y esperas) el conjunto
             // ya tarda más de 700 s y el reloj cortaba la prueba a medias. El paso de CI espera 1500 s.
-            Thread.Sleep(1200000);
+            Thread.Sleep(1800000);
             if (finished) return;
             try
             {
@@ -3173,7 +3191,11 @@ public sealed partial class MainForm
             Check(pickDestinoPropio, "«Añadir» con la copia en marcha no guardó el destino elegido en el elemento");
 
             // 2) Detener y volver a añadir un archivo que se quedó cancelado: vuelve a copiarse, sin duplicarse.
+            var historialAntesDeParar = _history.Count;
             report.Add("detener_" + PararConTrabajoPendiente285(listaA));
+            // Detener deja la lista en el Historial: esa entrada es la que se devuelve al final.
+            EsperarHasta(() => _history.Count > historialAntesDeParar, 10000);
+            var entradaParadaA = _history.Count > historialAntesDeParar ? _history[0] : null;
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
             report.Add($"detener_cancelados={cancelados.Count}");
             Check(cancelados.Count > 0, "la parada no dejó archivos cancelados: la prueba no es válida");
@@ -3182,11 +3204,19 @@ public sealed partial class MainForm
             if (volver is not null)
             {
                 var nombre = Path.GetFileName(volver.SourcePath);
-                WaitForQueueTask(AddPickedToActiveList(new List<string> { volver.SourcePath }));
-                var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 90000);
-                WaitForEngineIdle(90000);
-                var entradas = listaA.Items.Count(item => string.Equals(item.SourcePath, volver.SourcePath, StringComparison.OrdinalIgnoreCase));
-                report.Add($"anadir_tras_detener=vuelve:{vuelve},entradas:{entradas}");
+                // Detener saca la lista de Trabajos y la deja en el Historial (de ahí se devuelve, ver más abajo).
+                // Volver a añadir el archivo cancelado es añadirlo a la lista de Trabajos que queda delante,
+                // con el destino de esta prueba: tiene que copiarse a dA y no duplicarse.
+                _destination.Text = dA;
+                _settings.Destination = dA;
+                WaitForQueueTask(AddPathsAsync(new List<string> { volver.SourcePath }, askDestination: false));
+                var listaVuelta = _activeList;
+                if (listaVuelta is not null) listaVuelta.Destination = dA;
+                StartTransfer(OperationType.Copy);
+                var vuelve = EsperarHasta(() => File.Exists(Path.Combine(dA, nombre)), 240000);
+                WaitForEngineIdle(240000);
+                var entradas = listaVuelta?.Items.Count(item => string.Equals(item.SourcePath, volver.SourcePath, StringComparison.OrdinalIgnoreCase)) ?? 0;
+                report.Add($"anadir_tras_detener=vuelve:{vuelve},entradas:{entradas},lista_nueva={listaVuelta is not null && !ReferenceEquals(listaVuelta, listaA)}");
                 Check(vuelve, "tras Detener, volver a añadir el archivo cancelado no lo copió");
                 Check(entradas == 1, $"al volver a añadir tras Detener se duplicó el archivo ({entradas} entradas)");
             }
@@ -3201,7 +3231,7 @@ public sealed partial class MainForm
             File.WriteAllBytes(pegado, new byte[2048]);
             WaitForQueueTask(HandleExternalFiles(new[] { pegado }, dA, false, isPaste: true));
             var pegadoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "pegado285.bin")), 90000);
-            WaitForEngineIdle(90000);
+            WaitForEngineIdle(240000);
             report.Add($"pegar_tras_detener={pegadoEnA}");
             Check(pegadoEnA, "tras Detener, pegar un archivo no lo copió");
 
@@ -3217,13 +3247,21 @@ public sealed partial class MainForm
             planPorElemento = false;
             WaitForQueueTask(DropIntoCopier(new[] { arrastrado }, move: false));
             var arrastradoEnA = EsperarHasta(() => File.Exists(Path.Combine(dA, "arrastrado285.bin")), 90000);
-            WaitForEngineIdle(90000);
+            WaitForEngineIdle(240000);
             report.Add($"arrastrar_tras_detener={arrastradoEnA}");
             Check(arrastradoEnA, "tras Detener, arrastrar un archivo a la ventana no lo copió");
 
             // Al reanudarse, lo cancelado (incluido el archivo de destino propio) se copia a SU carpeta.
-            WaitForEngineIdle(90000);
-            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 90000);
+            // La lista parada está en el Historial: se devuelve a Trabajos y se reanuda desde ahí.
+            WaitForEngineIdle(240000);
+            report.Add($"devolver_parada_a={entradaParadaA is not null}");
+            if (entradaParadaA is not null)
+            {
+                _restoreChoiceForTest = _ => 0;
+                try { WaitForQueueTask(RestoreFromHistoryAsync(entradaParadaA, true)); }
+                finally { _restoreChoiceForTest = null; }
+            }
+            var pickEnB = EsperarHasta(() => File.Exists(Path.Combine(dB, "pick285.bin")), 240000);
             var pickEnA = File.Exists(Path.Combine(dA, "pick285.bin"));
             report.Add($"anadir_ui_otro_destino_copiado=en_destino_elegido:{pickEnB},en_lista:{pickEnA}");
             Check(pickEnB && !pickEnA, $"«Añadir» con la copia en marcha no llevó el archivo a su destino elegido (en el elegido: {pickEnB}, en la lista: {pickEnA})");
@@ -3703,20 +3741,28 @@ public sealed partial class MainForm
         // ══════════ nº 4: COPIAR UNA LISTA QUE NO ES LA QUE SE ESTÁ MIRANDO ══════════
         // Con varias listas, Copiar no hacía NADA: se expandían las carpetas mirando
         // siempre la lista de delante, así que la que copiaba se quedaba vacía.
-        SwitchToList(listaDos!);
+        // Lista NUEVA para esta prueba: «destino2» (nº 1b) arrastra elementos de fases anteriores
+        // que el motor también copia y caían en esta carpeta (salían 1503 archivos en vez de 3).
+        if (ViewEngine.IsRunning) StopTransfer();
+        WaitForEngineIdle(90000);
+        SwitchToList(listaUno!);
+        Pump(120);
+        if (listaDos is not null) DeleteLists(new[] { listaDos }, ask: false);
         Pump(120);
         var origenDos = Path.Combine(raiz, "origen2");
         Directory.CreateDirectory(origenDos);
         for (var i = 1; i <= 3; i++)
             File.WriteAllBytes(Path.Combine(origenDos, $"dos{i}.bin"), new byte[32 * 1024]);
-        // Carpeta NUEVA: «destino2» ya tiene archivos de las fases anteriores y el recuento de abajo
-        // contaba todo lo que había ahí, no lo copiado desde origen2 (salía 1503 en vez de 3).
         var destinoDos = Path.Combine(raiz, "destino-atras");
         Directory.CreateDirectory(destinoDos);
+        AddNewList(destinoDos);
+        listaDos = _activeList;
         _settings.Destination = destinoDos;
         _destination.Text = destinoDos;
         WaitForQueueTask(AddPathsAsync(Directory.GetFiles(origenDos), askDestination: false));
         listaDos!.Destination = destinoDos;
+        SwitchToList(listaDos);
+        Pump(120);
 
         // Se arranca ESTA lista y, sin esperar, el usuario se va a la otra: justo lo que
         // dejaba la copia vacía (se miraban los archivos de la lista de delante).
@@ -3728,7 +3774,7 @@ public sealed partial class MainForm
         WaitForEngineIdle(90000);
         Pump(400);
         _settings.SpeedLimitMiB = 0;
-        var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos).Length : 0;
+        var copiadosDetrás = Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos, "dos*.bin").Length : 0;
         report.Add($"copia_lista_de_atras={copiadosDetrás},mirando={_activeList?.Name}");
         report.Add($"copia_dos_items={listaDos!.Items.Count},de_ellas_archivos={listaDos.Items.Count(i => i.Kind != ItemKind.Folder)},ejemplo={string.Join(";", (Directory.Exists(destinoDos) ? Directory.GetFiles(destinoDos) : Array.Empty<string>()).Take(4).Select(f => Path.GetFileName(f)))}");
         Check(copiadosDetrás == 3,

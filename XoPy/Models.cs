@@ -187,6 +187,13 @@ public sealed class HistoryEntry
     /// <summary>Orígenes que tenían algún archivo con error al terminar (2.8.4).</summary>
     public List<string> Failed { get; set; } = new();
 
+    /// <summary>
+    /// Destino PROPIO de algunos orígenes (los que se añadieron con «otra carpeta»), por ruta de origen.
+    /// Al devolver la copia a Trabajos cada uno vuelve a su carpeta y no a la de la lista.
+    /// Vacío en las entradas anteriores a esta versión.
+    /// </summary>
+    public Dictionary<string, string> DestinationsBySource { get; set; } = new(System.StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 
