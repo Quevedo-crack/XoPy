@@ -5178,6 +5178,10 @@ public sealed partial class MainForm
         lista.Name = string.IsNullOrWhiteSpace(entry.Name) ? lista.Name : entry.Name;
         SwitchToList(lista);
         await AddPathsAsync(existentes, lista, askDestination: false);
+        // Cada origen vuelve a SU carpeta si la tuvo (se añadió con «otra carpeta»).
+        if (entry.DestinationsBySource.Count > 0)
+            foreach (var nuevo in lista.Items.Where(x => x.ParentId is null).ToList())
+                if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
         MarkRestoredAsFinished(lista, finalizados);
         if (talComoQuedo) MarkRestoredAsFailed(lista, entry.Failed);
         UpdateJobs();
@@ -5803,9 +5807,16 @@ public sealed partial class MainForm
         // decidir si la lista se archiva— y si se consultara otra vez ya no estaría.
         var laParoElUsuario = _stoppedByUser.Remove(finishedList?.Id ?? Guid.Empty);
 
+        // Destino propio de cada origen de primer nivel (si no es el de la lista): al devolver la copia
+        // a Trabajos, cada uno vuelve a su carpeta. Sin esto, todo iba a la carpeta de la lista.
+        var destinosPropios = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var top in tops)
+            if (!string.IsNullOrWhiteSpace(top.DestinationRoot) && !string.IsNullOrWhiteSpace(top.SourcePath))
+                destinosPropios[top.SourcePath] = top.DestinationRoot;
         _store.AppendHistory(new HistoryEntry
         {
             FinishedAt = DateTime.Now,
+            DestinationsBySource = destinosPropios,
             Operation = ranOperation,
             Mixed = movedAny && copiedAny,
             Destination = string.IsNullOrWhiteSpace(ranDestination) ? _destination.Text.Trim() : ranDestination,
