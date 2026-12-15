@@ -353,19 +353,17 @@ public sealed partial class MainForm : Form
 
         // Arrastrar archivos: COPIAR por defecto. MOVER solo con Mayús pulsada (y si el origen lo
         // permite). Antes el arrastre fijaba la copia siempre, sin opción.
-        DragEnter += (_, e) =>
-        {
-            var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
-            var shift = (e.KeyState & 0x04) != 0;
-            e.Effect = !hasFiles ? DragDropEffects.None
-                : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
-                : DragDropEffects.Copy;
-        };
+        DragEnter += FileDragEnter;
         DragDrop += (_, e) => DropPaths(e);
+        // Cualquier parte de la ventana acepta archivos (no solo el fondo del formulario): cada control
+        // hijo, también los que aparezcan después (vista compacta, paneles), recibe el mismo arrastre.
+        WireFileDropEverywhere(root);
         // Con XoPy elevado, Windows bloquea el arrastre desde el Explorador (UIPI): se permite aquí.
         HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(Handle);
         Shown += (_, _) =>
         {
+            // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
+            WireFileDropEverywhere(this);
             LayoutRootRows();
             ResizeColumns();
             SelectTab(0);

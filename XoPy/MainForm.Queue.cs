@@ -256,6 +256,46 @@ public sealed partial class MainForm
         return (int)Math.Clamp(Math.Round(done * 100d / total), 0, 100);
     }
 
+    /// <summary>Arrastre de archivos sobre la ventana: COPIAR por defecto; MOVER con Mayús (si el origen lo permite).</summary>
+    private void FileDragEnter(object? sender, DragEventArgs e)
+    {
+        var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
+        var shift = (e.KeyState & 0x04) != 0;
+        e.Effect = !hasFiles ? DragDropEffects.None
+            : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
+            : DragDropEffects.Copy;
+    }
+
+    /// <summary>
+    /// Conecta la entrega de archivos a todos los controles de la ventana. La lista (ListView) tiene su
+    /// propio arrastre (reordenar y soltar archivos). Los demás reenvían al mismo sitio que el formulario.
+    /// Se aplica también a los controles que se añadan después (ControlAdded).
+    /// </summary>
+    private readonly HashSet<Control> _dropWired = new();
+
+    private void WireFileDropEverywhere(Control raiz)
+    {
+        void Wire(Control control)
+        {
+            if (control is not ListView)
+            {
+                control.AllowDrop = true;
+                if (_dropWired.Add(control))
+                {
+                    control.DragEnter += FileDragEnter;
+                    control.DragDrop += FileDropOnControl;
+                    control.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(control.Handle);
+                    control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
+                }
+                if (control.IsHandleCreated) PermitDropsFromLowerIntegrity(control.Handle);
+            }
+            foreach (Control child in control.Controls) Wire(child);
+        }
+        Wire(raiz);
+    }
+
+    private void FileDropOnControl(object? sender, DragEventArgs e) => DropPaths(e);
+
     private void DropPaths(DragEventArgs e)
     {
         if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
@@ -409,25 +449,37 @@ public sealed partial class MainForm
         UpdateJobs();
     }
 
-    private void MarkRestoredAsFinished(TransferList lista, List<string> finished)
+    private void MarkRestoredAsFinished(TransferList lista, List<string> finished, List<string>? finishedFiles = null)
     {
-        if (finished is null || finished.Count == 0) return;
-        var set = new HashSet<string>(finished, StringComparer.OrdinalIgnoreCase);
+        var hayFinalizados = finished is not null && finished.Count > 0;
+        var hayArchivos = finishedFiles is not null && finishedFiles.Count > 0;
+        if (!hayFinalizados && !hayArchivos) return;
+        var set = hayFinalizados ? new HashSet<string>(finished!, StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sueltos = hayArchivos ? new HashSet<string>(finishedFiles!, StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var index = ChildIndex(lista.Items);
-        foreach (var top in lista.Items.Where(item => item.ParentId is null && set.Contains(item.SourcePath)).ToList())
-        {
-            if (top.Kind == ItemKind.Folder)
+        if (hayFinalizados)
+            foreach (var top in lista.Items.Where(item => item.ParentId is null && set.Contains(item.SourcePath)).ToList())
             {
-                foreach (var hijo in DescendantsWith(index, top).ToList())
+                if (top.Kind == ItemKind.Folder)
                 {
-                    if (hijo.Kind is not (ItemKind.File or ItemKind.DirectoryEntry)) continue;
-                    hijo.State = ItemState.Completed;
-                    hijo.TransferredBytes = hijo.SizeBytes;
+                    foreach (var hijo in DescendantsWith(index, top).ToList())
+                    {
+                        if (hijo.Kind is not (ItemKind.File or ItemKind.DirectoryEntry)) continue;
+                        hijo.State = ItemState.Completed;
+                        hijo.TransferredBytes = hijo.SizeBytes;
+                    }
                 }
+                top.State = ItemState.Completed;
+                top.TransferredBytes = top.SizeBytes;
             }
-            top.State = ItemState.Completed;
-            top.TransferredBytes = top.SizeBytes;
-        }
+        // Los archivos ya copiados de carpetas parciales: cada uno vuelve como terminado.
+        if (hayArchivos)
+            foreach (var archivo in lista.Items.Where(item => item.Kind == ItemKind.File && item.ParentId is not null
+                         && sueltos.Contains(item.SourcePath)).ToList())
+            {
+                archivo.State = ItemState.Completed;
+                archivo.TransferredBytes = archivo.SizeBytes;
+            }
         RebuildRows();
         UpdateFooter();
         UpdateButtons();
@@ -731,49 +783,85 @@ public sealed partial class MainForm
     {
         var avisos = AvisosDeEspacio(antes);
         if (avisos.Count == 0) { _ultimoAvisoEspacio = string.Empty; return; }
-        // Solo la barra de estado: el cuadro de «Espacio insuficiente» (con el estilo de XoPy y sus
-        // opciones) sale al EMPEZAR la copia, que es cuando hay que decidir algo. Un cuadro sin estilo
-        // al añadir archivos molestaba y repetía el aviso con cada añadido.
-        _ultimoAvisoEspacio = string.Join("|", avisos);
-        SetStatus("Espacio insuficiente para lo que hay en la lista: " + string.Join(" ", avisos) +
-                  " Al empezar la copia, XoPy preguntará qué hacer.");
+        SetStatus("Espacio insuficiente: " + string.Join(" ", avisos) + " Al empezar la copia, XoPy preguntará qué hacer.");
+        // AVISO VISIBLE (antes solo era la barra de estado y pasaba desapercibido). Un cuadro por cada
+        // cambio: si lo que ya estaba avisado sigue igual, no se repite con cada añadido.
+        var texto = string.Join("|", avisos);
+        if (texto == _ultimoAvisoEspacio) return;
+        _ultimoAvisoEspacio = texto;
+        // En las pruebas automáticas no se abre ningún cuadro (quedarían colgadas).
+        if (_startupRequest.EnAutopruebas || _startupRequest.Screenshot) return;
+        PromptDialog.Ask(this, _palette, "No cabe en el destino",
+            "Lo que hay en la lista no cabe en el disco de destino.",
+            string.Join("\n\n", avisos) + "\n\nPuedes seguir y decidir al empezar la copia (XoPy preguntará qué hacer), " +
+            "o quitar algo de la lista.",
+            new[] { "Entendido" });
     }
 
-    /// <summary>Textos de las listas tocadas cuyo pendiente no cabe en su destino (vacío = todo cabe).</summary>
+    /// <summary>
+    /// Textos de cada DISCO de destino que no tiene sitio para lo pendiente. La suma es por disco y
+    /// entre TODAS las listas: lo que ya está en cada lista (copiando, en pausa o esperando) más lo que
+    /// acabas de añadir, aunque sea a otra lista que va al mismo disco. Vacío = todo cabe.
+    /// Solo se mira el disco de los archivos NUEVOS: si lo añadido va a otro disco, se compara ese.
+    /// </summary>
     private List<string> AvisosDeEspacio(HashSet<Guid> antes)
     {
         var avisos = new List<string>();
         if (!_settings.CheckFreeSpace) return avisos;
         var activeIndex = BuildItemIndex(_items);
+
+        string DestinoDe(TransferList list, TransferItem item) =>
+            item.DestinationRoot
+            ?? (ReferenceEquals(list, _activeList) ? OwnRootWith(item, activeIndex) : null)
+            ?? list.Destination;
+
+        // Discos tocados por lo añadido ahora.
+        var discosNuevos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var list in _lists)
+            foreach (var item in list.Items)
+                if (item.Kind == ItemKind.File && !antes.Contains(item.Id))
+                {
+                    var unidad = UnidadDe(DestinoDe(list, item));
+                    if (!string.IsNullOrEmpty(unidad)) discosNuevos.Add(unidad);
+                }
+        if (discosNuevos.Count == 0) return avisos;
+
+        // Lo pendiente de TODAS las listas, por disco y, dentro de cada disco, por lista.
+        var pendientePorDisco = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var listasPorDisco = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var list in _lists.ToList())
         {
-            if (!list.Items.Any(item => !antes.Contains(item.Id))) continue;
-            var porUnidad = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var porDiscoDeLista = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in list.Items)
             {
                 if (item.Kind != ItemKind.File) continue;
-                if (item.State is ItemState.Completed or ItemState.Skipped or ItemState.Failed or ItemState.Cancelled) continue;
-                var destino = item.DestinationRoot
-                              ?? (ReferenceEquals(list, _activeList) ? OwnRootWith(item, activeIndex) : null)
-                              ?? list.Destination;
-                var unidad = UnidadDe(destino);
-                if (string.IsNullOrEmpty(unidad)) continue;
+                if (item.State is ItemState.Completed or ItemState.Skipped or ItemState.Failed) continue;
+                var unidad = UnidadDe(DestinoDe(list, item));
+                if (string.IsNullOrEmpty(unidad) || !discosNuevos.Contains(unidad)) continue;
                 var falta = Math.Max(0, item.SizeBytes - Math.Max(0, item.TransferredBytes));
-                porUnidad[unidad] = porUnidad.TryGetValue(unidad, out var acumulado) ? acumulado + falta : falta;
+                porDiscoDeLista[unidad] = porDiscoDeLista.TryGetValue(unidad, out var previo) ? previo + falta : falta;
             }
-            foreach (var pair in porUnidad)
+            foreach (var pair in porDiscoDeLista)
             {
-                try
-                {
-                    var disco = new DriveInfo(pair.Key);
-                    if (!disco.IsReady || pair.Value <= 0) continue;
-                    var libre = disco.AvailableFreeSpace;
-                    if (pair.Value <= libre) continue;
-                    avisos.Add($"«{list.DisplayName}» necesita {Format.Bytes(pair.Value)} en {pair.Key} y quedan " +
-                               $"{Format.Bytes(libre)} (faltan {Format.Bytes(pair.Value - libre)}).");
-                }
-                catch { }
+                if (pair.Value <= 0) continue;
+                pendientePorDisco[pair.Key] = pendientePorDisco.TryGetValue(pair.Key, out var suma) ? suma + pair.Value : pair.Value;
+                if (!listasPorDisco.TryGetValue(pair.Key, out var nombres)) listasPorDisco[pair.Key] = nombres = new List<string>();
+                nombres.Add($"«{list.DisplayName}» ({Format.Bytes(pair.Value)})");
             }
+        }
+
+        foreach (var pair in pendientePorDisco)
+        {
+            try
+            {
+                var disco = new DriveInfo(pair.Key);
+                if (!disco.IsReady) continue;
+                var libre = disco.AvailableFreeSpace;
+                if (pair.Value <= libre) continue;
+                avisos.Add($"En {pair.Key} hay {Format.Bytes(pair.Value)} por copiar ({string.Join(", ", listasPorDisco[pair.Key])}) " +
+                           $"y solo quedan {Format.Bytes(libre)}: faltan {Format.Bytes(pair.Value - libre)}.");
+            }
+            catch { }
         }
         return avisos;
     }
@@ -4801,12 +4889,10 @@ public sealed partial class MainForm
         // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
         // como un borrón. Pedido expreso del usuario.
         if (!_settings.MultiThreadCopy) return "NO";
-        // ═══ EL NÚMERO DEL RAYO ES EL DE HILOS REALES EN USO ═══
-        // Copiando: los archivos que tienen un hilo ocupado AHORA, sumando todas las listas en marcha
-        // (dos listas con dos archivos cada una = 4). Sin copia: el que dice Preferencias, que es el que
-        // se usará al empezar.
-        var enUso = FilesCopyingNow();
-        return enUso > 0 ? enUso.ToString() : Math.Max(1, _settings.Parallelism).ToString();
+        // El número es el CONFIGURADO (Preferencias). Antes mostraba los archivos en curso: con el
+        // multihilo activado y un solo archivo copiándose ponía «1», y se leía como «desactivado».
+        // Lo que pasa ahora mismo va en el texto emergente (MultiThreadTooltip).
+        return Math.Max(1, _settings.Parallelism).ToString();
     }
 
     /// <summary>Hilos ocupados ahora mismo en todos los motores en marcha.</summary>
@@ -5182,7 +5268,7 @@ public sealed partial class MainForm
         if (entry.DestinationsBySource.Count > 0)
             foreach (var nuevo in lista.Items.Where(x => x.ParentId is null).ToList())
                 if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
-        MarkRestoredAsFinished(lista, finalizados);
+        MarkRestoredAsFinished(lista, finalizados, talComoQuedo ? entry.FinishedFiles : null);
         if (talComoQuedo) MarkRestoredAsFailed(lista, entry.Failed);
         UpdateJobs();
         UpdateFooter();
@@ -5796,6 +5882,14 @@ public sealed partial class MainForm
             return hijos.Count > 0 && hijos.All(hijo => hijo.State == ItemState.Completed);
         }).Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _runSources.Remove(finishedList?.Id ?? Guid.Empty);
+        // Archivos ya copiados dentro de carpetas que NO se terminaron: sin esto, al devolver la copia
+        // «tal como quedó» esos archivos volvían a la cola (o no aparecían en Finalizados).
+        var terminadosSet = new HashSet<string>(terminados, StringComparer.OrdinalIgnoreCase);
+        var finishedFiles = new List<string>();
+        foreach (var top in tops.Where(t => t.Kind == ItemKind.Folder && !terminadosSet.Contains(t.SourcePath)))
+            foreach (var hijo in DescendantsWith(childIndexDeLaLista, top).ToList())
+                if (hijo.Kind == ItemKind.File && hijo.State == ItemState.Completed)
+                    finishedFiles.Add(hijo.SourcePath);
         // Orígenes con algún archivo en ERROR: el historial los guarda para que al devolver la
         // copia se sepa cuáles fallaron (vuelven a Pendientes, no a Finalizados).
         // Ahora se guardan los ARCHIVOS con error (no solo el origen de la carpeta): al devolverla,
@@ -5828,6 +5922,7 @@ public sealed partial class MainForm
             // puede DEVOLVER A TRABAJOS y seguir donde se dejó.
             Sources = sourcesDeLaTanda,
             Finished = terminados,
+            FinishedFiles = finishedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Failed = conError,
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
@@ -6777,6 +6872,7 @@ public sealed partial class MainForm
         // elegir destino mientras tanto.
         _destination.ReadOnly = viewingRunning || viewingPreparing;
         if (_trayPauseItem is not null) _trayPauseItem.Enabled = running;
+        RefreshTrayTransferItems();
     }
 
     /// <summary>

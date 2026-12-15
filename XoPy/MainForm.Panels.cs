@@ -1665,9 +1665,7 @@ public sealed partial class MainForm
                 string.IsNullOrWhiteSpace(list.Destination) ? "Sin destino" : list.Destination,
                 right1, right2, percent, stage, running, paused));
         }
-        if (entries.Count == 0)
-            entries.Add(new JobLine(null, "Sin listas de copia", "Arrastra archivos para empezar",
-                "Sin destino", "—", "—", 0, ListStage.Preparada, false, false));
+        // Sin listas, el panel queda vacío: nada de una «lista en espera» que nadie ha creado.
 
         var signature = string.Join("\n", entries.Select(entry =>
                 $"{entry.Title}|{entry.Source}|{entry.Destination}|{entry.Right1}|{entry.Right2}|{entry.Percent:0.0}|{entry.Stage}"))
