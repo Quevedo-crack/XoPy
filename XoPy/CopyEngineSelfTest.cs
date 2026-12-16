@@ -144,8 +144,10 @@ internal static class CopyEngineSelfTest
     }
 
     /// <summary>
-    /// Con la identidad del origen guardada (como deja una ejecución anterior), el trozo SÍ se reanuda:
-    /// el archivo final empieza con los bytes del trozo.
+    /// Con la identidad del origen guardada (como deja una ejecución anterior) y un trozo que es el
+    /// principio REAL del origen, la copia continúa desde ese trozo y el archivo final es idéntico al
+    /// origen. (Desde 3.0.3 una copia reanudada se compara por hash completo, así que un trozo con
+    /// bytes falsos —aunque tenga la identidad correcta— se descarta: eso lo cubre ForeignPartial.)
     /// </summary>
     private static void RecognizedPartial(string root, Action<string, bool, string> check)
     {
@@ -155,25 +157,19 @@ internal static class CopyEngineSelfTest
         Directory.CreateDirectory(dst);
         var origen = Path.Combine(src, "r.bin");
         MakeRandom(origen, 16L << 20);
-        var trozo = new byte[9 << 20];
-        Array.Fill(trozo, (byte)0xAB);
+        var expected = Hash(origen);
+        var todo = File.ReadAllBytes(origen);
         var parcial = Path.Combine(dst, ".r.bin.xopy-part");
-        File.WriteAllBytes(parcial, trozo);
+        File.WriteAllBytes(parcial, todo.AsSpan(0, 9 << 20).ToArray());
         var info = new FileInfo(origen);
         File.WriteAllText(parcial + ".id", info.Length + "|" + info.LastWriteTimeUtc.Ticks);
 
         var options = Options(dst, ConflictPolicy.Overwrite, CopyEngineKind.Managed, 1);
         options.ResumePartials = true;
         var started = RunEngine(new[] { FileItem(origen, "r.bin") }, options, out _);
-        var prefijo = new byte[16];
         var target = Path.Combine(dst, "r.bin");
-        if (File.Exists(target))
-        {
-            using var stream = File.OpenRead(target);
-            stream.ReadExactly(prefijo);
-        }
-        check("trozo_propio_si_se_reanuda", started && prefijo.All(b => b == 0xAB),
-            "con la identidad válida el trozo no se reanudó");
+        check("trozo_propio_si_se_reanuda", started && File.Exists(target) && Hash(target) == expected,
+            "con la identidad válida y el trozo correcto, el archivo final no coincide con el origen");
     }
 
     /// <summary>
