@@ -6,7 +6,7 @@ XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/1
 misma idea de interfaz compacta, misma forma de trabajar y las mismas opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.1** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases/tag/v3.0.1) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.2** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -195,6 +195,21 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.2
+
+- Versión **3.0.2** en el ejecutable, el instalador y los metadatos (`3.0.2.0`).
+- **Arranque más rápido, sobre todo la primera vez.** El ejecutable se publica precompilado (ReadyToRun).
+  Registro del Explorador, acceso «Enviar a» y Ctrl+V se preparan después de mostrar la ventana, y solo
+  cuando cambia algo (versión, ruta o fecha del ejecutable, o la opción).
+- **Iniciar con Windows.** «Iniciar XoPy al encender el equipo» crea la tarea (copia instalada) o la entrada
+  de inicio del usuario (copia portable, sin elevación) si no existe, y avisa en la barra de estado si Windows
+  no la deja crear. Windows solo arranca aplicaciones de usuario al iniciar sesión.
+- **Reemplazar sin espacio para los dos.** Si el archivo nuevo va a sustituir a uno del destino y no caben los
+  dos a la vez, XoPy quita primero el antiguo (solo si ya elegiste «Reemplazar») y después copia el nuevo.
+  Si tampoco así cabe, lo dice sin tocar el archivo antiguo.
+- Al comprobar el espacio de una copia que sustituye archivos (opción «Sobrescribir»), cuentan los archivos
+  que se van a reemplazar.
 
 ## Novedades de la versión 3.0.1
 

@@ -4611,7 +4611,7 @@ public sealed partial class MainForm
         // Cada elemento usa SU operación si la eligió al añadirlo (cortado = mover, copiado = copiar);
         // el resto sigue la operación de la tanda. Así una lista puede copiar y mover a la vez.
         var anyMove = leaves.Any(leaf => (leaf.RequestedOperation ?? operation) == OperationType.Move);
-        var required = RequiredBytes(leaves);
+        var required = NetRequiredBytes(leaves, destination, RequiredBytes(leaves));
         var freeSpaceMode = FreeSpaceMode.Ignore;
         var availableFreeBytes = 0L;
         // La comprobación de espacio se puede desactivar en Preferencias (como en TeraCopy).
@@ -5368,6 +5368,30 @@ public sealed partial class MainForm
             kept.Add(item);
         }
         return (kept, dropped);
+    }
+
+    /// <summary>
+    /// Lo que de verdad hace falta en el destino. Si la copia SUSTITUYE archivos (opción «Sobrescribir»), el
+    /// antiguo se quita antes de escribir el nuevo (ver CopyCoreAsync), así que su tamaño cuenta a favor.
+    /// Solo se mira el disco si, sin contarlo, ya no cabe: en el caso normal no cuesta nada.
+    /// </summary>
+    private long NetRequiredBytes(List<TransferItem> leaves, string destination, long required)
+    {
+        if (_settings.Conflict != ConflictPolicy.Overwrite || required <= 0) return required;
+        var libre = CopyEngine.FreeBytesFor(destination);
+        if (libre < 0 || libre >= required) return required;
+        long reemplazo = 0;
+        foreach (var leaf in leaves)
+        {
+            if (leaf.Kind != ItemKind.File || string.IsNullOrEmpty(leaf.DestinationPath)) continue;
+            try
+            {
+                var existente = new FileInfo(leaf.DestinationPath);
+                if (existente.Exists) reemplazo += existente.Length;
+            }
+            catch { }
+        }
+        return Math.Max(0, required - reemplazo);
     }
 
     private static long RequiredBytes(IEnumerable<TransferItem> items)
@@ -7200,7 +7224,9 @@ public sealed partial class MainForm
         try
         {
             ShellIntegration.Apply(_settings.ExplorerIntegration);
-            ShellIntegration.SetAutoStart(_settings.StartWithWindows);
+            // Si Windows no deja crear el arranque, se dice en la barra de estado (sin cuadro modal).
+            if (!ShellIntegration.SetAutoStart(_settings.StartWithWindows) && _settings.StartWithWindows)
+                SetStatus("No se pudo activar «Iniciar XoPy al encender el equipo». Vuelve a guardar las opciones con XoPy abierto desde el menú Inicio.");
         }
         catch { }
 

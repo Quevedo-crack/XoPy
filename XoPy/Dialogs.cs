@@ -412,7 +412,7 @@ internal sealed class OptionsDialog : Form
         _minimizeToTray = Check("Minimizar en el área de notificación al cerrar la ventana", settings.MinimizeToTray);
         _alwaysTrayIcon = Check("Mantener también el icono junto al reloj con la ventana abierta (dos iconos)",
             settings.AlwaysShowTrayIcon);
-        _startWithWindows = Check("Iniciar XoPy al encender el equipo", settings.StartWithWindows);
+        _startWithWindows = Check("Iniciar XoPy al encender el equipo (al iniciar sesión, en segundo plano)", settings.StartWithWindows);
         // Se aclara el alcance: abrir XoPy a mano SIEMPRE muestra la ventana. Esta casilla
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);

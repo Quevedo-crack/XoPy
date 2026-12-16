@@ -317,7 +317,60 @@ public static class ShellIntegration
     /// Sin inicio automático, la tarea queda con un disparador de fecha lejana, así que no se dispara sola.
     /// La entrada Run antigua (que pedía UAC) se borra.
     /// </summary>
-    public static void SetAutoStart(bool enabled)
+    /// <summary>
+    /// Arranque de XoPy con Windows («Iniciar XoPy al encender el equipo»). Windows solo puede lanzar
+    /// una aplicación de usuario cuando el usuario ha iniciado sesión: «al encender» significa eso.
+    /// · Copia INSTALADA: tarea programada XoPyInicio al iniciar sesión, con privilegios máximos (sin UAC).
+    ///   Se crea si falta o si apunta a otro ejecutable, y se deja tal cual si ya está bien.
+    /// · Copia PORTABLE: entrada Run del usuario, SIN elevación. Una tarea elevada desde una carpeta que
+    ///   cualquiera puede escribir sería un riesgo; la entrada Run no tiene ese problema.
+    /// Devuelve false si Windows no permitió crear la tarea o la entrada.
+    /// </summary>
+    public static bool SetAutoStart(bool enabled)
+    {
+        var exe = Application.ExecutablePath;
+        var instalada = EsCopiaInstalada();
+        var stamp = (enabled ? "on|" : "off|") + (instalada ? "task|" : "run|") + exe;
+        try
+        {
+            // Sello: si ya está aplicado con este mismo estado y el mismo ejecutable, solo hay que
+            // comprobar que la tarea (o la entrada) sigue existiendo. Así no se lanza schtasks en cada inicio.
+            if (string.Equals(LeerSello(), stamp, StringComparison.Ordinal)
+                && ComprobarArranque(enabled, instalada, exe))
+                return true;
+
+            var ok = enabled ? AplicarArranque(instalada, exe) : QuitarArranque(instalada, exe);
+            if (ok) GuardarSello(stamp);
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Arranque con Windows: " + ex.Message);
+            return false;
+        }
+    }
+
+    private static bool AplicarArranque(bool instalada, string exe)
+    {
+        if (!instalada)
+        {
+            // Portable: entrada Run del usuario, y se quita la tarea si quedó de una instalación anterior.
+            Ipc.RunSchtasks("/Delete", "/TN", Ipc.TaskName, "/F");
+            using var run = Registry.CurrentUser.CreateSubKey(RunKey);
+            run?.SetValue("XoPy", "\"" + exe + "\" --tray", RegistryValueKind.String);
+            return run is not null;
+        }
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            key?.DeleteValue("XoPy", false);
+        }
+        catch { }
+        var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + exe + "\" --tray", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F" };
+        return Ipc.RunSchtasks(args.ToArray());
+    }
+
+    private static bool QuitarArranque(bool instalada, string exe)
     {
         try
         {
@@ -325,23 +378,69 @@ public static class ShellIntegration
             key?.DeleteValue("XoPy", false);
         }
         catch { }
-        // La tarea arranca XoPy con privilegios máximos. Solo se crea en la copia INSTALADA (Archivos
-        // de programa, donde solo un administrador puede reemplazar el ejecutable). En una copia
-        // portable, cualquiera que pueda escribir en su carpeta podría cambiar el .exe y ejecutarlo
-        // elevado en el siguiente inicio de sesión.
-        if (enabled && !EsCopiaInstalada())
+        if (!instalada)
         {
-            FileLog.Write("Inicio automático no creado: XoPy no está instalado en Archivos de programa.");
+            // Portable: sin tarea. (Si quedó de una instalación anterior, se borra.)
             Ipc.RunSchtasks("/Delete", "/TN", Ipc.TaskName, "/F");
-            return;
+            return true;
         }
-        var disparador = enabled
-            ? new[] { "/SC", "ONLOGON" }
-            : new[] { "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099" };
-        var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + Application.ExecutablePath + "\" --tray" };
-        args.AddRange(disparador);
-        args.AddRange(new[] { "/RL", "HIGHEST", "/F" });
-        Ipc.RunSchtasks(args.ToArray());
+        // Instalada: la tarea SIEMPRE existe (la usa la instancia en segundo plano), pero con un disparador
+        // de fecha lejana, así que no se dispara sola.
+        var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + exe + "\" --tray", "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099", "/RL", "HIGHEST", "/F" };
+        return Ipc.RunSchtasks(args.ToArray());
+    }
+
+    /// <summary>¿Sigue existiendo lo que se aplicó? Si falta (lo borró el usuario o el sistema), se vuelve a crear.</summary>
+    private static bool ComprobarArranque(bool enabled, bool instalada, string exe)
+    {
+        // Instalada: la tarea existe tanto si el arranque está activo como si no (con fecha lejana).
+        if (instalada) return Ipc.RunSchtasks("/Query", "/TN", Ipc.TaskName);
+        // Portable sin arranque: no hay nada que comprobar. Portable con arranque: la entrada Run debe estar.
+        if (!enabled) return true;
+        try
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
+            return string.Equals(run?.GetValue("XoPy") as string, "\"" + exe + "\" --tray", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private const string StampKey = @"Software\XoPy";
+
+    private static string LeerSello(string nombre = "AutoStartStamp")
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(StampKey, writable: false);
+            return key?.GetValue(nombre) as string ?? string.Empty;
+        }
+        catch { return string.Empty; }
+    }
+
+    private static void GuardarSello(string stamp, string nombre = "AutoStartStamp")
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(StampKey);
+            key?.SetValue(nombre, stamp, RegistryValueKind.String);
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Igual que <see cref="Apply"/>, pero solo trabaja si algo ha cambiado desde la última vez: versión de
+    /// XoPy, ruta o fecha del ejecutable, o la opción. En un arranque normal no toca el registro ni llama al
+    /// Explorador, así que XoPy abre más rápido. La primera vez (o tras actualizar) sí aplica todo.
+    /// </summary>
+    public static void ApplyIfChanged(bool enabled)
+    {
+        var exe = Application.ExecutablePath;
+        long mtime = 0;
+        try { mtime = File.GetLastWriteTimeUtc(exe).Ticks; } catch { }
+        var stamp = Application.ProductVersion + "|" + (enabled ? "on" : "off") + "|" + exe + "|" + mtime;
+        if (string.Equals(LeerSello("ShellStamp"), stamp, StringComparison.Ordinal)) return;
+        Apply(enabled);
+        GuardarSello(stamp, "ShellStamp");
     }
 
     /// <summary>true si el ejecutable está en Archivos de programa (instalación, no portable).</summary>

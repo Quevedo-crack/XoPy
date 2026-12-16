@@ -1871,6 +1871,24 @@ public sealed class CopyEngine
             }
         }
 
+        // NO CABEN LOS DOS. El archivo nuevo se escribe en un temporal y SOLO AL FINAL se coloca encima del
+        // antiguo: un instante hacen falta los dos. Si el disco no tiene sitio para el temporal, pero sí lo
+        // tendría al quitar el antiguo, se quita el antiguo ANTES (el usuario ya eligió «Reemplazar») y se
+        // copia el nuevo. Si ni así cabe, no se toca nada: el antiguo queda intacto y se avisa.
+        if (File.Exists(target))
+        {
+            var libre = FreeBytesFor(directory);
+            var falta = sourceLength - existing;
+            long antiguo;
+            try { antiguo = new FileInfo(target).Length; } catch { antiguo = 0; }
+            if (PuedeQuitarElAntiguo(libre, falta, antiguo))
+            {
+                FileLog.Write($"Reemplazo sin espacio para los dos: se quita el antiguo ({antiguo} B) antes de copiar {target}");
+                ClearReadOnly(target);
+                try { File.Delete(target); } catch (Exception ex) { FileLog.Write("No se pudo quitar el antiguo: " + ex.Message); }
+            }
+        }
+
         // Copia ya terminada en una ejecución anterior: solo hay que verificar y colocar.
         if (existing > 0 && existing == sourceLength)
         {
@@ -3271,6 +3289,27 @@ public sealed class CopyEngine
         if (code == 87 || code == 123)
             return "La ruta de destino no es válida. Revisa si el destino es la raíz de un disco o una unidad desconectada.";
         return ex.Message + (code != 0 ? $" (error {code})" : string.Empty);
+    }
+
+    /// <summary>
+    /// ¿Hace falta quitar el antiguo para que quepa el nuevo? Sí si el disco no tiene sitio para lo que falta
+    /// del nuevo (<paramref name="falta"/>) pero sí lo tendría sumando el antiguo (<paramref name="antiguo"/>).
+    /// Si ni así cabe, devuelve false y el antiguo no se toca.
+    /// </summary>
+    internal static bool PuedeQuitarElAntiguo(long libre, long falta, long antiguo)
+        => libre >= 0 && falta > 0 && libre < falta && libre + antiguo >= falta;
+
+    /// <summary>Bytes libres en la unidad de una carpeta, o -1 si no se puede saber.</summary>
+    internal static long FreeBytesFor(string folder)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(folder));
+            if (string.IsNullOrEmpty(root)) return -1;
+            var drive = new DriveInfo(root);
+            return drive.IsReady ? drive.AvailableFreeSpace : -1;
+        }
+        catch { return -1; }
     }
 
     private static void TryDeleteFile(string path)
