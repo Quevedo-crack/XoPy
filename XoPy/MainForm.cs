@@ -3352,7 +3352,7 @@ public sealed partial class MainForm : Form
         try
         {
             if (!Clipboard.ContainsFileDropList()) { SetStatus("El portapapeles no contiene archivos."); return; }
-            files = Clipboard.GetFileDropList().Cast<string>().ToArray();
+            files = Clipboard.GetFileDropList().Cast<string>().Select(RutasDeRed.ParaElevado).ToArray();
         }
         catch
         {

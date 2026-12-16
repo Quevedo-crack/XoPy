@@ -6199,7 +6199,7 @@ public sealed partial class MainForm
                     try
                     {
                         if (IsHandleCreated && !IsDisposed)
-                            BeginInvoke(new Action(() => HandleExplorerPaste(files, destination, move)));
+                            BeginInvoke(new Action(() => HandleExplorerPaste(files.Select(RutasDeRed.ParaElevado).ToList(), destination, move)));
                     }
                     catch { }
                 };

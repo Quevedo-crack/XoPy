@@ -299,6 +299,8 @@ public sealed partial class MainForm
     private void DropPaths(DragEventArgs e)
     {
         if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
+        // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
+        paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
         if (!_uiReady)
         {
             // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
@@ -4035,14 +4037,42 @@ public sealed partial class MainForm
             ? _destination.Text.Trim()
             : (list.Destination ?? string.Empty).Trim();
         var motivos = new List<string>();
+        // TODOS los destinos que de verdad reciben archivos: el principal, los adicionales (--to2 y los de
+        // Opciones; antes solo se miraba el principal) y los destinos fijados a un elemento de la lista.
         if (destino.Length > 0 && RutasProtegidas.EsProtegida(destino))
             motivos.Add("Destino: " + destino);
+        foreach (var extra in ExtraDestinations(operation))
+            if (RutasProtegidas.EsProtegida(extra)) motivos.Add("Destino adicional: " + extra);
+        foreach (var propio in list.Items.Select(item => item.DestinationRoot)
+                     .Where(ruta => !string.IsNullOrWhiteSpace(ruta)).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (!string.Equals(propio, destino, StringComparison.OrdinalIgnoreCase) && RutasProtegidas.EsProtegida(propio!))
+                motivos.Add("Destino de un elemento: " + propio);
         if (operation == OperationType.Move)
         {
-            var origen = list.Items.FirstOrDefault(item => item.ParentId is null && item.SourcePath is not null
-                                                          && RutasProtegidas.EsProtegida(item.SourcePath));
-            if (origen is not null) motivos.Add("Origen (se borrará al mover): " + origen.SourcePath);
+            // Al mover se BORRAN los orígenes: también los que estén en una carpeta protegida o se alcancen por
+            // una unión. Los archivos se miran por su carpeta (una vez por carpeta, con caché) para que una lista
+            // de miles de archivos no haga miles de consultas al sistema de archivos.
+            var carpetas = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in list.Items)
+            {
+                if (item.ParentId is not null || string.IsNullOrEmpty(item.SourcePath)) continue;
+                bool protegido;
+                if (item.Kind == ItemKind.File)
+                {
+                    var carpeta = Path.GetDirectoryName(item.SourcePath) ?? item.SourcePath;
+                    if (!carpetas.TryGetValue(carpeta, out protegido))
+                        carpetas[carpeta] = protegido = RutasProtegidas.EsProtegida(carpeta);
+                }
+                else
+                {
+                    protegido = RutasProtegidas.EsProtegida(item.SourcePath);
+                }
+                if (!protegido) continue;
+                motivos.Add("Origen (se borrará al mover): " + item.SourcePath);
+                break;
+            }
         }
+        motivos = motivos.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (motivos.Count == 0) return true;
         var clave = operation + "\n" + string.Join("\n", motivos);
         if (clave == list.ProtectedConfirmedKey) return true;
