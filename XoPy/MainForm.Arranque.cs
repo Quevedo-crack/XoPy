@@ -17,6 +17,18 @@ public sealed partial class MainForm
 {
     // ---------------------------------------------------------------- arranque externo
 
+    /// <summary>Registro, Explorador y interceptor de Ctrl+V. Se llama después de mostrar la ventana.</summary>
+    private void IntegrarConWindows()
+    {
+        Program.Log("MF14. ApplyCopierReplacement start");
+        try { ApplyCopierReplacement(); Program.Log("MF14. ApplyCopierReplacement done"); }
+        catch (Exception ex) { Program.Log("MF14. ApplyCopierReplacement FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
+
+        Program.Log("MF15. InstallShellHookIfNeeded start");
+        try { InstallShellHookIfNeeded(); Program.Log("MF15. InstallShellHookIfNeeded done"); }
+        catch (Exception ex) { Program.Log("MF15. InstallShellHookIfNeeded FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
+    }
+
     protected override async void OnShown(EventArgs e)
     {
         if (_shown) return;
@@ -134,25 +146,6 @@ public sealed partial class MainForm
             try { BuildTray(); Program.Log("MF13. BuildTray done"); }
             catch (Exception ex) { Program.Log("MF13. BuildTray FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
 
-            Program.Log("MF14. ApplyCopierReplacement start");
-            try { ApplyCopierReplacement(); Program.Log("MF14. ApplyCopierReplacement done"); }
-            catch (Exception ex) { Program.Log("MF14. ApplyCopierReplacement FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
-
-            // Con la ventana ya montada los botones SÍ están medidos: ahora es cuando se
-            // sabe de verdad cuánto pide la barra (al arrancar pedía de menos y «Detener»
-            // seguía escondiéndose con la letra de Windows al 125 %).
-            try { EnsureToolbarFits(); }
-            catch (Exception ex) { Program.Log("EnsureToolbarFits FATAL: " + ex.Message); }
-
-            // La rueda del ratón desplaza lo que esté debajo del puntero (el panel
-            // TRABAJOS, la lista, el registro…), tenga el foco quien lo tenga.
-            try { EnableWheelRouting(); }
-            catch (Exception ex) { Program.Log("EnableWheelRouting FATAL: " + ex.Message); }
-
-            Program.Log("MF15. InstallShellHookIfNeeded start");
-            try { InstallShellHookIfNeeded(); Program.Log("MF15. InstallShellHookIfNeeded done"); }
-            catch (Exception ex) { Program.Log("MF15. InstallShellHookIfNeeded FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
-
             // Prueba automática de la cola: reordenar, ordenar por tamaño y quitar.
             if (_startupRequest.SelfTestQueue)
             {
@@ -178,6 +171,12 @@ public sealed partial class MainForm
 
         _uiReady = true;
         Program.Log("MF-OnShown end (UI lista)");
+
+        // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
+        // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
+        // esperan en línea para que su informe sea determinista.
+        if (_startupRequest.EnAutopruebas) IntegrarConWindows();
+        else BeginInvoke(new Action(IntegrarConWindows));
 
         // Prueba de repetición (CI): necesita la UI ya lista, porque arranca transferencias
         // por la misma ruta que el botón Copiar. Antes se ejecutaba en OnShown temprano y

@@ -6165,7 +6165,16 @@ public sealed partial class MainForm
         }
         try
         {
-            ShellIntegration.Apply(_settings.ReplaceWindowsCopier);
+            // Registro y Explorador. Si el sello no ha cambiado (mismo equipo, misma versión), no se toca nada.
+            // La primera vez (o tras actualizar) se hace en segundo plano para no congelar la ventana.
+            var activar = _settings.ReplaceWindowsCopier;
+            void AplicarExplorador()
+            {
+                try { ShellIntegration.ApplyIfChanged(activar); }
+                catch (Exception ex) { FileLog.Write("Integración con el Explorador: " + ex.Message); }
+            }
+            if (_startupRequest.EnAutopruebas) AplicarExplorador();
+            else Task.Run(AplicarExplorador);
 
             // El interceptor de Ctrl+V sólo existe mientras XoPy se ejecuta: sin arranque
             // automático, al reiniciar el equipo Windows vuelve a copiar con su copiador y la
@@ -6176,7 +6185,7 @@ public sealed partial class MainForm
             {
                 _settings.StartWithWindows = true;
                 SaveSettingsFile();
-                ShellIntegration.SetAutoStart(true);
+                Task.Run(() => ShellIntegration.SetAutoStart(true));
                 FileLog.Write("Sustitución real: se activa el arranque de XoPy con Windows " +
                               "para que Ctrl+V siga pasando por XoPy tras reiniciar.");
             }

@@ -12,9 +12,9 @@
     <ApplicationIcon>Assets\xopy.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>3.0.1</Version>
-    <AssemblyVersion>3.0.1.0</AssemblyVersion>
-    <FileVersion>3.0.1.0</FileVersion>
+    <Version>3.0.2</Version>
+    <AssemblyVersion>3.0.2.0</AssemblyVersion>
+    <FileVersion>3.0.2.0</FileVersion>
     <Product>XoPy</Product>
     <AssemblyTitle>XoPy</AssemblyTitle>
     <Company>Quevedo-crack</Company>
@@ -24,6 +24,10 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+    <!-- Arranque rápido: el código se compila a nativo al publicar (ReadyToRun). Sin esto, cada inicio,
+         sobre todo el primero, tenía que compilar en el momento casi toda la interfaz. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredCompilation>true</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>
