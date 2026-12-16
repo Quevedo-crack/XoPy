@@ -6,7 +6,7 @@ XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/1
 misma idea de interfaz compacta, misma forma de trabajar y las mismas opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.2** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.3** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -74,17 +74,21 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - **Enlaces y uniones.** Al encontrar un enlace simbólico, una unión o un archivo de la nube dentro
   de una carpeta, XoPy pregunta si lo saltas, lo sigues o cancelas la carpeta. Si lo sigues, cada
   carpeta real se recorre una sola vez.
-- **Copia y pausa.** Los archivos a medio copiar se escriben en un temporal `.xopy-part` junto al
-  destino, y el destino anterior no se toca hasta que la copia nueva está completa. Al pausar o
-  cancelar, el temporal se conserva. Al reanudar, la copia continúa desde ese punto, siempre que el
-  origen siga siendo el mismo (XoPy guarda su tamaño y fecha en `.xopy-part.id`).
+- **Copia y pausa.** Los archivos a medio copiar se escriben en un temporal junto al destino, y el
+  destino anterior no se toca hasta que la copia nueva está completa. **Pausar** no borra nada: la
+  copia espera y sigue al reanudar. **Cancelar** depende del motor: el nativo (el predeterminado)
+  borra el temporal de ese archivo; el administrado conserva su `.xopy-part` para reanudar después.
+  Al reanudar, la copia continúa desde ese punto solo si el origen sigue siendo el mismo (XoPy guarda
+  su tamaño y fecha en `.xopy-part.id`), y **una copia reanudada siempre se compara por hash completo**
+  antes de dar el archivo por bueno, tenga o no activada la verificación. Si no coincide, se descarta
+  y el archivo se copia entero.
 - **Motores.** Nativo (`CopyFileExW` de Windows), administrado (lectura y escritura propias con
   búfer configurable) y Robocopy. Se elige en Opciones.
 - **Verificación.** Opcional, con CRC32, MD5, SHA-1, SHA-256 o SHA-512. En una operación de mover,
   el original solo se borra cuando la copia está confirmada: los archivos de hasta 16 MB se comparan
   byte a byte, y los mayores comparando su hash con el de un archivo leído de nuevo.
 - **Unidades de red con XoPy elevado.** Las unidades asignadas (Z:, Y:…) se envían a la instancia
-  elevada como su ruta de red (`\\servidor\recurso`), que sí es visible para ella.
+  elevada como su ruta de red (`\\\\servidor\\recurso`), que sí es visible para ella.
 - **Datos.** La configuración (`settings.json`), el historial (`history.json`) y los informes se
   guardan en `%LOCALAPPDATA%\XoPy`.
 - **Desinstalación.** El desinstalador pregunta antes de cerrar XoPy si está abierto. Si dices que
@@ -139,10 +143,11 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - **Ajustes por defecto para equipos modernos** (4 transferencias simultáneas y búfer de 4 MB,
   pensados para un Ryzen 7 con 24 GB de RAM y NVMe). Todo se puede cambiar en Opciones.
 - **Pausar, reanudar, saltar el archivo actual y detener** en cualquier momento. Los archivos a medio
-  copiar se escriben en un temporal `.xopy-part`. **Al cancelar, el temporal se conserva** para
-  reanudar después (si el origen no cambia); el destino anterior nunca se toca hasta que la copia
-  nueva está completa. Si la carpeta no permite crear el temporal (permisos, rutas largas o
-  unidades de red) se copia directamente para no fallar.
+  copiar se escriben en un temporal junto al destino. **Al pausar, el temporal se conserva**. **Al
+  cancelar**, el motor nativo (predeterminado) borra el temporal de ese archivo, y el administrado
+  conserva su `.xopy-part` para reanudar después. El destino anterior nunca se toca hasta que la copia
+  nueva está completa. Si la carpeta no permite crear el temporal (permisos, rutas largas o protección
+  contra ransomware), XoPy usa otro temporal y lo anota en el registro; no se pierde el archivo.
 - **Verificación real**: CRC32, MD5, SHA-1, SHA-256 y SHA-512, comparando origen y destino.
 - **Límite de velocidad**, tamaño de búfer y transferencias simultáneas configurables.
 - **Resolución de conflictos**: preguntar, sobrescribir, omitir, cambiar nombre, sobrescribir si
@@ -196,6 +201,18 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 3.0.3
+
+- **Carpeta protegida con la ruta real.** Las uniones, enlaces, `subst`, nombres cortos y prefijos `\\\\?\\`
+  ya no esquivan la confirmación. Se revisan también los destinos adicionales (`--to2`) y los orígenes
+  que se borran al mover.
+- **Copias reanudadas siempre comprobadas.** Un trozo reanudado se compara por hash completo aunque la
+  verificación esté apagada; si el original cambió por dentro, se descarta y se copia entero.
+- **Documentación corregida.** El README dice ahora qué pasa al pausar y al cancelar según el motor, y
+  ya no dice que el archivo se copia «directamente» cuando el temporal falla.
+- **Unidades asignadas con el proceso elevado.** Arrastrar o pegar desde Z:, Y:… funciona también sin
+  cerrar sesión, leyendo la asignación del usuario si Windows no resuelve la ruta.
+
 ## Novedades de la versión 3.0.2
 
 - Versión **3.0.2** en el ejecutable, el instalador y los metadatos (`3.0.2.0`).
@@ -216,9 +233,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Versión **3.0.1** en el ejecutable, el instalador y los metadatos (`3.0.1.0`).
 - **Carpetas protegidas: una sola confirmación.** Copiar o mover a Windows, Archivos de programa,
   ProgramData, las carpetas de inicio comunes o a los perfiles de otros usuarios pide confirmación
-  al mandar la copia, también si llega por tubería, por línea de comandos o por Ctrl+V. Una vez
-  confirmada, no vuelve a preguntar en las tandas siguientes de esa lista, mientras no cambien el
-  destino ni los orígenes.
+  al mandar la copia, también si llega por tubería, por línea de comandos o por Ctrl+V. XoPy compara
+  la **ruta real** del destino: una unión (`mklink /J`), un enlace simbólico, un `subst`, un nombre
+  corto (`PROGRA~1`) o un prefijo `\\?\` no la esquivan. Se revisan todos los destinos (el principal,
+  los adicionales de `--to2` y los de Opciones) y, al mover, también los orígenes que se van a borrar.
+  Una vez confirmada, no vuelve a preguntar en las tandas siguientes de esa lista, mientras no cambien
+  los destinos ni los orígenes.
 - **`--lista` solo acepta listas temporales de XoPy o de la extensión** (`xopXXXX.tmp` en la carpeta
   temporal). Cualquier otra ruta se ignora y no se borra. La instancia elevada ya no vuelve a
   analizar los argumentos originales.
@@ -267,18 +287,20 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   cuadro de texto del Explorador (barra de direcciones, búsqueda, cambio de nombre).
 - **Carpetas virtuales (Este equipo, Panel de control…):** el menú «Pegar con XoPy» ya no pega en el
   Escritorio. Las rutas de más de 260 caracteres ya no se truncan en la extensión del Explorador.
-- **Unidades de red con XoPy elevado:** al enviar una copia a la instancia en segundo plano, XoPy
-  cambia cada unidad asignada (Z:, Y:…) por su ruta de red (`\\servidor\recurso`), que la instancia
-  elevada sí ve. Así no hace falta cerrar sesión. El instalador además activa `EnableLinkedConnections`
-  para el caso en que XoPy tenga que arrancar con UAC; en ese caso las unidades asignadas aparecen
-  tras **cerrar sesión una vez**.
+- **Unidades de red con XoPy elevado:** al enviar una copia a la instancia en segundo plano, y al
+  arrastrar o pegar archivos que están en una unidad asignada (Z:, Y:…), XoPy cambia esa letra por su
+  ruta de red (`\\\\servidor\\recurso`), que la instancia elevada sí ve. Si Windows no da la ruta, se lee
+  la asignación guardada del usuario (`HKCU\\Network`). Así no hace falta cerrar sesión. El instalador
+  además activa `EnableLinkedConnections` para el caso en que XoPy tenga que arrancar con UAC; en ese
+  caso las unidades asignadas aparecen tras **cerrar sesión una vez**.
 - **El instalador y el desinstalador preguntan antes de cerrar XoPy** si está abierto, en vez de
   matarlo sin avisar. Si dices que no, la instalación o desinstalación se cancela.
 - **Solo la copia de XoPy habla por la tubería.** La instancia en segundo plano comprueba que el proceso
   que le escribe sea el mismo `XoPy.exe` que ella; cualquier otro programa del mismo usuario recibe un no.
 - **Un rechazo nunca pide UAC.** Si la instancia en segundo plano no acepta una orden (borrar,
-  capturas), XoPy lo dice en un aviso y no abre el aviso de administrador, así que no hay forma de
-  ejecutar esas órdenes elevadas desde un proceso sin privilegios.
+  capturas), XoPy lo dice en un aviso y no abre el aviso de administrador. Las copias que escriben en
+  carpetas protegidas no pasan por aquí: se confirman antes, con la ruta real (ver «Carpetas
+  protegidas»).
 - **La ventana aparte también revisa sus argumentos** (no reenvía `--install-hooks`, `--self-test-*`
   ni `--screenshot`), porque se abre con un proceso hijo elevado.
 - **Las herramientas del sistema se lanzan por ruta completa**: `robocopy`, `powershell`, `cmd`,

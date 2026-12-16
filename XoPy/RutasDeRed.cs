@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 
 namespace XoPy;
 
@@ -32,10 +33,31 @@ internal static class RutasDeRed
                 remoto = new StringBuilder(longitud);
                 codigo = WNetGetConnection(letra, remoto, ref longitud);
             }
-            if (codigo != 0) return ruta;
+            if (codigo != 0) return DesdeRegistro(ruta);
             var unc = remoto.ToString().TrimEnd('\\');
             if (!unc.StartsWith(@"\\", StringComparison.Ordinal)) return ruta;
             return unc + ruta.Substring(2);
+        }
+        catch
+        {
+            return ruta;
+        }
+    }
+
+    /// <summary>
+    /// Respaldo para el proceso ELEVADO: sin «EnableLinkedConnections» (solo lo activa el instalador, y
+    /// necesita cerrar sesión), WNetGetConnection no ve las unidades de la sesión normal. Pero la
+    /// asignación persistente queda en HKCU\Network\&lt;letra&gt; (RemotePath), y esa clave sí es la del
+    /// mismo usuario desde el token elevado. Así un arrastre o un Ctrl+V de «Z:\carpeta» funciona igual.
+    /// </summary>
+    private static string DesdeRegistro(string ruta)
+    {
+        try
+        {
+            using var clave = Registry.CurrentUser.OpenSubKey("Network\\" + ruta[0], writable: false);
+            var remota = clave?.GetValue("RemotePath") as string;
+            if (string.IsNullOrEmpty(remota) || !remota.StartsWith(@"\\", StringComparison.Ordinal)) return ruta;
+            return remota.TrimEnd('\\') + ruta.Substring(2);
         }
         catch
         {

@@ -1896,7 +1896,9 @@ public sealed class CopyEngine
             {
                 item.TransferredBytes = sourceLength;
                 Interlocked.Add(ref _doneBytes, sourceLength);
-                await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
+                // Un trozo reanudado se compara SIEMPRE por hash completo (aunque la verificación esté apagada):
+                // tamaño y fecha no bastan para saber que el original no cambió por dentro.
+                await FinishFileAsync(source, temp, item, options, token, forzarHash: true).ConfigureAwait(false);
                 MoveWithRetry(temp, target);
                 ForgetPartialIdentity(temp);
                 ApplyMetadata(source, target, options);
@@ -2002,7 +2004,10 @@ public sealed class CopyEngine
         }
 
         RecordPartialIdentity(temp, sourceLength, sourceTicks);
+        // Reanudada = el temporal ya tenía bytes de un intento anterior (que pudieron ser de otro contenido).
+        var reanudada = existing > 0;
         var keepTemp = false;
+        var reiniciar = false;
         try
         {
             if (existing > 0)
@@ -2051,9 +2056,16 @@ public sealed class CopyEngine
 
         try
         {
-            await FinishFileAsync(source, temp, item, options, token).ConfigureAwait(false);
+            await FinishFileAsync(source, temp, item, options, token, forzarHash: reanudada).ConfigureAwait(false);
             MoveWithRetry(temp, target);
             ApplyMetadata(source, target, options);
+        }
+        catch (VerificacionFallidaException) when (reanudada)
+        {
+            // LA REANUDACIÓN MEZCLABA DOS CONTENIDOS: el original cambió por dentro pero conservó tamaño y
+            // fecha, así que el trozo no coincide con él. Se descarta y se copia entera, una sola vez.
+            FileLog.Write($"Copia reanudada de {target} no coincide con el origen: se descarta el trozo y se copia entera.");
+            reiniciar = true;
         }
         catch (VerificacionFallidaException)
         {
@@ -2075,25 +2087,46 @@ public sealed class CopyEngine
                 ForgetPartialIdentity(temp);
             }
         }
+
+        if (reiniciar)
+        {
+            // El temporal ya está borrado y su identidad también: la llamada entra por el camino normal (sin
+            // trozo), así que no puede volver a reiniciarse. Los bytes contados para el trozo se deshacen.
+            if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes);
+            item.TransferredBytes = 0;
+            await CopyCoreAsync(source, target, item, options, token).ConfigureAwait(false);
+        }
     }
 
-    private async Task FinishFileAsync(string source, string writtenPath, TransferItem item, EngineOptions options, CancellationToken token)
+    private async Task FinishFileAsync(string source, string writtenPath, TransferItem item, EngineOptions options, CancellationToken token, bool forzarHash = false)
     {
-        if ((options.VerifyAfterCopy || options.ComputeHashes) && options.Verify != VerifyAlgorithm.None)
+        // forzarHash: copias reanudadas. Se comparan por hash completo aunque la verificación esté apagada, y
+        // si no coinciden se lanza VerificacionFallidaException (el llamante reinicia la copia).
+        var pedida = (options.VerifyAfterCopy || options.ComputeHashes) && options.Verify != VerifyAlgorithm.None;
+        if (pedida || forzarHash)
         {
             item.State = ItemState.Verifying;
             try
             {
-                if (!_sourceHashes.TryGetValue(source, out var sourceHash))
+                var algoritmo = pedida ? options.Verify : VerifyAlgorithm.Sha256;
+                byte[] sourceHash;
+                if (pedida && !forzarHash && _sourceHashes.TryGetValue(source, out var cacheado))
                 {
-                    sourceHash = await Hashing.ComputeAsync(options.Verify, source, token).ConfigureAwait(false);
-                    _sourceHashes[source] = sourceHash;
+                    sourceHash = cacheado;
                 }
-                var targetHash = await Hashing.ComputeAsync(options.Verify, writtenPath, token).ConfigureAwait(false);
-                item.HashSource = Hashing.ToText(options.Verify, sourceHash);
-                item.HashTarget = Hashing.ToText(options.Verify, targetHash);
-                if (options.VerifyAfterCopy && !Hashing.Equal(sourceHash, targetHash))
-                    throw new VerificacionFallidaException($"{Format.Algorithm(options.Verify)} no coincide al verificar la copia.");
+                else
+                {
+                    sourceHash = await Hashing.ComputeAsync(algoritmo, source, token).ConfigureAwait(false);
+                    if (pedida && !forzarHash) _sourceHashes[source] = sourceHash;
+                }
+                var targetHash = await Hashing.ComputeAsync(algoritmo, writtenPath, token).ConfigureAwait(false);
+                if (pedida)
+                {
+                    item.HashSource = Hashing.ToText(algoritmo, sourceHash);
+                    item.HashTarget = Hashing.ToText(algoritmo, targetHash);
+                }
+                if ((options.VerifyAfterCopy || forzarHash) && !Hashing.Equal(sourceHash, targetHash))
+                    throw new VerificacionFallidaException($"{Format.Algorithm(algoritmo)} no coincide al verificar la copia.");
             }
             finally
             {
