@@ -2515,22 +2515,8 @@ public sealed partial class MainForm
             // pidió el usuario. Si por eso hace falta desplazarse en horizontal, la barra
             // de abajo sale en oscuro como el resto (ApplyDarkScrollbars se lo dice a
             // Windows en cuanto se crea), así que ya no es la franja blanca de antes.
-            // SI NO CABE TODO, LO PRIMERO QUE SE RECORTA ES EL DESTINO (con «…»; la ruta completa sale en el
-            // globo). Tamaño, Estado y Progreso se leen SIEMPRE enteros: con una ruta larga, Progreso salía
-            // cortado al borde y había que desplazar la lista a lo ancho. Lo que sobra se queda el nombre.
-            if (!HasManualWidths())
-            {
-                var fijas = _list.Columns[2].Width + _list.Columns[3].Width + _list.Columns[4].Width
-                            + _list.Columns[5].Width + _list.Columns[6].Width;
-                var hueco = _list.ClientSize.Width - fijas - 4 - scrollbar - 120;
-                if (_list.Columns[1].Width > hueco)
-                {
-                    SetWidth(_list.Columns[1], Math.Max(90, hueco));
-                    available = _list.ClientSize.Width - (_list.Columns[1].Width + fijas) - 4 - scrollbar;
-                }
-            }
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
-            else SetWidth(_list.Columns[0], Math.Max(120, available));
+            else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna
