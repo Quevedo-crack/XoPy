@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.0.4
-AppVerName=XoPy 3.0.4
+AppVersion=3.0.5
+AppVerName=XoPy 3.0.5
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.0.4
+UninstallDisplayName=XoPy 3.0.5
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,8 +37,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.0.4.0
-VersionInfoProductVersion=3.0.4.0
+VersionInfoVersion=3.0.5.0
+VersionInfoProductVersion=3.0.5.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -51,7 +51,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
 ; Marcada por defecto: el copiador de Windows solo se sustituye si XoPy está en marcha,
 ; porque el Ctrl+V del Explorador se intercepta mientras la aplicación se ejecuta.
-Name: "autostart"; Description: "Usar XoPy como copiador de Windows (iniciar XoPy con el equipo)"; GroupDescription: "Integración con Windows:"
+Name: "autostart"; Description: "Iniciar XoPy al encender el equipo (en segundo plano)"; GroupDescription: "Integración con Windows:"
 Name: "replacecopier"; Description: "Sustituir Ctrl+V del Explorador por XoPy"; GroupDescription: "Integración con Windows:"; Flags: checkedonce
 ; Opcional: ver las unidades de red asignadas (Z:, Y:…) cuando XoPy va con privilegios de administrador.
 ; Requiere cerrar sesión. No se borra al desinstalar: puede existir desde antes por otra aplicación.

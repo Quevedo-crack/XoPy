@@ -783,21 +783,43 @@ public sealed partial class MainForm
 
     private void AvisarSiNoCabe(HashSet<Guid> antes)
     {
-        var avisos = AvisosDeEspacio(antes);
+        var avisos = AvisosDeEspacioPorDisco(antes);
         if (avisos.Count == 0) { _ultimoAvisoEspacio = string.Empty; return; }
-        SetStatus("Espacio insuficiente: " + string.Join(" ", avisos) + " Al empezar la copia, XoPy preguntará qué hacer.");
+        var textos = avisos.Select(aviso => aviso.Texto).ToList();
+        SetStatus("Espacio insuficiente: " + string.Join(" ", textos) + " Al empezar la copia, XoPy preguntará qué hacer.");
         // AVISO VISIBLE (antes solo era la barra de estado y pasaba desapercibido). Un cuadro por cada
         // cambio: si lo que ya estaba avisado sigue igual, no se repite con cada añadido.
-        var texto = string.Join("|", avisos);
+        var texto = string.Join("|", textos);
         if (texto == _ultimoAvisoEspacio) return;
         _ultimoAvisoEspacio = texto;
         // En las pruebas automáticas no se abre ningún cuadro (quedarían colgadas).
         if (_startupRequest.EnAutopruebas || _startupRequest.Screenshot) return;
-        PromptDialog.Ask(this, _palette, "No cabe en el destino",
+        // LAS MISMAS OPCIONES QUE AL EMPEZAR LA COPIA (antes solo había «Entendido», y el usuario se
+        // quedaba sin saber qué hacer). El último botón es el de cerrar la ventana: no cambia nada.
+        var eleccion = PromptDialog.Ask(this, _palette, "No cabe en el destino",
             "Lo que hay en la lista no cabe en el disco de destino.",
-            string.Join("\n\n", avisos) + "\n\nPuedes seguir y decidir al empezar la copia (XoPy preguntará qué hacer), " +
-            "o quitar algo de la lista.",
-            new[] { "Entendido" });
+            string.Join("\n\n", textos) + "\n\n" +
+            "Qué hacer:\n" +
+            "· Continuar de todos modos: se copia en el orden de la lista hasta que el disco se llene.\n" +
+            "· Copiar solo lo que quepa: XoPy aparta lo que no cabe y copia el resto (queda en «Sin copiar»).\n" +
+            "· Decidir al empezar: no cambia nada; XoPy vuelve a preguntar al pulsar Copiar.",
+            new[] { "Continuar de todos modos", "Copiar solo lo que quepa", "Decidir al empezar" });
+        if (eleccion is not (0 or 1)) return;
+        var modo = eleccion == 0 ? FreeSpaceMode.Ignore : FreeSpaceMode.FitOnly;
+        // La respuesta vale para la próxima vez que se pulse Copiar o Reanudar en ese disco (la
+        // comprobación de espacio se hace al empezar la copia, igual que el cuadro de siempre).
+        foreach (var disco in avisos.Select(aviso => aviso.Disco).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var raiz = Path.GetPathRoot(Path.GetFullPath(disco)) ?? disco;
+                _freeSpaceAnswers[raiz] = modo;
+            }
+            catch { }
+        }
+        SetStatus(eleccion == 0
+            ? "Espacio: al copiar se seguirá hasta que el disco se llene (decidido en el aviso)."
+            : "Espacio: al copiar se apartará lo que no quepa (decidido en el aviso).");
     }
 
     /// <summary>
@@ -807,8 +829,12 @@ public sealed partial class MainForm
     /// Solo se mira el disco de los archivos NUEVOS: si lo añadido va a otro disco, se compara ese.
     /// </summary>
     private List<string> AvisosDeEspacio(HashSet<Guid> antes)
+        => AvisosDeEspacioPorDisco(antes).Select(aviso => aviso.Texto).ToList();
+
+    /// <summary>Igual que <see cref="AvisosDeEspacio"/>, pero dice a qué DISCO corresponde cada aviso.</summary>
+    private List<(string Disco, string Texto)> AvisosDeEspacioPorDisco(HashSet<Guid> antes)
     {
-        var avisos = new List<string>();
+        var avisos = new List<(string Disco, string Texto)>();
         if (!_settings.CheckFreeSpace) return avisos;
         var activeIndex = BuildItemIndex(_items);
 
@@ -860,8 +886,8 @@ public sealed partial class MainForm
                 if (!disco.IsReady) continue;
                 var libre = disco.AvailableFreeSpace;
                 if (pair.Value <= libre) continue;
-                avisos.Add($"En {pair.Key} hay {Format.Bytes(pair.Value)} por copiar ({string.Join(", ", listasPorDisco[pair.Key])}) " +
-                           $"y solo quedan {Format.Bytes(libre)}: faltan {Format.Bytes(pair.Value - libre)}.");
+                avisos.Add((pair.Key, $"En {pair.Key} hay {Format.Bytes(pair.Value)} por copiar ({string.Join(", ", listasPorDisco[pair.Key])}) " +
+                           $"y solo quedan {Format.Bytes(libre)}: faltan {Format.Bytes(pair.Value - libre)}."));
             }
             catch { }
         }
@@ -4598,7 +4624,12 @@ public sealed partial class MainForm
             {
                 var origen = File.Exists(leaf.SourcePath) || Directory.Exists(leaf.SourcePath);
                 var esperado = Path.Combine(string.IsNullOrWhiteSpace(leaf.DestinationRoot) ? destino : leaf.DestinationRoot, leaf.RelativePath);
-                var enDestino = origen && string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase) && File.Exists(esperado);
+                // Una pieza devuelta desde el Historial llega sin DestinationPath (se rellena más abajo):
+                // si el archivo ya está donde debe, cuenta como copiado y no se vuelve a copiar, para que
+                // no salga de Finalizados al pulsar Copiar o Reanudar.
+                var mismoDestino = string.IsNullOrEmpty(leaf.DestinationPath)
+                                   || string.Equals(leaf.DestinationPath, esperado, StringComparison.OrdinalIgnoreCase);
+                var enDestino = origen && mismoDestino && File.Exists(esperado);
                 resultado[leaf] = (origen, enDestino);
             }
             return resultado;
@@ -5300,17 +5331,25 @@ public sealed partial class MainForm
                 if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
         MarkRestoredAsFinished(lista, finalizados, talComoQuedo ? entry.FinishedFiles : null);
         if (talComoQuedo) MarkRestoredAsFailed(lista, entry.Failed);
+        // «TAL COMO QUEDÓ» CON ALGO YA COPIADO: la lista vuelve PARADA a mano, como si le hubieran dado a
+        // Detener. El botón dice «Reanudar» y reanudar sigue donde se quedó: lo copiado no se repite ni
+        // sale de Finalizados. Sin nada copiado (o «La lista inicial») queda lista para Copiar.
+        var yaCopiado = finalizados.Count > 0 || (talComoQuedo && entry.FinishedFiles.Count > 0);
+        if (!start && yaCopiado && !string.IsNullOrWhiteSpace(lista.Destination)
+            && lista.Items.Any(item => item.Kind == ItemKind.File && !IsFinished(item)))
+            lista.Detenida = true;
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
 
         var perdidos = entry.Sources.Count - existentes.Count;
         var aviso = perdidos > 0 ? $" ({perdidos} ya no existen y se han dejado fuera)" : string.Empty;
+        var verbo = lista.Detenida ? "Reanudar" : "Copiar";
         if (!start || string.IsNullOrWhiteSpace(lista.Destination))
         {
             SetStatus(string.IsNullOrWhiteSpace(lista.Destination)
                 ? $"«{lista.DisplayName}» de vuelta en Trabajos{aviso}. Elige el destino y pulsa Copiar."
-                : $"«{lista.DisplayName}» de vuelta en Trabajos{aviso}. Pulsa Copiar para seguir.");
+                : $"«{lista.DisplayName}» de vuelta en Trabajos{aviso}. Pulsa {verbo} para seguir.");
             return;
         }
         SetStatus($"Reanudando «{lista.DisplayName}» → {lista.Destination}{aviso}");
@@ -6617,6 +6656,8 @@ public sealed partial class MainForm
         // EL PRIMERO VA EN EL ICONO DE SIEMPRE y los demás ponen el suyo al lado: una
         // copia, un icono. Según van terminando se retiran, hasta que queda uno solo; y
         // cuando termina ese, TimerTick devuelve el icono normal de XoPy.
+        // Ordenadas por número: el icono principal es SIEMPRE la copia 1 (o la que quede en primer lugar).
+        jobs = jobs.OrderBy(job => JobNumberOf(job.List)).ToList();
         var first = jobs[0];
         var signature = string.Join("|", jobs.Select(job => $"{JobNumberOf(job.List)}:{job.Percent}:{job.Paused}:{job.Error}"));
         if (!string.Equals(signature, _traySignature, StringComparison.Ordinal))
@@ -6631,9 +6672,10 @@ public sealed partial class MainForm
             ReplaceTrayIcon(Icons.ProgressIcon(first.Percent, _settings.DarkTheme, first.Paused, first.Error,
                 first.Percent >= 100, jobs.Count > 1 ? JobNumberOf(first.List) : 0));
             // Cada copia por su nombre: «copia 1: 2 % · copia 2: 21 % (en pausa)».
+            // Cada icono dice SOLO lo suyo: este es el de la copia 1. El de cada una de las demás
+            // lo pone ShowJobTray con su propio número y porcentaje.
             SetTrayText(jobs.Count > 1
-                ? "XoPy — " + string.Join(" · ", jobs.OrderBy(job => JobNumberOf(job.List)).Select(job =>
-                    $"copia {JobNumberOf(job.List)}: {job.Percent} %" + (job.Paused ? " (en pausa)" : string.Empty)))
+                ? $"XoPy — copia {JobNumberOf(first.List)}: {first.Percent} %" + (first.Paused ? " (en pausa)" : string.Empty)
                 : $"XoPy — {first.Percent} %" + (first.Paused ? " · en pausa" : string.Empty));
         }
 
