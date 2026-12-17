@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.0.6
-AppVerName=XoPy 3.0.6
+AppVersion=3.0.7
+AppVerName=XoPy 3.0.7
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.0.6
+UninstallDisplayName=XoPy 3.0.7
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -43,8 +43,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.0.6.0
-VersionInfoProductVersion=3.0.6.0
+VersionInfoVersion=3.0.7.0
+VersionInfoProductVersion=3.0.7.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -340,7 +340,7 @@ begin
       end;
       // Sin cierre limpio en 10 s puede que XoPy esté copiando: no se fuerza sin preguntar.
       if XoPyEnEjecucion() then
-        if MsgBox('XoPy no ha cerrado en 10 segundos. Puede que esté copiando. Si lo fuerzas, las copias se reanudan al volver a abrirlo. ¿Forzar el cierre?', mbConfirmation, MB_YESNO) = IDYES then
+        if MsgBox('XoPy no ha cerrado en 10 segundos. Puede que esté copiando. Si lo fuerzas, las copias en curso se interrumpen (las que tengan un trozo guardado se pueden reanudar después). ¿Forzar el cierre?', mbConfirmation, MB_YESNO) = IDYES then
           Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM XoPy.exe /F', '', SW_HIDE,
                ewWaitUntilTerminated, Code)
         else
@@ -353,7 +353,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if not StopXoPyAsking('XoPy está abierto. Si tiene copias en curso se interrumpirán (se reanudan después). ¿Cerrarlo para instalar?') then
+  if not StopXoPyAsking('XoPy está abierto. Si tiene copias en curso se interrumpirán (las que tengan un trozo guardado se pueden reanudar después). ¿Cerrarlo para instalar?') then
     Result := 'Instalación cancelada: cierra XoPy o espera a que terminen sus copias y vuelve a intentarlo.'
   else
   begin

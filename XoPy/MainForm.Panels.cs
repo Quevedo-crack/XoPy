@@ -296,7 +296,7 @@ public sealed partial class MainForm
         _optPreserveTimestamps = OptionCheck("Conservar las fechas de modificación", _settings.PreserveTimestamps);
         _optRecycleBin = OptionCheck("Enviar a la Papelera de reciclaje al eliminar", _settings.UseRecycleBin);
         _optShowHashes = OptionCheck("Mostrar los hashes en la lista", _settings.ShowHashes);
-        _optLocked = OptionCheck("Copiar archivos bloqueados o en uso (permisos de copia de seguridad)", _settings.CopyLockedFiles);
+        _optLocked = OptionCheck("Saltar permisos (archivos bloqueados o sin acceso)", _settings.CopyLockedFiles);
         _optResume = OptionCheck("Reanudar copias parciales al reintentar", _settings.ResumePartials);
         _optChecksums = OptionCheck("Crear un archivo de checksums al terminar", _settings.WriteChecksumFile);
         toggles.Controls.AddRange(new Control[]

@@ -4052,9 +4052,65 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// Pregunta, una vez por lista, si se acepta el reemplazo sin espacio para los dos (ver StartTransfer).
+    /// </summary>
+    private bool ConfirmarReemplazoSinEspacio(TransferList? list, long neto, long bruto)
+    {
+        if (list is null) return true;
+        var clave = neto + "|" + bruto;
+        if (clave == list.ReplaceSpaceConfirmedKey) return true;
+        var answer = MessageBox.Show(this,
+            "No caben los archivos nuevos junto a los que van a sustituir. XoPy quitará cada archivo antiguo\n" +
+            "justo antes de copiar su sustituto.\n\n" +
+            "Si la copia se cancela, se interrumpe o falla a mitad de un archivo, ese archivo antiguo se pierde\n" +
+            "(el nuevo no llega a estar completo).\n\n¿Continuar?",
+            "XoPy: reemplazo sin espacio", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes)
+        {
+            SetStatus("Copia cancelada: no se confirmó el reemplazo sin espacio para los dos.");
+            return false;
+        }
+        list.ReplaceSpaceConfirmedKey = clave;
+        return true;
+    }
+
+    /// <summary>
+    /// Carpetas de destino (de todos los destinos de la lista) que NO están dentro de la raíz elegida:
+    /// uniones o enlaces de una subcarpeta a otro sitio. Vacía si todo está bien.
+    /// </summary>
+    private List<string> DestinosQueSalenDeLaRaiz(OperationType operation, TransferList list)
+    {
+        var motivos = new List<string>();
+        if (operation is not (OperationType.Copy or OperationType.Move)) return motivos;
+        var destino = ReferenceEquals(list, _activeList) ? _destination.Text.Trim() : (list.Destination ?? string.Empty).Trim();
+        var raices = new List<string>();
+        if (destino.Length > 0) raices.Add(destino);
+        raices.AddRange(ExtraDestinations(operation));
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in list.Items)
+        {
+            if (string.IsNullOrEmpty(item.RelativePath)) continue;
+            var destinos = string.IsNullOrWhiteSpace(item.DestinationRoot)
+                ? raices
+                : new List<string> { item.DestinationRoot! };
+            foreach (var raiz in destinos)
+            {
+                var ruta = Path.Combine(raiz, item.RelativePath);
+                var carpeta = item.Kind == ItemKind.DirectoryEntry ? ruta : (Path.GetDirectoryName(ruta) ?? raiz);
+                if (!vistos.Add(raiz + "\n" + carpeta)) continue;
+                if (RutasProtegidas.EstaDentroDeRaiz(carpeta, raiz)) continue;
+                motivos.Add(carpeta + "  (sale de " + raiz + ")");
+                if (motivos.Count >= 5) return motivos;
+            }
+        }
+        return motivos;
+    }
+
+    /// <summary>
     /// Pide UNA confirmación al mandar una copia o un movimiento a una carpeta que un usuario normal no
     /// puede escribir (Windows, Archivos de programa, ProgramData, inicio común, otros perfiles), o si se
-    /// va a MOVER archivos que están en una de ellas (se borrarían con permisos de administrador).
+    /// va a COPIAR o MOVER archivos que están en una de ellas (al mover se borrarían con permisos de
+    /// administrador; al copiar se leerían con ellos).
     /// </summary>
     private bool ConfirmarDestinoProtegido(OperationType operation, TransferList? list)
     {
@@ -4073,10 +4129,9 @@ public sealed partial class MainForm
                      .Where(ruta => !string.IsNullOrWhiteSpace(ruta)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (!string.Equals(propio, destino, StringComparison.OrdinalIgnoreCase) && RutasProtegidas.EsProtegida(propio!))
                 motivos.Add("Destino de un elemento: " + propio);
-        if (operation == OperationType.Move)
         {
-            // Al mover se BORRAN los orígenes: también los que estén en una carpeta protegida o se alcancen por
-            // una unión. Los archivos se miran por su carpeta (una vez por carpeta, con caché) para que una lista
+            // Los ORÍGENES también: al copiar se LEEN con permisos de administrador, y al mover además se BORRAN.
+            // Cuentan los que estén en una carpeta protegida o se alcancen por una unión. Los archivos se miran por su carpeta (una vez por carpeta, con caché) para que una lista
             // de miles de archivos no haga miles de consultas al sistema de archivos.
             var carpetas = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in list.Items)
@@ -4094,7 +4149,7 @@ public sealed partial class MainForm
                     protegido = RutasProtegidas.EsProtegida(item.SourcePath);
                 }
                 if (!protegido) continue;
-                motivos.Add("Origen (se borrará al mover): " + item.SourcePath);
+                motivos.Add((operation == OperationType.Move ? "Origen (se borrará al mover): " : "Origen (se leerá con permisos de administrador): ") + item.SourcePath);
                 break;
             }
         }
@@ -4104,8 +4159,8 @@ public sealed partial class MainForm
         if (clave == list.ProtectedConfirmedKey) return true;
 
         var answer = MessageBox.Show(this,
-            "Esta copia escribe en una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
-            "permisos de administrador, así que puede modificar archivos que un usuario normal no puede tocar.\n\n" +
+            "Esta operación usa una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
+            "permisos de administrador, así que puede leer o modificar archivos que un usuario normal no puede tocar.\n\n" +
             string.Join("\n", motivos) + "\n\n" +
             "¿Continuar? No volverá a preguntarse mientras no cambien el destino ni los orígenes.",
             "XoPy: carpeta protegida", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
@@ -4126,6 +4181,18 @@ public sealed partial class MainForm
         // CARPETA PROTEGIDA: XoPy escribe con permisos de administrador. Se pregunta UNA vez al
         // mandar la copia (también si llega por tubería, línea de comandos o Ctrl+V); si se pone
         // en cola, la tanda automática siguiente ya viene confirmada.
+        if (list is not null && DestinosQueSalenDeLaRaiz(operation, list) is { Count: > 0 } fuera)
+        {
+            // Una subcarpeta del destino es una unión o un enlace a otro sitio: no se copia NADA (la comprobación
+            // se repite al escribir, por si algo cambia después de confirmar).
+            MessageBox.Show(this,
+                "XoPy no copia nada: estas carpetas del destino no están dentro de la carpeta elegida\n" +
+                "(son uniones o enlaces a otra carpeta):\n\n" + string.Join("\n", fuera) +
+                "\n\nElige la carpeta real o quita el enlace.",
+                "XoPy: destino fuera de la carpeta elegida", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            SetStatus("Copia cancelada: una subcarpeta del destino es un enlace a otra carpeta.");
+            return;
+        }
         if (!ConfirmarDestinoProtegido(operation, list)) return;
         if (list is not null)
         {
@@ -4679,6 +4746,14 @@ public sealed partial class MainForm
         if (_settings.CheckFreeSpace && operation is OperationType.Copy or OperationType.Move
             && required > 0
             && !ConfirmFreeSpace(destination, required, list, out freeSpaceMode, out availableFreeBytes)) return;
+
+        // REEMPLAZO SIN ESPACIO PARA LOS DOS: si lo neto cabe pero lo bruto no, XoPy quita cada antiguo justo antes
+        // de copiar su sustituto. Si la copia se cancela o falla a mitad, ese antiguo se pierde: se pregunta antes.
+        var brutoReemplazo = RequiredBytes(leaves);
+        if (operation is OperationType.Copy or OperationType.Move
+            && _settings.Conflict == ConflictPolicy.Overwrite
+            && required > 0 && required < brutoReemplazo
+            && !ConfirmarReemplazoSinEspacio(list, required, brutoReemplazo)) return;
 
         // «Copiar solo lo que quepa»: cero bytes libres también significa cero presupuesto.
         // La selección conserva el orden y no vuelve a iniciar los archivos descartados.
@@ -5570,9 +5645,11 @@ public sealed partial class MainForm
         {
             root = Path.GetPathRoot(Path.GetFullPath(destination)) ?? string.Empty;
             if (string.IsNullOrEmpty(root)) return true;
-            var drive = new DriveInfo(root);
-            if (!drive.IsReady || requiredBytes <= 0) return true;
-            availableBytes = _freeSpaceAvailableForTest ?? drive.AvailableFreeSpace;
+            if (requiredBytes <= 0) return true;
+            // Espacio de la CARPETA (su volumen), no de la raíz de la unidad padre.
+            var libre = CopyEngine.FreeBytesFor(destination);
+            if (libre < 0) return true;
+            availableBytes = _freeSpaceAvailableForTest ?? libre;
         }
         catch
         {

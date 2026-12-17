@@ -114,7 +114,7 @@ internal sealed class PromptDialog : Form
         detailText = WrapWords(detailText, detailFont, inner - 24);
         // El alto se MIDE con el texto real. Antes eran 76 px fijos: el mensaje salía
         // recortado y, encima, con la barra de desplazamiento bajada, así que se leía por la
-        // mitad («…bloqueado, activa Copiar archivos bloqueados en Opciones»).
+        // mitad («…bloqueado, activa Saltar permisos en Opciones»).
         var detailHeight = 76;
         try
         {
@@ -433,7 +433,7 @@ internal sealed class OptionsDialog : Form
         _speed = Numeric(settings.SpeedLimitMiB, 0, 100000, 10);
         _preserveTimestamps = Check("Conservar las fechas de modificación", settings.PreserveTimestamps);
         _recycleBin = Check("Enviar a la Papelera de reciclaje al eliminar", settings.UseRecycleBin);
-        _copyLocked = Check("Copiar archivos bloqueados o en uso", settings.CopyLockedFiles);
+        _copyLocked = Check("Saltar permisos (archivos bloqueados o sin acceso)", settings.CopyLockedFiles);
         _engine = new ChoiceButton(palette, new[] { "Nativo — CopyFileEx (recomendado)", "Robocopy — muchos archivos y redes", "Administrado — máxima compatibilidad" }, (int)settings.Engine);
         _engine.SelectedIndexChanged += (_, _) => { };
         _resumePartials = Check("Reanudar copias parciales al reintentar", settings.ResumePartials);

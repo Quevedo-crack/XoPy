@@ -147,6 +147,15 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        if (settings.SettingsVersion < 12)
+        {
+            // «Saltar permisos» estaba activado por defecto: leer con privilegios de copia de seguridad sin
+            // preguntar. Ahora va desactivado; se vuelve a activar a mano si hace falta.
+            settings.CopyLockedFiles = false;
+            settings.SettingsVersion = 12;
+            migrated = true;
+        }
+
         settings.Favorites ??= new List<string>();
         settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();

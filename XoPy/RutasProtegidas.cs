@@ -58,6 +58,44 @@ internal static class RutasProtegidas
         }
     }
 
+    /// <summary>
+    /// ¿La carpeta de destino, YA RESUELTA a través de uniones, enlaces y subst, sigue dentro de la raíz
+    /// del destino que el usuario eligió? Si una subcarpeta (App\Plugins) es una unión a otro sitio, la
+    /// escritura saldría de la raíz confirmada: se niega. Un destino en red no se puede resolver aquí y
+    /// se da por bueno (lo decide el servidor). Ante cualquier fallo, false.
+    /// </summary>
+    public static bool EstaDentroDeRaiz(string carpeta, string raiz)
+    {
+        try
+        {
+            var realRaiz = RutaRealParaComparar(raiz);
+            var realCarpeta = RutaRealParaComparar(carpeta);
+            if (realRaiz is null || realCarpeta is null) return false;
+            if (realRaiz.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+            if (realCarpeta.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+            return Dentro(Quitar(realCarpeta), Quitar(realRaiz));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Ruta final de una carpeta (o archivo) que puede no existir todavía. Null si no se sabe.</summary>
+    private static string? RutaRealParaComparar(string ruta)
+    {
+        if (string.IsNullOrWhiteSpace(ruta)) return null;
+        var local = DeRecursoAdministrativoLocal(ruta) ?? ruta;
+        var sinPrefijo = QuitarPrefijoDispositivo(local);
+        if (sinPrefijo.StartsWith(@"\\", StringComparison.Ordinal)) return sinPrefijo;
+        var completa = Quitar(Path.GetFullPath(sinPrefijo));
+        var raizUnidad = Path.GetPathRoot(completa);
+        // Unidad de red asignada: resolverla pasaría por la red. La comparación de texto basta.
+        if (!string.IsNullOrEmpty(raizUnidad) && raizUnidad.Length == 3 && new DriveInfo(raizUnidad).DriveType == DriveType.Network)
+            return completa;
+        return RutaReal(completa);
+    }
+
     /// <summary>¿Está dentro de una de las carpetas protegidas (ruta ya completa y sin enlaces)?</summary>
     private static bool Protegida(string completa)
     {
