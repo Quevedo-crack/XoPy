@@ -4924,20 +4924,53 @@ public sealed partial class MainForm
     {
         if (_multiThreadButton is null) return;
         var on = _settings.MultiThreadCopy;
-        _multiThreadButton.Text = MultiThreadLabel();
-        var tooltip = MultiThreadTooltip();
+        var estado = MultiThreadStateNow(on);
+        _multiThreadButton.Text = estado.Text;
+        _multiThreadButton.Enabled = estado.Enabled;
+        var tooltip = (estado.Motivo.Length > 0 ? estado.Motivo + "\n" : string.Empty) + MultiThreadTooltip();
         _multiThreadButton.ToolTipText = tooltip;
         _multiThreadButton.AccessibleName = tooltip;
         // El estado se nota de TRES formas a la vez, que es lo que pedía el usuario:
         //   · el texto           «4»              frente a  «no»
         //   · el fondo           azul de acento   frente a  apagado
         //   · el rayo            blanco encendido frente a  gris
-        _multiThreadButton.BackColor = on ? _palette.Accent : _palette.Surface;
-        _multiThreadButton.ForeColor = on ? Color.White : _palette.Muted;
-        _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, on ? Color.White : _palette.Muted, 18);
-        _multiThreadButton.Font = on ? _barFontBold : _barFont;
+        var lit = estado.Lit;
+        _multiThreadButton.BackColor = lit ? _palette.Accent : _palette.Surface;
+        _multiThreadButton.ForeColor = lit ? Color.White : _palette.Muted;
+        _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, lit ? Color.White : _palette.Muted, 18);
+        _multiThreadButton.Font = lit ? _barFontBold : _barFont;
         var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO");
         if (_multiThreadButton.Width != fittedWidth) _multiThreadButton.Width = fittedWidth;
+    }
+
+    /// <summary>
+    /// Estado del rayo AHORA. Con el multihilo apagado: «NO» y el botón se puede encender.
+    /// Copiando de uno en uno (un solo hilo permitido, o un solo archivo en marcha) el botón queda
+    /// APAGADO y sin número: un «1» al lado del rayo se leía como desactivado. Copiando con varios
+    /// a la vez, el número es el de archivos que se están copiando. Sin copia: el número configurado,
+    /// o «NO» si es uno o menos.
+    /// </summary>
+    private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool on)
+    {
+        if (!on) return (true, false, "NO", string.Empty);
+        if (AnyEngineRunning)
+        {
+            var engines = _engines.Values.Where(engine => engine.IsRunning).ToList();
+            var limite = engines.Count == 0 ? 1 : engines.Max(engine => engine.Parallelism);
+            if (limite <= 1)
+                return (false, false, "NO", "Copia de uno en uno: el destino no admite varios archivos a la vez.");
+            // En pausa no hay archivos en marcha: el rayo sigue encendido con el límite de la copia.
+            if (engines.All(engine => engine.IsPaused))
+                return (true, true, limite.ToString(), string.Empty);
+            var enMarcha = FilesCopyingNow();
+            if (enMarcha <= 1)
+                return (false, false, "NO", "Ahora mismo se copia un solo archivo: el multihilo no se usa.");
+            return (true, true, enMarcha.ToString(), string.Empty);
+        }
+        var configurado = Math.Max(1, _settings.Parallelism);
+        return configurado >= 2
+            ? (true, true, configurado.ToString(), string.Empty)
+            : (true, false, "NO", string.Empty);
     }
 
     /// <summary>
