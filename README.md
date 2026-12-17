@@ -216,6 +216,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Anchos de columna automáticos.** Una sola vez al actualizar se devuelven las columnas al reparto automático,
   para que se vea el contenido; lo que arrastres a partir de ahora se guarda.
 
+- **El rayo solo se enciende cuando hay varios archivos a la vez.** Si la copia va de uno en uno (disco extraíble o
+  mecánico, o un solo archivo en marcha), el botón queda apagado y sin número. Con varios copiándose, el número es el
+  de archivos que se están copiando ahora. Un «1» junto al rayo ya no aparece.
+- **Instalador más claro.** Asistente con el panel oscuro y el icono de XoPy, y las opciones agrupadas: escritorio,
+  Ctrl+V del Explorador e inicio con Windows. Las unidades de red con permisos de administrador quedan en «Avanzado».
+
 ## Novedades de la versión 3.0.4
 
 - **Sin referencias a otros copiadores.** La documentación, la ventana «Acerca de» y los comentarios del código ya

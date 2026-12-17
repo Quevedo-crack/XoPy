@@ -18,6 +18,12 @@ UninstallDisplayName=XoPy 3.0.5
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Asistente con la identidad de XoPy: panel oscuro con el icono y las dos imágenes del asistente
+; (se regeneran con herramientas/generar-imagenes-instalador.py).
+WizardImageFile=asistente-grande.bmp
+WizardSmallImageFile=asistente-pequena.bmp
+WizardSizePercent=110
+SetupIconFile=..\XoPy\Assets\xopy.ico
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
@@ -48,14 +54,14 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
-; Marcada por defecto: el copiador de Windows solo se sustituye si XoPy está en marcha,
-; porque el Ctrl+V del Explorador se intercepta mientras la aplicación se ejecuta.
-Name: "autostart"; Description: "Iniciar XoPy al encender el equipo (en segundo plano)"; GroupDescription: "Integración con Windows:"
-Name: "replacecopier"; Description: "Sustituir Ctrl+V del Explorador por XoPy"; GroupDescription: "Integración con Windows:"; Flags: checkedonce
-; Opcional: ver las unidades de red asignadas (Z:, Y:…) cuando XoPy va con privilegios de administrador.
-; Requiere cerrar sesión. No se borra al desinstalar: puede existir desde antes por otra aplicación.
-Name: "linkedconnections"; Description: "Ver las unidades de red asignadas con privilegios de administrador (requiere cerrar sesión)"; GroupDescription: "Integración con Windows:"; Flags: unchecked
+Name: "desktopicon"; Description: "Crear un icono en el escritorio"; GroupDescription: "Opciones:"
+Name: "replacecopier"; Description: "Usar XoPy al pegar con Ctrl+V en el Explorador de Windows"; GroupDescription: "Opciones:"; Flags: checkedonce
+Name: "autostart"; Description: "Iniciar XoPy al encender el equipo (en segundo plano)"; GroupDescription: "Opciones:"
+; Avanzado: solo hace falta si usas unidades de red con permisos de administrador. Requiere cerrar sesión.
+Name: "linkedconnections"; Description: "Ver las unidades de red también con permisos de administrador (requiere cerrar sesión)"; GroupDescription: "Avanzado:"; Flags: unchecked
+
+[Messages]
+spanish.WelcomeLabel2=Se instalará [name/ver] en tu equipo.%n%nNo hace falta cerrar otros programas ni reiniciar Windows. Pulsa Siguiente para continuar.
 
 [Files]
 Source: "..\publish\XoPy.exe"; DestDir: "{app}"; Flags: ignoreversion
