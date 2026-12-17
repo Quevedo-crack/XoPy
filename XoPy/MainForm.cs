@@ -304,7 +304,7 @@ public sealed partial class MainForm : Form
     private void BuildUi()
     {
         SuspendLayout();
-        // Como SuperCopier: el título dice para qué sirve el programa.
+        // El título dice para qué sirve el programa.
         // Solo el nombre: la coletilla «reemplazo del copiador de Windows» la pidió fuera
         // el usuario. Mientras se copia, UpdateTitle pone aquí el porcentaje.
         Text = "XoPy";
@@ -312,7 +312,7 @@ public sealed partial class MainForm : Form
         BackColor = _palette.Canvas;
         ForeColor = _palette.Text;
         Font = new Font("Segoe UI", 9f);
-        // Ventana compacta tipo TeraCopy: antes 1024x640 ocupaba media pantalla.
+        // Ventana compacta: antes 1024x640 ocupaba media pantalla.
         MinimumSize = new Size(860, 520);
         DoubleBuffered = true;
         KeyPreview = true;
@@ -481,7 +481,7 @@ public sealed partial class MainForm : Form
         if (_rootLayout is not null)
         {
             _rootLayout.SuspendLayout();
-            // En reducido se ocultan las pestañas (como TeraCopy: solo la lista y el progreso);
+            // En reducido se ocultan las pestañas (solo la lista y el progreso);
             // la lista SÍ queda a la vista, que es donde va la barra de cada archivo.
             if (_tabBar is not null) _tabBar.Visible = !compact;
             // En reducido el historial de listas se repliega y la lista ocupa todo el ancho.
@@ -567,7 +567,7 @@ public sealed partial class MainForm : Form
             _expandedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         }
 
-        // La ventana NUNCA se ajusta sola: se recortaba. Como en TeraCopy, es redimensionable
+        // La ventana NUNCA se ajusta sola: se recortaba. Es redimensionable
         // a mano en los dos modos y el tamaño mínimo se calcula para que quepa todo lo visible.
         AutoSize = false;
         // Con la lista oculta solo quedan la barra y la cabecera: el mínimo es ese alto
@@ -771,7 +771,7 @@ public sealed partial class MainForm : Form
 
     private void UpdateToolbarForCompact(bool compact)
     {
-        // Como en TeraCopy, la vista reducida mantiene las acciones principales y los
+        // La vista reducida mantiene las acciones principales y los
         // controles de la transferencia (pausar, saltar y detener) siempre visibles.
         foreach (ToolStripItem button in new ToolStripItem[] { _addButton, _listsButton, _copyButton, _moveButton, _testButton })
         {
@@ -1711,7 +1711,7 @@ public sealed partial class MainForm : Form
 
     private Control BuildTransferHeader()
     {
-        // Estilo TeraCopy: dos bloques (origen y destino) apilados. Cada uno lleva a la
+        // Dos bloques (origen y destino) apilados. Cada uno lleva a la
         // izquierda la etiqueta en forma de píldora, después la ruta completa, luego las
         // métricas y el porcentaje a la derecha, y debajo una barra de progreso a lo ancho.
         var host = new TableLayoutPanel
@@ -1769,7 +1769,7 @@ public sealed partial class MainForm : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
 
-        // Píldora redondeada con el estado, como en TeraCopy.
+        // Píldora redondeada con el estado.
         state = new PillLabel(title, _palette) { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 8, 2) };
         path = new Label
         {
@@ -2255,7 +2255,7 @@ public sealed partial class MainForm : Form
         _listMenu.Items.Add("Llevar al principio de la lista", null, (_, _) => MoveSelectedToEdge(top: true));
         _listMenu.Items.Add("Llevar al final de la lista", null, (_, _) => MoveSelectedToEdge(top: false));
 
-        // «Enviar a»: cambio de carpeta de destino de lo seleccionado, igual que en TeraCopy.
+        // «Enviar a»: cambio de carpeta de destino de lo seleccionado.
         var sendTo = new ToolStripMenuItem("Enviar a");
         sendTo.Name = "send-to";
         sendTo.DropDownItems.Add("Elegir destino…", null, (_, _) => SendSelectionTo(null));
@@ -2314,7 +2314,7 @@ public sealed partial class MainForm : Form
 
     private ContextMenuStrip BuildMainMenu()
     {
-        // Los tres puntos de TeraCopy solo abren Preferencias; el resto de opciones vive ya
+        // Los tres puntos solo abren Preferencias; el resto de opciones vive ya
         // en el menú «Herramientas» de la barra superior.
         var menu = new ContextMenuStrip { ShowImageMargin = false };
         Ui.StyleMenu(menu, _palette);

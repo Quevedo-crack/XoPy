@@ -138,7 +138,7 @@ public static class ShellIntegration
             using var handlers = Registry.CurrentUser.CreateSubKey(ClassesRoot + @"\" + context);
             handlers?.SetValue(null, clsid);
         }
-        // MANEJADOR DE ARRASTRAR Y SOLTAR. Es como SuperCopier le quita la copia al
+        // MANEJADOR DE ARRASTRAR Y SOLTAR. Así se le quita la copia al
         // Explorador desde hace más de diez años: Windows construye este menú también
         // cuando se suelta con el botón izquierdo (y al pegar dentro de una carpeta) y
         // ejecuta su elemento predeterminado. Al marcarlo nosotros, copia XoPy.
@@ -312,34 +312,34 @@ public static class ShellIntegration
     }
 
     /// <summary>
-    /// La tarea XoPyInicio SIEMPRE existe (privilegios máximos, sin UAC): es la que arranca la instancia en
-    /// segundo plano cuando hace falta. «Inicio automático» solo decide si además arranca al iniciar sesión.
-    /// Sin inicio automático, la tarea queda con un disparador de fecha lejana, así que no se dispara sola.
-    /// La entrada Run antigua (que pedía UAC) se borra.
-    /// </summary>
-    /// <summary>
     /// Arranque de XoPy con Windows («Iniciar XoPy al encender el equipo»). Windows solo puede lanzar
     /// una aplicación de usuario cuando el usuario ha iniciado sesión: «al encender» significa eso.
-    /// · Copia INSTALADA: tarea programada XoPyInicio al iniciar sesión, con privilegios máximos (sin UAC).
-    ///   Se crea si falta o si apunta a otro ejecutable, y se deja tal cual si ya está bien.
-    /// · Copia PORTABLE: entrada Run del usuario, SIN elevación. Una tarea elevada desde una carpeta que
-    ///   cualquiera puede escribir sería un riesgo; la entrada Run no tiene ese problema.
+    /// · Copia INSTALADA: tarea programada XoPyInicio con privilegios máximos (sin UAC). Con el arranque
+    ///   activo se dispara al iniciar sesión; desactivado, queda con un disparador de fecha lejana para que
+    ///   la instancia en segundo plano siga pudiendo arrancar sin UAC. Se crea si falta y se deja tal cual
+    ///   si ya está bien.
+    /// · Copia PORTABLE: entrada Run del usuario, SIN elevación, y solo si el usuario la activa (de fábrica
+    ///   está desactivada). Al desactivarla se borra por completo: la entrada Run, su aprobación de «Inicio»
+    ///   de Windows y cualquier entrada obsoleta que apunte a un XoPy.exe que ya no existe. Si hay una copia
+    ///   instalada en este equipo, la portable no añade otra entrada: así no aparecen dos XoPy en «Inicio».
+    ///   La portable nunca toca la tarea XoPyInicio, que es de la copia instalada.
     /// Devuelve false si Windows no permitió crear la tarea o la entrada.
     /// </summary>
     public static bool SetAutoStart(bool enabled)
     {
         var exe = Application.ExecutablePath;
-        var instalada = EsCopiaInstalada();
-        var stamp = (enabled ? "on|" : "off|") + (instalada ? "task|" : "run|") + exe;
+        if (!EsCopiaInstalada())
+            return enabled && !HayCopiaInstalada() ? AplicarEntradaPortable(exe) : QuitarEntradaPortable(exe);
+
+        var stamp = (enabled ? "on|task|" : "off|task|") + exe;
         try
         {
-            // Sello: si ya está aplicado con este mismo estado y el mismo ejecutable, solo hay que
-            // comprobar que la tarea (o la entrada) sigue existiendo. Así no se lanza schtasks en cada inicio.
-            if (string.Equals(LeerSello(), stamp, StringComparison.Ordinal)
-                && ComprobarArranque(enabled, instalada, exe))
+            // Sello: si ya está aplicado con este mismo estado y el mismo ejecutable, solo hay que comprobar
+            // que la tarea sigue existiendo. Así no se lanza schtasks en cada inicio.
+            if (string.Equals(LeerSello(), stamp, StringComparison.Ordinal) && ComprobarTareaInstalada())
                 return true;
 
-            var ok = enabled ? AplicarArranque(instalada, exe) : QuitarArranque(instalada, exe);
+            var ok = enabled ? AplicarTareaInstalada(exe) : QuitarTareaInstalada(exe);
             if (ok) GuardarSello(stamp);
             return ok;
         }
@@ -350,60 +350,138 @@ public static class ShellIntegration
         }
     }
 
-    private static bool AplicarArranque(bool instalada, string exe)
+    /// <summary>¿Debe arrancar con Windows ESTA copia? Cada copia tiene su propia opción.</summary>
+    public static bool ArranqueSolicitado(AppSettings settings) =>
+        EsCopiaInstalada() ? settings.StartWithWindows : settings.PortableStartWithWindows;
+
+    /// <summary>¿Hay una copia INSTALADA de XoPy en este equipo distinta de esta?</summary>
+    public static bool HayCopiaInstalada()
     {
-        if (!instalada)
-        {
-            // Portable: entrada Run del usuario, y se quita la tarea si quedó de una instalación anterior.
-            Ipc.RunSchtasks("/Delete", "/TN", Ipc.TaskName, "/F");
-            using var run = Registry.CurrentUser.CreateSubKey(RunKey);
-            run?.SetValue("XoPy", "\"" + exe + "\" --tray", RegistryValueKind.String);
-            return run is not null;
-        }
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            key?.DeleteValue("XoPy", false);
+            var instalada = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "XoPy", "XoPy.exe");
+            return File.Exists(instalada)
+                   && !string.Equals(Path.GetFullPath(instalada), Path.GetFullPath(Application.ExecutablePath),
+                       StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private const string ValorRun = "XoPy";
+
+    // Windows guarda aquí si el usuario desactivó la entrada desde «Inicio» (Configuración o Administrador de tareas).
+    private const string AprobadosRunKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    /// <summary>Copia portable: entrada Run de este ejecutable. Solo escribe si el valor no es ya el correcto.</summary>
+    private static bool AplicarEntradaPortable(string exe)
+    {
+        try
+        {
+            var esperado = "\"" + exe + "\" --tray";
+            using var run = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (run is null) return false;
+            if (!string.Equals(run.GetValue(ValorRun) as string, esperado, StringComparison.OrdinalIgnoreCase))
+            {
+                run.SetValue(ValorRun, esperado, RegistryValueKind.String);
+                // Si Windows tenía desactivada la entrada, que vuelva a arrancar.
+                QuitarAprobacionInicio();
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Arranque con Windows (portable): " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Quita la entrada Run de ESTA copia portable: la que apunta a este ejecutable o a uno que ya no existe.
+    /// Una entrada de OTRO XoPy que sí existe se deja en paz. Si ya no queda entrada, quita también su aprobación.
+    /// </summary>
+    private static bool QuitarEntradaPortable(string exe)
+    {
+        try
+        {
+            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            var valor = run?.GetValue(ValorRun) as string;
+            if (valor is not null && EsEntradaNuestraOObsoleta(valor, exe))
+            {
+                run!.DeleteValue(ValorRun, false);
+                valor = null;
+            }
+            if (valor is null) QuitarAprobacionInicio();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Arranque con Windows (quitar entrada): " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Entrada Run que apunta a este ejecutable, a uno que ya no existe o a una ruta vacía.</summary>
+    private static bool EsEntradaNuestraOObsoleta(string valor, string exe)
+    {
+        var ruta = RutaDeEntradaRun(valor);
+        if (string.IsNullOrEmpty(ruta)) return true;
+        return string.Equals(ruta, exe, StringComparison.OrdinalIgnoreCase) || !File.Exists(ruta);
+    }
+
+    /// <summary>Ruta del ejecutable de un valor Run («"C:\...\XoPy.exe" --tray» o sin comillas).</summary>
+    private static string RutaDeEntradaRun(string valor)
+    {
+        var texto = valor.Trim();
+        if (texto.StartsWith('"'))
+        {
+            var fin = texto.IndexOf('"', 1);
+            return fin > 1 ? texto.Substring(1, fin - 1) : string.Empty;
+        }
+        var espacio = texto.IndexOf(' ');
+        return espacio > 0 ? texto.Substring(0, espacio) : texto;
+    }
+
+    /// <summary>Quita la aprobación de «Inicio» de XoPy (si Windows la tenía desactivada, la entrada no arrancaba).</summary>
+    private static void QuitarAprobacionInicio()
+    {
+        try
+        {
+            using var aprobados = Registry.CurrentUser.OpenSubKey(AprobadosRunKey, writable: true);
+            aprobados?.DeleteValue(ValorRun, false);
         }
         catch { }
+    }
+
+    /// <summary>Copia instalada: la tarea con el arranque activo (dispara al iniciar sesión).</summary>
+    private static bool AplicarTareaInstalada(string exe)
+    {
+        LimpiarRunAntigua();
         var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + exe + "\" --tray", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F" };
         return Ipc.RunSchtasks(args.ToArray());
     }
 
-    private static bool QuitarArranque(bool instalada, string exe)
+    /// <summary>Copia instalada: la tarea sigue existiendo, pero con un disparador de fecha lejana (no arranca sola).</summary>
+    private static bool QuitarTareaInstalada(string exe)
     {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
-            key?.DeleteValue("XoPy", false);
-        }
-        catch { }
-        if (!instalada)
-        {
-            // Portable: sin tarea. (Si quedó de una instalación anterior, se borra.)
-            Ipc.RunSchtasks("/Delete", "/TN", Ipc.TaskName, "/F");
-            return true;
-        }
-        // Instalada: la tarea SIEMPRE existe (la usa la instancia en segundo plano), pero con un disparador
-        // de fecha lejana, así que no se dispara sola.
+        LimpiarRunAntigua();
         var args = new List<string> { "/Create", "/TN", Ipc.TaskName, "/TR", "\"" + exe + "\" --tray", "/SC", "ONCE", "/ST", "00:00", "/SD", "01/01/2099", "/RL", "HIGHEST", "/F" };
         return Ipc.RunSchtasks(args.ToArray());
     }
 
-    /// <summary>¿Sigue existiendo lo que se aplicó? Si falta (lo borró el usuario o el sistema), se vuelve a crear.</summary>
-    private static bool ComprobarArranque(bool enabled, bool instalada, string exe)
+    /// <summary>La entrada Run «XoPy» de versiones antiguas (la de la copia instalada pedía UAC): se borra.</summary>
+    private static void LimpiarRunAntigua()
     {
-        // Instalada: la tarea existe tanto si el arranque está activo como si no (con fecha lejana).
-        if (instalada) return Ipc.RunSchtasks("/Query", "/TN", Ipc.TaskName);
-        // Portable sin arranque: no hay nada que comprobar. Portable con arranque: la entrada Run debe estar.
-        if (!enabled) return true;
         try
         {
-            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
-            return string.Equals(run?.GetValue("XoPy") as string, "\"" + exe + "\" --tray", StringComparison.OrdinalIgnoreCase);
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            key?.DeleteValue(ValorRun, false);
         }
-        catch { return false; }
+        catch { }
+        QuitarAprobacionInicio();
     }
+
+    /// <summary>¿Sigue existiendo la tarea? Si falta (la borró el usuario o el sistema), se vuelve a crear.</summary>
+    private static bool ComprobarTareaInstalada() => Ipc.RunSchtasks("/Query", "/TN", Ipc.TaskName);
 
     private const string StampKey = @"Software\XoPy";
 
@@ -444,7 +522,7 @@ public static class ShellIntegration
     }
 
     /// <summary>true si el ejecutable está en Archivos de programa (instalación, no portable).</summary>
-    private static bool EsCopiaInstalada()
+    public static bool EsCopiaInstalada()
     {
         try
         {

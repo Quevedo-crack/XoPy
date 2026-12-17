@@ -1220,7 +1220,7 @@ internal sealed class ProgressStrip : Control
 }
 
 /// <summary>
-/// Etiqueta con forma de píldora, como los rótulos «Copiando»/«Destino» de TeraCopy.
+/// Etiqueta con forma de píldora, como los rótulos «Copiando»/«Destino».
 /// Se dibuja a mano para que el redondeo y el color coincidan exactamente con el tema.
 /// </summary>
 internal sealed class PillLabel : Control
@@ -1279,7 +1279,7 @@ internal sealed class PillLabel : Control
     }
 }
 
-/// <summary>Gráfica de velocidad de transferencia (estilo TeraCopy).</summary>
+/// <summary>Gráfica de velocidad de transferencia.</summary>
 internal sealed class SpeedGraph : Control
 {
     private readonly Palette _palette;

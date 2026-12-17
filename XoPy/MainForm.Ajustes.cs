@@ -6038,7 +6038,7 @@ public sealed partial class MainForm
         else
             _destination.Text = _settings.Destination;
 
-        // Opciones de la pantalla de Preferencias (estilo TeraCopy).
+        // Opciones de la pantalla de Preferencias.
         // «Siempre visible» se aplica en el acto.
         try { TopMost = _settings.AlwaysOnTop; } catch { }
 
@@ -6181,7 +6181,9 @@ public sealed partial class MainForm
             // sustitución no se nota. Se registra el arranque con Windows, pero NO se fuerza
             // «minimizar a la bandeja»: hacerlo hacía que al cerrar con la X la ventana
             // reapareciera en vez de comportarse como el usuario eligió en Preferencias.
-            if (_settings.ReplaceWindowsCopier && !_settings.StartWithWindows)
+            // SOLO en la copia instalada: la portable se queda como el usuario la dejó (de fábrica,
+            // sin arranque con Windows). Antes se apuntaba sola al inicio por la configuración compartida.
+            if (ShellIntegration.EsCopiaInstalada() && _settings.ReplaceWindowsCopier && !_settings.StartWithWindows)
             {
                 _settings.StartWithWindows = true;
                 SaveSettingsFile();

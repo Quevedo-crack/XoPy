@@ -42,6 +42,14 @@ internal static class Program
             return;
         }
 
+        // Prueba del arranque con Windows de la copia portable (--self-test-arranque <informe>): sin ventana.
+        if (args.Length >= 1 && args[0] == "--self-test-arranque")
+        {
+            var arranqueReport = args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "xopy-arranque.txt");
+            Environment.Exit(ArranqueSelfTest.Run(arranqueReport));
+            return;
+        }
+
         try
         {
             Log("2. ApplicationConfiguration.Initialize");
@@ -166,7 +174,7 @@ internal static class Program
             if (isFirstInstance)
             {
                 // Instancia elevada que se queda en segundo plano: la tarea se mantiene al día, sin UAC.
-                _ = Task.Run(() => { try { ShellIntegration.SetAutoStart(new SettingsStore().Load().StartWithWindows); } catch { } });
+                _ = Task.Run(() => { try { ShellIntegration.SetAutoStart(ShellIntegration.ArranqueSolicitado(new SettingsStore().Load())); } catch { } });
             }
 
             Log("10. Verificar primera instancia");

@@ -375,239 +375,88 @@ jobs:
           if ($fallos.Count -gt 0) { throw "La aplicación no abre correctamente en $($fallos.Count) caso(s)" }
           Write-Host 'ARRANQUE PORTABLE: CORRECTO'
 
-      - name: Probar que la cola conserva orden y scroll al actualizarse
+      # Pruebas de regresión: cada arreglo publicado tiene aquí su comprobación, y se ACUMULAN en este paso
+      # (antes eran diez pasos, uno por prueba). Se ejecutan todas aunque una falle; el resumen de cada una
+      # queda en el resumen del paso y, al final, el paso falla con la lista de lo que no cuadró.
+      - name: Pruebas de regresión (cola, repetición, arreglos 2.6.7, motor, lista grande, cancelación, arranque)
         shell: pwsh
         run: |
-          $report = Join-Path $env:TEMP 'xopy-queue-refresh.txt'
           $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $startupLog = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
-          Remove-Item $startupLog -ErrorAction SilentlyContinue
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', $report) -PassThru
-          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'La prueba de estabilidad de la cola no terminó' }
-          if (-not (Test-Path $report)) {
-            # Diagnóstico: código de salida y final del registro de arranque, en la anotación del job.
-            $cola = if (Test-Path $startupLog) { (Get-Content $startupLog -Tail 25) -join ' | ' } else { 'sin startup.log' }
-            $cola = ($cola -replace '%','%25' -replace '\r','' -replace '\n','%0A')
-            Write-Host "::error title=Cola sin informe::codigo_salida=$($process.ExitCode) registro=$cola"
-            throw 'La prueba de estabilidad de la cola no dejó informe'
+          $log = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
+          $fallos = @()
+          $resumen = @()
+          # Comprobaciones extra: leen $lines (el informe de la prueba) y devuelven el motivo si algo no cuadra.
+          $sinExtra = $null
+          $pruebas = @(
+            @{ Nombre = 'Cola y scroll'; Modo = '--self-test-queue'; Informe = 'xopy-queue-refresh.txt'; Limite = 90000; Previa = $null; Posterior = $null;
+               Comprobar = { if ($lines -notcontains 'scroll_en_cola_ancla=True,orden=True') { 'la cola no conservó el ancla y el orden al retirar una fila finalizada' } elseif (-not ($lines | Where-Object { $_ -match '^scroll_finalizados_salida=True,orden=True;entrada=True,orden=True$' })) { 'la vista Finalizados movió el scroll o alteró el orden al añadir o quitar filas' } } },
+            @{ Nombre = 'Repetición'; Modo = '--self-test-repeat'; Informe = 'xopy-repeticion.txt'; Limite = 180000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Arreglos 2.6.7'; Modo = '--self-test-fixes'; Informe = 'xopy-arreglos.txt'; Limite = 1500000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Operación mixta'; Modo = '--self-test-mixta'; Informe = 'xopy-mixta.txt'; Limite = 420000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Cola viva'; Modo = '--self-test-cola-viva'; Informe = 'xopy-cola-viva.txt'; Limite = 300000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Despliegue en lista grande'; Modo = '--self-test-desplegar'; Informe = 'xopy-desplegar.txt'; Limite = 600000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Seguridad de datos del motor'; Modo = '--self-test-motor'; Informe = 'xopy-motor.txt'; Limite = 900000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Carpeta grande'; Modo = '--self-test-grande'; Informe = 'xopy-grande.txt'; Limite = 900000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Continuación y espacio'; Modo = '--self-test-continuacion'; Informe = 'xopy-continuacion.txt'; Limite = 600000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Cancelación en los tres motores'; Modo = '--self-test-cancelar'; Informe = 'xopy-cancelar.txt'; Limite = 900000; Previa = $null; Posterior = $null; Comprobar = $sinExtra },
+            @{ Nombre = 'Arranque con Windows (portable)'; Modo = '--self-test-arranque'; Informe = 'xopy-arranque.txt'; Limite = 120000; Previa = $null; Posterior = $null;
+               Comprobar = { if ($lines -notcontains 'resultado=OK') { 'la prueba del arranque de la portable no dio OK' } } },
+            @{ Nombre = 'Arranque con copia instalada (no duplica)'; Modo = '--self-test-arranque'; Informe = 'xopy-arranque-instalada.txt'; Limite = 120000;
+               # Una copia instalada simulada en Archivos de programa: la portable no debe añadir su entrada.
+               Previa = { $dir = Join-Path $env:ProgramFiles 'XoPy'; if (Test-Path $dir) { throw 'Archivos de programa\XoPy ya existía antes de la prueba' }; New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $exe (Join-Path $dir 'XoPy.exe') };
+               Posterior = { Remove-Item (Join-Path $env:ProgramFiles 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue };
+               Comprobar = { if ($lines -notcontains 'con_instalada_no_duplica=OK') { 'con una copia instalada la portable añadió su propia entrada de inicio' } } }
+          )
+          foreach ($p in $pruebas) {
+            $nombre = $p['Nombre']
+            $informeTexto = $null
+            Write-Host "== $nombre ($($p['Modo']))"
+            try {
+              if ($p['Previa']) { & $p['Previa'] }
+              $informe = Join-Path $env:TEMP $p['Informe']
+              Remove-Item $informe -ErrorAction SilentlyContinue
+              Remove-Item $log -ErrorAction SilentlyContinue
+              # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
+              # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
+              Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 2
+              $proceso = Start-Process -FilePath $exe -ArgumentList @($p['Modo'], $informe) -PassThru
+              if (-not $proceso.WaitForExit($p['Limite'])) { $proceso.Kill(); throw 'no terminó dentro del tiempo previsto' }
+              if (-not (Test-Path $informe)) {
+                $cola = if (Test-Path $log) { (Get-Content $log -Tail 25) -join ' | ' } else { 'sin startup.log' }
+                throw "no dejó informe (código de salida $($proceso.ExitCode); registro: $cola)"
+              }
+              $lines = Get-Content $informe
+              $lines | ForEach-Object { Write-Host $_ }
+              # Trozos de 3500 caracteres: una anotación se recorta y el informe se pierde al final.
+              $texto = $lines -join ' | '
+              $informeTexto = $texto
+              for ($i = 0; $i -lt $texto.Length; $i += 3500) {
+                $parte = $texto.Substring($i, [Math]::Min(3500, $texto.Length - $i)) -replace '%', '%25'
+                Write-Host ("::notice title=${nombre} " + ([int]($i / 3500) + 1) + "::" + $parte)
+              }
+              $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=${nombre}::" + ($_ -replace '%', '%25')) }
+              $motivo = if ($p['Comprobar']) { & $p['Comprobar'] }
+              if ($proceso.ExitCode -ne 0) { throw "código de salida $($proceso.ExitCode)" }
+              if ($motivo) { throw ($motivo | Select-Object -First 1) }
+              $resumen += "- ${nombre}: OK"
+            }
+            catch {
+              $fallos += "${nombre}: $($_.Exception.Message)"
+              $resumen += "- ${nombre}: FALLO. $($_.Exception.Message)"
+              # El informe completo va al resumen (las anotaciones de GitHub se recortan a 50 por trabajo).
+              if ($informeTexto) { $resumen += ''; $resumen += '```'; $resumen += ($informeTexto -split ' [|] '); $resumen += '```' }
+              Write-Host ("::error title=${nombre}::" + ($_.Exception.Message -replace '%', '%25'))
+            }
+            finally {
+              if ($p['Posterior']) { & $p['Posterior'] }
+            }
           }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          $detail = ($lines -join ' | ') -replace '%','%25' -replace '\r','' -replace '\n','%0A'
-          Write-Host "::notice title=Cola y scroll::$detail"
-          if ($process.ExitCode -ne 0) { throw "La prueba de la cola falló: $detail" }
-          if ($lines -notcontains 'scroll_en_cola_ancla=True,orden=True') {
-            throw 'La cola no conservó el ancla y el orden al retirar una fila finalizada'
+          if ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content $env:GITHUB_STEP_SUMMARY '## Pruebas de regresión'
+            $resumen | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY $_ }
           }
-          if (-not ($lines | Where-Object { $_ -match '^scroll_finalizados_salida=True,orden=True;entrada=True,orden=True$' })) {
-            throw 'La vista Finalizados movió el scroll o alteró el orden al añadir/quitar filas'
-          }
-
-      # Autopruebas de repetición (copiar, recopiar, mover, reintentar, borrar destino y
-      # detectar «cortar» del portapapeles) y de los arreglos de la 2.6.7. Antes existían en
-      # el programa, pero el flujo de CI solo ejecutaba la prueba de la cola.
-      - name: Probar repetición de copias y movimientos
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-repeticion.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
-          if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de repetición no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Repetición::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Repetición::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de repetición falló: $($lines -join ' | ')" }
-
-      - name: Probar los arreglos de la 2.6.7 (orden, cabecera y ventana)
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-arreglos.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-fixes', $report) -PassThru
-          # Límite de 25 min: la prueba de arreglos crece con cada prueba nueva (copias grandes y esperas).
-          # Con 600 000 ms se cortaba sin dejar informe (runs 47713031854 y 48078002064).
-          if (-not $process.WaitForExit(1500000)) { $process.Kill(); throw 'La prueba de arreglos no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de arreglos no dejó informe' }
-          $lines = Get-Content $report
-          # Diagnóstico del Historial: UN aviso, antes de los demás (las anotaciones por trabajo
-          # son 50 como máximo y los avisos de «Arreglos» las agotan).
-          $diag = ((Get-Content $report) | Where-Object { $_ -like 'diag_hist*' -or $_ -like 'restaurar_*' -or $_ -like 'bandeja_*' -or $_ -like 'maximizar_*' -or $_ -like 'anadir_*' }) -join ' | '
-          if ($diag) { Write-Host ("::notice title=Historial diagnóstico::" + ($diag.Substring(0, [Math]::Min(3500, $diag.Length)) -replace '%','%25')) }
-          # Aviso propio para lo de 2.8.5 (maximizar y añadir): no compite con el de arriba por el espacio.
-          $mx = ($lines | Where-Object { $_ -like 'maximizar_*' -or $_ -like 'anadir_*' -or $_ -like 'detener_*' -or $_ -like 'pegar_*' -or $_ -like 'arrastrar_*' -or $_ -like 'resultado=*' -or $_ -like 'excepcion=*' -or $_ -like 'error=*' }) -join ' | '
-          if ($mx) { Write-Host ("::notice title=Maximizar y añadir 2.8.5::" + ($mx.Substring(0, [Math]::Min(3500, $mx.Length)) -replace '%','%25')) }
-          $lines | ForEach-Object { Write-Host $_ }
-          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          # Trozos de 3500 caracteres: una sola anotación se recorta y el informe se pierde al final.
-          $texto = $lines -join ' | '
-          $trozo = 3500
-          for ($i = 0; $i -lt $texto.Length; $i += $trozo) {
-            $parte = $texto.Substring($i, [Math]::Min($trozo, $texto.Length - $i)) -replace '%','%25'
-            Write-Host ("::notice title=Arreglos " + ([int]($i / $trozo) + 1) + "::" + $parte)
-          }
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Arreglos::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de arreglos falló: $($lines -join ' | ')" }
-
-      # Operación mixta: con una lista copiando, lo cortado que entra en ella se mueve y lo
-      # demás sigue copiándose (el caso «pego cortado en la misma lista»).
-      - name: Probar operación mixta (copiar y mover en la misma lista)
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-mixta.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-mixta', $report) -PassThru
-          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'La prueba de operación mixta no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de operación mixta no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Operación mixta::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Operación mixta::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de operación mixta falló: $($lines -join ' | ')" }
-
-      # Cola viva: un archivo añadido al principio de una lista que copia se copia en cuanto
-      # hay hueco (no al terminar la tanda). Sin ese arreglo esta prueba falla.
-      - name: Probar cola viva (archivo puesto al principio mientras la lista copia)
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-cola-viva.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cola-viva', $report) -PassThru
-          if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'La prueba de cola viva no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de cola viva no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          Write-Host ("::notice title=Cola viva::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cola viva::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de cola viva falló: $($lines -join ' | ')" }
-
-      # Despliegue: plegar y desplegar carpetas en una lista de 22.000 filas debe dejar la lista
-      # igual que una reconstrucción completa (y se usa el camino parcial, que es el que no congela).
-      - name: Probar despliegue de carpetas en lista grande
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-desplegar.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-desplegar', $report) -PassThru
-          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de despliegue no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de despliegue no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          Write-Host ("::notice title=Despliegue::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Despliegue::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de despliegue falló: $($lines -join ' | ')" }
-
-      # Seguridad de datos del motor: cancelar un «sobrescribir» no pierde el destino, un trozo ajeno no
-      # se reanuda, una unión al mismo archivo no lo borra y dos elementos al mismo destino no se mezclan.
-      - name: Probar seguridad de datos del motor de copia
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-motor.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-motor', $report) -PassThru
-          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba del motor no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba del motor no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          Write-Host ('::notice title=Motor de copia::' + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ('::error title=Motor de copia::' + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba del motor falló: $($lines -join ' | ')" }
-
-      # Carpeta grande (captura 113): 60.000 archivos. Mide el bloqueo de la ventana al añadirla y al
-      # volver a añadirla, y cuánto cuesta cada rutina del tic con la lista llena.
-      - name: Medir bloqueo con carpeta grande
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-grande.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-grande', $report) -PassThru
-          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La medición de carpeta grande no terminó' }
-          if (-not (Test-Path $report)) { throw 'La medición de carpeta grande no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          Write-Host ("::notice title=Carpeta grande::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Carpeta grande::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La medición de carpeta grande falló: $($lines -join ' | ')" }
-
-      # Continuación (capturas 110–113): subir un archivo sobre «(continuación)» plegada lo deja justo
-      # encima de ese tramo; «Cancelar» en el aviso de espacio no vuelve a preguntar solo; y el destino
-      # de 20.000 archivos profundos se resuelve en tiempo acotado.
-      - name: Probar reordenación sobre continuación, cancelar espacio y destino
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-continuacion.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-continuacion', $report) -PassThru
-          if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'La prueba de continuación no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de continuación no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          Write-Host ("::notice title=Continuación::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Continuación::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de continuación falló: $($lines -join ' | ')" }
-
-      # Cancelación: con cada motor se detiene una copia de 1 GiB a mitad. Antes, cancelar la
-      # copia nativa podía cerrar XoPy; la prueba exige que siga viva y copie después.
-      - name: Probar cancelación en los tres motores
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:TEMP 'xopy-cancelar.txt'
-          Remove-Item $report -ErrorAction SilentlyContinue
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
-          # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
-          # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
-          Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
-          $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-cancelar', $report) -PassThru
-          if (-not $process.WaitForExit(900000)) { $process.Kill(); throw 'La prueba de cancelación no terminó' }
-          if (-not (Test-Path $report)) { throw 'La prueba de cancelación no dejó informe' }
-          $lines = Get-Content $report
-          $lines | ForEach-Object { Write-Host $_ }
-          # Un solo aviso con todo el informe: GitHub recorta las anotaciones por paso.
-          Write-Host ("::notice title=Cancelación::" + (($lines -join ' | ') -replace '%','%25'))
-          $lines | Where-Object { $_ -like 'error=*' -or $_ -like 'excepcion=*' } | ForEach-Object { Write-Host ("::error title=Cancelación::" + ($_ -replace '%','%25')) }
-          if ($process.ExitCode -ne 0) { throw "La prueba de cancelación falló: $($lines -join ' | ')" }
+          if ($fallos.Count -gt 0) { throw ('Pruebas de regresión con fallos: ' + ($fallos -join ' | ')) }
 
       # Rendimiento: el mismo lote (8 × 64 MiB) con cada motor, cronometrado. Las cifras sirven
       # para comparar motores en ESTE runner; no garantizan velocidad en otro equipo. Lo que sí
