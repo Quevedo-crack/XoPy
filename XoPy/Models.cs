@@ -356,7 +356,7 @@ public sealed class AppSettings
     public bool UseRecycleBin { get; set; } = true;
     /// <summary>
     /// Cerrar con la X deja XoPy junto al reloj en lugar de terminar el proceso, como hacen
-    /// SuperCopier y TeraCopy. Está ACTIVADO por defecto: el usuario pidió expresamente que
+    /// Está ACTIVADO por defecto: el usuario pidió expresamente que
     /// al cerrar no se cierre del todo, sino que quede esperando con su icono.
     /// </summary>
     public bool MinimizeToTray { get; set; } = true;
@@ -368,6 +368,11 @@ public sealed class AppSettings
     /// <summary>Ya se explicó una vez que XoPy queda en la bandeja al cerrar.</summary>
     public bool TrayHintShown { get; set; }
     public bool StartWithWindows { get; set; }
+    /// <summary>
+    /// Arranque con Windows de la copia PORTABLE. Es aparte de <see cref="StartWithWindows"/> (que es de la
+    /// copia instalada) porque la configuración se comparte entre las dos. De fábrica, desactivado.
+    /// </summary>
+    public bool PortableStartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
     /// <summary>
     /// Un sonido al terminar la copia. ENCENDIDO de fábrica: el usuario lo echó en falta
@@ -402,7 +407,7 @@ public sealed class AppSettings
     public bool CollapseJobs { get; set; } = true;
     /// <summary>Historial de listas de copia (columna de trabajos) visible.</summary>
     public bool ShowJobs { get; set; }
-    // Falso: la ventana abre con la lista de archivos visible, como TeraCopy. La vista
+    // Falso: la ventana abre con la lista de archivos visible. La vista
     // compacta queda como opción («Ocultar»), no como estado inicial.
     /// <summary>Modo de ventana al abrir: 0 = reducida, 1 = completa, 2 = automático.</summary>
     /// <summary>0 = solo el progreso (reducida), 1 = completa, 2 = automático. De fábrica
@@ -457,7 +462,7 @@ public sealed class AppSettings
 
     public List<string> Favorites { get; set; } = new();
 
-    // Opciones con equivalente en TeraCopy (todas se aplican de forma conservadora).
+    // Opciones de copia (todas se aplican de forma conservadora).
     public bool ConfirmDragDrop { get; set; }
     public bool OnlyWhenScrollLockOff { get; set; }
     public bool AlwaysOnTop { get; set; }

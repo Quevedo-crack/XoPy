@@ -4644,7 +4644,7 @@ public sealed partial class MainForm
         var required = NetRequiredBytes(leaves, destination, RequiredBytes(leaves));
         var freeSpaceMode = FreeSpaceMode.Ignore;
         var availableFreeBytes = 0L;
-        // La comprobación de espacio se puede desactivar en Preferencias (como en TeraCopy).
+        // La comprobación de espacio se puede desactivar en Preferencias.
         if (_settings.CheckFreeSpace && operation is OperationType.Copy or OperationType.Move
             && required > 0
             && !ConfirmFreeSpace(destination, required, list, out freeSpaceMode, out availableFreeBytes)) return;
@@ -7255,7 +7255,8 @@ public sealed partial class MainForm
         {
             ShellIntegration.Apply(_settings.ExplorerIntegration);
             // Si Windows no deja crear el arranque, se dice en la barra de estado (sin cuadro modal).
-            if (!ShellIntegration.SetAutoStart(_settings.StartWithWindows) && _settings.StartWithWindows)
+            var arranque = ShellIntegration.ArranqueSolicitado(_settings);
+            if (!ShellIntegration.SetAutoStart(arranque) && arranque)
                 SetStatus("No se pudo activar «Iniciar XoPy al encender el equipo». Vuelve a guardar las opciones con XoPy abierto desde el menú Inicio.");
         }
         catch { }
@@ -7587,7 +7588,7 @@ public sealed partial class MainForm
         var version = typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "2.1.0";
         MessageBox.Show(this,
             $"XoPy {version}\n\n" +
-            "Gestor de copias gratuito para Windows, inspirado en la interfaz de TeraCopy.\n\n" +
+            "Gestor de copias gratuito para Windows, con una interfaz compacta.\n\n" +
             "· Copia, mueve, elimina y verifica archivos o carpetas completas\n" +
             "· Cola jerárquica: expande carpetas, reordena y quita elementos\n" +
             "· Verificación CRC32, MD5, SHA-1, SHA-256 y SHA-512\n" +
@@ -8480,7 +8481,7 @@ public sealed partial class MainForm
         if (_items.Count > 0) SaveQueueFile(_store.LastQueueFile, silent: true);
 
         // Cerrar con la X NO termina el proceso: XoPy se queda junto al reloj esperando, como
-        // SuperCopier y TeraCopy, y basta con pulsar su icono para volver a abrirlo. Es lo que
+        // y basta con pulsar su icono para volver a abrirlo. Es lo que
         // pidió el usuario. Para salir de verdad: clic derecho en el icono → Salir (o el menú
         // Archivo → Salir), que es lo que pone _exitRequested a true.
         // Mientras hay una transferencia en marcha SIEMPRE se va a la bandeja, aunque el

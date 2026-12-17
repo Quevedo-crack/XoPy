@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.0.3
-AppVerName=XoPy 3.0.3
+AppVersion=3.0.4
+AppVerName=XoPy 3.0.4
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.0.3
+UninstallDisplayName=XoPy 3.0.4
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -37,8 +37,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.0.3.0
-VersionInfoProductVersion=3.0.3.0
+VersionInfoVersion=3.0.4.0
+VersionInfoProductVersion=3.0.4.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -492,6 +492,8 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\DesktopBackground\shellex\ContextMenuHandlers\XoPyPaste');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', CLSID_XoPy);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'XoPy');
+    // Windows guarda aparte si el usuario desactivó la entrada desde «Inicio»: también se borra.
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'XoPy');
     RemoveAutoStartTask();
     RegDeleteKeyIfEmpty(HKCU, 'Software\Microsoft\Windows\CurrentVersion\App Paths\XoPy.exe');
     // «Enviar a → XoPy»: la búsqueda por nombre borra también accesos obsoletos, no solo

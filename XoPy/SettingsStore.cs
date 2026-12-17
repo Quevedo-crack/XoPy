@@ -83,7 +83,7 @@ public sealed class SettingsStore
         if (settings.SettingsVersion < 6)
         {
             // Cerrar la ventana NO debe cerrar XoPy: se queda junto al reloj, como
-            // TeraCopy o SuperCopier. Venía apagado en algunas instalaciones y la X
+            // Venía apagado en algunas instalaciones y la X
             // mataba el programa entero (y con él el interceptor de Ctrl+V).
             settings.MinimizeToTray = true;
             // La ventana se abre en su tamaño normal, nunca maximizada de salida.

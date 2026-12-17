@@ -328,7 +328,7 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _writeChecksums;
     private readonly NumericUpDown _securePasses;
     private readonly ListBox _extraDestinations;
-    // Opciones del estilo TeraCopy (una sola pantalla, todo en español).
+    // Opciones en una sola pantalla, todo en español.
     private readonly CheckBox _registerCopyManager;
     private readonly CheckBox _confirmDragDrop;
     private readonly CheckBox _defaultCopyManager;
@@ -359,7 +359,7 @@ internal sealed class OptionsDialog : Form
         BackColor = palette.Canvas;
         ForeColor = palette.Text;
         Font = new Font("Segoe UI", 9f);
-        // Ventana redimensionable, como las Preferencias de TeraCopy 4.
+        // Ventana redimensionable.
         FormBorderStyle = FormBorderStyle.Sizable;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -402,7 +402,7 @@ internal sealed class OptionsDialog : Form
         {
             try { BeginInvoke(new Action(() => Ui.DarkScrollbars(this, _palette))); } catch { }
         };
-        // La vista principal es de una sola pantalla (estilo TeraCopy); las pestañas siguen
+        // La vista principal es de una sola pantalla; las pestañas siguen
         // existiendo solo para las opciones avanzadas, que se abren desde un botón.
         _tabs.Visible = false;
 
@@ -412,7 +412,14 @@ internal sealed class OptionsDialog : Form
         _minimizeToTray = Check("Minimizar en el área de notificación al cerrar la ventana", settings.MinimizeToTray);
         _alwaysTrayIcon = Check("Mantener también el icono junto al reloj con la ventana abierta (dos iconos)",
             settings.AlwaysShowTrayIcon);
-        _startWithWindows = Check("Iniciar XoPy al encender el equipo (al iniciar sesión, en segundo plano)", settings.StartWithWindows);
+        // Copia instalada: su propia opción (tarea de inicio de sesión). Copia portable: otra, desactivada de fábrica.
+        var instalada = ShellIntegration.EsCopiaInstalada();
+        var textoArranque = instalada
+            ? "Iniciar XoPy al encender el equipo (al iniciar sesión, en segundo plano)"
+            : ShellIntegration.HayCopiaInstalada()
+                ? "Iniciar XoPy al encender el equipo (ya hay una copia instalada que se encarga de esto)"
+                : "Iniciar XoPy al encender el equipo (solo esta copia portable; desactivado de fábrica)";
+        _startWithWindows = Check(textoArranque, ShellIntegration.ArranqueSolicitado(settings));
         // Se aclara el alcance: abrir XoPy a mano SIEMPRE muestra la ventana. Esta casilla
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
@@ -466,7 +473,7 @@ internal sealed class OptionsDialog : Form
 
         _favorites.Items.AddRange(settings.Favorites.Cast<object>().ToArray());
 
-        // --- Opciones de la pantalla principal (equivalentes a las de TeraCopy, en español) ---
+        // --- Opciones de la pantalla principal (en español) ---
         _registerCopyManager = Check("Registrar XoPy como gestor de copia", settings.ReplaceWindowsCopier);
         _confirmDragDrop = Check("Confirmar al arrastrar y soltar", settings.ConfirmDragDrop);
         _defaultCopyManager = Check("Usar XoPy como gestor de copias predeterminado", settings.ReplaceWindowsCopier);
@@ -558,7 +565,7 @@ internal sealed class OptionsDialog : Form
     }
 
     /// <summary>
-    /// Pantalla principal de Preferencias, con la misma distribución que TeraCopy 4
+    /// Pantalla principal de Preferencias, en dos columnas
     /// (Integración con Shell · Ventana · Al finalizar · Cola · Idioma · Dispositivos)
     /// pero con todos los textos en español.
     /// </summary>
@@ -1317,7 +1324,8 @@ internal sealed class OptionsDialog : Form
         Result.ConfirmDelete = _confirmDelete.Checked;
         Result.MinimizeToTray = _minimizeToTray.Checked;
         Result.AlwaysShowTrayIcon = _alwaysTrayIcon.Checked;
-        Result.StartWithWindows = _startWithWindows.Checked;
+        if (ShellIntegration.EsCopiaInstalada()) Result.StartWithWindows = _startWithWindows.Checked;
+        else Result.PortableStartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
@@ -1355,7 +1363,7 @@ internal sealed class OptionsDialog : Form
         Result.Favorites = _favorites.Items.Cast<object>().Select(entry => entry.ToString() ?? string.Empty)
             .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        // Pantalla principal estilo TeraCopy.
+        // Pantalla principal.
         Result.ConfirmDragDrop = _confirmDragDrop.Checked;
         Result.OnlyWhenScrollLockOff = _onlyWhenDropOff.Checked;
         Result.ExplorerIntegration = _addExplorerMenu.Checked;
@@ -1383,6 +1391,7 @@ internal sealed class OptionsDialog : Form
         target.MinimizeToTray = Result.MinimizeToTray;
         target.AlwaysShowTrayIcon = Result.AlwaysShowTrayIcon;
         target.StartWithWindows = Result.StartWithWindows;
+        target.PortableStartWithWindows = Result.PortableStartWithWindows;
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
         target.MultiThreadCopy = Result.MultiThreadCopy;
@@ -1434,6 +1443,7 @@ internal sealed class OptionsDialog : Form
         MinimizeToTray = source.MinimizeToTray,
         AlwaysShowTrayIcon = source.AlwaysShowTrayIcon,
         StartWithWindows = source.StartWithWindows,
+        PortableStartWithWindows = source.PortableStartWithWindows,
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
         MultiThreadCopy = source.MultiThreadCopy,

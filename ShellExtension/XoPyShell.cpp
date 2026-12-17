@@ -187,7 +187,7 @@ public:
         // LO QUE VIENE EN EL OBJETO DE DATOS. Son dos situaciones distintas:
         //   · menú contextual sobre una carpeta → es la carpeta elegida (el destino)
         //   · ARRASTRAR Y SOLTAR               → son los archivos que se sueltan (el origen)
-        // Esto último es lo que hace SuperCopier: se registra como manejador de
+        // Esto último es lo que hace un copiador clásico: se registra como manejador de
         // arrastrar-soltar y ahí es donde se le quita el trabajo al copiador de Windows.
         sources_.clear();
         dragDrop_ = false;
@@ -278,12 +278,12 @@ public:
     {
         if ((flags & CMF_DEFAULTONLY) || first > last || destination_.empty()) return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
 
-        // ---- ARRASTRAR Y SOLTAR (el truco de SuperCopier) ----------------------------
+        // ---- ARRASTRAR Y SOLTAR ----------------------------
         // Windows construye este menú TAMBIÉN cuando se suelta con el botón izquierdo (y
         // al pegar en el Explorador): monta el menú, mira cuál es el elemento
         // predeterminado y lo ejecuta sin enseñarlo. Si el predeterminado es el nuestro,
         // la copia la hace XoPy en lugar del copiador de Windows. Eso es exactamente lo
-        // que lleva haciendo SuperCopier desde hace más de diez años.
+        // que lleva usándose desde hace muchos años.
         if (dragDrop_)
         {
             InsertMenuW(menu, index, MF_BYPOSITION | MF_STRING, first + kCmdCopyHere, L"Copiar aquí con XoPy");
@@ -494,7 +494,7 @@ STDAPI DllRegisterServer()
     hr = WriteKey(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\Background\\shellex\\ContextMenuHandlers\\XoPyPaste",
                   nullptr, kClsidText);
     if (FAILED(hr)) return hr;
-    // MANEJADORES DE ARRASTRAR Y SOLTAR. Es la vía por la que SuperCopier lleva años
+    // MANEJADORES DE ARRASTRAR Y SOLTAR. Es la vía por la que se lleva años
     // quitándole la copia al Explorador: Windows monta este menú también cuando se suelta
     // con el botón izquierdo y ejecuta su elemento predeterminado, que pasa a ser el
     // nuestro. Se registra para carpetas, unidades y el tipo genérico «Folder».

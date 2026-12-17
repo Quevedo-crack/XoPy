@@ -2,11 +2,10 @@
 
 ![Interfaz de XoPy](docs/xopy-preview.png)
 
-XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, inspirado en TeraCopy:
-misma idea de interfaz compacta, misma forma de trabajar y las mismas opciones que se usan a diario,
+XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.3** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.4** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -63,8 +62,11 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
   programada `XoPyInicio` (sin UAC). Solo si nada de eso funciona se pide UAC una vez.
 - **Bandeja.** El icono de la bandeja tiene «Abrir XoPy», «Reiniciar XoPy en segundo plano» y
   «Cerrar XoPy». Si el proceso en segundo plano no responde, se puede reiniciar a mano desde ahí.
-- **Arranque con Windows.** «Inicio automático» decide si XoPy arranca al iniciar sesión, en la
-  bandeja. La tarea `XoPyInicio` se mantiene aparte y no pide UAC. En la versión portable no hay tarea.
+- **Arranque con Windows.** En la copia instalada, «Inicio automático» decide si XoPy arranca al iniciar
+  sesión, en la bandeja, mediante la tarea `XoPyInicio` (sin UAC). La copia portable tiene su propia opción,
+  «Iniciar XoPy al encender el equipo», **desactivada de fábrica**: al desactivarla se borran por completo su
+  entrada de inicio, su aprobación de «Inicio» de Windows y cualquier entrada obsoleta. Si hay una copia
+  instalada en el equipo, la portable no añade otra entrada, así no aparecen dos XoPy en «Inicio».
 - **Listas.** Cada lista tiene sus elementos, cada uno con su destino y su acción (copiar, cortar o
   mover). Un elemento añadido a una lista en marcha entra en la carpeta de esa lista; el destino que
   se muestra es el que se escribe en disco. Si el mismo archivo o carpeta ya está en la lista con el
@@ -162,7 +164,7 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - **Pestañas Lista de archivos / Destino / Opciones / Estado / Registro**, encabezado «Copiando /
   Destino» con porcentaje por archivo, gráfica de velocidad y tabla de categorías (Correctos,
   Verificados, Fallidos, Total). Sin parpadeo: doble búfer y actualizaciones incrementales.
-- **Icono de bandeja con el porcentaje** de la copia, como SuperCopier.
+- **Icono de bandeja con el porcentaje** de la copia.
 - **Registro técnico** en `%LOCALAPPDATA%\XoPy\transfer.log` para diagnosticar cualquier error.
 - **Acciones al terminar**: apagar el equipo, cerrar XoPy o abrir la carpeta de destino.
 - Icono de progreso en el **área de notificación** y modo minimizado.
@@ -200,6 +202,20 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.4
+
+- **Sin referencias a otros copiadores.** La documentación, la ventana «Acerca de» y los comentarios del código ya
+  no nombran otros programas de copia.
+- **Arranque de la copia portable, desactivado de fábrica.** Antes la portable se apuntaba sola al inicio de
+  Windows (la configuración se comparte con la copia instalada). Ahora tiene su propia casilla, «Iniciar XoPy al
+  encender el equipo», apagada. Al desactivarla se quitan la entrada Run, su aprobación de «Inicio» y las
+  entradas obsoletas; una entrada de otro XoPy que sí existe se respeta.
+- **Dos XoPy en «Inicio»**: si hay una copia instalada en el equipo, la portable no añade su entrada. La
+  instalada, al desinstalarse, también borra su aprobación de «Inicio».
+- **Pruebas de CI agrupadas.** Las comprobaciones de cada versión (cola, repetición, arreglos 2.6.7, motor,
+  carpeta grande, cancelación, arranque) se ejecutan en un solo paso. Ejecutan todas aunque una falle y el
+  resumen completo queda en la página del paso.
 
 ## Novedades de la versión 3.0.3
 
@@ -693,7 +709,7 @@ Registro
 
 Explorador de Windows
 
-- **Copiar y mover arrastrando, como SuperCopier.** XoPy se registra como manejador de arrastrar y soltar: al soltar archivos sobre una carpeta aparecen «Copiar aquí con XoPy» y «Mover aquí con XoPy», y si XoPy es el copiador predeterminado esa es la acción que se hace al soltar con el botón izquierdo. Con miles de archivos la lista viaja en un archivo temporal, así que no hay límite de longitud de la línea de comandos.
+- **Copiar y mover arrastrando.** XoPy se registra como manejador de arrastrar y soltar: al soltar archivos sobre una carpeta aparecen «Copiar aquí con XoPy» y «Mover aquí con XoPy», y si XoPy es el copiador predeterminado esa es la acción que se hace al soltar con el botón izquierdo. Con miles de archivos la lista viaja en un archivo temporal, así que no hay límite de longitud de la línea de comandos.
 
 ## Novedades de la versión 2.6.2
 
@@ -789,7 +805,7 @@ Además:
 - **Porcentaje del icono de la barra de tareas**: se dibuja solo el número, ocupando todo el icono, en lugar de número y «%» diminutos que a 16 px no se leían.
 - **Desinstalación sin restos**: el desinstalador cierra XoPy, desregistra la extensión «Pegar», borra `%LOCALAPPDATA%\XoPy` (ajustes, historial, cola y registro) y las claves del registro. El CI comprueba que no queda exe, carpeta, CLSID, menú ni autoarranque.
 - **Diagnóstico de errores**: al seleccionar una fila en Error se muestra el motivo completo en la barra de estado (antes solo en el tooltip).
-- **Rutas largas**: soporte explícito de rutas de más de 260 caracteres (una de las causas de Error más comunes en TeraCopy).
+- **Rutas largas**: soporte explícito de rutas de más de 260 caracteres (una de las causas de Error más comunes en los copiadores de Windows).
 - **Preferencias**: la casilla «Mostrar la barra de menús superior» existía pero no se mostraba en ninguna página; ahora está, junto a la del historial.
 - **Salvaguarda del desinstalador**: si la carpeta de la aplicación no es la de XoPy o está dentro de Escritorio, Documentos, Descargas, Juegos, Series, Música, Imágenes o Vídeos, **no se borra nada**. Para dejar `{app}` vacía, la DLL y el desinstalador bloqueados se mueven a `%TEMP%` antes de borrar.
 
@@ -811,7 +827,7 @@ Además:
 
 - **Instalador arreglado**: ya no falla con «DeleteFile falló; código 5». Antes de copiar archivos se desregistra la extensión y se libera la DLL del Explorador (reiniciándolo solo si sigue bloqueada), y XoPy se cierra solo durante la instalación.
 - **«Pegar» en todos los contextos**: fondo de carpeta, sobre una carpeta **y escritorio**. Antes solo estaba en el fondo de carpeta, por eso al pegar en el escritorio seguía copiando Windows. El registro se completa siempre y se avisa al shell.
-- **Lista plana, como TeraCopy**: una fila por archivo, venga de la carpeta que venga, siempre con su **ruta completa (raíz incluida)**. Se reordena archivo a archivo con los botones ↑/↓ y la ruta de destino no cambia.
+- **Lista plana**: una fila por archivo, venga de la carpeta que venga, siempre con su **ruta completa (raíz incluida)**. Se reordena archivo a archivo con los botones ↑/↓ y la ruta de destino no cambia.
 - **Reordenar con los botones funciona de verdad**: antes solo se intercambiaban archivos de la misma carpeta y casi siempre respondía «ya está en el extremo».
 - **Icono de la bandeja → ventana al frente**: se usa `AttachThreadInput`, que sí funciona aunque el clic lo haya recibido el área de notificación.
 - **Una sola ventana**: una segunda instancia ya no abre otra ventana; se reenvía a la que está abierta y, si no responde, se sale.
@@ -827,7 +843,7 @@ Además:
 - **Un solo engranaje**: el menú «⋯» duplicaba «Preferencias» y se ha retirado.
 - **Pausar / Reanudar / Detener** siempre visibles, también en vista reducida.
 - **Renombrar y reordenar** mientras la copia sigue en marcha, sin tocar la ruta de destino.
-- **Ruta completa** en la columna Nombre, con la carpeta atenuada, como TeraCopy.
+- **Ruta completa** en la columna Nombre, con la carpeta atenuada.
 
 ## Novedades de la versión 2.5.2
 
@@ -836,7 +852,7 @@ Además:
   Ctrl+V seguía siendo el de Windows).
 - **Al terminar una copia la ventana se cierra, pero XoPy sigue funcionando** en la bandeja
   para las próximas copias (antes se cerraba la aplicación entera).
-- **Vista reducida como TeraCopy**: la ventana se ajusta a su contenido en vez de recortarse y
+- **Vista reducida**: la ventana se ajusta a su contenido en vez de recortarse y
   los botones de pausar, reanudar y detener siguen visibles.
 - **Sin destino heredado**: la carpeta de destino ya no se rellena sola al arrancar.
 - **Menú de los tres puntos**: solo «Preferencias…»; se quitó el selector «Lista de copia».
@@ -849,7 +865,7 @@ Además:
 
 ## Novedades de la versión 2.5.1
 
-- **Preferencias estilo TeraCopy 4**: una sola pantalla en dos columnas, con las secciones
+- **Preferencias en una sola pantalla**: dos columnas, con las secciones
   *Integración con el Explorador*, *Cola*, *Ventana*, *Al finalizar* y *Comportamiento*, y los
   botones **Guardar/Cancelar** abajo a la derecha. Todo el texto está en español.
 - **La ventana abre con la lista visible** a 940×600 (antes arrancaba recortada) y la columna
@@ -928,7 +944,7 @@ el instalador como artefacto. Al crear una etiqueta `v*` también se publica en 
 
 | Archivo | Contenido |
 | --- | --- |
-| `XoPy/MainForm.cs` | Ventana principal estilo TeraCopy |
+| `XoPy/MainForm.cs` | Ventana principal |
 | `XoPy/CopyEngine.cs` | Motor de copia, movimiento, borrado y verificación |
 | `XoPy/SettingsStore.cs` | Preferencias e historial en `%LOCALAPPDATA%\XoPy` |
 | `XoPy/ShellIntegration.cs` | Menú contextual del Explorador y arranque con Windows |
