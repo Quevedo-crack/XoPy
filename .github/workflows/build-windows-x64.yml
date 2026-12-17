@@ -409,6 +409,7 @@ jobs:
           )
           foreach ($p in $pruebas) {
             $nombre = $p['Nombre']
+            $informeTexto = $null
             Write-Host "== $nombre ($($p['Modo']))"
             try {
               if ($p['Previa']) { & $p['Previa'] }
@@ -429,6 +430,7 @@ jobs:
               $lines | ForEach-Object { Write-Host $_ }
               # Trozos de 3500 caracteres: una anotación se recorta y el informe se pierde al final.
               $texto = $lines -join ' | '
+              $informeTexto = $texto
               for ($i = 0; $i -lt $texto.Length; $i += 3500) {
                 $parte = $texto.Substring($i, [Math]::Min(3500, $texto.Length - $i)) -replace '%', '%25'
                 Write-Host ("::notice title=${nombre} " + ([int]($i / 3500) + 1) + "::" + $parte)
@@ -442,6 +444,8 @@ jobs:
             catch {
               $fallos += "${nombre}: $($_.Exception.Message)"
               $resumen += "- ${nombre}: FALLO. $($_.Exception.Message)"
+              # El informe completo va al resumen (las anotaciones de GitHub se recortan a 50 por trabajo).
+              if ($informeTexto) { $resumen += ''; $resumen += '```'; $resumen += ($informeTexto -split ' [|] '); $resumen += '```' }
               Write-Host ("::error title=${nombre}::" + ($_.Exception.Message -replace '%', '%25'))
             }
             finally {

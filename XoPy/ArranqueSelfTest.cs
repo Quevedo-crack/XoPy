@@ -35,39 +35,41 @@ internal static class ArranqueSelfTest
 
             Limpiar();
             Check("arranque_defecto_desactivado", !ShellIntegration.ArranqueSolicitado(new AppSettings()));
-            ShellIntegration.SetAutoStart(false);
-            Check("sin_activar_sin_entrada", ValorRun() is null);
 
-            // Windows tenía la entrada desactivada desde «Inicio»: al activarla en XoPy debe volver a arrancar.
-            PonerAprobacion(desactivada: true);
-            ShellIntegration.SetAutoStart(true);
-            Check("activar_escribe_entrada", string.Equals(ValorRun(), esperado, StringComparison.OrdinalIgnoreCase));
-            Check("activar_quita_desactivado_de_inicio", !ExisteAprobacion());
-
-            ShellIntegration.SetAutoStart(false);
-            Check("desactivar_quita_entrada", ValorRun() is null);
-            Check("desactivar_quita_aprobacion", !ExisteAprobacion());
-
-            // Una entrada obsoleta (apunta a un ejecutable que ya no existe) se quita al desactivar.
-            PonerRun("\"C:\\XoPy-que-no-existe\\XoPy.exe\" --tray");
-            ShellIntegration.SetAutoStart(false);
-            Check("desactivar_quita_entrada_obsoleta", ValorRun() is null);
-
-            // Una entrada ajena que sí existe no se toca.
-            PonerRun(ajena);
-            ShellIntegration.SetAutoStart(false);
-            Check("desactivar_respeta_entrada_ajena", string.Equals(ValorRun(), ajena, StringComparison.OrdinalIgnoreCase));
-
-            // Con una copia instalada en el equipo, la portable no añade su entrada (no hay dos XoPy en «Inicio»).
             if (ShellIntegration.HayCopiaInstalada())
             {
+                // Con una copia instalada en el equipo, la portable NO añade su entrada, ni aunque la activen,
+                // y quita la que hubiera dejado (aquí, una propia).
+                lineas.Add("arranque_instalada_presente=si");
+                PonerRun(esperado);
                 ShellIntegration.SetAutoStart(true);
                 Check("con_instalada_no_duplica", ValorRun() is null);
-                lineas.Add("arranque_instalada_presente=si");
             }
             else
             {
                 lineas.Add("arranque_instalada_presente=no");
+                ShellIntegration.SetAutoStart(false);
+                Check("sin_activar_sin_entrada", ValorRun() is null);
+
+                // Windows tenía la entrada desactivada desde «Inicio»: al activarla en XoPy debe volver a arrancar.
+                PonerAprobacion(desactivada: true);
+                ShellIntegration.SetAutoStart(true);
+                Check("activar_escribe_entrada", string.Equals(ValorRun(), esperado, StringComparison.OrdinalIgnoreCase));
+                Check("activar_quita_desactivado_de_inicio", !ExisteAprobacion());
+
+                ShellIntegration.SetAutoStart(false);
+                Check("desactivar_quita_entrada", ValorRun() is null);
+                Check("desactivar_quita_aprobacion", !ExisteAprobacion());
+
+                // Una entrada obsoleta (apunta a un ejecutable que ya no existe) se quita al desactivar.
+                PonerRun("\"C:\\XoPy-que-no-existe\\XoPy.exe\" --tray");
+                ShellIntegration.SetAutoStart(false);
+                Check("desactivar_quita_entrada_obsoleta", ValorRun() is null);
+
+                // Una entrada ajena que sí existe no se toca.
+                PonerRun(ajena);
+                ShellIntegration.SetAutoStart(false);
+                Check("desactivar_respeta_entrada_ajena", string.Equals(ValorRun(), ajena, StringComparison.OrdinalIgnoreCase));
             }
 
             Limpiar();
