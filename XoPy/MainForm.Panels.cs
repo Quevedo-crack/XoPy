@@ -1427,6 +1427,7 @@ public sealed partial class MainForm
 
     private bool _updatingColumns;
     private bool _hadHorizontalBar;
+    private bool _hadVerticalBar;
     private bool _columnUpdatePending;
     private readonly System.Windows.Forms.Timer _resizeDebounce = new() { Interval = 90 };
     private Size _lastSizedClient = Size.Empty;
@@ -2565,11 +2566,15 @@ public sealed partial class MainForm
             // Windows que la pinte con el tema oscuro: recién creada nace con los colores
             // del sistema, y esa es la franja blanca al pie de la lista. Solo cuando
             // cambia: repintar el marco en cada pasada haría parpadear la lista entera.
+            // La barra VERTICAL también nace con los colores del sistema (la franja blanca de la captura):
+            // se tematiza igual que la horizontal, cada vez que aparece o desaparece.
             var hBar = NativeTheme.HasHorizontalScrollBar(_list);
-            if (hBar != _hadHorizontalBar)
+            var vBar = NativeTheme.HasVerticalScrollBar(_list);
+            if (hBar != _hadHorizontalBar || vBar != _hadVerticalBar)
             {
                 _hadHorizontalBar = hBar;
-                if (hBar) ApplyDarkScrollbars();
+                _hadVerticalBar = vBar;
+                if (hBar || vBar) ApplyDarkScrollbars();
             }
 
             UpdateScrollCover();

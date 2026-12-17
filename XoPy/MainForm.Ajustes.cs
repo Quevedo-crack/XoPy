@@ -3505,6 +3505,7 @@ public sealed partial class MainForm
             report.Add($"restaurar_tal_como_quedo=completados:{completadosTal},preguntas:{preguntas}");
             Check(preguntas == 1, "al devolver una copia no salió el cuadro «Tal como quedó / La lista inicial»");
             Check(completadosTal == 1, $"«Tal como quedó» debía dejar 1 archivo copiado y deja {completadosTal}");
+            Check(tal?.Detenida == true, "«Tal como quedó» con algo copiado debía dejar la lista parada (botón Reanudar)");
 
             respuesta = 1;
             WaitForQueueTask(RestoreFromHistoryAsync(entrada, false));

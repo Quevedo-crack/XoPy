@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.4** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.5** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,19 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.5
+
+- **Icono de cada copia en la bandeja.** El icono principal dice solo lo de la copia 1 (o la que quede primero);
+  cada icono adicional dice lo suyo. Antes el principal resumía todas las copias.
+- **Devolver desde el Historial, «tal como quedó».** La lista vuelve parada, como si le hubieran dado a Detener:
+  el botón dice «Reanudar» y reanudar sigue donde se quedó. Lo ya copiado no se vuelve a copiar ni sale de
+  Finalizados (antes, al pulsar Copiar, se recopiaba y desaparecía de Finalizados).
+- **Aviso «No cabe en el destino» con opciones.** Ofrece lo mismo que al empezar la copia: continuar de todos
+  modos, copiar solo lo que quepa, o decidir al empezar (cerrar la ventana no cambia nada).
+- **Barra de desplazamiento oscura** también cuando aparece la vertical (antes podía salir blanca).
+- **Anchos de columna automáticos.** Una sola vez al actualizar se devuelven las columnas al reparto automático,
+  para que se vea el contenido; lo que arrastres a partir de ahora se guarda.
 
 ## Novedades de la versión 3.0.4
 

@@ -137,6 +137,16 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        if (settings.SettingsVersion < 11)
+        {
+            // Los anchos que el usuario arrastró en versiones anteriores quedaban fijados para siempre y
+            // el ajuste automático de columnas no se veía. Una sola vez se vuelve al reparto automático;
+            // a partir de ahora, lo que arrastre el usuario sí se guarda.
+            settings.ColumnWidths = new List<int>();
+            settings.SettingsVersion = 11;
+            migrated = true;
+        }
+
         settings.Favorites ??= new List<string>();
         settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();
