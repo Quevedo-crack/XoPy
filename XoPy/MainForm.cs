@@ -3111,7 +3111,12 @@ public sealed partial class MainForm : Form
         using (dlg)
         using (optionTips)
         {
-            if (dlg.ShowDialog(this) != DialogResult.OK) return null;
+            // Mientras este cuadro está abierto, las peticiones que lleguen esperan (ver HandleExternalFiles).
+            _listDecisionOpen = true;
+            DialogResult resultado;
+            try { resultado = dlg.ShowDialog(this); }
+            finally { _listDecisionOpen = false; }
+            if (resultado != DialogResult.OK) return null;
         }
         var target = chosen ?? _activeList;
         if (target is null) return null;
@@ -3130,9 +3135,37 @@ public sealed partial class MainForm : Form
     /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
     private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
     private ExternalDecision? _ultimaDecisionExterna;
+    private bool _listDecisionOpen;
+    private bool _reutilizarRespuestaCuadro;
+    private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
     private long _ultimaPeticionExternaTick;
 
+    /// <summary>
+    /// Entrada de los archivos que llegan de fuera. Con el cuadro «¿A qué lista?» ABIERTO, las peticiones
+    /// nuevas (el bucle de mensajes sigue vivo) no abren otro cuadro encima: se aparcan y, al contestar,
+    /// se resuelven con LA MISMA respuesta. Si el usuario cancela, no se añade nada de lo aparcado.
+    /// </summary>
     private async Task HandleExternalFiles(
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
+    {
+        if (_listDecisionOpen)
+        {
+            if (files is { Count: > 0 }) _peticionesDiferidas.Add((files.ToList(), detectedDestination, move, isPaste, fromDrop));
+            return;
+        }
+        await HandleExternalFilesCore(files, detectedDestination, move, isPaste, fromDrop);
+        while (_peticionesDiferidas.Count > 0)
+        {
+            var pendiente = _peticionesDiferidas[0];
+            _peticionesDiferidas.RemoveAt(0);
+            if (_ultimaDecisionExterna is null) continue;
+            _reutilizarRespuestaCuadro = true;
+            try { await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop); }
+            finally { _reutilizarRespuestaCuadro = false; }
+        }
+    }
+
+    private async Task HandleExternalFilesCore(
         IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
     {
         if (files == null || files.Count == 0) return;
@@ -3180,11 +3213,11 @@ public sealed partial class MainForm : Form
         // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
         var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
         var previa = _ultimaDecisionExterna;
-        var reutilizar = askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
+        // Solo las peticiones que llegaron MIENTRAS el cuadro estaba abierto reutilizan su respuesta
+        // (ver HandleExternalFiles). Una petición nueva, en otro momento, siempre pregunta.
+        var reutilizar = _reutilizarRespuestaCuadro && askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
             && previa is not null && previa.FromDrop == fromDrop
-            && Environment.TickCount64 - previa.Tick < 20_000
-            && _lists.Contains(previa.Target)
-            && string.Equals(previa.Destination ?? string.Empty, resolvedDestination ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            && _lists.Contains(previa.Target);
         if (reutilizar)
         {
             target = previa!.Target;
@@ -3194,6 +3227,7 @@ public sealed partial class MainForm : Form
         }
         else if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
+            _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
