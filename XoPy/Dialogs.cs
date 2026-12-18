@@ -424,7 +424,7 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThread = Check("Copiar varios archivos a la vez (XoPy ajusta cuántos según los discos)", settings.MultiThreadCopy);
+        _multiThread = Check("Copiar varios archivos a la vez (en cualquier disco; el número es el de Preferencias)", settings.MultiThreadCopy);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
             settings.ShowJobs);
@@ -874,7 +874,7 @@ internal sealed class OptionsDialog : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo reproducir ese sonido:\n" + ex.Message,
+            XoMessage.Show(this, "No se pudo reproducir ese sonido:\n" + ex.Message,
                 "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -1693,7 +1693,7 @@ internal sealed class HistoryDialog : Form
         clear.Click += (_, _) =>
         {
             if (_entries.Count == 0) return;
-            if (MessageBox.Show(this, $"¿Borrar las {_entries.Count} entradas del historial?\n\nNo se toca ningún archivo: solo el registro.",
+            if (XoMessage.Show(this, $"¿Borrar las {_entries.Count} entradas del historial?\n\nNo se toca ningún archivo: solo el registro.",
                     "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             _entries.Clear();
             Modified = true;
@@ -1714,7 +1714,7 @@ internal sealed class HistoryDialog : Form
             if (Selected() is not { } entry) return;
             if (!entry.CanRestore)
             {
-                MessageBox.Show(this, "De esa copia no se guardó de dónde salía, así que no se puede devolver a Trabajos.\n\n"
+                XoMessage.Show(this, "De esa copia no se guardó de dónde salía, así que no se puede devolver a Trabajos.\n\n"
                                       + "Las copias hechas a partir de ahora sí se podrán recuperar desde aquí.",
                     "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -1938,12 +1938,12 @@ internal sealed class HistoryDialog : Form
             .ToList();
         if (selected.Count == 0)
         {
-            MessageBox.Show(this, "Selecciona una o varias entradas del historial para borrarlas.",
+            XoMessage.Show(this, "Selecciona una o varias entradas del historial para borrarlas.",
                 "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        if (MessageBox.Show(this, $"¿Borrar {selected.Count} entrada(s) del historial?\n\nNo se toca ningún archivo: solo el registro.",
+        if (XoMessage.Show(this, $"¿Borrar {selected.Count} entrada(s) del historial?\n\nNo se toca ningún archivo: solo el registro.",
                 "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
         foreach (var entry in selected) _entries.Remove(entry);
@@ -1970,7 +1970,7 @@ internal sealed class HistoryDialog : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo exportar: " + ex.Message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            XoMessage.Show(this, "No se pudo exportar: " + ex.Message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -2003,7 +2003,7 @@ internal sealed class HistoryDialog : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo exportar: " + ex.Message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            XoMessage.Show(this, "No se pudo exportar: " + ex.Message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }
@@ -2256,5 +2256,44 @@ internal sealed class ConflictDialog : Form
         tips.SetToolTip(folderLabel, path);
         card.Controls.Add(folderLabel, 0, 4);
         return card;
+    }
+}
+
+/// <summary>
+/// Mensajes de XoPy con SU estética (no el cuadro nativo de Windows). Usa el mismo cuadro que las
+/// preguntas con opciones (PromptDialog) y devuelve el mismo DialogResult que MessageBox, así que
+/// los llamadores no cambian. Sustituye a MessageBox.Show en toda la aplicación.
+/// </summary>
+internal static class XoMessage
+{
+    public static DialogResult Show(IWin32Window? owner, string text, string caption,
+        MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None,
+        MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
+    {
+        string[] labels;
+        DialogResult[] results;
+        switch (buttons)
+        {
+            case MessageBoxButtons.YesNo:
+                labels = new[] { "Sí", "No" }; results = new[] { DialogResult.Yes, DialogResult.No }; break;
+            case MessageBoxButtons.YesNoCancel:
+                labels = new[] { "Sí", "No", "Cancelar" }; results = new[] { DialogResult.Yes, DialogResult.No, DialogResult.Cancel }; break;
+            case MessageBoxButtons.OKCancel:
+                labels = new[] { "Aceptar", "Cancelar" }; results = new[] { DialogResult.OK, DialogResult.Cancel }; break;
+            case MessageBoxButtons.RetryCancel:
+                labels = new[] { "Reintentar", "Cancelar" }; results = new[] { DialogResult.Retry, DialogResult.Cancel }; break;
+            default:
+                labels = new[] { "Aceptar" }; results = new[] { DialogResult.OK }; break;
+        }
+        var index = PromptDialog.Ask(owner!, Palette.For(DarkNow()), caption, text, null, labels);
+        return index >= 0 && index < results.Length ? results[index] : results[^1];
+    }
+
+    public static DialogResult Show(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon)
+        => Show(null, text, caption, buttons, icon);
+
+    private static bool DarkNow()
+    {
+        try { return new SettingsStore().Load().DarkTheme; } catch { return false; }
     }
 }

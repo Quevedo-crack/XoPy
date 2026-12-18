@@ -228,7 +228,7 @@ internal static class Program
             Log("FATAL StackTrace: " + ex.StackTrace);
             try
             {
-                MessageBox.Show("XoPy no pudo iniciar: " + ex.Message, "XoPy",
+                XoMessage.Show("XoPy no pudo iniciar: " + ex.Message, "XoPy",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
@@ -261,7 +261,7 @@ internal static class Program
     /// <summary>Aviso sin ventana elevada: el proceso es el que el usuario abrió, sin privilegios.</summary>
     private static void MostrarAviso(string texto)
     {
-        try { MessageBox.Show(texto, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        try { XoMessage.Show(texto, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information); }
         catch { }
     }
 

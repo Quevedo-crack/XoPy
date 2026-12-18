@@ -1054,7 +1054,6 @@ public sealed partial class MainForm : Form
                 if (strip is null) continue;
                 foreach (ToolStripItem item in strip.Items)
                 {
-                    if (!item.Available) continue;
                     var width = item.Width;
                     if (width <= 0) width = item.GetPreferredSize(Size.Empty).Width;
                     needed += width + item.Margin.Horizontal;
@@ -2567,7 +2566,7 @@ public sealed partial class MainForm : Form
 
         if (ask)
         {
-            var answer = MessageBox.Show(this,
+            var answer = XoMessage.Show(this,
                 $"¿Cerrar la lista «{list.DisplayName}»?\n\n" +
                 (IsListRunning(list)
                     ? "Está en pausa: se detiene su copia y la lista pasa al Historial, de donde se puede devolver a Trabajos.\n\n"
@@ -2638,7 +2637,7 @@ public sealed partial class MainForm : Form
         {
             var nombres = string.Join("\n· ", cerrables.Take(8).Select(list => list.DisplayName));
             if (cerrables.Count > 8) nombres += $"\n… y {cerrables.Count - 8} más";
-            var answer = MessageBox.Show(this,
+            var answer = XoMessage.Show(this,
                 $"¿Cerrar {cerrables.Count} listas de copia?\n\n· {nombres}\n\n" +
                 (copiando.Count > 0
                     ? $"({copiando.Count} de las marcadas se están copiando y NO se tocan.)\n\n"
@@ -3112,7 +3111,12 @@ public sealed partial class MainForm : Form
         using (dlg)
         using (optionTips)
         {
-            if (dlg.ShowDialog(this) != DialogResult.OK) return null;
+            // Mientras este cuadro está abierto, las peticiones que lleguen esperan (ver HandleExternalFiles).
+            _listDecisionOpen = true;
+            DialogResult resultado;
+            try { resultado = dlg.ShowDialog(this); }
+            finally { _listDecisionOpen = false; }
+            if (resultado != DialogResult.OK) return null;
         }
         var target = chosen ?? _activeList;
         if (target is null) return null;
@@ -3128,9 +3132,40 @@ public sealed partial class MainForm : Form
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
     private string _ultimaPeticionExterna = string.Empty;
+    /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
+    private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
+    private ExternalDecision? _ultimaDecisionExterna;
+    private bool _listDecisionOpen;
+    private bool _reutilizarRespuestaCuadro;
+    private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
     private long _ultimaPeticionExternaTick;
 
+    /// <summary>
+    /// Entrada de los archivos que llegan de fuera. Con el cuadro «¿A qué lista?» ABIERTO, las peticiones
+    /// nuevas (el bucle de mensajes sigue vivo) no abren otro cuadro encima: se aparcan y, al contestar,
+    /// se resuelven con LA MISMA respuesta. Si el usuario cancela, no se añade nada de lo aparcado.
+    /// </summary>
     private async Task HandleExternalFiles(
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
+    {
+        if (_listDecisionOpen)
+        {
+            if (files is { Count: > 0 }) _peticionesDiferidas.Add((files.ToList(), detectedDestination, move, isPaste, fromDrop));
+            return;
+        }
+        await HandleExternalFilesCore(files, detectedDestination, move, isPaste, fromDrop);
+        while (_peticionesDiferidas.Count > 0)
+        {
+            var pendiente = _peticionesDiferidas[0];
+            _peticionesDiferidas.RemoveAt(0);
+            if (_ultimaDecisionExterna is null) continue;
+            _reutilizarRespuestaCuadro = true;
+            try { await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop); }
+            finally { _reutilizarRespuestaCuadro = false; }
+        }
+    }
+
+    private async Task HandleExternalFilesCore(
         IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
     {
         if (files == null || files.Count == 0) return;
@@ -3177,8 +3212,22 @@ public sealed partial class MainForm : Form
         // ARRASTRAR A LA VENTANA: se pregunta SIEMPRE que haya alguna lista a la que añadir
         // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
         var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
-        if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
+        var previa = _ultimaDecisionExterna;
+        // Solo las peticiones que llegaron MIENTRAS el cuadro estaba abierto reutilizan su respuesta
+        // (ver HandleExternalFiles). Una petición nueva, en otro momento, siempre pregunta.
+        var reutilizar = _reutilizarRespuestaCuadro && askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
+            && previa is not null && previa.FromDrop == fromDrop
+            && _lists.Contains(previa.Target);
+        if (reutilizar)
         {
+            target = previa!.Target;
+            move = previa.Move;
+            resolvedDestination = previa.Destination;
+            changeDestination = previa.ChangeDestination;
+        }
+        else if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
+        {
+            _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
@@ -3200,6 +3249,7 @@ public sealed partial class MainForm : Form
                 // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
                 changeDestination = plan.Value.PerItem;
             }
+            _ultimaDecisionExterna = new ExternalDecision(Environment.TickCount64, fromDrop, move, target, resolvedDestination, changeDestination);
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {

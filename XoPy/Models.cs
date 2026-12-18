@@ -343,11 +343,9 @@ public sealed class AppSettings
     public int RetryCount { get; set; } = 3;
     public int Parallelism { get; set; } = 4;
     /// <summary>
-    /// Copiar varios archivos a la vez. ENCENDIDO de fábrica, porque es lo que hace que la
-    /// copia vaya a la velocidad del disco y no a un tercio. El NÚMERO lo decide XoPy solo
-    /// según los discos: uno solo dentro de un disco mecánico (allí el paralelo estorba:
-    /// el cabezal se pasa el rato buscando) y hasta ocho entre discos rápidos distintos.
-    /// Se apaga desde el botón del rayo de la barra o desde Opciones.
+    /// Copiar varios archivos a la vez. Lo decide el USUARIO en cualquier tipo de disco; el número
+    /// es el de Preferencias («Archivos a la vez»). Se apaga o enciende desde el botón del rayo de
+    /// la barra o desde Opciones.
     /// </summary>
     public bool MultiThreadCopy { get; set; } = true;
     public int BufferKiB { get; set; } = 4096;

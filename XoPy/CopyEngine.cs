@@ -658,22 +658,8 @@ public sealed class CopyEngine
         _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
-        // AUTOMÁTICO SOLO PARA LOS DISCOS QUE GIRAN. Si origen y destino están en el MISMO disco
-        // mecánico se copia de uno en uno (en paralelo el cabezal se pasa buscando y va más lento)
-        // y entre discos distintos con alguno mecánico se usan dos. En SSD o discos no mecánicos
-        // se usa el ajuste «archivos a la vez» tal cual, sin tope: copiar lo más rápido posible.
-        if (options.AutoParallelism)
-        {
-            var decided = AutoThreads(list, options.Destinations, options.Parallelism);
-            FileLog.Write($"Archivos a la vez (automático): {decided} (lo pedido era {options.Parallelism}).");
-            options.Parallelism = decided;
-        }
-        if (!options.AutoParallelism && options.Parallelism > 1 && SameVolume(list, options.Destinations)
-            && Storage.IsSpinningDisk(options.Destinations.FirstOrDefault()))
-        {
-            FileLog.Write($"Se copia de uno en uno ({options.Parallelism} -> 1): origen y destino en la misma unidad MECÁNICA.");
-            options.Parallelism = 1;
-        }
+        // EL MULTIHILO LO DECIDE EL USUARIO, EN CUALQUIER DISCO. El tipo de disco solo cambia el valor por
+        // defecto (lo pone Preferencias); aquí se usa tal cual lo pedido, sin topes automáticos.
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -1030,30 +1016,6 @@ public sealed class CopyEngine
     public void Cancel()
     {
         try { _cts?.Cancel(); } catch { }
-    }
-
-    /// <summary>
-    /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
-    /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
-    /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
-    {
-        try
-        {
-            var destination = destinations.FirstOrDefault();
-            var destinationSpinning = Storage.IsSpinningDisk(destination);
-            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
-            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
-            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
-            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
-            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
-
-            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
-            var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
-            return requested;
-        }
-        catch { return 2; }
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)

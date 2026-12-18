@@ -163,7 +163,7 @@ public sealed partial class MainForm
             Program.Log($"MF-OnShown-FATAL Stack: {ex.StackTrace}");
             try
             {
-                MessageBox.Show("XoPy error en OnShown: " + ex.Message, "XoPy",
+                XoMessage.Show("XoPy error en OnShown: " + ex.Message, "XoPy",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
