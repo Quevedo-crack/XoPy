@@ -1428,6 +1428,7 @@ public sealed partial class MainForm
     private bool _updatingColumns;
     private bool _hadHorizontalBar;
     private bool _hadVerticalBar;
+    private bool _anchoAutomatico;
     private bool _columnUpdatePending;
     private readonly System.Windows.Forms.Timer _resizeDebounce = new() { Interval = 90 };
     private Size _lastSizedClient = Size.Empty;
@@ -1512,7 +1513,10 @@ public sealed partial class MainForm
     private void SetWidth(ColumnHeader column, int width)
     {
         if (width > 0 && ManualWidth(column.Index) is { } manual) width = manual;
-        if (column.Width != width) column.Width = width;
+        if (column.Width == width) return;
+        _anchoAutomatico = true;
+        try { column.Width = width; }
+        finally { _anchoAutomatico = false; }
     }
 
     /// <summary>Ancho que el usuario fijó a mano para esa columna, o null si no tocó nada.</summary>
@@ -1534,7 +1538,7 @@ public sealed partial class MainForm
     /// </summary>
     private void ColumnWidthDragged(int index)
     {
-        if (_list is null || _updatingColumns) return;
+        if (_list is null || _updatingColumns || _anchoAutomatico) return;
         if (index < 0 || index >= _list.Columns.Count) return;
         var width = _list.Columns[index].Width;
         // Las columnas de hash ocultas tienen ancho 0: eso no es un arrastre del usuario.

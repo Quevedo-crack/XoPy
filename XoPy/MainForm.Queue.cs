@@ -429,6 +429,8 @@ public sealed partial class MainForm
     /// terminar para no perder nada de lo que la lista tenía.
     /// </summary>
     private readonly Dictionary<Guid, List<string>> _runSources = new();
+    /// <summary>Confirmaciones de carpeta protegida ya dadas en esta sesión (misma destino y orígenes = no se repregunta).</summary>
+    private readonly HashSet<string> _protectedConfirmedSession = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Al devolver una lista del historial, lo que ya se había copiado entero entra como
@@ -4059,7 +4061,7 @@ public sealed partial class MainForm
         if (list is null) return true;
         var clave = neto + "|" + bruto;
         if (clave == list.ReplaceSpaceConfirmedKey) return true;
-        var answer = MessageBox.Show(this,
+        var answer = XoMessage.Show(this,
             "No caben los archivos nuevos junto a los que van a sustituir. XoPy quitará cada archivo antiguo\n" +
             "justo antes de copiar su sustituto.\n\n" +
             "Si la copia se cancela, se interrumpe o falla a mitad de un archivo, ese archivo antiguo se pierde\n" +
@@ -4156,9 +4158,13 @@ public sealed partial class MainForm
         motivos = motivos.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (motivos.Count == 0) return true;
         var clave = operation + "\n" + string.Join("\n", motivos);
-        if (clave == list.ProtectedConfirmedKey) return true;
+        if (clave == list.ProtectedConfirmedKey || _protectedConfirmedSession.Contains(clave))
+        {
+            list.ProtectedConfirmedKey = clave;
+            return true;
+        }
 
-        var answer = MessageBox.Show(this,
+        var answer = XoMessage.Show(this,
             "Esta operación usa una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
             "permisos de administrador, así que puede leer o modificar archivos que un usuario normal no puede tocar.\n\n" +
             string.Join("\n", motivos) + "\n\n" +
@@ -4170,6 +4176,7 @@ public sealed partial class MainForm
             return false;
         }
         list.ProtectedConfirmedKey = clave;
+        _protectedConfirmedSession.Add(clave);
         return true;
     }
 
@@ -4185,7 +4192,7 @@ public sealed partial class MainForm
         {
             // Una subcarpeta del destino es una unión o un enlace a otro sitio: no se copia NADA (la comprobación
             // se repite al escribir, por si algo cambia después de confirmar).
-            MessageBox.Show(this,
+            XoMessage.Show(this,
                 "XoPy no copia nada: estas carpetas del destino no están dentro de la carpeta elegida\n" +
                 "(son uniones o enlaces a otra carpeta):\n\n" + string.Join("\n", fuera) +
                 "\n\nElige la carpeta real o quita el enlace.",
@@ -4311,7 +4318,7 @@ public sealed partial class MainForm
                               (_settings.UseRecycleBin
                                   ? "Se enviarán a la Papelera de reciclaje.\n\nSi solo quieres quitarlos de la lista, pulsa Supr o el botón — de la barra de la lista."
                                   : "Se eliminarán de forma permanente.\n\nSi solo quieres quitarlos de la lista, pulsa Supr o el botón — de la barra de la lista.");
-                if (MessageBox.Show(this, message, "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (XoMessage.Show(this, message, "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             }
         }
         else
@@ -5106,7 +5113,7 @@ public sealed partial class MainForm
         try { ViewEngine.SetParallelism(threads); }
         catch { }
         SetStatus(_settings.MultiThreadCopy
-            ? $"A partir de ahora se copian varios archivos a la vez (hasta {threads}). XoPy ajusta la cifra según los discos."
+            ? $"A partir de ahora se copian varios archivos a la vez (hasta {threads}, el número de Preferencias)."
             : "A partir de ahora se copia un archivo cada vez.");
     }
 
@@ -7433,7 +7440,7 @@ public sealed partial class MainForm
 
         if (themeChanged)
         {
-            MessageBox.Show(this, "El tema se aplicará la próxima vez que abras XoPy.", "XoPy",
+            XoMessage.Show(this, "El tema se aplicará la próxima vez que abras XoPy.", "XoPy",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
@@ -7738,7 +7745,7 @@ public sealed partial class MainForm
     private void ShowAbout()
     {
         var version = typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "2.1.0";
-        MessageBox.Show(this,
+        XoMessage.Show(this,
             $"XoPy {version}\n\n" +
             "Gestor de copias gratuito para Windows, con una interfaz compacta.\n\n" +
             "· Copia, mueve, elimina y verifica archivos o carpetas completas\n" +
@@ -7766,7 +7773,7 @@ public sealed partial class MainForm
             FileLog.Write("Aviso mostrado solo en la barra de estado: hay una copia en marcha.");
             return;
         }
-        try { MessageBox.Show(this, message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        try { XoMessage.Show(this, message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error); }
         catch { }
     }
 
@@ -8662,7 +8669,7 @@ public sealed partial class MainForm
 
         if (AnyEngineRunning)
         {
-            var answer = MessageBox.Show(this, "Hay una transferencia en curso. ¿Detenerla y salir?", "XoPy",
+            var answer = XoMessage.Show(this, "Hay una transferencia en curso. ¿Detenerla y salir?", "XoPy",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) { e.Cancel = true; return; }
             foreach (var engine in _engines.Values) engine.Cancel();

@@ -1054,7 +1054,6 @@ public sealed partial class MainForm : Form
                 if (strip is null) continue;
                 foreach (ToolStripItem item in strip.Items)
                 {
-                    if (!item.Available) continue;
                     var width = item.Width;
                     if (width <= 0) width = item.GetPreferredSize(Size.Empty).Width;
                     needed += width + item.Margin.Horizontal;
@@ -2567,7 +2566,7 @@ public sealed partial class MainForm : Form
 
         if (ask)
         {
-            var answer = MessageBox.Show(this,
+            var answer = XoMessage.Show(this,
                 $"¿Cerrar la lista «{list.DisplayName}»?\n\n" +
                 (IsListRunning(list)
                     ? "Está en pausa: se detiene su copia y la lista pasa al Historial, de donde se puede devolver a Trabajos.\n\n"
@@ -2638,7 +2637,7 @@ public sealed partial class MainForm : Form
         {
             var nombres = string.Join("\n· ", cerrables.Take(8).Select(list => list.DisplayName));
             if (cerrables.Count > 8) nombres += $"\n… y {cerrables.Count - 8} más";
-            var answer = MessageBox.Show(this,
+            var answer = XoMessage.Show(this,
                 $"¿Cerrar {cerrables.Count} listas de copia?\n\n· {nombres}\n\n" +
                 (copiando.Count > 0
                     ? $"({copiando.Count} de las marcadas se están copiando y NO se tocan.)\n\n"
@@ -3128,6 +3127,9 @@ public sealed partial class MainForm : Form
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
     private string _ultimaPeticionExterna = string.Empty;
+    /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
+    private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
+    private ExternalDecision? _ultimaDecisionExterna;
     private long _ultimaPeticionExternaTick;
 
     private async Task HandleExternalFiles(
@@ -3177,7 +3179,20 @@ public sealed partial class MainForm : Form
         // ARRASTRAR A LA VENTANA: se pregunta SIEMPRE que haya alguna lista a la que añadir
         // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
         var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
-        if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
+        var previa = _ultimaDecisionExterna;
+        var reutilizar = askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
+            && previa is not null && previa.FromDrop == fromDrop
+            && Environment.TickCount64 - previa.Tick < 20_000
+            && _lists.Contains(previa.Target)
+            && string.Equals(previa.Destination ?? string.Empty, resolvedDestination ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        if (reutilizar)
+        {
+            target = previa!.Target;
+            move = previa.Move;
+            resolvedDestination = previa.Destination;
+            changeDestination = previa.ChangeDestination;
+        }
+        else if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
@@ -3200,6 +3215,7 @@ public sealed partial class MainForm : Form
                 // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
                 changeDestination = plan.Value.PerItem;
             }
+            _ultimaDecisionExterna = new ExternalDecision(Environment.TickCount64, fromDrop, move, target, resolvedDestination, changeDestination);
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {
