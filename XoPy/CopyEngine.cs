@@ -1389,6 +1389,7 @@ public sealed class CopyEngine
             foreach (var destination in destinations)
             {
                 var directory = Path.Combine(destination, item.RelativePath);
+                DestinoSeguro.Asegurar(destination, directory);
                 Directory.CreateDirectory(directory);
             }
             item.TransferredBytes = 0;
@@ -1438,6 +1439,7 @@ public sealed class CopyEngine
                 && !SameFilePath(fastTarget, source)
                 && SameVolume(source, fastTarget))
             {
+                DestinoSeguro.Asegurar(destinations[0], fastDirectory);
                 Directory.CreateDirectory(fastDirectory);
                 var stripeFast = StripeFor(fastTarget);
                 await stripeFast.WaitAsync(token).ConfigureAwait(false);
@@ -1477,6 +1479,9 @@ public sealed class CopyEngine
             item.State = ItemState.Running;
             item.Error = null;
             var target = Path.Combine(destination, relative);
+            // Comprobación AL ESCRIBIR, no solo al empezar: una subcarpeta del destino puede haber sido
+            // cambiada por una unión o un enlace después de confirmar la carpeta.
+            DestinoSeguro.Asegurar(destination, Path.GetDirectoryName(target) ?? destination);
 
             // Mover un archivo a su propia ruta no es un conflicto ni una petición de
             // renombrado: se omite sin crear «(1)» y sin marcarlo como error.
@@ -1883,6 +1888,16 @@ public sealed class CopyEngine
             try { antiguo = new FileInfo(target).Length; } catch { antiguo = 0; }
             if (PuedeQuitarElAntiguo(libre, falta, antiguo))
             {
+                // Si el origen no se puede leer, el antiguo NO se toca: el error sale con el archivo intacto.
+                try
+                {
+                    using var sondeo = OpenSourceRead(source, options, 4096);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException("Sin espacio para tener los dos archivos, y el original no se puede leer: " +
+                        "el archivo del destino no se ha tocado. " + ex.Message, ex);
+                }
                 FileLog.Write($"Reemplazo sin espacio para los dos: se quita el antiguo ({antiguo} B) antes de copiar {target}");
                 ClearReadOnly(target);
                 try { File.Delete(target); } catch (Exception ex) { FileLog.Write("No se pudo quitar el antiguo: " + ex.Message); }
@@ -3154,7 +3169,7 @@ public sealed class CopyEngine
         {
             text.Append("Acceso denegado (error 5) AL LEER EL ARCHIVO DE ORIGEN. Windows no deja abrirlo con tu usuario: ");
             text.Append("puede ser de otro usuario o de una instalación antigua. ");
-            text.Append("Activa «Copiar archivos bloqueados» en Opciones.");
+            text.Append("Activa «Saltar permisos» en Opciones.");
         }
         else if (!folderWritable)
         {
@@ -3169,7 +3184,7 @@ public sealed class CopyEngine
             text.Append("Acceso denegado (error 5). Se ha reintentado automáticamente. ");
             text.Append("El archivo de destino puede estar abierto en otro programa, protegido por el antivirus ");
             text.Append("o marcado como de solo lectura. Si el archivo de origen está bloqueado, activa ");
-            text.Append("«Copiar archivos bloqueados» en Opciones.");
+            text.Append("«Saltar permisos» en Opciones.");
             var hint = ProtectedFolderHint(folder);
             if (hint is not null) text.Append("\n\n").Append(hint);
         }
@@ -3309,7 +3324,7 @@ public sealed class CopyEngine
         if (ex is UnauthorizedAccessException || code == 5)
             return "Acceso denegado (error 5). Se ha reintentado automáticamente: cierra el archivo en otros programas, " +
                    "comprueba que el destino no sea una carpeta protegida (Windows, Program Files) y que la unidad no esté llena ni en solo lectura. " +
-                   "Si el archivo está bloqueado, activa «Copiar archivos bloqueados» en Opciones.";
+                   "Si el archivo está bloqueado, activa «Saltar permisos» en Opciones.";
         if (code is 32 or 33)
             return "El archivo está siendo usado por otro programa (error " + code + ") y no se ha podido abrir. " +
                    "Ciérralo y vuelve a intentarlo: XoPy reintenta automáticamente varias veces.";
@@ -3337,10 +3352,18 @@ public sealed class CopyEngine
     {
         try
         {
-            var root = Path.GetPathRoot(Path.GetFullPath(folder));
-            if (string.IsNullOrEmpty(root)) return -1;
-            var drive = new DriveInfo(root);
-            return drive.IsReady ? drive.AvailableFreeSpace : -1;
+            // Se pregunta por la CARPETA: un volumen montado en una carpeta tiene su propio espacio, y la
+            // raíz de la unidad padre daría otra cifra (y se borraría un antiguo sin necesidad). Si la carpeta
+            // aún no existe, se mira la más cercana que exista.
+            var carpeta = Path.GetFullPath(folder);
+            while (!Directory.Exists(carpeta))
+            {
+                var padre = Path.GetDirectoryName(carpeta);
+                if (string.IsNullOrEmpty(padre) || string.Equals(padre, carpeta, StringComparison.OrdinalIgnoreCase)) break;
+                carpeta = padre;
+            }
+            if (!NativeMethods.GetDiskFreeSpaceExW(carpeta, out var libre, out _, out _)) return -1;
+            return libre > long.MaxValue ? long.MaxValue : (long)libre;
         }
         catch { return -1; }
     }
@@ -3536,6 +3559,10 @@ public static class Storage
 
 internal static class NativeMethods
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetDiskFreeSpaceExW")]
+    public static extern bool GetDiskFreeSpaceExW(string directorio, out ulong libreParaUsuario,
+        out ulong total, out ulong libreTotal);
+
     public const uint GenericRead = 0x80000000;
     public const uint FileShareAll = 0x00000007;
     public const uint OpenExisting = 3;
@@ -3642,6 +3669,38 @@ internal static class NativeMethods
         public uint PrivilegeCount;
         public Luid Luid;
         public uint Attributes;
+    }
+}
+
+/// <summary>
+/// Comprobación al escribir: la carpeta donde se va a escribir tiene que seguir dentro de la raíz del
+/// destino elegido, aunque una subcarpeta sea una unión o un enlace a otro sitio. Se cachea unos segundos
+/// para no resolver la misma carpeta miles de veces, pero un cambio después de confirmar se ve enseguida.
+/// </summary>
+internal static class DestinoSeguro
+{
+    private static readonly ConcurrentDictionary<string, (bool Ok, long Hasta)> Cache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public static void Asegurar(string raiz, string carpeta)
+    {
+        if (string.IsNullOrEmpty(raiz) || string.IsNullOrEmpty(carpeta)) return;
+        var clave = raiz + "\n" + carpeta;
+        var ahora = Environment.TickCount64;
+        bool ok;
+        if (Cache.TryGetValue(clave, out var guardado) && guardado.Hasta > ahora)
+        {
+            ok = guardado.Ok;
+        }
+        else
+        {
+            ok = RutasProtegidas.EstaDentroDeRaiz(carpeta, raiz);
+            if (Cache.Count > 20000) Cache.Clear();
+            Cache[clave] = (ok, ahora + 5000);
+        }
+        if (!ok)
+            throw new IOException("La carpeta de destino «" + carpeta + "» sale del destino elegido «" + raiz +
+                                  "» (es una unión o un enlace a otra carpeta). No se copia nada ahí.");
     }
 }
 

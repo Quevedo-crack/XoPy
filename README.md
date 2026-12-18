@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.6** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.7** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -49,7 +49,7 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
   de checksums al terminar.
 - `--engine native|robocopy|managed` elige el motor de copia solo para esa ejecución.
 - `--multi` abre una ventana nueva de XoPy (permite dos copias a la vez).
-- `--locked` fuerza la lectura de archivos bloqueados, `--no-resume` desactiva la reanudación y
+- `--locked` activa «Saltar permisos» (lee archivos bloqueados o sin acceso con privilegios de copia de seguridad; va desactivado por defecto), `--no-resume` desactiva la reanudación y
   `--secure N` sobrescribe N veces antes de borrar.
 - `--ask-destination` abre el selector de carpeta antes de empezar (es lo que hace «Copiar a… con XoPy»).
 
@@ -147,8 +147,8 @@ XoPy.exe --multi --copy --to "D:\Copias" "C:\Datos\informe.pdf"
 - **Pausar, reanudar, saltar el archivo actual y detener** en cualquier momento. Los archivos a medio
   copiar se escriben en un temporal junto al destino. **Al pausar, el temporal se conserva**. **Al
   cancelar**, el motor nativo (predeterminado) borra el temporal de ese archivo, y el administrado
-  conserva su `.xopy-part` para reanudar después. El destino anterior nunca se toca hasta que la copia
-  nueva está completa. Si la carpeta no permite crear el temporal (permisos, rutas largas o protección
+  conserva su `.xopy-part` para reanudar después. El destino anterior no se toca hasta que la copia
+  nueva está completa, salvo en «Reemplazar sin espacio para los dos» (ver más abajo). Si la carpeta no permite crear el temporal (permisos, rutas largas o protección
   contra ransomware), XoPy usa otro temporal y lo anota en el registro; no se pierde el archivo.
 - **Verificación real**: CRC32, MD5, SHA-1, SHA-256 y SHA-512, comparando origen y destino.
 - **Límite de velocidad**, tamaño de búfer y transferencias simultáneas configurables.
@@ -202,6 +202,21 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.7
+
+- **Las subcarpetas del destino se comprueban al escribir.** Una subcarpeta que sea una unión (`mklink /J`) o un enlace
+  a otra carpeta (por ejemplo a `Archivos de programa`) ya no permite escribir fuera del destino elegido: XoPy no copia
+  nada si lo detecta antes de empezar, y vuelve a comprobarlo en cada archivo por si algo cambia después de confirmar.
+- **Los orígenes protegidos también se confirman al copiar**, no solo al mover. Copiar desde `C:\Users\OtroUsuario`
+  o desde una carpeta del sistema pide confirmación.
+- **«Saltar permisos» (antes «Copiar archivos bloqueados»)** va desactivado por defecto. Con la opción activa, XoPy
+  lee con privilegios de copia de seguridad y salta los permisos NTFS. Al actualizar, se desactiva una vez.
+- **Reemplazo sin espacio para los dos: se pregunta antes** y, si aceptas, se comprueba que el original se puede leer
+  antes de tocar el antiguo.
+- **El espacio libre se mira en la carpeta**, no en la raíz de la unidad: un volumen montado en una carpeta da su propio
+  espacio.
+- **El desinstalador y el instalador** no prometen reanudar copias que no siempre se reanudan.
 
 ## Novedades de la versión 3.0.6
 
@@ -260,8 +275,10 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   de inicio del usuario (copia portable, sin elevación) si no existe, y avisa en la barra de estado si Windows
   no la deja crear. Windows solo arranca aplicaciones de usuario al iniciar sesión.
 - **Reemplazar sin espacio para los dos.** Si el archivo nuevo va a sustituir a uno del destino y no caben los
-  dos a la vez, XoPy quita primero el antiguo (solo si ya elegiste «Reemplazar») y después copia el nuevo.
-  Si tampoco así cabe, lo dice sin tocar el archivo antiguo.
+  dos a la vez, XoPy quita primero el antiguo y después copia el nuevo. **Antes pregunta** (una vez por lista) y,
+  si aceptas, comprueba antes que el original se puede leer: si no se puede, el antiguo no se toca. Aun así, si
+  cancelas o la copia falla a mitad, ese antiguo se pierde (el nuevo no llega a estar completo). Si tampoco
+  así cabe, lo dice sin tocar el archivo antiguo.
 - Al comprobar el espacio de una copia que sustituye archivos (opción «Sobrescribir»), cuentan los archivos
   que se van a reemplazar.
 

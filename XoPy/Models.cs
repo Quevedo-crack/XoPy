@@ -393,7 +393,9 @@ public sealed class AppSettings
     public bool ExplorerIntegration { get; set; }
     public bool ConfirmDelete { get; set; } = true;
     public bool ShowHashes { get; set; } = true;
-    public bool CopyLockedFiles { get; set; } = true;
+    // Desactivado por defecto: con esto activo XoPy lee con privilegios de copia de seguridad (salta los permisos
+    // NTFS). Solo se usa si el usuario lo activa a sabiendas.
+    public bool CopyLockedFiles { get; set; } = false;
     public bool ResumePartials { get; set; } = true;
     public CopyEngineKind Engine { get; set; } = CopyEngineKind.Native;
     public int SecureDeletePasses { get; set; }
@@ -978,6 +980,8 @@ public sealed class TransferList
     /// a borrar). Mientras no cambie, no vuelve a preguntar en las tandas siguientes; si cambia, sí.
     /// </summary>
     public string? ProtectedConfirmedKey { get; set; }
+    /// <summary>Reemplazo sin espacio para los dos ya confirmado para esta lista (y estas cifras).</summary>
+    public string? ReplaceSpaceConfirmedKey { get; set; }
     public string Name { get; set; } = "Lista de copia";
     public string Destination { get; set; } = string.Empty;
     public List<TransferItem> Items { get; } = new();
