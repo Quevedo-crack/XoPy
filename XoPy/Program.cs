@@ -19,11 +19,18 @@ internal static class Program
         _logPath = Path.Combine(logDir, "startup.log");
     }
 
+    /// <summary>Tamaño a partir del cual el registro de arranque rota (el anterior queda en startup.old.log).</summary>
+    private const long MaxLogBytes = 512 * 1024;
+
     internal static void Log(string step)
     {
         try
         {
-            File.AppendAllText(_logPath, step + "\n");
+            // Rotación: el registro no crece sin límite. Se conserva el anterior como startup.old.log.
+            var info = new FileInfo(_logPath);
+            if (info.Exists && info.Length > MaxLogBytes)
+                File.Move(_logPath, Path.ChangeExtension(_logPath, ".old.log"), overwrite: true);
+            File.AppendAllText(_logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {step}\n");
         }
         catch { }
     }
@@ -114,8 +121,11 @@ internal static class Program
             // copiador queda activa desde la instalación, sin pasos manuales.
             if (args.Any(arg => string.Equals(arg, "--install-hooks", StringComparison.OrdinalIgnoreCase)))
             {
-                ConfigureDefaultCopier();
-                if (args.Length == 1) return;
+                // «--sin-arranque»: el usuario desmarcó «Iniciar con Windows» en el instalador. Entonces NO se
+                // activa el arranque (antes siempre se activaba, aunque se hubiera desmarcado).
+                var conArranque = !args.Any(arg => string.Equals(arg, "--sin-arranque", StringComparison.OrdinalIgnoreCase));
+                ConfigureDefaultCopier(conArranque);
+                if (args.All(arg => arg is "--install-hooks" or "--sin-arranque")) return;
             }
 
             Log("8. StartupRequest.Parse");
@@ -226,12 +236,32 @@ internal static class Program
         {
             Log("FATAL: " + ex.GetType().FullName + " - " + ex.Message);
             Log("FATAL StackTrace: " + ex.StackTrace);
-            try
-            {
-                XoMessage.Show("XoPy no pudo iniciar: " + ex.Message, "XoPy",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            catch { }
+            AvisoSeguro("XoPy no pudo iniciar: " + ex.Message, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>
+    /// Aviso que SIEMPRE llega al usuario: primero con la estética de XoPy; si esa ventana falla
+    /// (por ejemplo, al arrancar), con el cuadro nativo de Windows. Nunca se traga el mensaje en silencio.
+    /// </summary>
+    internal static void AvisoSeguro(string texto, MessageBoxIcon icono)
+    {
+        try
+        {
+            XoMessage.Show(texto, "XoPy", MessageBoxButtons.OK, icono);
+            return;
+        }
+        catch (Exception ex)
+        {
+            Log("Aviso con la ventana de XoPy fallido, se usa el de Windows: " + ex.Message);
+        }
+        try
+        {
+            MessageBox.Show(texto, "XoPy", MessageBoxButtons.OK, icono);
+        }
+        catch (Exception ex)
+        {
+            Log("Aviso de Windows fallido: " + ex.Message);
         }
     }
 
@@ -259,11 +289,7 @@ internal static class Program
     }
 
     /// <summary>Aviso sin ventana elevada: el proceso es el que el usuario abrió, sin privilegios.</summary>
-    private static void MostrarAviso(string texto)
-    {
-        try { XoMessage.Show(texto, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-        catch { }
-    }
+    private static void MostrarAviso(string texto) => AvisoSeguro(texto, MessageBoxIcon.Information);
 
     /// <summary>
     /// Entrecomilla un argumento con la regla de CommandLineToArgvW: las barras que preceden a una comilla
@@ -320,19 +346,19 @@ internal static class Program
     /// copiador de Windows, el arranque con el equipo (para que el interceptor de Ctrl+V
     /// exista) y aplica los cambios en el registro. Se invoca desde el instalador.
     /// </summary>
-    private static void ConfigureDefaultCopier()
+    private static void ConfigureDefaultCopier(bool conArranque)
     {
         try
         {
             var store = new SettingsStore();
             var settings = store.Load();
             settings.ReplaceWindowsCopier = true;
-            settings.StartWithWindows = true;
+            settings.StartWithWindows = conArranque;
             settings.MinimizeToTray = true;
             store.Save(settings);
 
             try { ShellIntegration.Apply(true); } catch { }
-            try { ShellIntegration.SetAutoStart(true); } catch { }
+            try { ShellIntegration.SetAutoStart(conArranque); } catch { }
 
             // Se registra en el log para poder diagnosticarlo desde el equipo del usuario.
             try

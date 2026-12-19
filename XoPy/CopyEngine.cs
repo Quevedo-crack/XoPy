@@ -136,7 +136,7 @@ public static class FileLog
     /// </summary>
     public static void Failure(string operation, string source, string target, Exception ex)
     {
-        var code = ex.HResult & 0xFFFF;
+        var code = Win32CodeOf(ex);
         var attributes = "—";
         try { if (File.Exists(target)) attributes = File.GetAttributes(target).ToString(); } catch { }
         var size = "—";
@@ -636,6 +636,20 @@ public sealed class CopyEngine
     public bool Start(IEnumerable<TransferItem> items, EngineOptions options)
     {
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return false;
+        try
+        {
+            return StartLocked(items, options);
+        }
+        catch
+        {
+            // Una excepción antes de lanzar RunAsync dejaría el motor «ocupado» para siempre.
+            Volatile.Write(ref _running, 0);
+            throw;
+        }
+    }
+
+    private bool StartLocked(IEnumerable<TransferItem> items, EngineOptions options)
+    {
         var hold = _holdOnStart;
         _holdOnStart = false;
         // Una lista puede reintentarse cuando ya se transfirió entera (o después de mover: el
@@ -1354,7 +1368,6 @@ public sealed class CopyEngine
                      .Where(item => item.Kind == ItemKind.Folder && item.Operation == OperationType.Move)
                      .Select(item => item.SourcePath)
                      .Where(path => !string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                     .Where(path => !Directory.EnumerateFileSystemEntries(path).Any())
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
@@ -1848,7 +1861,27 @@ public sealed class CopyEngine
     internal static bool IsNonRetryableErrorCode(int win32Code)
         => IsDiskFullErrorCode(win32Code) || win32Code is 2 or 3 or 5 or 87 or 123 or 161 or 206;
 
-    private static int Win32ErrorCode(Exception ex) => ex.HResult & 0xFFFF;
+    private static int Win32ErrorCode(Exception ex) => Win32CodeOf(ex);
+
+    /// <summary>
+    /// Código Win32 de una excepción. Solo se extrae si el HRESULT tiene el formato 0x8007xxxx
+    /// (FACILITY_WIN32); cualquier otro HRESULT NO se trata como código de Windows (antes se
+    /// tomaban sus 16 bits bajos, que pueden significar cualquier cosa).
+    /// </summary>
+    internal static int Win32CodeOf(Exception ex)
+    {
+        if (ex is System.ComponentModel.Win32Exception win32) return win32.NativeErrorCode;
+        var hr = unchecked((uint)ex.HResult);
+        return (hr & 0xFFFF0000u) == 0x80070000u ? (int)(hr & 0xFFFFu) : 0;
+    }
+
+    /// <summary>
+    /// Errores que NO se arreglan reintentando (no existe, ruta demasiado larga, nombre no válido).
+    /// Reintentarlos solo retrasa el aviso.
+    /// </summary>
+    internal static bool EsErrorPermanente(Exception ex)
+        => ex is FileNotFoundException or DirectoryNotFoundException or PathTooLongException
+           || Win32CodeOf(ex) is 2 or 3 or 123 or 206;
 
     /// <summary>
     /// A partir de cuántos bytes merece la pena continuar una copia a medias en vez de
@@ -1958,7 +1991,7 @@ public sealed class CopyEngine
                 // Si el origen no se puede leer, el antiguo NO se toca: el error sale con el archivo intacto.
                 try
                 {
-                    using var sondeo = OpenSourceRead(source, options, 4096);
+                    using var sondeo = await OpenSourceReadAsync(source, options, 4096);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -1992,7 +2025,7 @@ public sealed class CopyEngine
                 // Un trozo reanudado se compara SIEMPRE por hash completo (aunque la verificación esté apagada):
                 // tamaño y fecha no bastan para saber que el original no cambió por dentro.
                 await FinishFileAsync(source, temp, item, options, token, forzarHash: true).ConfigureAwait(false);
-                MoveWithRetry(temp, target);
+                await MoveWithRetryAsync(temp, target);
                 ForgetPartialIdentity(temp);
                 ApplyMetadata(source, target, options);
                 FileLog.Write($"Reanudada (completa) la copia parcial de {target}");
@@ -2017,8 +2050,13 @@ public sealed class CopyEngine
             }
         }
 
+        // Robocopy no tiene un freno que XoPy pueda controlar: con límite de velocidad se usa el motor nativo,
+        // que sí lo respeta, y se deja constancia (antes el límite se ignoraba sin avisar).
+        if (options.Engine == CopyEngineKind.Robocopy && options.SpeedLimitBytesPerSecond > 0)
+            FileLog.Write("Robocopy no admite límite de velocidad: esta copia usa el motor nativo, que sí lo respeta.");
+
         // Robocopy: el motor más rápido con muchos archivos, redes y rutas largas.
-        if (options.Engine == CopyEngineKind.Robocopy && existing == 0)
+        if (options.Engine == CopyEngineKind.Robocopy && existing == 0 && options.SpeedLimitBytesPerSecond <= 0)
         {
             try
             {
@@ -2066,7 +2104,7 @@ public sealed class CopyEngine
                 await NativeCopyAsync(source, stage, item, options, token).ConfigureAwait(false);
                 item.TransferredBytes = item.SizeBytes;
                 await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
-                MoveWithRetry(stage, target);
+                await MoveWithRetryAsync(stage, target);
                 ApplyMetadata(source, target, options);
                 FileLog.Write($"Copia nativa: {source} -> {target}");
                 return;
@@ -2140,7 +2178,7 @@ public sealed class CopyEngine
             {
                 await WriteFileAsync(source, stage, item, options, token).ConfigureAwait(false);
                 await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
-                MoveWithRetry(stage, target);
+                await MoveWithRetryAsync(stage, target);
                 ApplyMetadata(source, target, options);
             }
             finally { TryDeleteFile(stage); }
@@ -2150,7 +2188,7 @@ public sealed class CopyEngine
         try
         {
             await FinishFileAsync(source, temp, item, options, token, forzarHash: reanudada).ConfigureAwait(false);
-            MoveWithRetry(temp, target);
+            await MoveWithRetryAsync(temp, target);
             ApplyMetadata(source, target, options);
         }
         catch (VerificacionFallidaException) when (reanudada)
@@ -2243,7 +2281,8 @@ public sealed class CopyEngine
     {
         try
         {
-            var attributes = File.GetAttributes(source) & ~(FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.ReadOnly);
+            // Se conserva también «solo lectura»: antes la copia perdía el atributo sin avisar.
+            var attributes = File.GetAttributes(source) & ~(FileAttributes.ReparsePoint | FileAttributes.Directory);
             File.SetAttributes(target, attributes);
         }
         catch { }
@@ -2264,7 +2303,7 @@ public sealed class CopyEngine
         var length = SafeLength(source);
         var wanted = length > 0 ? Math.Min(length - offset, options.BufferSize) : options.BufferSize;
         var size = (int)Math.Clamp(wanted, 64 * 1024, Math.Max(64 * 1024, options.BufferSize));
-        await using var input = OpenSourceRead(source, options, size);
+        await using var input = await OpenSourceReadAsync(source, options, size);
         if (offset > 0) input.Seek(offset, SeekOrigin.Begin);
         // Atributos del destino ANTES de abrirlo: crear o ampliar un archivo marcado como
         // oculto, de sistema o de solo lectura devuelve «acceso denegado (5)».
@@ -2346,7 +2385,7 @@ public sealed class CopyEngine
                 item.TransferredBytes = copied;
                 item.CurrentFile = source;
                 Interlocked.Add(ref _doneBytes, read);
-                await ThrottleAsync(copied - baseline, throttle, options, token).ConfigureAwait(false);
+                await ThrottleAsync(read, throttle, options, token).ConfigureAwait(false);
 
                 read = await reading.ConfigureAwait(false);
                 (current, spare) = (spare, current);
@@ -2382,7 +2421,7 @@ public sealed class CopyEngine
         {
             await RobocopyIntoAsync(source, stagedFile, item, options, token).ConfigureAwait(false);
             if (verificar is not null) await verificar(stagedFile).ConfigureAwait(false);
-            MoveWithRetry(stagedFile, target);
+            await MoveWithRetryAsync(stagedFile, target);
         }
         finally
         {
@@ -2534,13 +2573,9 @@ public sealed class CopyEngine
 
                     if (options.SpeedLimitBytesPerSecond > 0)
                     {
-                        // El límite es del TOTAL, igual que en el camino administrado: con varios
-                        // archivos a la vez cada uno se frena con su parte. Antes cada archivo
-                        // iba al límite completo y, con paralelismo, el freno no frenaba nada.
-                        var share = Math.Max(1, options.SpeedLimitBytesPerSecond / Math.Max(1, options.Parallelism));
-                        var expected = (transferred - limitBase) * 1000d / share;
-                        var actual = clock.Elapsed.TotalMilliseconds;
-                        if (expected > actual) Thread.Sleep((int)Math.Min(200, expected - actual));
+                        // Mismo presupuesto compartido que el camino administrado (ver ThrottleDelayMs).
+                        var wait = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
+                        if (wait > 0) Thread.Sleep(wait);
                     }
                     return NativeMethods.CopyProgressResult.Continue;
                 }
@@ -2551,7 +2586,8 @@ public sealed class CopyEngine
                 }
             });
 
-            var copied = NativeMethods.CopyFileExW(source, target, routine, IntPtr.Zero, IntPtr.Zero, 0);
+            // Ruta absoluta normalizada con prefijo \\?\ para superar MAX_PATH en la API nativa.
+            var copied = NativeMethods.CopyFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), routine, IntPtr.Zero, IntPtr.Zero, 0);
             if (callbackError is not null)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(callbackError).Throw();
@@ -2572,7 +2608,8 @@ public sealed class CopyEngine
     }
 
     /// <summary>Windows puede bloquear el archivo recién escrito mientras lo analiza el antivirus.</summary>
-    private static void MoveWithRetry(string temp, string target)
+    /// <summary>Mueve un temporal sobre el destino. Espera con Task.Delay (no bloquea el hilo del motor).</summary>
+    private static async Task MoveWithRetryAsync(string temp, string target)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -2582,15 +2619,15 @@ public sealed class CopyEngine
                 File.Move(temp, target, true);
                 return;
             }
-            catch (Exception ex) when (attempt < 6 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (attempt < 6 && ex is IOException or UnauthorizedAccessException && !EsErrorPermanente(ex))
             {
                 FileLog.Write($"Reintento {attempt + 1} al mover {temp}: {ex.Message}");
-                Thread.Sleep(150 * (attempt + 1));
+                await Task.Delay(150 * (attempt + 1)).ConfigureAwait(false);
             }
         }
     }
 
-    private static Stream OpenSourceRead(string path, EngineOptions options, int bufferSize)
+    private static async Task<Stream> OpenSourceReadAsync(string path, EngineOptions options, int bufferSize)
     {
         Exception? last = null;
         for (var attempt = 0; attempt < 3; attempt++)
@@ -2600,7 +2637,7 @@ public sealed class CopyEngine
                 return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                     bufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !EsErrorPermanente(ex))
             {
                 last = ex;
                 if (options.CopyLockedFiles)
@@ -2608,7 +2645,7 @@ public sealed class CopyEngine
                     var backup = TryOpenWithBackupSemantics(path, bufferSize);
                     if (backup is not null) return backup;
                 }
-                Thread.Sleep(120 * (attempt + 1));
+                await Task.Delay(120 * (attempt + 1)).ConfigureAwait(false);
             }
         }
         throw last ?? new IOException("No se pudo abrir el archivo: " + path);
@@ -2857,13 +2894,34 @@ public sealed class CopyEngine
         }
     }
 
-    private async Task ThrottleAsync(long copied, Stopwatch clock, EngineOptions options, CancellationToken token)
+    // PRESUPUESTO DE VELOCIDAD COMPARTIDO: todos los archivos y todos los hilos gastan del mismo total.
+    // Antes el límite se dividía entre el paralelismo configurado: un archivo grande iba a 1/4 del límite
+    // aunque los otros tres hilos estuvieran parados. Ahora un archivo solo ocupa lo que sobra.
+    private readonly object _throttleGate = new();
+    private long _throttleBytes;
+    private long _throttleStartTicks;
+
+    /// <summary>Registra bytes copiados y devuelve cuántos milisegundos esperar (como mucho 200) para respetar el límite.</summary>
+    internal int ThrottleDelayMs(long bytes, long limitBytesPerSecond)
     {
-        if (options.SpeedLimitBytesPerSecond <= 0) return;
-        var share = Math.Max(1, options.SpeedLimitBytesPerSecond / Math.Max(1, options.Parallelism));
-        var expected = copied / (double)share;
-        var delay = expected - clock.Elapsed.TotalSeconds;
-        if (delay > 0.02) await Task.Delay(TimeSpan.FromSeconds(Math.Min(delay, 1)), token).ConfigureAwait(false);
+        if (limitBytesPerSecond <= 0 || bytes <= 0) return 0;
+        lock (_throttleGate)
+        {
+            if (_throttleStartTicks == 0) _throttleStartTicks = Stopwatch.GetTimestamp();
+            var limit = (double)limitBytesPerSecond;
+            var elapsed = Stopwatch.GetElapsedTime(_throttleStartTicks).TotalSeconds;
+            // Tras una pausa no se acumulan más de 1 s de «ventaja»: si no, la reanudación iría sin freno.
+            if (_throttleBytes / limit < elapsed - 1.0) _throttleBytes = (long)((elapsed - 1.0) * limit);
+            _throttleBytes += bytes;
+            var wait = (_throttleBytes / limit - elapsed) * 1000.0;
+            return wait <= 0 ? 0 : (int)Math.Min(wait, 200.0);
+        }
+    }
+
+    private async Task ThrottleAsync(long bytes, Stopwatch clock, EngineOptions options, CancellationToken token)
+    {
+        var wait = ThrottleDelayMs(bytes, options.SpeedLimitBytesPerSecond);
+        if (wait > 0) await Task.Delay(wait, token).ConfigureAwait(false);
     }
 
     private async Task WaitWhilePausedAsync(TransferItem item, CancellationToken token)
@@ -2999,6 +3057,12 @@ public sealed class CopyEngine
         catch { return false; }
     }
 
+    /// <summary>
+    /// Ruta lista para CopyFileExW/MoveFileExW: absoluta, normalizada (sin «.» ni «..») y con prefijo \\?\.
+    /// Sin normalizar, una ruta relativa o con «..» falla o apunta a otro sitio en rutas largas.
+    /// </summary>
+    internal static string RutaParaApiNativa(string ruta) => RutaLarga(Path.GetFullPath(ruta));
+
     /// <summary>Ruta con prefijo \\?\ para las API de Windows que no aceptan más de 260 caracteres.</summary>
     internal static string RutaLarga(string ruta)
     {
@@ -3060,7 +3124,7 @@ public sealed class CopyEngine
             ClearReadOnly(source);
             const int replaceExisting = 0x1;
             const int writeThrough = 0x8;
-            if (NativeMethods.MoveFileExW(source, target, replaceExisting | writeThrough)) return true;
+            if (NativeMethods.MoveFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), replaceExisting | writeThrough)) return true;
             var error = Marshal.GetLastWin32Error();
             FileLog.Write($"El renombrado rápido no se pudo hacer (win32={error}); se copia y se borra: {source}");
             return false;
@@ -3376,7 +3440,7 @@ public sealed class CopyEngine
     /// <summary>Como <see cref="Describe(Exception)"/>, pero sabiendo el origen y el destino.</summary>
     public static string Describe(Exception ex, string? source, string? target)
     {
-        var code = ex.HResult & 0xFFFF;
+        var code = Win32CodeOf(ex);
         // ¿QUIÉN LO TIENE COGIDO? Windows lo sabe (es lo que usa el instalador para pedirte
         // que cierres el Word) y hasta ahora no se lo preguntábamos: el usuario se quedaba
         // con un «otro programa» que no le decía a qué ventana ir.
@@ -3407,7 +3471,7 @@ public sealed class CopyEngine
 
     public static string Describe(Exception ex)
     {
-        var code = ex.HResult & 0xFFFF;
+        var code = Win32CodeOf(ex);
         if (ex is PathTooLongException)
             return "La ruta es demasiado larga (más de 260 caracteres). Acorta los nombres de carpeta.";
         if (ex is DirectoryNotFoundException)

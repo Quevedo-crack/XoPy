@@ -157,6 +157,14 @@ public:
 
     HRESULT STDMETHODCALLTYPE Initialize(PCIDLIST_ABSOLUTE folder, IDataObject* selection, HKEY) override
     {
+        // Nada de excepciones de C++ hacia Explorer.exe: cualquier fallo se devuelve como HRESULT.
+        try { return InitializeImpl(folder, selection, nullptr); }
+        catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+        catch (...) { return E_FAIL; }
+    }
+
+    HRESULT InitializeImpl(PCIDLIST_ABSOLUTE folder, IDataObject* selection, HKEY)
+    {
         // Buffer de rutas largas (hasta 32 767 caracteres). Con MAX_PATH (260) una ruta más larga
         // se truncaba y XoPy copiaba a una carpeta que no era la elegida.
         std::vector<wchar_t> pathBuffer(32768, L'\0');
@@ -276,6 +284,14 @@ public:
 
     HRESULT STDMETHODCALLTYPE QueryContextMenu(HMENU menu, UINT index, UINT first, UINT last, UINT flags) override
     {
+        // Nada de excepciones de C++ hacia Explorer.exe: cualquier fallo se devuelve como HRESULT.
+        try { return QueryContextMenuImpl(menu, index, first, last, flags); }
+        catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+        catch (...) { return E_FAIL; }
+    }
+
+    HRESULT QueryContextMenuImpl(HMENU menu, UINT index, UINT first, UINT last, UINT flags)
+    {
         if ((flags & CMF_DEFAULTONLY) || first > last || destination_.empty()) return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
 
         // ---- ARRASTRAR Y SOLTAR ----------------------------
@@ -365,6 +381,14 @@ public:
 
     HRESULT STDMETHODCALLTYPE InvokeCommand(LPCMINVOKECOMMANDINFO info) override
     {
+        // Nada de excepciones de C++ hacia Explorer.exe: cualquier fallo se devuelve como HRESULT.
+        try { return InvokeCommandImpl(info); }
+        catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+        catch (...) { return E_FAIL; }
+    }
+
+    HRESULT InvokeCommandImpl(LPCMINVOKECOMMANDINFO info)
+    {
         if (!info) return E_INVALIDARG;
         if (HIWORD(info->lpVerb) != 0) return E_INVALIDARG;
         const UINT verb = LOWORD(info->lpVerb);
@@ -386,6 +410,15 @@ public:
 
     HRESULT STDMETHODCALLTYPE GetCommandString(UINT_PTR id, UINT type, UINT*, LPSTR buffer, UINT size) override
     {
+        // Nada de excepciones de C++ hacia Explorer.exe: cualquier fallo se devuelve como HRESULT.
+        try { return GetCommandStringImpl(id, type, nullptr, buffer, size); }
+        catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+        catch (...) { return E_FAIL; }
+    }
+
+    HRESULT GetCommandStringImpl(UINT_PTR id, UINT type, UINT* reserved, LPSTR buffer, UINT size)
+    {
+        (void)reserved;
         // El Explorador pide el texto de la barra de estado; si no se contesta, algunos
         // contextos descartan el elemento entero.
         if (type != GCS_HELPTEXTW || !buffer) return E_NOTIMPL;
@@ -446,12 +479,16 @@ private:
 
 STDAPI DllGetClassObject(REFCLSID clsid, REFIID iid, LPVOID* out)
 {
-    if (!IsEqualCLSID(clsid, CLSID_XoPyPaste)) return CLASS_E_CLASSNOTAVAILABLE;
-    auto* factory = new (std::nothrow) XoPyClassFactory();
-    if (!factory) return E_OUTOFMEMORY;
-    const HRESULT result = factory->QueryInterface(iid, out);
-    factory->Release();
-    return result;
+    try
+    {
+        if (!IsEqualCLSID(clsid, CLSID_XoPyPaste)) return CLASS_E_CLASSNOTAVAILABLE;
+        auto* factory = new (std::nothrow) XoPyClassFactory();
+        if (!factory) return E_OUTOFMEMORY;
+        const HRESULT result = factory->QueryInterface(iid, out);
+        factory->Release();
+        return result;
+    }
+    catch (...) { return E_UNEXPECTED; }
 }
 
 STDAPI DllCanUnloadNow()
@@ -482,7 +519,7 @@ static std::wstring ModulePath()
     return path;
 }
 
-STDAPI DllRegisterServer()
+static HRESULT RegisterServerImpl()
 {
     const std::wstring clsidKey = std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText;
     HRESULT hr = WriteKey(HKEY_CURRENT_USER, clsidKey, nullptr, L"XoPy Shell Extension");
@@ -509,17 +546,29 @@ STDAPI DllRegisterServer()
     return S_OK;
 }
 
+STDAPI DllRegisterServer()
+{
+    try { return RegisterServerImpl(); }
+    catch (...) { return E_FAIL; }
+}
+
 STDAPI DllUnregisterServer()
 {
-    RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText).c_str());
-    RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText + L"\\InprocServer32").c_str());
-    RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\Background\\shellex\\ContextMenuHandlers\\XoPyPaste");
-    for (const wchar_t* target : { L"Directory", L"Drive", L"Folder" })
+    try
     {
-        RegDeleteKeyW(HKEY_CURRENT_USER,
-                      (std::wstring(L"Software\\Classes\\") + target + L"\\shellex\\DragDropHandlers\\XoPyCopier").c_str());
+        // ORDEN: primero las subclaves y LUEGO la clave padre. RegDeleteKey no borra una clave que
+        // tiene subclaves: borrar «CLSID\{...}» antes dejaba «InprocServer32» huérfano en el registro.
+        RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText + L"\\InprocServer32").c_str());
+        RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText).c_str());
+        RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\Background\\shellex\\ContextMenuHandlers\\XoPyPaste");
+        for (const wchar_t* target : { L"Directory", L"Drive", L"Folder" })
+        {
+            RegDeleteKeyW(HKEY_CURRENT_USER,
+                          (std::wstring(L"Software\\Classes\\") + target + L"\\shellex\\DragDropHandlers\\XoPyCopier").c_str());
+        }
+        return S_OK;
     }
-    return S_OK;
+    catch (...) { return E_FAIL; }
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)

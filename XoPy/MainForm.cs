@@ -271,6 +271,7 @@ public sealed partial class MainForm : Form
         _settings = _store.Load();
         _history = _store.LoadHistory();
         _palette = Palette.For(_settings.DarkTheme);
+        XoMessage.SetDarkTheme(_settings.DarkTheme);
         Current = this;
     }
 
