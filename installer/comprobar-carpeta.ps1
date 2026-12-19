@@ -60,6 +60,10 @@ $mascaraArchivo = $FILE_WRITE_DATA -bor $FILE_APPEND_DATA -bor $WRITE_EA -bor $W
 function Resolver-Sid($identidad) {
     try {
         if ($identidad -is [System.Security.Principal.SecurityIdentifier]) { return $identidad.Value }
+        # Get-Acl devuelve el propietario como CADENA («BUILTIN\Administrators»): hay que convertirla con NTAccount.
+        if ($identidad -is [string]) {
+            return (New-Object System.Security.Principal.NTAccount($identidad)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+        }
         return $identidad.Translate([System.Security.Principal.SecurityIdentifier]).Value
     } catch { return $null }
 }
@@ -93,7 +97,7 @@ function Revisar-Objeto([string]$objeto, [int]$mascara, [string]$etiqueta, [bool
             continue
         }
         if (($derechos -band $mascara) -ne 0) {
-            $motivos.Add("${etiqueta}: '$($ace.IdentityReference)' ($sid) puede escribir, eliminar o cambiar permisos en $objeto")
+            $motivos.Add("${etiqueta}: '$($ace.IdentityReference)' ($sid) puede escribir, eliminar o cambiar permisos en $objeto (derechos 0x$('{0:X}' -f ($derechos -band $mascara)))")
         }
     }
 }
