@@ -569,8 +569,15 @@ jobs:
               Get-Content $innoLog -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "::notice title=Inno::$_" }
             }
             if (-not $termino) {
+              # Procesos hijos del instalador: quién lo tiene bloqueado (PowerShell, XoPy, otro).
+              Get-CimInstance Win32_Process -Filter "ParentProcessId=$($install.Id)" -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host "::notice title=Hijo del instalador::$($_.Name) pid=$($_.ProcessId) $($_.CommandLine)"
+              }
+              Get-Process -Name XoPy,powershell,pwsh -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host "::notice title=Proceso activo::$($_.ProcessName) pid=$($_.Id)"
+              }
               Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
-              throw 'El instalador no terminó en 15 minutos (ver anotaciones Inno)'
+              throw 'El instalador no terminó en 15 minutos (ver anotaciones de hijos y Inno)'
             }
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
             Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
