@@ -36,6 +36,11 @@ jobs:
       - name: Verificar metadatos de versión del código fuente
         run: python .github/scripts/verify-build-metadata.py
 
+      # Estática (sin Windows): cada casilla del instalador existe y todas las referencias cuadran.
+      # Antes, la casilla de arranque se leía con un nombre que no existía y nunca llegaba a aplicarse.
+      - name: Comprobar el instalador (tareas, funciones y referencias)
+        run: python herramientas/comprobar-instalador.py
+
       - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
         shell: pwsh
         run: |
@@ -47,6 +52,24 @@ jobs:
               Select-Object -First 60 | ForEach-Object { Write-Host ('::error::' + $_.Line.Trim()) }
             throw "Fallan las pruebas unitarias (codigo $pruebasExit)"
           }
+
+      # Permisos reales (ACL): la comprobación de la carpeta de instalación se prueba con carpetas de prueba.
+      - name: Probar la comprobación de permisos de la carpeta de instalación
+        shell: pwsh
+        run: |
+          # Primero la sintaxis de los dos scripts (el que se ejecuta en el instalador incluido). Después la
+          # prueba, con TODA su salida como anotación (los logs completos no se pueden descargar desde aquí).
+          $fallosSintaxis = 0
+          foreach ($ruta in @('installer/comprobar-carpeta.ps1', 'herramientas/probar-comprobar-carpeta.ps1')) {
+            $tokens = $null; $errores = $null
+            $archivo = (Resolve-Path $ruta).Path
+            [System.Management.Automation.Language.Parser]::ParseFile($archivo, [ref]$tokens, [ref]$errores) | Out-Null
+            foreach ($e in $errores) { Write-Host "::error::Sintaxis en ${ruta}: $($e.Message) (línea $($e.Extent.StartLineNumber))"; $fallosSintaxis++ }
+          }
+          if ($fallosSintaxis -gt 0) { throw "Errores de sintaxis en los scripts de permisos" }
+          $salida = & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1') 2>&1
+          $salida | ForEach-Object { Write-Host "::notice::$_" }
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de permisos de la carpeta (codigo $LASTEXITCODE)" }
 
       - name: Publicar aplicación autocontenida
         shell: pwsh
@@ -504,6 +527,28 @@ jobs:
       # Antes solo se ejecutaba a mano (workflow_dispatch), así que las versiones publicadas
       # salían SIN probar la instalación. Ahora se prueba en cada build y, al publicar una
       # etiqueta, un fallo aquí impide que se cree la release.
+      # La misma llamada a PowerShell que hace el instalador antes de copiar archivos. Debe devolver 0 en CI.
+      # Si devuelve otro código, el instalador mostraría un cuadro modal (que en silencio se queda esperando),
+      # así que aquí se falla de inmediato y con el motivo visible.
+      - name: Comprobar la carpeta del instalador (entorno de CI)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:ProgramFiles 'XoPy'
+          $inf = Join-Path $env:TEMP 'diag-comprobar-carpeta.txt'
+          Remove-Item $inf -ErrorAction SilentlyContinue
+          $script = (Resolve-Path 'installer/comprobar-carpeta.ps1').Path
+          $argumentos = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Ruta `"$dir`" -Informe `"$inf`""
+          $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $p = Start-Process -FilePath $ps -ArgumentList $argumentos -WindowStyle Hidden -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Write-Host '::error::comprobar-carpeta.ps1 no terminó en 2 minutos'
+          } else {
+            Write-Host "::notice title=Comprobar carpeta::codigo=$($p.ExitCode)"
+          }
+          if (Test-Path $inf) { Get-Content $inf | ForEach-Object { Write-Host "::notice title=Comprobar carpeta::$_" } }
+          if ($p.HasExited -and $p.ExitCode -ne 0) { throw "La comprobación de carpeta del instalador devuelve $($p.ExitCode) en CI" }
+
       - name: Probar el instalador
         shell: pwsh
         run: |
@@ -517,7 +562,25 @@ jobs:
             Start-Sleep -Seconds 2
             Remove-Item (Join-Path $env:LOCALAPPDATA 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
-            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
+            # El instalador escribe su log de Inno Setup (cada paso de [Run]). Con límite de espera: si se
+            # queda colgado, el log se vuelca como anotaciones antes de fallar (los logs del paso no son legibles).
+            $innoLog = 'C:\inno-install.log'
+            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart,replacecopier', "/LOG=$innoLog") -PassThru
+            $termino = $install.WaitForExit(900000)
+            if (Test-Path $innoLog) {
+              Get-Content $innoLog -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "::notice title=Inno::$_" }
+            }
+            if (-not $termino) {
+              # Procesos hijos del instalador: quién lo tiene bloqueado (PowerShell, XoPy, otro).
+              Get-CimInstance Win32_Process -Filter "ParentProcessId=$($install.Id)" -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host "::notice title=Hijo del instalador::$($_.Name) pid=$($_.ProcessId) $($_.CommandLine)"
+              }
+              Get-Process -Name XoPy,powershell,pwsh -ErrorAction SilentlyContinue | ForEach-Object {
+                Write-Host "::notice title=Proceso activo::$($_.ProcessName) pid=$($_.Id)"
+              }
+              Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
+              throw 'El instalador no terminó en 15 minutos (ver anotaciones de hijos y Inno)'
+            }
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
             Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
 
@@ -732,6 +795,15 @@ jobs:
           path: BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
+
+      # Prueba real del instalador con «Iniciar con Windows» marcado y desmarcado: comprueba la tarea
+      # XoPyInicio (disparador al iniciar sesión o fecha lejana), settings.json y la desinstalación.
+      - name: Probar las casillas de arranque y copiador del instalador
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
+          & (Join-Path $PWD 'herramientas/probar-instalador.ps1') -Instalador $setup
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de casillas del instalador (codigo $LASTEXITCODE)" }
 
       - name: Subir log de build si falla
         if: failure()

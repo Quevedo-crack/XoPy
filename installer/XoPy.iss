@@ -71,6 +71,8 @@ Source: "..\publish\XoPyShell.dll"; DestDir: "{app}"; Flags: ignoreversion 64bit
 ; Extensión del Explorador que añade «Pegar» al menú contextual de las carpetas.
 ; Sin ella, el instalador prometía el comando pegar y luego no quedaba registrado.
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+; Comprobación de permisos de la carpeta de instalación (ACL reales). Se extrae a {tmp} solo al instalar.
+Source: "comprobar-carpeta.ps1"; Flags: dontcopy
 
 [InstallDelete]
 Type: files; Name: "{sendto}\*XoPy*.lnk"
@@ -96,9 +98,11 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Shell Extensions\
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"; ValueType: dword; ValueName: "EnableLinkedConnections"; ValueData: "1"; Flags: noerror; Tasks: linkedconnections
 
 [Run]
-; «--install-hooks» fija en el registro de XoPy el copiador integrado y el arranque con
-; Windows según lo elegido en el instalador, para que quede configurado desde el primer día.
-Filename: "{app}\XoPy.exe"; Parameters: "{code:HooksParams}"; Flags: postinstall nowait skipifsilent; Tasks: replacecopier
+; «--install-hooks» fija en XoPy las dos casillas del asistente: copiador de Ctrl+V (--sin-copiador si
+; está desmarcada) y arranque con Windows (--sin-arranque si está desmarcada). Se ejecuta SIEMPRE, también en
+; instalación silenciosa, para que el resultado sea el mismo que el de la casilla. Va antes de las tareas
+; schtasks, que crean la tarea con la misma casilla.
+Filename: "{app}\XoPy.exe"; Parameters: "{code:HooksParams}"; Flags: runhidden waituntilterminated
 ; Arranque automático: tarea programada con privilegios máximos (sin UAC al iniciar sesión).
 ; Antes se borra la entrada Run antigua, que pedía UAC.
 Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v XoPy /f"; Flags: runhidden waituntilterminated
@@ -152,13 +156,16 @@ begin
     and (Pos('\music', Normalized) = 0)
     and (Pos('\videos', Normalized) = 0);
 end;
-// Parámetros de --install-hooks: el arranque con Windows solo se fija si la tarea «autostar» está marcada.
+// Parámetros de --install-hooks según las casillas del asistente. Los nombres deben coincidir EXACTAMENTE
+// con «Name:» en [Tasks] (antes se escribió «autostar» y la casilla nunca se leía: el arranque quedaba
+// desactivado aunque el usuario lo marcara). Comprobado por herramientas/comprobar-instalador.py.
 function HooksParams(Param: String): String;
 begin
-  if WizardIsTaskSelected('autostar') then
-    Result := '--install-hooks'
-  else
-    Result := '--install-hooks --sin-arranque';
+  Result := '--install-hooks';
+  if not WizardIsTaskSelected('autostart') then
+    Result := Result + ' --sin-arranque';
+  if not WizardIsTaskSelected('replacecopier') then
+    Result := Result + ' --sin-copiador';
 end;
 
 // XoPy se ejecuta con privilegios máximos desde una tarea programada: NO puede instalarse en una carpeta
@@ -178,13 +185,58 @@ begin
     or (Pos(Uppercase(ExpandConstant('{localappdata}')), Up) = 1));
 end;
 
+// Comprueba con permisos reales (ACL, propietario, uniones, archivos existentes y carpetas superiores) que
+// ningún usuario sin privilegios pueda modificar la carpeta. Devuelve True si es segura.
+function CarpetaSegura(const Dir: String): Boolean;
+var
+  Script, Informe, Args: String;
+  Codigo: Integer;
+begin
+  ExtractTemporaryFile('comprobar-carpeta.ps1');
+  Script := ExpandConstant('{tmp}\comprobar-carpeta.ps1');
+  Informe := ExpandConstant('{tmp}\xopy-comprobar-carpeta.txt');
+  Args := '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -Ruta "' + Dir + '" -Informe "' + Informe + '"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Args, '', SW_HIDE,
+              ewWaitUntilTerminated, Codigo) then
+    Codigo := 2;
+  // Si no se puede comprobar, NO se instala (se falla cerrado).
+  Result := Codigo = 0;
+end;
+
+function MensajeCarpetaNoSegura(): String;
+begin
+  Result := 'Esa carpeta puede modificarla un usuario sin privilegios, y XoPy se ejecuta con privilegios de ' +
+            'administrador al iniciar sesión. Elige una carpeta de Archivos de programa (la predeterminada). ' +
+            'El detalle está en: ' + ExpandConstant('{tmp}\xopy-comprobar-carpeta.txt');
+end;
+
+// Crea la carpeta de instalación con permisos restringidos: SYSTEM y Administradores control total;
+// los usuarios normales solo leen y ejecutan (XoPy se abre también sin privilegios). Sin herencia.
+function CrearCarpetaRestringida(const Dir: String): Boolean;
+var
+  Codigo: Integer;
+begin
+  Result := ForceDirectories(Dir);
+  if not Result then Exit;
+  Exec(ExpandConstant('{sys}\icacls.exe'),
+       '"' + Dir + '" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"',
+       '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+  Result := Codigo = 0;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
   if (CurPageID = wpSelectDir) and not DirEsSegura(WizardDirValue) then
   begin
-    MsgBox('Esa carpeta puede modificarla cualquier usuario, y XoPy se ejecuta con privilegios de administrador ' +
-           'al iniciar sesión. Elige una carpeta de Archivos de programa (la predeterminada).', mbError, MB_OK);
+    MsgBox('Esa carpeta no está permitida (carpeta personal, del escritorio, de otro usuario o temporal). ' +
+           'Elige una carpeta de Archivos de programa.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if (CurPageID = wpSelectDir) and not CarpetaSegura(WizardDirValue) then
+  begin
+    MsgBox(MensajeCarpetaNoSegura(), mbError, MB_OK);
     Result := False;
   end;
 end;
@@ -389,7 +441,36 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Dir: String;
+  Existia: Boolean;
 begin
+  Dir := ExpandConstant('{app}');
+  Existia := DirExists(Dir);
+  if not DirEsSegura(Dir) then
+  begin
+    Result := 'Carpeta no permitida: ' + Dir + '. Elige una carpeta de Archivos de programa.';
+    Exit;
+  end;
+  if not CarpetaSegura(Dir) then
+  begin
+    Result := MensajeCarpetaNoSegura();
+    Exit;
+  end;
+  if not Existia then
+  begin
+    if not CrearCarpetaRestringida(Dir) then
+    begin
+      Result := 'No se pudo crear la carpeta de instalación con permisos restringidos: ' + Dir;
+      Exit;
+    end;
+    // Se comprueba la carpeta recién creada: si algo la hizo escribible, no se instala.
+    if not CarpetaSegura(Dir) then
+    begin
+      Result := MensajeCarpetaNoSegura();
+      Exit;
+    end;
+  end;
   if not StopXoPyAsking('XoPy está abierto. Si tiene copias en curso se interrumpirán (las que tengan un trozo guardado se pueden reanudar después). ¿Cerrarlo para instalar?') then
     Result := 'Instalación cancelada: cierra XoPy o espera a que terminen sus copias y vuelve a intentarlo.'
   else

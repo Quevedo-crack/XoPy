@@ -4896,7 +4896,12 @@ public sealed partial class MainForm
             // lo que hayas pedido, sin tope.
             AutoParallelism = _settings.ParallelismAuto,
             BufferSize = _settings.BufferKiB * 1024,
-            SpeedLimitBytesPerSecond = _settings.SpeedLimitMiB * 1024L * 1024L,
+            // SIN LÍMITE DE VELOCIDAD: la copia va a la máxima velocidad del disco con cualquier motor.
+            // Solo las autopruebas (que necesitan copias lentas para pausar, cancelar o medir) pueden fijarlo.
+            // EnAutopruebas cubre todas sus banderas (lo fija la prueba FrenoDeAutopruebas). El ajuste se fuerza a 0
+            // al cargar (SettingsStore) y ya no tiene control en la interfaz: un usuario normal nunca llega aquí con límite.
+            SpeedLimitBytesPerSecond = _startupRequest.EnAutopruebas
+                ? _settings.SpeedLimitMiB * 1024L * 1024L : 0,
             PreserveTimestamps = _settings.PreserveTimestamps,
             UseRecycleBin = _settings.UseRecycleBin,
             CopyLockedFiles = _settings.CopyLockedFiles,

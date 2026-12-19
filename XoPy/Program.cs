@@ -119,13 +119,13 @@ internal static class Program
             // El instalador llama con --install-hooks: deja XoPy como copiador por defecto
             // (Ctrl+V interceptado) y guarda el arranque con Windows. Así la sustitución del
             // copiador queda activa desde la instalación, sin pasos manuales.
-            if (args.Any(arg => string.Equals(arg, "--install-hooks", StringComparison.OrdinalIgnoreCase)))
+            if (InstallHooks.Solicitado(args))
             {
-                // «--sin-arranque»: el usuario desmarcó «Iniciar con Windows» en el instalador. Entonces NO se
-                // activa el arranque (antes siempre se activaba, aunque se hubiera desmarcado).
-                var conArranque = !args.Any(arg => string.Equals(arg, "--sin-arranque", StringComparison.OrdinalIgnoreCase));
-                ConfigureDefaultCopier(conArranque);
-                if (args.All(arg => arg is "--install-hooks" or "--sin-arranque")) return;
+                // «--sin-arranque» / «--sin-copiador» llegan según las casillas del instalador: lo que el usuario
+                // desmarcó NO se activa (antes el arranque se activaba siempre, aunque se hubiera desmarcado).
+                var (copiador, arranque) = InstallHooks.Opciones(args);
+                ConfigureDefaultCopier(copiador, arranque);
+                if (InstallHooks.SoloBanderas(args)) return;
             }
 
             Log("8. StartupRequest.Parse");
@@ -342,30 +342,30 @@ internal static class Program
     }
 
     /// <summary>
-    /// Deja XoPy configurado como copiador predeterminado: activa la sustitución del
-    /// copiador de Windows, el arranque con el equipo (para que el interceptor de Ctrl+V
-    /// exista) y aplica los cambios en el registro. Se invoca desde el instalador.
+    /// Fija las opciones que el usuario marcó en el instalador: copiador predeterminado (Ctrl+V) y arranque
+    /// con Windows. Lo que está desmarcado se desactiva de verdad en los ajustes y en el sistema.
     /// </summary>
-    private static void ConfigureDefaultCopier(bool conArranque)
+    private static void ConfigureDefaultCopier(bool copiador, bool arranque)
     {
         try
         {
             var store = new SettingsStore();
             var settings = store.Load();
-            settings.ReplaceWindowsCopier = true;
-            settings.StartWithWindows = conArranque;
-            settings.MinimizeToTray = true;
+            settings.StartWithWindows = arranque;
+            // Lo que el usuario desmarcó se desactiva también en los ajustes (el valor por defecto es «sí»).
+            settings.ReplaceWindowsCopier = copiador;
+            if (copiador) settings.MinimizeToTray = true;
             store.Save(settings);
 
-            try { ShellIntegration.Apply(true); } catch { }
-            try { ShellIntegration.SetAutoStart(conArranque); } catch { }
+            try { ShellIntegration.Apply(copiador); } catch { }
+            try { ShellIntegration.SetAutoStart(arranque); } catch { }
 
             // Se registra en el log para poder diagnosticarlo desde el equipo del usuario.
             try
             {
                 Directory.CreateDirectory(store.DataFolder);
                 File.AppendAllText(Path.Combine(store.DataFolder, "install-hooks.log"),
-                    $"{DateTime.Now:O} copiador predeterminado configurado{Environment.NewLine}");
+                    $"{DateTime.Now:O} opciones del instalador: copiador={copiador}, arranque={arranque}{Environment.NewLine}");
             }
             catch { }
         }

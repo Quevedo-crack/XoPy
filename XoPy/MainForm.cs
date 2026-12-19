@@ -165,7 +165,6 @@ public sealed partial class MainForm : Form
     private NumericUpDown _optParallel = null!;
     private NumericUpDown _optBuffer = null!;
     private NumericUpDown _optRetries = null!;
-    private NumericUpDown _optSpeedLimit = null!;
     private CheckBox _optVerifyAfterCopy = null!;
     private CheckBox _optPreserveTimestamps = null!;
     private CheckBox _optRecycleBin = null!;

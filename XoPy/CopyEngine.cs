@@ -45,6 +45,10 @@ public sealed class EngineOptions
     /// </summary>
     public bool AutoParallelism { get; set; }
     public int BufferSize { get; set; } = 1024 * 1024;
+    /// <summary>
+    /// Freno de velocidad. La INTERFAZ NUNCA LO FIJA (0 = máxima velocidad). Solo las autopruebas lo usan
+    /// para mantener copias lentas que deben poder pausarse o cancelarse.
+    /// </summary>
     public long SpeedLimitBytesPerSecond { get; set; }
     public bool PreserveTimestamps { get; set; } = true;
     public bool UseRecycleBin { get; set; } = true;

@@ -189,7 +189,9 @@ public sealed class SettingsStore
 
         settings.Parallelism = Math.Clamp(settings.Parallelism, 1, 16);
         settings.BufferKiB = Math.Clamp(settings.BufferKiB, 64, 8192);
-        settings.SpeedLimitMiB = Math.Clamp(settings.SpeedLimitMiB, 0, 100000);
+        // Límite de velocidad RETIRADO (3.0.8): XoPy copia siempre a la máxima velocidad. Un valor
+        // guardado de versiones anteriores se ignora.
+        settings.SpeedLimitMiB = 0;
         settings.RetryCount = Math.Clamp(settings.RetryCount, 0, 20);
         settings.SecureDeletePasses = Math.Clamp(settings.SecureDeletePasses, 0, 7);
         if (migrated) Save(settings);
