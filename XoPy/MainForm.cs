@@ -272,6 +272,10 @@ public sealed partial class MainForm : Form
         _palette = Palette.For(_settings.DarkTheme);
         XoMessage.SetDarkTheme(_settings.DarkTheme);
         Current = this;
+        // Invisible hasta que OnShown ha montado la interfaz y aplicado la geometría (vista
+        // reducida incluida). Sin esto, el primer fotograma salía con el tamaño guardado
+        // (1200×838) y luego la ventana se encogía: el salto que señala el usuario.
+        Opacity = 0;
     }
 
     /// <summary>
@@ -2888,7 +2892,9 @@ public sealed partial class MainForm : Form
                 porElemento = IsListRunning(target);
                 if (!porElemento)
                 {
-                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
+                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre, pero lo que
+                    // YA estaba en ella conserva su carpeta (si no, se redirigía en silencio a la nueva).
+                    PinUnpinnedItems(target.Items, target.Destination);
                     target.Destination = destino;
                     if (target == _activeList) _destination.Text = destino;
                     UpdateTargetTab();
@@ -3282,6 +3288,8 @@ public sealed partial class MainForm : Form
             ? resolvedDestination : null;
         if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
+            // Lo que ya estaba en la lista conserva SU carpeta: el cambio de destino solo vale para lo nuevo.
+            PinUnpinnedItems(target.Items, target.Destination);
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
             UpdateTargetTab();

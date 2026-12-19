@@ -2884,7 +2884,7 @@ public sealed partial class MainForm
     /// entró en la lista y ya no cambia cuando luego cambian el cuadro de destino o la lista. Antes el motor
     /// usaba la carpeta de ARRANQUE y la pantalla la de AHORA: lo que ponía «Destino» no era lo que se escribía.
     /// </summary>
-    private static void PinUnpinnedItems(IEnumerable<TransferItem> items, string? destination)
+    internal static void PinUnpinnedItems(IEnumerable<TransferItem> items, string? destination)
     {
         if (string.IsNullOrWhiteSpace(destination)) return;
         var limpio = destination.Trim();

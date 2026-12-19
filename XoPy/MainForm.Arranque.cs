@@ -169,6 +169,8 @@ public sealed partial class MainForm
             catch { }
         }
 
+        // Se muestra ya con la geometría y la interfaz definitivas (ver el constructor).
+        try { Opacity = 1; } catch { }
         _uiReady = true;
         Program.Log("MF-OnShown end (UI lista)");
 

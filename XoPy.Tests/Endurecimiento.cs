@@ -36,6 +36,45 @@ public class Endurecimiento
     }
 
     [Fact]
+    public void BorradoSeguro_CarpetaIlegibleSeReportaNoSeOculta()
+    {
+        // Una carpeta que no se puede leer NO puede desaparecer en silencio del recorrido de
+        // borrado: se reporta para que el origen se conserve (antes se saltaba y luego se borraba).
+        var ruta = Path.Combine(Path.GetTempPath(), "xopy-no-existe-" + Guid.NewGuid().ToString("N"));
+        var avisos = new List<string>();
+        var archivos = CopyEngine.EnumerateFiles(ruta, avisos.Add).ToList();
+        Assert.Empty(archivos);
+        Assert.Contains(ruta, avisos);
+    }
+
+    [Fact]
+    public void DestinoDeLista_LoYaAnadidoConservaSuCarpetaAlCambiarla()
+    {
+        // Cambiar el destino de una lista parada solo debe valer para lo NUEVO. Lo que ya estaba
+        // (sin carpeta propia) se fija a su destino anterior; lo que tenía carpeta propia la conserva.
+        var viejo = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\a.bin", RelativePath = "a.bin", State = ItemState.Pending,
+        };
+        var propio = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\b.bin", RelativePath = "b.bin", State = ItemState.Pending,
+            DestinationRoot = @"D:\propia",
+        };
+        var terminado = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\c.bin", RelativePath = "c.bin", State = ItemState.Completed,
+        };
+        MainForm.PinUnpinnedItems(new[] { viejo, propio, terminado }, @"E:\anterior");
+        Assert.Equal(@"E:\anterior", viejo.DestinationRoot);
+        Assert.Equal(@"D:\propia", propio.DestinationRoot);
+        Assert.Null(terminado.DestinationRoot);
+    }
+
+    [Fact]
     public void Tuberia_LeeUnaLineaCompleta()
     {
         using var reader = new StringReader("{\"a\":1}\r\nresto");

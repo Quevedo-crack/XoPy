@@ -2735,6 +2735,9 @@ public sealed class CopyEngine
 
         // Enlaces, uniones y archivos de la nube que NO se copiaron (Saltar) se quedan en el origen.
         // Antes el borrado recursivo los eliminaba sin aviso: se conserva la carpeta y se dice por qué.
+        // FAIL-CLOSED: todo lo que no se pueda enumerar o leer (permisos, errores de E/S) cuenta
+        // como «se queda en el origen». Antes esos errores se tragaban y el borrado recursivo
+        // final eliminaba también lo que nunca se llegó a copiar.
         var skippedLinks = new List<string>();
         foreach (var file in EnumerateFiles(source, skippedLinks.Add))
         {
@@ -2758,14 +2761,16 @@ public sealed class CopyEngine
         if (skippedLinks.Count > 0)
         {
             var names = string.Join(", ", skippedLinks.Take(3).Select(ruta => Path.GetFileName(ruta)));
-            item.Error ??= $"Omitido por política: {skippedLinks.Count} enlace(s), unión(es) o archivo(s) especiales " +
-                           $"se quedan en el origen (no se copiaron: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
+            item.Error ??= $"Omitido por política: {skippedLinks.Count} elemento(s) no se han borrado " +
+                           $"(enlaces, uniones, archivos especiales, o no se pudieron leer o sobrescribir: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
                            "La carpeta de origen no se borra.";
-            FileLog.Write($"Mover: se conserva {source}; enlaces sin copiar: {skippedLinks.Count}");
+            FileLog.Write($"Mover: se conserva {source}; elementos no borrados: {skippedLinks.Count}");
             item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
             return;
         }
-        Directory.Delete(source, true);
+        // Sin borrado recursivo: si queda algo dentro (algo que no se pudo ver o borrar), Windows
+        // se niega y NO se elimina nada más. Así nunca se tira contenido sin verificar.
+        Directory.Delete(source, false);
         item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
     }
 
@@ -2966,7 +2971,7 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
-    private static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
+    internal static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2980,19 +2985,25 @@ public sealed class CopyEngine
                 files = Directory.GetFiles(directory);
                 children = Directory.GetDirectories(directory);
             }
-            catch { continue; }
+            catch
+            {
+                // No se puede leer la carpeta: lo que contiene NO se ha visto, así que se reporta
+                // como no borrable (antes se saltaba en silencio y luego se borraba igual).
+                skipped?.Invoke(directory);
+                continue;
+            }
 
             foreach (var file in files)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(file); } catch { continue; }
+                try { attributes = File.GetAttributes(file); } catch { skipped?.Invoke(file); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) yield return file;
                 else skipped?.Invoke(file);
             }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { continue; }
+                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) stack.Push(child);
                 else skipped?.Invoke(child);
             }
@@ -3007,11 +3018,12 @@ public sealed class CopyEngine
         {
             var directory = stack.Pop();
             string[] children;
-            try { children = Directory.GetDirectories(directory); } catch { continue; }
+            try { children = Directory.GetDirectories(directory); }
+            catch { skipped?.Invoke(directory); continue; }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { continue; }
+                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped?.Invoke(child); continue; }
                 yield return child;
                 stack.Push(child);
