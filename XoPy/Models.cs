@@ -576,6 +576,13 @@ public sealed class StartupRequest
 
     /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
     public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder || SelfTestContinuacion || SelfTestGrande
+
+    /// <summary>
+    /// ¿Alguna autoprueba que necesita copias LENTAS (freno de velocidad) para pausar, cancelar o medir?
+    /// Incluye TODAS las banderas: EnAutopruebas no las cubre (faltaban Fixes, Cancel y Repeat, y las pruebas
+    /// de arreglos perdieron el freno al quitar el límite de la interfaz).
+    /// </summary>
+    public bool NecesitaFrenoDeAutopruebas => EnAutopruebas || SelfTestFixes || SelfTestCancel || SelfTestRepeat;
                                  || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
