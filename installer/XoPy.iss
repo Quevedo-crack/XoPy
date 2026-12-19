@@ -98,7 +98,7 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
 [Run]
 ; «--install-hooks» fija en el registro de XoPy el copiador integrado y el arranque con
 ; Windows según lo elegido en el instalador, para que quede configurado desde el primer día.
-Filename: "{app}\XoPy.exe"; Parameters: "--install-hooks"; Flags: postinstall nowait skipifsilent; Tasks: replacecopier
+Filename: "{app}\XoPy.exe"; Parameters: "{code:HooksParams}"; Flags: postinstall nowait skipifsilent; Tasks: replacecopier
 ; Arranque automático: tarea programada con privilegios máximos (sin UAC al iniciar sesión).
 ; Antes se borra la entrada Run antigua, que pedía UAC.
 Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v XoPy /f"; Flags: runhidden waituntilterminated
@@ -152,6 +152,43 @@ begin
     and (Pos('\music', Normalized) = 0)
     and (Pos('\videos', Normalized) = 0);
 end;
+// Parámetros de --install-hooks: el arranque con Windows solo se fija si la tarea «autostar» está marcada.
+function HooksParams(Param: String): String;
+begin
+  if WizardIsTaskSelected('autostar') then
+    Result := '--install-hooks'
+  else
+    Result := '--install-hooks --sin-arranque';
+end;
+
+// XoPy se ejecuta con privilegios máximos desde una tarea programada: NO puede instalarse en una carpeta
+// que un usuario normal pueda modificar (perfil, Public, temporales, ProgramData o AppData).
+function DirEsSegura(const Dir: String): Boolean;
+var
+  Up: String;
+begin
+  Up := Uppercase(RemoveBackslash(Dir));
+  Result := not (
+    (Pos(Uppercase(ExpandConstant('{%USERPROFILE}')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{%PUBLIC}')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{%TEMP}')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{%SystemDrive}\Users')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{commonappdata}')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{userappdata}')), Up) = 1)
+    or (Pos(Uppercase(ExpandConstant('{localappdata}')), Up) = 1));
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not DirEsSegura(WizardDirValue) then
+  begin
+    MsgBox('Esa carpeta puede modificarla cualquier usuario, y XoPy se ejecuta con privilegios de administrador ' +
+           'al iniciar sesión. Elige una carpeta de Archivos de programa (la predeterminada).', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
 // MoveFileEx permite programar el borrado de un archivo bloqueado para el próximo arranque.
 // Es la vía canónica de Windows cuando un DLL sigue cargado (aquí, XoPyShell.dll mientras el
 // Explorador tenga mapeada la extensión). Sin ella, la desinstalación dejaba esa DLL.

@@ -214,6 +214,16 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
   quitar, no se borra nada y el antiguo queda intacto.
 - **Comprobación de Tareas programadas.** Si `schtasks` no responde a tiempo, la acción se da por fallida (y el proceso
   se cierra) en vez de tomar un resultado incierto.
+- **Arranque con Windows respetado en el instalador.** Si desmarcas «Iniciar con Windows», la instalación ya no lo
+  activa a escondidas. El instalador tampoco deja instalar XoPy en carpetas que cualquier usuario puede modificar.
+- **Peticiones de la tubería acotadas.** Una petición demasiado larga o incompleta se descarta, y un cliente que no
+  envía nada no bloquea el servidor.
+- **Copias con atributos fieles.** Una copia conserva el atributo «solo lectura» del original. Las rutas largas
+  llegan normalizadas a las API nativas de copia y de renombrado.
+- **Historial con un único límite de 300 entradas**, escritura con vaciado a disco y registro de arranque con fecha
+  y rotación (`startup.old.log`).
+- **Extensión del Explorador y rescate.** La desinstalación borra primero las subclaves del registro. `RESCATAR-XoPy.bat`
+  elimina la tarea `XoPyInicio` y distingue «XoPy no estaba abierto» de un fallo real al cerrarlo.
 
 ## Novedades de la versión 3.0.7
 

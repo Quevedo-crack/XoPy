@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace XoPy;
@@ -205,7 +206,15 @@ public sealed class SettingsStore
         var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
-            File.WriteAllText(temp, content);
+            // Se escribe y se vacía a DISCO antes de sustituir: si la luz se corta a mitad, el archivo
+            // bueno anterior sigue intacto (el cambio solo se hace con el nuevo ya completo y guardado).
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+            {
+                writer.Write(content);
+                writer.Flush();
+                stream.Flush(true);
+            }
             File.Move(temp, path, overwrite: true);
         }
         finally
@@ -240,12 +249,15 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>Número máximo de entradas del historial. Es la ÚNICA cifra: guardar y añadir usan la misma.</summary>
+    public const int HistoryLimit = 300;
+
     public void SaveHistory(IEnumerable<HistoryEntry> entries)
     {
         try
         {
             Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(500).ToList(), JsonOptions));
+            WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
         }
         catch
         {
@@ -260,7 +272,7 @@ public sealed class SettingsStore
             var history = LoadHistory();
             history.Insert(0, entry);
             Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(300).ToList(), JsonOptions));
+            WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
         }
         catch
         {

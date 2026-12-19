@@ -7,7 +7,7 @@ rem  Qué hace, por orden:
 rem    1. Cierra XoPy (es lo que puede tener el teclado interceptado).
 rem    2. Quita el registro de la extension del menu contextual, que es la DLL
 rem       que el Explorador carga dentro de si mismo.
-rem    3. Quita el arranque automatico con Windows.
+rem    3. Quita el arranque automatico con Windows (tarea XoPyInicio).
 rem    4. Reinicia el Explorador de Windows para que suelte la DLL.
 rem
 rem  NO borra ningun archivo tuyo. NO desinstala XoPy.
@@ -23,17 +23,29 @@ echo === RESCATE DE XoPy ===
 echo.
 
 echo [1/5] Cerrando XoPy...
+rem Codigos de taskkill: 0 = cerrado, 128 = no estaba abierto, otro = fallo real (permisos).
 taskkill /IM XoPy.exe /F >nul 2>&1
-if errorlevel 1 (echo       no habia ningun XoPy abierto.) else (echo       cerrado.)
+set "TK=%errorlevel%"
+if "%TK%"=="0" echo       cerrado.
+if "%TK%"=="128" echo       no habia ningun XoPy abierto.
+if not "%TK%"=="0" if not "%TK%"=="128" echo       NO SE PUDO CERRAR (codigo %TK%). Cierralo desde el Administrador de tareas.
 
 echo [2/5] Quitando la extension del menu contextual...
 reg delete "HKCU\Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste" /f >nul 2>&1
 reg delete "HKCU\Software\Classes\Directory\shellex\ContextMenuHandlers\XoPyPaste" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\Directory\shellex\DragDropHandlers\XoPyCopier" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\Drive\shellex\DragDropHandlers\XoPyCopier" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\Folder\shellex\DragDropHandlers\XoPyCopier" /f >nul 2>&1
 reg delete "HKCU\Software\Classes\CLSID\{3B1E92A7-7AD6-4E71-A218-75449CE13061}" /f >nul 2>&1
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved" /v "{3B1E92A7-7AD6-4E71-A218-75449CE13061}" /f >nul 2>&1
 echo       hecho.
 
 echo [3/5] Quitando el arranque automatico...
+rem Arranque actual: tarea programada XoPyInicio. Tambien se quita la entrada antigua de Run.
+schtasks /Delete /TN XoPyInicio /F >nul 2>&1
+set "ST=%errorlevel%"
+if "%ST%"=="0" echo       tarea XoPyInicio eliminada.
+if not "%ST%"=="0" echo       no habia tarea XoPyInicio (o no se pudo borrar, codigo %ST%).
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v XoPy /f >nul 2>&1
 echo       hecho.
 

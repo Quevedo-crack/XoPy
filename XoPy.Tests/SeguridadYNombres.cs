@@ -90,7 +90,7 @@ public class SeguridadYNombres
         {
             var target = Path.Combine(dir, "antiguo.bin");
             File.WriteAllText(target, "viejo");
-            var texto = CopyEngine.Describe(new IOException("disco lleno", 112), "origen.bin", target);
+            var texto = CopyEngine.Describe(new IOException("disco lleno", unchecked((int)0x80070070)), "origen.bin", target);
             Assert.Contains("sigue intacto", texto);
             Assert.Contains("Opciones:", texto);
             Assert.Contains("Reintentar", texto);

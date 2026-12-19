@@ -139,7 +139,10 @@ internal static class IpcServer
                     }
 
                     // Una sola línea por mensaje: el cliente no tiene que cerrar la tubería para que se le conteste.
-                    var json = await reader.ReadLineAsync().ConfigureAwait(false);
+                    // Lectura ACOTADA: un cliente que no envía nada (o envía sin parar) no bloquea el servidor
+                    // ni consume memoria sin límite. Pasado el tiempo o el tamaño, la conexión se descarta.
+                    var json = await LeerLineaAcotada(reader, MaxPeticion).WaitAsync(TimeSpan.FromSeconds(10))
+                        .ConfigureAwait(false);
                     var request = json is null ? null : StartupRequest.FromJson(json);
                     if (request is null)
                     {
@@ -192,6 +195,27 @@ internal static class IpcServer
                 }
             }
         });
+    }
+
+    /// <summary>Tamaño máximo de una petición por la tubería. Una petición real de XoPy pesa unos cientos de bytes.</summary>
+    internal const int MaxPeticion = 64 * 1024;
+
+    /// <summary>
+    /// Lee una línea (hasta el salto de línea) con un límite de caracteres. Devuelve null si la conexión
+    /// se cierra antes del salto (mensaje incompleto) y lanza InvalidDataException si supera el límite.
+    /// </summary>
+    internal static async Task<string?> LeerLineaAcotada(TextReader reader, int maximo)
+    {
+        var linea = new StringBuilder();
+        var car = new char[1];
+        while (true)
+        {
+            var leidos = await reader.ReadAsync(car, 0, 1).ConfigureAwait(false);
+            if (leidos == 0) return null;
+            if (car[0] == '\n') return linea.ToString().TrimEnd('\r');
+            if (linea.Length >= maximo) throw new InvalidDataException("Petición demasiado larga para la tubería.");
+            linea.Append(car[0]);
+        }
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]

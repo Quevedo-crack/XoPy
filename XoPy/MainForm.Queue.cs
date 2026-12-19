@@ -430,7 +430,10 @@ public sealed partial class MainForm
     /// </summary>
     private readonly Dictionary<Guid, List<string>> _runSources = new();
     /// <summary>Confirmaciones de carpeta protegida ya dadas en esta sesión (misma destino y orígenes = no se repregunta).</summary>
-    private readonly HashSet<string> _protectedConfirmedSession = new(StringComparer.Ordinal);
+    // Autorizaciones de carpetas protegidas de esta sesión: clave → hasta cuándo valen. Caducan (5 min) y
+    // la clave incluye TODOS los orígenes y el destino, así que cambiar cualquiera de ellos vuelve a preguntar.
+    private readonly Dictionary<string, DateTime> _protectedConfirmedSession = new(StringComparer.Ordinal);
+    private static readonly TimeSpan ProtectedConfirmTtl = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// Al devolver una lista del historial, lo que ya se había copiado entero entra como
@@ -4157,8 +4160,16 @@ public sealed partial class MainForm
         }
         motivos = motivos.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (motivos.Count == 0) return true;
-        var clave = operation + "\n" + string.Join("\n", motivos);
-        if (clave == list.ProtectedConfirmedKey || _protectedConfirmedSession.Contains(clave))
+        // La clave cubre la operación, el destino, los motivos y TODOS los orígenes de la lista.
+        // Cada origen lleva tamaño y fecha de modificación: si el archivo cambia, la confirmación caduca.
+        var origenes = list.Items.Where(item => !string.IsNullOrWhiteSpace(item.SourcePath))
+            .Select(item => item.SourcePath + HuellaDeOrigen(item.SourcePath))
+            .OrderBy(ruta => ruta, StringComparer.OrdinalIgnoreCase);
+        var clave = operation + "\n" + destino + "\n" + string.Join("\n", motivos) + "\n" + string.Join("\n", origenes);
+        var ahora = DateTime.UtcNow;
+        foreach (var caducada in _protectedConfirmedSession.Where(par => par.Value <= ahora).Select(par => par.Key).ToList())
+            _protectedConfirmedSession.Remove(caducada);
+        if (_protectedConfirmedSession.TryGetValue(clave, out var hasta) && hasta > ahora)
         {
             list.ProtectedConfirmedKey = clave;
             return true;
@@ -4168,7 +4179,7 @@ public sealed partial class MainForm
             "Esta operación usa una carpeta del sistema o de otro usuario. XoPy se ejecuta con\n" +
             "permisos de administrador, así que puede leer o modificar archivos que un usuario normal no puede tocar.\n\n" +
             string.Join("\n", motivos) + "\n\n" +
-            "¿Continuar? No volverá a preguntarse mientras no cambien el destino ni los orígenes.",
+            "¿Continuar? Durante 5 minutos no volverá a preguntarse, mientras no cambien el destino ni los orígenes.",
             "XoPy: carpeta protegida", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.Yes)
         {
@@ -4176,8 +4187,24 @@ public sealed partial class MainForm
             return false;
         }
         list.ProtectedConfirmedKey = clave;
-        _protectedConfirmedSession.Add(clave);
+        _protectedConfirmedSession[clave] = ahora + ProtectedConfirmTtl;
         return true;
+    }
+
+    /// <summary>Tamaño y fecha de modificación de un origen, para detectar cambios entre confirmación y copia.</summary>
+    private static string HuellaDeOrigen(string ruta)
+    {
+        try
+        {
+            if (File.Exists(ruta))
+            {
+                var info = new FileInfo(ruta);
+                return $"|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+            }
+            if (Directory.Exists(ruta)) return $"|dir|{new DirectoryInfo(ruta).LastWriteTimeUtc.Ticks}";
+        }
+        catch { }
+        return "|?";
     }
 
     private async Task StartTransferAsync(OperationType operation, bool automatica = false)
@@ -4318,7 +4345,7 @@ public sealed partial class MainForm
                               (_settings.UseRecycleBin
                                   ? "Se enviarán a la Papelera de reciclaje.\n\nSi solo quieres quitarlos de la lista, pulsa Supr o el botón — de la barra de la lista."
                                   : "Se eliminarán de forma permanente.\n\nSi solo quieres quitarlos de la lista, pulsa Supr o el botón — de la barra de la lista.");
-                if (XoMessage.Show(this, message, "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (XoMessage.Show(this, message, "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             }
         }
         else
@@ -8709,7 +8736,7 @@ public sealed partial class MainForm
         if (AnyEngineRunning)
         {
             var answer = XoMessage.Show(this, "Hay una transferencia en curso. ¿Detenerla y salir?", "XoPy",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) { e.Cancel = true; return; }
             foreach (var engine in _engines.Values) engine.Cancel();
         }

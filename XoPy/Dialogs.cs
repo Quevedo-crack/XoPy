@@ -42,8 +42,10 @@ internal sealed class PromptDialog : Form
     public int SelectedIndex { get; private set; }
     public bool CheckboxChecked => _checkBox?.Checked ?? false;
 
-    public PromptDialog(Palette palette, string title, string message, string? detail, string[] buttons, string? checkboxText)
+    public PromptDialog(Palette palette, string title, string message, string? detail, string[] buttons, string? checkboxText,
+        int defaultIndex = 0, MessageBoxIcon icon = MessageBoxIcon.None)
     {
+        defaultIndex = buttons.Length == 0 ? 0 : Math.Clamp(defaultIndex, 0, buttons.Length - 1);
         _palette = palette;
         Text = title;
         BackColor = palette.Canvas;
@@ -161,10 +163,14 @@ internal sealed class PromptDialog : Form
             BackColor = palette.Canvas,
             WrapContents = false
         };
+        // EL BOTÓN PREDETERMINADO es el que indica quien llama (defaultIndex), no siempre el primero:
+        // con «Sí / No» y Intro, en una confirmación de borrado, Intro tiene que dar «No».
+        Button? predeterminado = null;
         for (var i = buttons.Length - 1; i >= 0; i--)
         {
             var index = i;
-            var button = Ui.DialogButton(buttons[i], palette, i == 0);
+            var button = Ui.DialogButton(buttons[i], palette, i == defaultIndex);
+            if (i == defaultIndex) predeterminado = button;
             button.Click += (_, _) =>
             {
                 SelectedIndex = index;
@@ -174,11 +180,37 @@ internal sealed class PromptDialog : Form
             buttonRow.Controls.Add(button);
         }
 
+        // Icono del tipo de aviso (advertencia, error, pregunta, información), dibujado con el icono del sistema.
+        Control headingControl = heading;
+        var sysIcon = SystemIconFor(icon);
+        if (sysIcon is not null)
+        {
+            var header = new TableLayoutPanel
+            {
+                AutoSize = true,
+                ColumnCount = 2,
+                BackColor = palette.Canvas,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.Controls.Add(new PictureBox
+            {
+                Image = sysIcon.ToBitmap(),
+                SizeMode = PictureBoxSizeMode.AutoSize,
+                BackColor = palette.Canvas,
+                Margin = new Padding(0, 2, 12, 0)
+            }, 0, 0);
+            header.Controls.Add(heading, 1, 0);
+            headingControl = header;
+        }
+
         Control checkControl = _checkBox is null
             ? new Panel { Height = 0, BackColor = Color.Transparent }
             : _checkBox;
 
-        layout.Controls.Add(heading, 0, 0);
+        layout.Controls.Add(headingControl, 0, 0);
         layout.Controls.Add(body, 0, 1);
         layout.Controls.Add(detailBox, 0, 2);
         layout.Controls.Add(checkControl, 0, 3);
@@ -197,7 +229,8 @@ internal sealed class PromptDialog : Form
             catch { }
             ActiveControl = null;
         };
-        AcceptButton = buttonRow.Controls.Count > 0 ? buttonRow.Controls[buttonRow.Controls.Count - 1] as Button : null;
+        // Intro pulsa el botón PREDETERMINADO; Esc, el último (la opción que no hace nada: «No» o «Cancelar»).
+        AcceptButton = predeterminado;
         CancelButton = buttonRow.Controls.Count > 0 ? buttonRow.Controls[0] as Button : null;
     }
 
@@ -248,6 +281,25 @@ internal sealed class PromptDialog : Form
 
     public static int Ask(IWin32Window owner, Palette palette, string title, string message, string? detail, string[] buttons)
         => Ask(owner, palette, title, message, detail, buttons, null, out _);
+
+    /// <summary>Pregunta con botón predeterminado (Intro) e icono de aviso.</summary>
+    public static int Ask(IWin32Window owner, Palette palette, string title, string message, string? detail, string[] buttons,
+        int defaultIndex, MessageBoxIcon icon)
+    {
+        using var dialog = new PromptDialog(palette, title, message, detail, buttons, null, defaultIndex, icon);
+        var result = dialog.ShowDialog(owner);
+        return result == DialogResult.OK ? dialog.SelectedIndex : Math.Max(0, buttons.Length - 1);
+    }
+
+    /// <summary>Icono del sistema para cada tipo de aviso; null si no lleva icono.</summary>
+    internal static Icon? SystemIconFor(MessageBoxIcon icon) => icon switch
+    {
+        MessageBoxIcon.Warning => SystemIcons.Warning,
+        MessageBoxIcon.Error => SystemIcons.Error,
+        MessageBoxIcon.Question => SystemIcons.Question,
+        MessageBoxIcon.Information => SystemIcons.Information,
+        _ => null
+    };
 
     public static int Ask(IWin32Window owner, Palette palette, string title, string message, string? detail, string[] buttons,
         string? checkboxText, out bool checkedState)
@@ -1702,7 +1754,7 @@ internal sealed class HistoryDialog : Form
         {
             if (_entries.Count == 0) return;
             if (XoMessage.Show(this, $"¿Borrar las {_entries.Count} entradas del historial?\n\nNo se toca ningún archivo: solo el registro.",
-                    "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                    "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             _entries.Clear();
             Modified = true;
             FillList();
@@ -1952,7 +2004,7 @@ internal sealed class HistoryDialog : Form
         }
 
         if (XoMessage.Show(this, $"¿Borrar {selected.Count} entrada(s) del historial?\n\nNo se toca ningún archivo: solo el registro.",
-                "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                "XoPy", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
         foreach (var entry in selected) _entries.Remove(entry);
         Modified = true;
@@ -2282,6 +2334,9 @@ internal static class XoMessage
         DialogResult[] results;
         switch (buttons)
         {
+            case MessageBoxButtons.AbortRetryIgnore:
+                labels = new[] { "Abortar", "Reintentar", "Omitir" };
+                results = new[] { DialogResult.Abort, DialogResult.Retry, DialogResult.Ignore }; break;
             case MessageBoxButtons.YesNo:
                 labels = new[] { "Sí", "No" }; results = new[] { DialogResult.Yes, DialogResult.No }; break;
             case MessageBoxButtons.YesNoCancel:
@@ -2293,15 +2348,31 @@ internal static class XoMessage
             default:
                 labels = new[] { "Aceptar" }; results = new[] { DialogResult.OK }; break;
         }
-        var index = PromptDialog.Ask(owner!, Palette.For(DarkNow()), caption, text, null, labels);
+        var defaultIndex = defaultButton switch
+        {
+            MessageBoxDefaultButton.Button2 => 1,
+            MessageBoxDefaultButton.Button3 => 2,
+            _ => 0
+        };
+        var index = PromptDialog.Ask(owner!, Palette.For(DarkNow()), caption, text, null, labels,
+            Math.Min(defaultIndex, labels.Length - 1), icon);
         return index >= 0 && index < results.Length ? results[index] : results[^1];
     }
 
     public static DialogResult Show(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon)
         => Show(null, text, caption, buttons, icon);
 
+    private static bool? _darkCache;
+
+    /// <summary>Tema de la ventana principal. Se llama al arrancar y al cambiar el tema (sin leer settings.json cada vez).</summary>
+    public static void SetDarkTheme(bool dark) => _darkCache = dark;
+
     private static bool DarkNow()
     {
-        try { return new SettingsStore().Load().DarkTheme; } catch { return false; }
+        if (_darkCache is { } cached) return cached;
+        var dark = false;
+        try { dark = new SettingsStore().Load().DarkTheme; } catch { }
+        _darkCache = dark;
+        return dark;
     }
 }
