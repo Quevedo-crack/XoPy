@@ -6076,6 +6076,7 @@ public sealed partial class MainForm
     private void WireEngine(CopyEngine engine)
     {
         engine.ConflictResolver = ResolveConflict;
+        engine.ReplaceSpaceResolver = ResolveReplaceSpace;
         engine.ErrorResolver = ResolveError;
         engine.Finished += (_, _) =>
         {

@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.7** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.0.8** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,18 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.0.8
+
+- **Mover nunca borra un original sin copia confirmada.** Si el vaciado a disco de la copia falla, o si el original
+  cambia mientras se copia, el original se conserva y se indica en la lista.
+- **Borrado seguro sin atajos.** Si la sobrescritura de un archivo falla, XoPy no hace un borrado normal de ese archivo:
+  queda en su sitio y se avisa. Con borrado seguro activado, la Papelera de reciclaje no se usa.
+- **Reemplazo sin espacio: permiso antes de borrar.** Si no caben los dos archivos, XoPy pide permiso antes de quitar
+  el antiguo, también cuando eliges «Reemplazar» en el cuadro de conflicto. Sin permiso, o si el antiguo no se puede
+  quitar, no se borra nada y el antiguo queda intacto.
+- **Comprobación de Tareas programadas.** Si `schtasks` no responde a tiempo, la acción se da por fallida (y el proceso
+  se cierra) en vez de tomar un resultado incierto.
 
 ## Novedades de la versión 3.0.7
 
