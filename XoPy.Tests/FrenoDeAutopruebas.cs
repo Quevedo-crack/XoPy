@@ -4,16 +4,16 @@ using Xunit;
 namespace XoPy.Tests;
 
 /// <summary>
-/// Regresión: al quitar el límite de velocidad de la interfaz, el freno de las autopruebas dependía de
-/// EnAutopruebas, que NO cubre SelfTestFixes, SelfTestCancel ni SelfTestRepeat. Esas pruebas perdían el freno
-/// y fallaban al medir el tiempo restante. Toda autoprueba debe activar el freno; un uso normal, no.
+/// Guarda: el freno de velocidad de las autopruebas (MainForm.Queue) se activa con EnAutopruebas. Si una bandera
+/// de autoprueba deja de estar en esa propiedad, su prueba pierde el freno y falla al medir el tiempo restante.
+/// Cada bandera debe activar EnAutopruebas; una petición normal, no.
 /// </summary>
 public class FrenoDeAutopruebas
 {
     [Fact]
-    public void UsoNormal_NoActivaElFreno()
+    public void UsoNormal_NoEsAutoprueba()
     {
-        Assert.False(new StartupRequest().NecesitaFrenoDeAutopruebas);
+        Assert.False(new StartupRequest().EnAutopruebas);
     }
 
     [Theory]
@@ -26,12 +26,12 @@ public class FrenoDeAutopruebas
     [InlineData(nameof(StartupRequest.SelfTestFixes))]
     [InlineData(nameof(StartupRequest.SelfTestCancel))]
     [InlineData(nameof(StartupRequest.SelfTestRepeat))]
-    public void CadaAutoprueba_ActivaElFreno(string bandera)
+    public void CadaAutoprueba_EsAutoprueba(string bandera)
     {
         var request = new StartupRequest();
         var prop = typeof(StartupRequest).GetProperty(bandera);
         Assert.NotNull(prop);
         prop!.SetValue(request, true);
-        Assert.True(request.NecesitaFrenoDeAutopruebas, $"{bandera} debe activar el freno");
+        Assert.True(request.EnAutopruebas, $"{bandera} debe contarse como autoprueba (freno de velocidad)");
     }
 }
