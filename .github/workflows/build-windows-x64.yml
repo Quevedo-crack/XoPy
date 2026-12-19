@@ -41,13 +41,6 @@ jobs:
       - name: Comprobar el instalador (tareas, funciones y referencias)
         run: python herramientas/comprobar-instalador.py
 
-      # Permisos reales (ACL): la comprobación de la carpeta de instalación se prueba con carpetas de prueba.
-      - name: Probar la comprobación de permisos de la carpeta de instalación
-        shell: pwsh
-        run: |
-          & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1')
-          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de permisos de la carpeta (codigo $LASTEXITCODE)" }
-
       - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
         shell: pwsh
         run: |
@@ -59,6 +52,13 @@ jobs:
               Select-Object -First 60 | ForEach-Object { Write-Host ('::error::' + $_.Line.Trim()) }
             throw "Fallan las pruebas unitarias (codigo $pruebasExit)"
           }
+
+      # Permisos reales (ACL): la comprobación de la carpeta de instalación se prueba con carpetas de prueba.
+      - name: Probar la comprobación de permisos de la carpeta de instalación
+        shell: pwsh
+        run: |
+          & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de permisos de la carpeta (codigo $LASTEXITCODE)" }
 
       - name: Publicar aplicación autocontenida
         shell: pwsh

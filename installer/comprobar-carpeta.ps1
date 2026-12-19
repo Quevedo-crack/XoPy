@@ -128,6 +128,9 @@ try {
             $mascara = if ($_.PSIsContainer) { $mascaraCarpeta } else { $mascaraArchivo }
             Revisar-Objeto $_.FullName $mascara 'Elemento existente' $false
         }
+    } elseif (Test-Path -LiteralPath $destino) {
+        # Existe, pero NO es una carpeta (p. ej. un archivo con ese nombre): no se puede instalar aquí.
+        $motivos.Add("La ruta existe y no es una carpeta: $destino")
     } else {
         # Si no existe: el instalador la crea con un ACL restringido. La comprobación de la carpeta superior
         # ya se ha hecho arriba; el instalador volverá a comprobar la carpeta creada.

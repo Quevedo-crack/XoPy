@@ -24,12 +24,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+trap { Write-Host "::error::Excepción en la prueba de casillas (línea $($_.InvocationInfo.ScriptLineNumber)): $($_.Exception.Message)"; exit 1 }
 $fallos = New-Object System.Collections.Generic.List[string]
 $ajustes = Join-Path $env:LOCALAPPDATA 'XoPy\settings.json'
 $desinstalador = Join-Path $Carpeta 'unins000.exe'
 
 function Comprobar([bool]$condicion, [string]$mensaje) {
-    if ($condicion) { Write-Host "  ok   $mensaje" } else { Write-Host "  FALLO $mensaje"; $fallos.Add($mensaje) }
+    if ($condicion) { Write-Host "  ok   $mensaje" } else { Write-Host "  FALLO $mensaje"; Write-Host "::error::Casillas: $mensaje"; $fallos.Add($mensaje) }
 }
 
 function Instalar([string]$tareas) {

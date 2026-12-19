@@ -9,6 +9,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Cualquier excepción no controlada se anota (visible en GitHub sin descargar el log del paso).
+trap { Write-Host "::error::Excepción en la prueba de permisos (línea $($_.InvocationInfo.ScriptLineNumber)): $($_.Exception.Message)"; exit 1 }
 $raiz = 'C:\XoPyPruebaPermisos'
 $fallos = New-Object System.Collections.Generic.List[string]
 $pasadas = 0
@@ -39,6 +41,7 @@ function Comprobar([string]$nombre, [string]$ruta, [int]$esperado) {
     } else {
         $fallos.Add("$nombre: se esperaba $esperado y salió $codigo. Salida: $($salida -join ' | ')")
         Write-Host "  FALLO $nombre (salida $codigo, se esperaba $esperado)"
+        Write-Host "::error::Permisos - $nombre: se esperaba $esperado y salió $codigo. $($salida -join ' | ')"
     }
 }
 
@@ -121,7 +124,7 @@ Remove-Item -Recurse -Force $raiz -ErrorAction SilentlyContinue
 
 Write-Host "`n$pasadas comprobaciones superadas, $($fallos.Count) fallidas."
 if ($fallos.Count -gt 0) {
-    $fallos | ForEach-Object { Write-Host "FALLO: $_" }
+    $fallos | ForEach-Object { Write-Host "FALLO: $_"; Write-Host "::error::$_" }
     exit 1
 }
 exit 0
