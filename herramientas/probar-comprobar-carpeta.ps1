@@ -58,6 +58,12 @@ Carpeta-Segura (Join-Path $raiz 'seguro')
 Carpeta-Segura $a
 Comprobar 'destino y superiores seguros' $a 0
 
+# 1b. Regresión: ACEs de «Paquetes de aplicación» de solo LECTURA (como en C:\Program Files) no impiden instalar.
+$paquetes = Join-Path $raiz 'paquetes'
+Carpeta-Segura $paquetes
+Icacls @($paquetes, '/grant', '*S-1-15-2-1:(OI)(CI)RX', '/grant', '*S-1-15-2-2:(OI)(CI)RX')
+Comprobar 'paquetes de aplicación de solo lectura en la superior' (Join-Path $paquetes 'app') 0
+
 # 2. Destino seguro dentro de una carpeta superior que los usuarios pueden modificar: NO segura.
 Carpeta-Debil (Join-Path $raiz 'debil')
 $b = Join-Path $raiz 'debil\app'

@@ -97,13 +97,16 @@ function Revisar-Objeto([string]$objeto, [int]$mascara, [string]$etiqueta, [bool
         if ($ignorarSoloHerencia -and (([int]$ace.PropagationFlags) -band 0x8)) { continue }
         $sid = Resolver-Sid $ace.IdentityReference
         if (Es-Confiable $sid) { continue }
+        # Un principal solo importa si tiene derechos PELIGROSOS. Que no se pueda traducir a SID (p. ej. «ALL
+        # APPLICATION PACKAGES», que solo lee y ejecuta) no es motivo por sí mismo: se decide por sus derechos.
         $derechos = [int]$ace.FileSystemRights
+        $peligrosos = $derechos -band $mascara
+        if ($peligrosos -eq 0) { continue }
+        $nombre = "$($ace.IdentityReference)"
         if ($null -eq $sid) {
-            $motivos.Add("${etiqueta}: no se pudo identificar a '$($ace.IdentityReference)' en $objeto (se considera no segura)")
-            continue
-        }
-        if (($derechos -band $mascara) -ne 0) {
-            $motivos.Add("${etiqueta}: '$($ace.IdentityReference)' ($sid) puede escribir, eliminar o cambiar permisos en $objeto (derechos 0x$('{0:X}' -f ($derechos -band $mascara)))")
+            $motivos.Add("${etiqueta}: '$nombre' (no identificado) puede escribir, eliminar o cambiar permisos en $objeto (derechos 0x$('{0:X}' -f $peligrosos))")
+        } else {
+            $motivos.Add("${etiqueta}: '$nombre' ($sid) puede escribir, eliminar o cambiar permisos en $objeto (derechos 0x$('{0:X}' -f $peligrosos))")
         }
     }
 }
