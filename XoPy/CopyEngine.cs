@@ -136,7 +136,7 @@ public static class FileLog
     /// </summary>
     public static void Failure(string operation, string source, string target, Exception ex)
     {
-        var code = Win32CodeOf(ex);
+        var code = CopyEngine.Win32CodeOf(ex);
         var attributes = "—";
         try { if (File.Exists(target)) attributes = File.GetAttributes(target).ToString(); } catch { }
         var size = "—";
