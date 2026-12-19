@@ -122,7 +122,13 @@ try {
     foreach ($carpeta in $cadena) {
         if ($carpeta -eq $destino) { continue }
         if (-not (Test-Path -LiteralPath $carpeta -PathType Container)) { continue }
-        Revisar-Objeto $carpeta $mascaraAncestro 'Carpeta superior' $true
+        $mascara = $mascaraAncestro
+        # La RAÍZ del volumen (C:\) no se puede borrar ni renombrar: su derecho DELETE no permite manipular nada
+        # debajo. Por eso no cuenta (Windows lo concede a Usuarios autenticados en algunos equipos). Lo demás sí.
+        if ([System.IO.Path]::GetPathRoot($carpeta).TrimEnd('\') -ieq $carpeta.TrimEnd('\')) {
+            $mascara = $mascaraAncestro -band (-bnot $DELETE)
+        }
+        Revisar-Objeto $carpeta $mascara 'Carpeta superior' $true
     }
 
     if ($existeDestino) {
