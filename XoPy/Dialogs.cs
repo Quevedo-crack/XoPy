@@ -298,6 +298,7 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _startWithWindows;
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
+    private readonly CheckBox _parallelAuto;
     private readonly CheckBox _showMenuBar;
     private readonly CheckBox _showJobs;
     private readonly NumericUpDown _parallel;
@@ -424,11 +425,14 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThread = Check("Copiar varios archivos a la vez (en cualquier disco; el número es el de Preferencias)", settings.MultiThreadCopy);
+        _multiThread = Check("Copiar varios archivos a la vez (se puede encender en cualquier disco y en cualquier momento)", settings.MultiThreadCopy);
+        _parallelAuto = Check("Automático: XoPy decide cuántos según los discos (si no, el número de abajo)", settings.ParallelismAuto);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
             settings.ShowJobs);
         _parallel = Numeric(settings.Parallelism, 1, 16, 1);
+        _parallel.Enabled = !settings.ParallelismAuto;
+        _parallelAuto.CheckedChanged += (_, _) => _parallel.Enabled = !_parallelAuto.Checked;
         _buffer = Numeric(settings.BufferKiB, 64, 8192, 64);
         _speed = Numeric(settings.SpeedLimitMiB, 0, 100000, 10);
         _preserveTimestamps = Check("Conservar las fechas de modificación", settings.PreserveTimestamps);
@@ -1016,6 +1020,7 @@ internal sealed class OptionsDialog : Form
             ("", Intro("Cómo copia XoPy: cuántos archivos a la vez, qué motor usa y qué hace con las fechas, " +
                        "la papelera y los archivos en uso. Lo de fábrica va bien para casi todo."), 0),
             ("", _multiThread, 32),
+            ("", _parallelAuto, 32),
             ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
             ("Búfer por archivo (KiB)", _buffer, 44),
             ("Límite de velocidad (MiB/s, 0 = sin límite)", _speed, 44),
@@ -1328,6 +1333,7 @@ internal sealed class OptionsDialog : Form
         else Result.PortableStartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
+        Result.ParallelismAuto = _parallelAuto.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
         Result.ShowJobs = _showJobs.Checked;
         Result.Parallelism = (int)_parallel.Value;
@@ -1395,6 +1401,7 @@ internal sealed class OptionsDialog : Form
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
         target.MultiThreadCopy = Result.MultiThreadCopy;
+        target.ParallelismAuto = Result.ParallelismAuto;
         target.ShowMenuBar = Result.ShowMenuBar;
         target.ShowJobs = Result.ShowJobs;
         target.CollapseJobs = !Result.ShowJobs;
@@ -1447,6 +1454,7 @@ internal sealed class OptionsDialog : Form
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
         MultiThreadCopy = source.MultiThreadCopy,
+        ParallelismAuto = source.ParallelismAuto,
         ShowMenuBar = source.ShowMenuBar,
         ShowJobs = source.ShowJobs,
         BufferKiB = source.BufferKiB,
