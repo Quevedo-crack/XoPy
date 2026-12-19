@@ -4860,13 +4860,14 @@ public sealed partial class MainForm
             VerifyAfterCopy = _settings.VerifyAfterCopy,
             ComputeHashes = _settings.WriteChecksumFile,
             RetryCount = _settings.RetryCount,
-            Parallelism = _settings.MultiThreadCopy ? _settings.Parallelism : 1,
+            Parallelism = Math.Max(1, _settings.Parallelism),
+            MultiThreadOn = _settings.MultiThreadCopy,
             // LA VELOCIDAD LA AJUSTA EL MOTOR. Con «varios archivos a la vez» encendido,
             // el motor mira los discos y BAJA sus hilos solo cuando hay un disco mecánico
             // (uno si origen y destino están en ese mismo disco, para que el cabezal no se
             // pase buscando; dos si son discos distintos). En SSD no toca nada: copia con
             // lo que hayas pedido, sin tope.
-            AutoParallelism = _settings.MultiThreadCopy,
+            AutoParallelism = _settings.ParallelismAuto,
             BufferSize = _settings.BufferKiB * 1024,
             SpeedLimitBytesPerSecond = _settings.SpeedLimitMiB * 1024L * 1024L,
             PreserveTimestamps = _settings.PreserveTimestamps,
@@ -5038,15 +5039,16 @@ public sealed partial class MainForm
         if (AnyEngineRunning)
         {
             var engines = _engines.Values.Where(engine => engine.IsRunning).ToList();
-            var limite = engines.Count == 0 ? 1 : engines.Max(engine => engine.Parallelism);
+            // Lo que se usará al encender: el objetivo de la copia (automático o el de Preferencias).
+            // El botón NUNCA se deshabilita: encenderlo en caliente tiene que funcionar siempre.
+            var limite = engines.Count == 0 ? 1 : engines.Max(engine => engine.TargetParallelism);
             if (limite <= 1)
-                return (false, false, "NO", "Copia de uno en uno: el destino no admite varios archivos a la vez.");
-            // En pausa no hay archivos en marcha: el rayo sigue encendido con el límite de la copia.
+                return (true, false, "NO", "Copia de uno en uno: XoPy (o el número de Preferencias) pide un solo archivo a la vez.");
             if (engines.All(engine => engine.IsPaused))
                 return (true, true, limite.ToString(), string.Empty);
             var enMarcha = FilesCopyingNow();
             if (enMarcha <= 1)
-                return (false, false, "NO", "Ahora mismo se copia un solo archivo: el multihilo no se usa.");
+                return (true, false, "NO", "Ahora mismo se copia un solo archivo: el multihilo no se usa todavía.");
             return (true, true, enMarcha.ToString(), string.Empty);
         }
         var configurado = Math.Max(1, _settings.Parallelism);
@@ -5065,6 +5067,11 @@ public sealed partial class MainForm
         // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
         // como un borrón. Pedido expreso del usuario.
         if (!_settings.MultiThreadCopy) return "NO";
+        if (AnyEngineRunning && _settings.ParallelismAuto)
+        {
+            var decidido = _engines.Values.Where(engine => engine.IsRunning).Select(engine => engine.TargetParallelism).DefaultIfEmpty(1).Max();
+            if (decidido >= 1) return decidido.ToString();
+        }
         // El número es el CONFIGURADO (Preferencias). Antes mostraba los archivos en curso: con el
         // multihilo activado y un solo archivo copiándose ponía «1», y se leía como «desactivado».
         // Lo que pasa ahora mismo va en el texto emergente (MultiThreadTooltip).
@@ -5109,8 +5116,12 @@ public sealed partial class MainForm
         _settings.MultiThreadCopy = !_settings.MultiThreadCopy;
         SaveSettingsFile();
         UpdateMultiThreadButton();
-        var threads = _settings.MultiThreadCopy ? Math.Clamp(_settings.Parallelism, 1, 16) : 1;
-        try { ViewEngine.SetParallelism(threads); }
+        // Encender en caliente: el número que decidió XoPy (automático) o el de Preferencias.
+        var engine = ViewEngine;
+        var threads = _settings.MultiThreadCopy
+            ? (engine.IsRunning ? engine.TargetParallelism : Math.Clamp(_settings.Parallelism, 1, 16))
+            : 1;
+        try { engine.SetParallelism(Math.Max(1, threads)); }
         catch { }
         SetStatus(_settings.MultiThreadCopy
             ? $"A partir de ahora se copian varios archivos a la vez (hasta {threads}, el número de Preferencias)."

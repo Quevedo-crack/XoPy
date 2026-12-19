@@ -348,6 +348,13 @@ public sealed class AppSettings
     /// la barra o desde Opciones.
     /// </summary>
     public bool MultiThreadCopy { get; set; } = true;
+
+    /// <summary>
+    /// «Archivos a la vez» AUTOMÁTICO: XoPy decide el número mirando los discos (uno dentro de un disco
+    /// mecánico, dos entre discos distintos con alguno mecánico, sin tope en SSD). Apagado, el número
+    /// es el de «Parallelism». Vale para cualquier tipo de disco; el disco solo cambia lo que decide.
+    /// </summary>
+    public bool ParallelismAuto { get; set; } = true;
     public int BufferKiB { get; set; } = 4096;
     public int SpeedLimitMiB { get; set; }
     public bool PreserveTimestamps { get; set; } = true;

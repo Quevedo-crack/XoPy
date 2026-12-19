@@ -1054,6 +1054,11 @@ public sealed partial class MainForm : Form
                 if (strip is null) continue;
                 foreach (ToolStripItem item in strip.Items)
                 {
+                    // Los botones de la transferencia (Pausar, Saltar, Detener) se ocultan cuando no hay copia:
+                    // cuentan igual, si no la ventana nace sin sitio para ellos y acaban en el desplegable «»
+                    // (lo que hacía desaparecer Reanudar y Detener al reducir la ventana).
+                    if (!item.Available && !ReferenceEquals(item, _pauseButton) && !ReferenceEquals(item, _skipButton)
+                        && !ReferenceEquals(item, _stopButton)) continue;
                     var width = item.Width;
                     if (width <= 0) width = item.GetPreferredSize(Size.Empty).Width;
                     needed += width + item.Margin.Horizontal;

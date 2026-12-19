@@ -29,6 +29,9 @@ public sealed class EngineOptions
     public CopyEngineKind Engine { get; set; } = CopyEngineKind.Native;
     public int RetryCount { get; set; } = 3;
     public int Parallelism { get; set; } = 2;
+
+    /// <summary>Multihilo encendido al empezar. Apagado, la copia va de uno en uno, pero se puede encender en caliente.</summary>
+    public bool MultiThreadOn { get; set; } = true;
     /// <summary>
     /// El NÚMERO de archivos a la vez lo decide el motor mirando los discos: uno solo
     /// dentro de un disco mecánico y varios entre discos rápidos o distintos. Es lo que
@@ -175,6 +178,18 @@ public sealed class CopyEngine
     private volatile string _runDestination = string.Empty;
     public string RunDestination => _runDestination;
     private int _parallelism = 1;
+
+    /// <summary>Número pedido en Preferencias (tope). Siempre se conserva aunque la copia empiece apagada.</summary>
+    public int Ceiling { get; private set; } = 1;
+
+    /// <summary>Número que decidió XoPy al empezar (solo con «automático»; si no, es el tope).</summary>
+    public int AutoLimit { get; private set; } = 1;
+
+    /// <summary>Número que se usa al encender el multihilo: el decidido (automático) o el tope.</summary>
+    public int TargetParallelism => AutoOn ? AutoLimit : Ceiling;
+
+    /// <summary>¿El número lo decide XoPy (automático)?</summary>
+    public bool AutoOn { get; private set; }
     // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
     // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
     // puesta y quien la encontraba era el archivo SIGUIENTE, que desaparecía sin que nadie
@@ -658,8 +673,15 @@ public sealed class CopyEngine
         _madeDirectories.Clear();
         options.BufferSize = Math.Clamp(options.BufferSize, 64 * 1024, 8 * 1024 * 1024);
         options.Destinations = DestinationList(options);
-        // EL MULTIHILO LO DECIDE EL USUARIO, EN CUALQUIER DISCO. El tipo de disco solo cambia el valor por
-        // defecto (lo pone Preferencias); aquí se usa tal cual lo pedido, sin topes automáticos.
+        // EL NÚMERO: el tope es el de Preferencias. Con «automático» XoPy lo decide mirando los discos; si no,
+        // es el tope. El multihilo puede empezar apagado (una a una) y encenderse en caliente.
+        var tope = Math.Max(1, options.Parallelism);
+        var decidido = options.AutoParallelism ? AutoThreads(list, options.Destinations, tope) : tope;
+        Ceiling = tope;
+        AutoLimit = decidido;
+        AutoOn = options.AutoParallelism;
+        if (options.AutoParallelism) FileLog.Write($"Archivos a la vez (automático): {decidido} (tope {tope}).");
+        options.Parallelism = options.MultiThreadOn ? decidido : 1;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -1016,6 +1038,30 @@ public sealed class CopyEngine
     public void Cancel()
     {
         try { _cts?.Cancel(); } catch { }
+    }
+
+    /// <summary>
+    /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
+    /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
+    /// </summary>
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
+    {
+        try
+        {
+            var destination = destinations.FirstOrDefault();
+            var destinationSpinning = Storage.IsSpinningDisk(destination);
+            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
+            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
+            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
+            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
+            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
+
+            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
+            var sourceSpinning = Storage.IsSpinningDisk(source);
+            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
+            return requested;
+        }
+        catch { return 2; }
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
