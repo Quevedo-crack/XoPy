@@ -540,7 +540,18 @@ jobs:
             Start-Sleep -Seconds 2
             Remove-Item (Join-Path $env:LOCALAPPDATA 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
-            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart,replacecopier') -Wait -PassThru
+            # El instalador escribe su log de Inno Setup (cada paso de [Run]). Con límite de espera: si se
+            # queda colgado, el log se vuelca como anotaciones antes de fallar (los logs del paso no son legibles).
+            $innoLog = 'C:\inno-install.log'
+            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart,replacecopier', "/LOG=$innoLog") -PassThru
+            $termino = $install.WaitForExit(900000)
+            if (Test-Path $innoLog) {
+              Get-Content $innoLog -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "::notice title=Inno::$_" }
+            }
+            if (-not $termino) {
+              Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
+              throw 'El instalador no terminó en 15 minutos (ver anotaciones Inno)'
+            }
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
             Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
 
