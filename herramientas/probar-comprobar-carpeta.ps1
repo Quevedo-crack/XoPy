@@ -1,4 +1,4 @@
-<#
+﻿<#
   Pruebas automatizadas de installer/comprobar-carpeta.ps1 con ACL REALES en Windows.
   Crea carpetas con permisos conocidos bajo C:\XoPyPruebaPermisos y comprueba el código de salida:
     0 = segura, 1 = no segura, 2 = no se pudo comprobar.

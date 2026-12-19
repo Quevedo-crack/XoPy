@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Prueba REAL del instalador en Windows: instala en silencio con y sin «Iniciar con Windows» y comprueba
   la tarea programada, el ajuste de XoPy y el registro. Después desinstala.

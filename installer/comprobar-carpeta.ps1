@@ -1,4 +1,4 @@
-<#
+﻿<#
   Comprueba que una carpeta de instalación de XoPy NO pueda ser modificada por un usuario sin privilegios.
 
   XoPy se ejecuta con privilegios de administrador desde una tarea programada: si un usuario normal pudiera

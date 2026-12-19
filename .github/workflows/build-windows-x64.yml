@@ -57,7 +57,18 @@ jobs:
       - name: Probar la comprobación de permisos de la carpeta de instalación
         shell: pwsh
         run: |
-          & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1')
+          # Primero la sintaxis de los dos scripts (el que se ejecuta en el instalador incluido). Después la
+          # prueba, con TODA su salida como anotación (los logs completos no se pueden descargar desde aquí).
+          $fallosSintaxis = 0
+          foreach ($ruta in @('installer/comprobar-carpeta.ps1', 'herramientas/probar-comprobar-carpeta.ps1')) {
+            $tokens = $null; $errores = $null
+            $archivo = (Resolve-Path $ruta).Path
+            [System.Management.Automation.Language.Parser]::ParseFile($archivo, [ref]$tokens, [ref]$errores) | Out-Null
+            foreach ($e in $errores) { Write-Host "::error::Sintaxis en ${ruta}: $($e.Message) (línea $($e.Extent.StartLineNumber))"; $fallosSintaxis++ }
+          }
+          if ($fallosSintaxis -gt 0) { throw "Errores de sintaxis en los scripts de permisos" }
+          $salida = & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1') 2>&1
+          $salida | ForEach-Object { Write-Host "::notice::$_" }
           if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de permisos de la carpeta (codigo $LASTEXITCODE)" }
 
       - name: Publicar aplicación autocontenida
