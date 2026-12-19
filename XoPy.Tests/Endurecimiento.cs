@@ -51,10 +51,10 @@ public class Endurecimiento
     }
 
     [Fact]
-    public void Tuberia_PeticionDemasiadoLargaSeRechaza()
+    public async Task Tuberia_PeticionDemasiadoLargaSeRechaza()
     {
         using var reader = new StringReader(new string('x', 200) + "\n");
-        Assert.ThrowsAsync<InvalidDataException>(() => IpcServer.LeerLineaAcotada(reader, 100));
+        await Assert.ThrowsAsync<InvalidDataException>(() => IpcServer.LeerLineaAcotada(reader, 100));
     }
 
     [Fact]
