@@ -275,14 +275,6 @@ public sealed partial class MainForm
         Ui.StyleNumeric(_optRetries, _palette);
         AddRow(grid, "Reintentos por archivo:", _optRetries, 32, null);
 
-        _optSpeedLimit = new NumericUpDown
-        {
-            Minimum = 0, Maximum = 100000, Increment = 50, Value = Math.Clamp(_settings.SpeedLimitMiB, 0, 100000),
-            Width = 110, Font = new Font("Segoe UI", 9f)
-        };
-        Ui.StyleNumeric(_optSpeedLimit, _palette);
-        AddRow(grid, "Límite de velocidad (MB/s):", _optSpeedLimit, 32, "0 significa sin límite.");
-
         var toggles = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -390,7 +382,6 @@ public sealed partial class MainForm
         _optParallel.ValueChanged += (_, _) => SaveQuickOptions();
         _optBuffer.ValueChanged += (_, _) => SaveQuickOptions();
         _optRetries.ValueChanged += (_, _) => SaveQuickOptions();
-        _optSpeedLimit.ValueChanged += (_, _) => SaveQuickOptions();
         _optVerifyAfterCopy.CheckedChanged += (_, _) => SaveQuickOptions();
         _optPreserveTimestamps.CheckedChanged += (_, _) => SaveQuickOptions();
         _optRecycleBin.CheckedChanged += (_, _) => SaveQuickOptions();
@@ -501,7 +492,6 @@ public sealed partial class MainForm
             _optParallel.Value = Math.Clamp(_settings.Parallelism, 1, 16);
             _optBuffer.Value = Math.Clamp(_settings.BufferKiB, 64, 8192);
             _optRetries.Value = Math.Clamp(_settings.RetryCount, 0, 20);
-            _optSpeedLimit.Value = Math.Clamp(_settings.SpeedLimitMiB, 0, 100000);
             _optVerifyAfterCopy.Checked = _settings.VerifyAfterCopy;
             _optPreserveTimestamps.Checked = _settings.PreserveTimestamps;
             _optRecycleBin.Checked = _settings.UseRecycleBin;
@@ -523,7 +513,6 @@ public sealed partial class MainForm
         _settings.Parallelism = (int)_optParallel.Value;
         _settings.BufferKiB = (int)_optBuffer.Value;
         _settings.RetryCount = (int)_optRetries.Value;
-        _settings.SpeedLimitMiB = (int)_optSpeedLimit.Value;
         _settings.VerifyAfterCopy = _optVerifyAfterCopy.Checked;
         _settings.PreserveTimestamps = _optPreserveTimestamps.Checked;
         _settings.UseRecycleBin = _optRecycleBin.Checked;

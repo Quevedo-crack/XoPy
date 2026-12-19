@@ -355,7 +355,6 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _showJobs;
     private readonly NumericUpDown _parallel;
     private readonly NumericUpDown _buffer;
-    private readonly NumericUpDown _speed;
     private readonly CheckBox _preserveTimestamps;
     private readonly CheckBox _recycleBin;
     private readonly ChoiceButton _verifyAlgorithm;
@@ -486,7 +485,6 @@ internal sealed class OptionsDialog : Form
         _parallel.Enabled = !settings.ParallelismAuto;
         _parallelAuto.CheckedChanged += (_, _) => _parallel.Enabled = !_parallelAuto.Checked;
         _buffer = Numeric(settings.BufferKiB, 64, 8192, 64);
-        _speed = Numeric(settings.SpeedLimitMiB, 0, 100000, 10);
         _preserveTimestamps = Check("Conservar las fechas de modificación", settings.PreserveTimestamps);
         _recycleBin = Check("Enviar a la Papelera de reciclaje al eliminar", settings.UseRecycleBin);
         _copyLocked = Check("Saltar permisos (archivos bloqueados o sin acceso)", settings.CopyLockedFiles);
@@ -1075,7 +1073,6 @@ internal sealed class OptionsDialog : Form
             ("", _parallelAuto, 32),
             ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
             ("Búfer por archivo (KiB)", _buffer, 44),
-            ("Límite de velocidad (MiB/s, 0 = sin límite)", _speed, 44),
             ("", _preserveTimestamps, 36),
             ("", _recycleBin, 36),
             ("", _copyLocked, 32),
@@ -1390,7 +1387,6 @@ internal sealed class OptionsDialog : Form
         Result.ShowJobs = _showJobs.Checked;
         Result.Parallelism = (int)_parallel.Value;
         Result.BufferKiB = (int)_buffer.Value;
-        Result.SpeedLimitMiB = (int)_speed.Value;
         Result.PreserveTimestamps = _preserveTimestamps.Checked;
         Result.UseRecycleBin = _recycleBin.Checked;
         Result.CopyLockedFiles = _copyLocked.Checked;
@@ -1458,7 +1454,6 @@ internal sealed class OptionsDialog : Form
         target.ShowJobs = Result.ShowJobs;
         target.CollapseJobs = !Result.ShowJobs;
         target.BufferKiB = Result.BufferKiB;
-        target.SpeedLimitMiB = Result.SpeedLimitMiB;
         target.PreserveTimestamps = Result.PreserveTimestamps;
         target.UseRecycleBin = Result.UseRecycleBin;
         target.CopyLockedFiles = Result.CopyLockedFiles;
@@ -1510,7 +1505,6 @@ internal sealed class OptionsDialog : Form
         ShowMenuBar = source.ShowMenuBar,
         ShowJobs = source.ShowJobs,
         BufferKiB = source.BufferKiB,
-        SpeedLimitMiB = source.SpeedLimitMiB,
         PreserveTimestamps = source.PreserveTimestamps,
         UseRecycleBin = source.UseRecycleBin,
         CopyLockedFiles = source.CopyLockedFiles,

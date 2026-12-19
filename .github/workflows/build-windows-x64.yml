@@ -36,6 +36,18 @@ jobs:
       - name: Verificar metadatos de versión del código fuente
         run: python .github/scripts/verify-build-metadata.py
 
+      # Estática (sin Windows): cada casilla del instalador existe y todas las referencias cuadran.
+      # Antes, la casilla de arranque se leía con un nombre que no existía y nunca llegaba a aplicarse.
+      - name: Comprobar el instalador (tareas, funciones y referencias)
+        run: python herramientas/comprobar-instalador.py
+
+      # Permisos reales (ACL): la comprobación de la carpeta de instalación se prueba con carpetas de prueba.
+      - name: Probar la comprobación de permisos de la carpeta de instalación
+        shell: pwsh
+        run: |
+          & (Join-Path $PWD 'herramientas/probar-comprobar-carpeta.ps1')
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de permisos de la carpeta (codigo $LASTEXITCODE)" }
+
       - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
         shell: pwsh
         run: |
@@ -517,7 +529,7 @@ jobs:
             Start-Sleep -Seconds 2
             Remove-Item (Join-Path $env:LOCALAPPDATA 'XoPy') -Recurse -Force -ErrorAction SilentlyContinue
             $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
-            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart') -Wait -PassThru
+            $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=autostart,replacecopier') -Wait -PassThru
             "instalador_exit=$($install.ExitCode)" | Add-Content $log
             Write-Host "::notice title=Instalador fase::instalado exit=$($install.ExitCode)"
 
@@ -732,6 +744,15 @@ jobs:
           path: BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
+
+      # Prueba real del instalador con «Iniciar con Windows» marcado y desmarcado: comprueba la tarea
+      # XoPyInicio (disparador al iniciar sesión o fecha lejana), settings.json y la desinstalación.
+      - name: Probar las casillas de arranque y copiador del instalador
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
+          & (Join-Path $PWD 'herramientas/probar-instalador.ps1') -Instalador $setup
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de casillas del instalador (codigo $LASTEXITCODE)" }
 
       - name: Subir log de build si falla
         if: failure()

@@ -55,7 +55,7 @@ internal static class Ipc
             var arg = (raw ?? string.Empty).Trim();
             if (arg.StartsWith("--self-test", StringComparison.OrdinalIgnoreCase)) return true;
             if (arg.StartsWith("--screenshot", StringComparison.OrdinalIgnoreCase)) return true;
-            if (arg.Equals("--install-hooks", StringComparison.OrdinalIgnoreCase)) return true;
+            if (arg.Equals(InstallHooks.Comando, StringComparison.OrdinalIgnoreCase)) return true;
             if (arg.Equals("--delete", StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
