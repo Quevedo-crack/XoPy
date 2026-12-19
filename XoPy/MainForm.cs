@@ -937,7 +937,7 @@ public sealed partial class MainForm : Form
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
         // relleno recortado a la mitad y se mide con la letra de verdad.
         _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
-        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO"), 36);
+        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO", "AUTO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.

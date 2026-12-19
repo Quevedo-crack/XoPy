@@ -1194,11 +1194,14 @@ public sealed partial class MainForm
 
             // ══════════ LOTE 2.7.2 nº 7: el rayo no dice «multihilo» ══════════════════
             var antesRayo = _settings.MultiThreadCopy;
+            var autoAntesRayo = _settings.MultiThreadAuto;
+            _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
             _settings.MultiThreadCopy = true;
             var rayoSi = MultiThreadLabel();
             _settings.MultiThreadCopy = false;
             var rayoNo = MultiThreadLabel();
             _settings.MultiThreadCopy = antesRayo;
+            _settings.MultiThreadAuto = autoAntesRayo;
             UpdateMultiThreadButton();
             report.Add($"rayo_encendido={rayoSi},rayo_apagado={rayoNo}");
             Check(!rayoSi.Contains("ultihilo", StringComparison.OrdinalIgnoreCase)
@@ -3976,6 +3979,8 @@ public sealed partial class MainForm
         // ══════════ nº 4: EL RAYO DICE LO QUE DICE LA CONFIGURACIÓN ══════════
         var hilosAntes = _settings.Parallelism;
         var multiAntes = _settings.MultiThreadCopy;
+        var autoAntes = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         _settings.MultiThreadCopy = true;
         _settings.Parallelism = 6;
         UpdateMultiThreadButton();
@@ -3984,6 +3989,7 @@ public sealed partial class MainForm
         Check(rayo == "6", $"el botón del rayo dice «{rayo}» y en la configuración hay 6");
         _settings.Parallelism = hilosAntes;
         _settings.MultiThreadCopy = multiAntes;
+        _settings.MultiThreadAuto = autoAntes;
         UpdateMultiThreadButton();
 
         // ══════════ nº 5: LA TARJETA SE ENTERA DE LA PAUSA ══════════
@@ -4790,6 +4796,8 @@ public sealed partial class MainForm
         }
 
         var hiloAntes = _settings.MultiThreadCopy;
+        var autoAntesHilo = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         var frenoAntes = _settings.SpeedLimitMiB;
         _settings.SpeedLimitMiB = 3;             // freno, para que la copia dure lo suficiente
                                                  // y dé tiempo a contar los archivos en marcha
@@ -4830,6 +4838,7 @@ public sealed partial class MainForm
         Check(topeEncendido >= 2, $"con el multihilo ENCENDIDO solo se copió {topeEncendido} archivo a la vez");
 
         _settings.MultiThreadCopy = hiloAntes;
+        _settings.MultiThreadAuto = autoAntesHilo;
         _settings.SpeedLimitMiB = frenoAntes;
         if (listaUno is not null) DeleteLists(new[] { listaUno }, ask: false);
         if (listaVarios is not null) DeleteLists(new[] { listaVarios }, ask: false);
@@ -5238,6 +5247,8 @@ public sealed partial class MainForm
         var ok = true;
         var folder = Path.Combine(Path.GetTempPath(), "xopy-cola-viva");
         var multiAntes = _settings.MultiThreadCopy;
+        var autoAntes = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         var limiteAntes = _settings.SpeedLimitMiB;
         List<string>? extrasAntes = null;
 
@@ -5378,6 +5389,7 @@ public sealed partial class MainForm
         {
             if (extrasAntes is not null) _settings.ExtraDestinations = extrasAntes;
             _settings.MultiThreadCopy = multiAntes;
+            _settings.MultiThreadAuto = autoAntes;
             _settings.SpeedLimitMiB = limiteAntes;
             report.Add("resultado=" + (ok ? "OK" : "FALLO"));
             try { File.WriteAllLines(reportPath, report); } catch { }

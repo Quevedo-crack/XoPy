@@ -75,6 +75,19 @@ public class Endurecimiento
     }
 
     [Fact]
+    public void Multihilo_AutomaticoRecomiendaYManualManda()
+    {
+        // Automático: lo que recomienda XoPy (USB o mecánico = uno; SSD = el tope).
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 1, autoCount: false));
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 4, autoCount: false));
+        Assert.Equal(2, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2, autoCount: true));
+        // Manual «sí»: el número de Preferencias aunque la recomendación diga uno (USB incluido).
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: false, on: true, tope: 4, recomendado: 1, autoCount: true));
+        // Manual «no»: uno aunque la recomendación diga varios.
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: false, on: false, tope: 4, recomendado: 4, autoCount: false));
+    }
+
+    [Fact]
     public void Tuberia_LeeUnaLineaCompleta()
     {
         using var reader = new StringReader("{\"a\":1}\r\nresto");

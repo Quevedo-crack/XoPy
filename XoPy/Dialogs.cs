@@ -350,6 +350,9 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _startWithWindows;
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
+    // Estado del multihilo al abrir Preferencias: si la casilla no se toca, sigue en automático.
+    private bool _multiThreadAutoAlAbrir = true;
+    private bool _multiThreadAlAbrir;
     private readonly CheckBox _parallelAuto;
     private readonly CheckBox _showMenuBar;
     private readonly CheckBox _showJobs;
@@ -476,6 +479,8 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
+        _multiThreadAutoAlAbrir = settings.MultiThreadAuto;
+        _multiThreadAlAbrir = settings.MultiThreadCopy;
         _multiThread = Check("Copiar varios archivos a la vez (se puede encender en cualquier disco y en cualquier momento)", settings.MultiThreadCopy);
         _parallelAuto = Check("Automático: XoPy decide cuántos según los discos (si no, el número de abajo)", settings.ParallelismAuto);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
@@ -1382,6 +1387,8 @@ internal sealed class OptionsDialog : Form
         else Result.PortableStartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
+        // Si se toca la casilla, es una elección manual. Si no, se conserva el modo (automático o no).
+        Result.MultiThreadAuto = _multiThreadAutoAlAbrir && _multiThread.Checked == _multiThreadAlAbrir;
         Result.ParallelismAuto = _parallelAuto.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
         Result.ShowJobs = _showJobs.Checked;
@@ -1449,6 +1456,7 @@ internal sealed class OptionsDialog : Form
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
         target.MultiThreadCopy = Result.MultiThreadCopy;
+        target.MultiThreadAuto = Result.MultiThreadAuto;
         target.ParallelismAuto = Result.ParallelismAuto;
         target.ShowMenuBar = Result.ShowMenuBar;
         target.ShowJobs = Result.ShowJobs;
@@ -1501,6 +1509,7 @@ internal sealed class OptionsDialog : Form
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
         MultiThreadCopy = source.MultiThreadCopy,
+        MultiThreadAuto = source.MultiThreadAuto,
         ParallelismAuto = source.ParallelismAuto,
         ShowMenuBar = source.ShowMenuBar,
         ShowJobs = source.ShowJobs,

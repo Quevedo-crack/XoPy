@@ -350,6 +350,13 @@ public sealed class AppSettings
     public bool MultiThreadCopy { get; set; } = true;
 
     /// <summary>
+    /// Multihilo AUTOMÁTICO (por defecto): XoPy recomienda según los discos y lo aplica. El botón del rayo
+    /// lo cambia en un ciclo: Automático → Sí → No → Automático. «Sí» y «No» mandan sobre la recomendación.
+    /// Con este valor en falso, MultiThreadCopy es la elección manual.
+    /// </summary>
+    public bool MultiThreadAuto { get; set; } = true;
+
+    /// <summary>
     /// «Archivos a la vez» AUTOMÁTICO: XoPy decide el número mirando los discos (uno dentro de un disco
     /// mecánico, dos entre discos distintos con alguno mecánico, sin tope en SSD). Apagado, el número
     /// es el de «Parallelism». Vale para cualquier tipo de disco; el disco solo cambia lo que decide.

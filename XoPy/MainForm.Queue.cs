@@ -4889,6 +4889,7 @@ public sealed partial class MainForm
             RetryCount = _settings.RetryCount,
             Parallelism = Math.Max(1, _settings.Parallelism),
             MultiThreadOn = _settings.MultiThreadCopy,
+            MultiThreadAuto = _settings.MultiThreadAuto,
             // LA VELOCIDAD LA AJUSTA EL MOTOR. Con «varios archivos a la vez» encendido,
             // el motor mira los discos y BAJA sus hilos solo cuando hay un disco mecánico
             // (uno si origen y destino están en ese mismo disco, para que el cabezal no se
@@ -5055,7 +5056,7 @@ public sealed partial class MainForm
         _multiThreadButton.ForeColor = lit ? Color.White : _palette.Muted;
         _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, lit ? Color.White : _palette.Muted, 18);
         _multiThreadButton.Font = lit ? _barFontBold : _barFont;
-        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO");
+        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO", "AUTO");
         if (_multiThreadButton.Width != fittedWidth) _multiThreadButton.Width = fittedWidth;
     }
 
@@ -5068,6 +5069,7 @@ public sealed partial class MainForm
     /// </summary>
     private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool on)
     {
+        if (_settings.MultiThreadAuto) return MultiThreadAutoStateNow();
         if (!on) return (true, false, "NO", string.Empty);
         if (AnyEngineRunning)
         {
@@ -5095,8 +5097,24 @@ public sealed partial class MainForm
     /// La palabra «multihilo» no aparece por ningún lado (el usuario la pidió fuera): el
     /// rayo ya dice de qué va y la cifra dice cuántos.
     /// </summary>
+    /// <summary>
+    /// Modo AUTOMÁTICO del rayo: XoPy recomienda según los discos. Con copia en marcha enseña cuántos
+    /// archivos usa si la recomendación es varios; si no, «AUTO» sin encender.
+    /// </summary>
+    private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadAutoStateNow()
+    {
+        var copiando = _engines.Values.Where(engine => engine.IsRunning).ToList();
+        if (copiando.Count == 0)
+            return (true, false, "AUTO", "Automático: XoPy elige según los discos al empezar la copia. Pulsa para forzar «sí».");
+        var n = copiando.Max(engine => engine.TargetParallelism);
+        if (n > 1)
+            return (true, true, n.ToString(), "Automático: XoPy recomienda varios archivos a la vez aquí.");
+        return (true, false, "AUTO", "Automático: XoPy recomienda de uno en uno aquí (disco mecánico, o USB como destino). Pulsa para forzar «sí».");
+    }
+
     private string MultiThreadLabel()
     {
+        if (_settings.MultiThreadAuto) return MultiThreadAutoStateNow().Text;
         // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
         // como un borrón. Pedido expreso del usuario.
         if (!_settings.MultiThreadCopy) return "NO";
@@ -5122,6 +5140,8 @@ public sealed partial class MainForm
 
     private string MultiThreadTooltip()
     {
+        if (_settings.MultiThreadAuto)
+            return "Automático: XoPy recomienda según los discos y lo aplica.\nPulsa para forzar «sí» (varios a la vez, también en USB); otra vez para «no»; otra vez para volver a automático.";
         if (!_settings.MultiThreadCopy)
             return "Un archivo cada vez. Pulsa para copiar varios a la vez: con discos rápidos o entre dos discos distintos va bastante más rápido.";
         var texto = $"Varios archivos a la vez: {_settings.Parallelism}, los que dice Preferencias.";
@@ -5146,19 +5166,34 @@ public sealed partial class MainForm
     /// </summary>
     private void ToggleMultiThread()
     {
-        _settings.MultiThreadCopy = !_settings.MultiThreadCopy;
+        // CICLO DEL RAYO: Automático (lo que recomienda XoPy) → Sí (varios a la vez, también en USB,
+        // aunque la recomendación diga no) → No (uno cada vez) → Automático. El usuario siempre manda.
+        string aviso;
+        if (_settings.MultiThreadAuto)
+        {
+            _settings.MultiThreadAuto = false;
+            _settings.MultiThreadCopy = true;
+            aviso = $"Multihilo SÍ: varios archivos a la vez (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias).";
+        }
+        else if (_settings.MultiThreadCopy)
+        {
+            _settings.MultiThreadCopy = false;
+            aviso = "Multihilo NO: se copia un archivo cada vez.";
+        }
+        else
+        {
+            _settings.MultiThreadAuto = true;
+            aviso = "Multihilo AUTOMÁTICO: XoPy recomienda según los discos y lo aplica.";
+        }
         SaveSettingsFile();
         UpdateMultiThreadButton();
-        // Encender en caliente: el número que decidió XoPy (automático) o el de Preferencias.
-        var engine = ViewEngine;
-        var threads = _settings.MultiThreadCopy
-            ? (engine.IsRunning ? engine.TargetParallelism : Math.Clamp(_settings.Parallelism, 1, 16))
-            : 1;
-        try { engine.SetParallelism(Math.Max(1, threads)); }
-        catch { }
-        SetStatus(_settings.MultiThreadCopy
-            ? $"A partir de ahora se copian varios archivos a la vez (hasta {threads}, el número de Preferencias)."
-            : "A partir de ahora se copia un archivo cada vez.");
+        // En caliente: las copias en marcha (también las pausadas) cambian de hilos sin pararse.
+        foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
+        {
+            try { engine.ApplyMultiThreadMode(_settings.MultiThreadAuto, _settings.MultiThreadCopy, _settings.ParallelismAuto); }
+            catch { }
+        }
+        SetStatus(aviso);
     }
 
 

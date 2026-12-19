@@ -1281,7 +1281,7 @@ public sealed partial class MainForm
         text.AppendLine("---------------- AJUSTES ----------------");
         Line("Motor", _settings.Engine);
         Line("Verificación", _settings.Verify);
-        Line("Varios archivos a la vez", _settings.MultiThreadCopy);
+        Line("Varios archivos a la vez", _settings.MultiThreadAuto ? "automático" : _settings.MultiThreadCopy ? "sí" : "no");
         Line("Cuántos a la vez", _settings.Parallelism);
         Line("Búfer (KiB)", _settings.BufferKiB);
         Line("Reintentos", _settings.RetryCount);

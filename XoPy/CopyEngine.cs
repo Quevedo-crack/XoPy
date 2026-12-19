@@ -38,6 +38,11 @@ public sealed class EngineOptions
     /// <summary>Multihilo encendido al empezar. Apagado, la copia va de uno en uno, pero se puede encender en caliente.</summary>
     public bool MultiThreadOn { get; set; } = true;
     /// <summary>
+    /// Multihilo AUTOMÁTICO: XoPy recomienda según los discos y lo aplica (MultiThreadOn no se mira).
+    /// Apagado, manda MultiThreadOn: «sí» usa el número de Preferencias en cualquier disco, USB incluido.
+    /// </summary>
+    public bool MultiThreadAuto { get; set; }
+    /// <summary>
     /// El NÚMERO de archivos a la vez lo decide el motor mirando los discos: uno solo
     /// dentro de un disco mecánico y varios entre discos rápidos o distintos. Es lo que
     /// hace que una copia de muchos archivos vaya al máximo que dé el equipo en vez de
@@ -199,6 +204,33 @@ public sealed class CopyEngine
 
     /// <summary>¿El número lo decide XoPy (automático)?</summary>
     public bool AutoOn { get; private set; }
+
+    /// <summary>Lo que recomienda XoPy para esta copia (1 = de uno en uno). Solo informativo en modo manual.</summary>
+    public int RecommendedThreads { get; private set; } = 1;
+
+    /// <summary>
+    /// Número de archivos a la vez según el modo. Automático: la recomendación (uno si no conviene,
+    /// y el tope o el número que decide XoPy si sí). Manual: uno (apagado) o el tope de Preferencias (sí),
+    /// sin que la recomendación lo impida: el usuario manda.
+    /// </summary>
+    internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado, bool autoCount)
+    {
+        if (auto) return recomendado > 1 ? (autoCount ? Math.Min(recomendado, tope) : tope) : 1;
+        return on ? tope : 1;
+    }
+
+    /// <summary>
+    /// Cambia el multihilo EN CALIENTE sin parar la copia: el motor sube o baja sus hilos al número
+    /// que corresponda al nuevo modo.
+    /// </summary>
+    public void ApplyMultiThreadMode(bool auto, bool on, bool autoCount)
+    {
+        var tope = Math.Max(1, Ceiling);
+        var n = ThreadsFor(auto, on, tope, RecommendedThreads, autoCount);
+        AutoOn = true;
+        AutoLimit = n;
+        SetParallelism(n);
+    }
     // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
     // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
     // puesta y quien la encontraba era el archivo SIGUIENTE, que desaparecía sin que nadie
@@ -740,12 +772,16 @@ public sealed class CopyEngine
         // EL NÚMERO: el tope es el de Preferencias. Con «automático» XoPy lo decide mirando los discos; si no,
         // es el tope. El multihilo puede empezar apagado (una a una) y encenderse en caliente.
         var tope = Math.Max(1, options.Parallelism);
-        var decidido = options.AutoParallelism ? AutoThreads(list, options.Destinations, tope) : tope;
+        // La recomendación se calcula siempre (es lo que muestra el botón en automático). Manual: manda el usuario.
+        var recomendado = AutoThreads(list, options.Destinations, tope);
+        var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado, options.AutoParallelism);
         Ceiling = tope;
+        RecommendedThreads = recomendado;
         AutoLimit = decidido;
-        AutoOn = options.AutoParallelism;
-        if (options.AutoParallelism) FileLog.Write($"Archivos a la vez (automático): {decidido} (tope {tope}).");
-        options.Parallelism = options.MultiThreadOn ? decidido : 1;
+        AutoOn = true;
+        if (options.MultiThreadAuto || options.AutoParallelism)
+            FileLog.Write($"Archivos a la vez (automático={options.MultiThreadAuto}): {decidido} (recomendado {recomendado}, tope {tope}).");
+        options.Parallelism = decidido;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
