@@ -89,11 +89,11 @@ function Revisar-Objeto([string]$objeto, [int]$mascara, [string]$etiqueta, [bool
         if (Es-Confiable $sid) { continue }
         $derechos = [int]$ace.FileSystemRights
         if ($null -eq $sid) {
-            $motivos.Add("$etiqueta: no se pudo identificar a '$($ace.IdentityReference)' en $objeto (se considera no segura)")
+            $motivos.Add("${etiqueta}: no se pudo identificar a '$($ace.IdentityReference)' en $objeto (se considera no segura)")
             continue
         }
         if (($derechos -band $mascara) -ne 0) {
-            $motivos.Add("$etiqueta: '$($ace.IdentityReference)' ($sid) puede escribir, eliminar o cambiar permisos en $objeto")
+            $motivos.Add("${etiqueta}: '$($ace.IdentityReference)' ($sid) puede escribir, eliminar o cambiar permisos en $objeto")
         }
     }
 }

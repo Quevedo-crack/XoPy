@@ -39,9 +39,9 @@ function Comprobar([string]$nombre, [string]$ruta, [int]$esperado) {
         $script:pasadas++
         Write-Host "  ok    $nombre (salida $codigo)"
     } else {
-        $fallos.Add("$nombre: se esperaba $esperado y salió $codigo. Salida: $($salida -join ' | ')")
+        $fallos.Add("${nombre}: se esperaba $esperado y salió $codigo. Salida: $($salida -join ' | ')")
         Write-Host "  FALLO $nombre (salida $codigo, se esperaba $esperado)"
-        Write-Host "::error::Permisos - $nombre: se esperaba $esperado y salió $codigo. $($salida -join ' | ')"
+        Write-Host "::error::Permisos - ${nombre}: se esperaba $esperado y salió $codigo. $($salida -join ' | ')"
     }
 }
 
