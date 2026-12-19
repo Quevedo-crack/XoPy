@@ -527,6 +527,26 @@ jobs:
       # Antes solo se ejecutaba a mano (workflow_dispatch), así que las versiones publicadas
       # salían SIN probar la instalación. Ahora se prueba en cada build y, al publicar una
       # etiqueta, un fallo aquí impide que se cree la release.
+      # Diagnóstico acotado: la misma llamada a PowerShell que hace el instalador (comprobación de carpeta).
+      # Si se queda colgada, se ve aquí en lugar de bloquear toda la prueba de instalación.
+      - name: Diagnóstico de la comprobación de carpeta (acotado)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:ProgramFiles 'XoPy'
+          $inf = Join-Path $env:TEMP 'diag-comprobar-carpeta.txt'
+          Remove-Item $inf -ErrorAction SilentlyContinue
+          $script = (Resolve-Path 'installer/comprobar-carpeta.ps1').Path
+          $argumentos = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Ruta `"$dir`" -Informe `"$inf`""
+          $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $p = Start-Process -FilePath $ps -ArgumentList $argumentos -WindowStyle Hidden -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Write-Host '::error::comprobar-carpeta.ps1 no terminó en 2 minutos'
+          } else {
+            Write-Host "::notice title=Comprobar carpeta::codigo=$($p.ExitCode)"
+          }
+          if (Test-Path $inf) { Get-Content $inf | ForEach-Object { Write-Host "::notice title=Comprobar carpeta::$_" } }
+
       - name: Probar el instalador
         shell: pwsh
         run: |
