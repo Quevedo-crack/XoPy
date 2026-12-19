@@ -76,7 +76,13 @@ internal static class Ipc
             foreach (var arg in args) info.ArgumentList.Add(arg);
             using var proceso = Process.Start(info);
             if (proceso is null) return false;
-            proceso.WaitForExit(15000);
+            // Si schtasks no termina a tiempo, NO se lee el código de salida (no existe todavía):
+            // se mata el proceso y se da por fallido, en vez de dar un resultado inventado.
+            if (!proceso.WaitForExit(15000))
+            {
+                try { proceso.Kill(true); } catch { }
+                return false;
+            }
             return proceso.ExitCode == 0;
         }
         catch { return false; }

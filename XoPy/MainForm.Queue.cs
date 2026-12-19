@@ -4876,6 +4876,7 @@ public sealed partial class MainForm
             Engine = _engineOverride ?? _settings.Engine,
             ResumePartials = _settings.ResumePartials,
             SecureDeletePasses = _settings.SecureDeletePasses,
+            ReplaceSpaceAuthorized = list?.ReplaceSpaceConfirmedKey is not null,
             Destinations = additionalDestinations
         };
 
@@ -5748,6 +5749,33 @@ public sealed partial class MainForm
         try { UpdateJobs(); UpdateButtons(); }
         catch (Exception ex) { FileLog.Write("Cancelar por espacio: " + ex.Message); }
         SetStatus("Cancelado: no hay sitio en el destino. Libera espacio o elige otra carpeta.");
+    }
+
+    /// <summary>
+    /// Pide permiso (desde el hilo del motor) para quitar un archivo antiguo cuando no caben los dos.
+    /// Sin permiso no se borra nada: el antiguo queda intacto y el archivo nuevo se omite.
+    /// </summary>
+    private bool ResolveReplaceSpace(long antiguo, long falta)
+    {
+        if (!IsHandleCreated || IsDisposed) return false;
+        try
+        {
+            return (bool)Invoke(new Func<bool>(() =>
+            {
+                var answer = XoMessage.Show(this,
+                    "No caben los dos archivos a la vez en el destino.\n\n" +
+                    $"XoPy puede quitar el archivo antiguo ({Format.Bytes(antiguo)}) justo antes de copiar el nuevo " +
+                    $"(faltan {Format.Bytes(falta)}).\n\n" +
+                    "Si la copia se cancela o falla a mitad, ese archivo antiguo se pierde.\n\n¿Quitarlo y continuar?",
+                    "XoPy: no cabe en el destino", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+                return answer == DialogResult.Yes;
+            }));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private ConflictChoice ResolveConflict(ConflictPrompt prompt)

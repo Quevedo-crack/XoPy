@@ -21,6 +21,11 @@ public sealed class EngineOptions
     public bool CopyLockedFiles { get; set; }
     public bool ResumePartials { get; set; } = true;
     public int SecureDeletePasses { get; set; }
+    /// <summary>
+    /// El usuario ya autorizó (en el aviso de la lista) quitar archivos antiguos para hacer sitio.
+    /// Si es false, el motor vuelve a pedir permiso antes del primer borrado de este tipo.
+    /// </summary>
+    public bool ReplaceSpaceAuthorized { get; set; }
     public ConflictPolicy Conflict { get; set; } = ConflictPolicy.Ask;
     public ErrorPolicy OnError { get; set; } = ErrorPolicy.Retry;
     public VerifyAlgorithm Verify { get; set; } = VerifyAlgorithm.None;
@@ -309,6 +314,47 @@ public sealed class CopyEngine
 
     public event EventHandler? Finished;
     public Func<ConflictPrompt, ConflictChoice>? ConflictResolver { get; set; }
+
+    /// <summary>
+    /// Pregunta (antes de quitar un archivo antiguo para hacer sitio) si se autoriza el reemplazo sin espacio.
+    /// Recibe los bytes del antiguo y los que faltan. Devuelve true solo si el usuario acepta.
+    /// </summary>
+    public Func<long, long, bool>? ReplaceSpaceResolver { get; set; }
+
+    private readonly object _replaceSpaceGate = new();
+    private bool? _replaceSpaceAnswer;
+
+    /// <summary>Pide (una sola vez por motor) permiso para quitar el antiguo. Sin permiso, nada se borra.</summary>
+    private bool AuthorizeReplaceSpace(long antiguo, long falta)
+    {
+        lock (_replaceSpaceGate)
+        {
+            if (_replaceSpaceAnswer.HasValue) return _replaceSpaceAnswer.Value;
+            var resolver = ReplaceSpaceResolver;
+            if (resolver is null)
+            {
+                _replaceSpaceAnswer = false;
+                return false;
+            }
+            Interlocked.Increment(ref _waitingForUser);
+            bool answer;
+            try { answer = resolver(antiguo, falta); }
+            finally { Interlocked.Decrement(ref _waitingForUser); }
+            _replaceSpaceAnswer = answer;
+            return answer;
+        }
+    }
+
+    /// <summary>Huella del origen (tamaño y fecha). Si cambia durante la copia, el original no se borra.</summary>
+    private static string SourceStampOf(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length + "|" + info.LastWriteTimeUtc.Ticks : string.Empty;
+        }
+        catch { return string.Empty; }
+    }
     public Func<ErrorPrompt, ErrorChoice>? ErrorResolver { get; set; }
 
     public bool IsRunning => Volatile.Read(ref _running) != 0;
@@ -1417,6 +1463,8 @@ public sealed class CopyEngine
     {
         var source = Path.GetFullPath(item.SourcePath);
         if (!File.Exists(source)) throw new FileNotFoundException("No se encontró el archivo: " + source, source);
+        // Huella del origen ANTES de leerlo: si cambia mientras se copia, la copia no sirve para borrarlo.
+        var sourceStamp = SourceStampOf(source);
 
         var destinations = DestinationsFor(item, options);
         if (destinations.Count == 0 && !string.IsNullOrWhiteSpace(item.DestinationPath))
@@ -1639,8 +1687,12 @@ public sealed class CopyEngine
                         }
                         // Antes de borrar el original, el destino se vacía a DISCO (no solo a la caché del
                         // sistema): si se corta la luz justo después, el original ya no existe y la copia
-                        // tiene que estar entera.
-                        FlushFileToDisk(candidate);
+                        // tiene que estar entera. Si ese vaciado no se puede confirmar, la copia no cuenta.
+                        if (!FlushFileToDisk(candidate))
+                        {
+                            FileLog.Write($"Mover: no se pudo vaciar {candidate} a disco; se busca otra confirmación");
+                            continue;
+                        }
                         verifiedDone = true;
                         break;
                     }
@@ -1651,6 +1703,13 @@ public sealed class CopyEngine
                                      "El archivo de origen sigue intacto.";
                         Interlocked.Increment(ref _errors);
                         FileLog.Write($"Mover: no se borra {source} (copia no confirmada en el destino)");
+                    }
+                    else if (SourceStampOf(source) != sourceStamp)
+                    {
+                        // El origen cambió mientras se copiaba: la copia puede ser de una versión vieja.
+                        item.Error = "No se borró el original: cambió mientras se copiaba. El archivo de origen sigue intacto.";
+                        Interlocked.Increment(ref _errors);
+                        FileLog.Write($"Mover: no se borra {source} (el origen cambió durante la copia)");
                     }
                     else
                     {
@@ -1906,9 +1965,20 @@ public sealed class CopyEngine
                     throw new IOException("Sin espacio para tener los dos archivos, y el original no se puede leer: " +
                         "el archivo del destino no se ha tocado. " + ex.Message, ex);
                 }
+                // Quitar el antiguo solo con permiso explícito (el aviso de la lista, o este cuadro).
+                if (!options.ReplaceSpaceAuthorized && !AuthorizeReplaceSpace(antiguo, falta))
+                    throw new IOException("Sin espacio para tener los dos archivos: no se autorizó quitar el archivo " +
+                        "antiguo. El archivo del destino no se ha tocado.");
                 FileLog.Write($"Reemplazo sin espacio para los dos: se quita el antiguo ({antiguo} B) antes de copiar {target}");
                 ClearReadOnly(target);
-                try { File.Delete(target); } catch (Exception ex) { FileLog.Write("No se pudo quitar el antiguo: " + ex.Message); }
+                try { File.Delete(target); }
+                catch (Exception ex)
+                {
+                    // Si el antiguo no se puede quitar, NO se sigue: copiar encima fallaría a mitad y perdería ambos.
+                    FileLog.Write("No se pudo quitar el antiguo: " + ex.Message);
+                    throw new IOException("No se pudo quitar el archivo antiguo para hacer sitio; el destino no se ha tocado: " +
+                        ex.Message, ex);
+                }
             }
         }
 
@@ -2600,7 +2670,8 @@ public sealed class CopyEngine
         if (!isDirectory && !File.Exists(source))
             throw new FileNotFoundException("No se encontró el elemento: " + source, source);
 
-        if (options.UseRecycleBin)
+        // El borrado seguro manda sobre la Papelera: enviar a la Papelera dejaría el contenido intacto.
+        if (options.UseRecycleBin && options.SecureDeletePasses <= 0)
         {
             if (!ShellFile.Recycle(source))
                 throw new IOException("Windows no pudo enviar el elemento a la Papelera de reciclaje.");
@@ -2612,7 +2683,9 @@ public sealed class CopyEngine
 
         if (!isDirectory)
         {
-            if (options.SecureDeletePasses > 0) SecureWipe(source, options.SecureDeletePasses);
+            // Si la sobrescritura falla, NO se hace borrado normal: el contenido seguiría en el disco.
+            if (options.SecureDeletePasses > 0 && !SecureWipe(source, options.SecureDeletePasses))
+                throw new IOException("No se pudo sobrescribir el archivo antes de borrarlo; no se ha borrado: " + source);
             DeleteFileForcibly(source);
             item.TransferredBytes = item.SizeBytes;
             Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
@@ -2627,7 +2700,12 @@ public sealed class CopyEngine
             token.ThrowIfCancellationRequested();
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
             var length = SafeLength(file);
-            if (options.SecureDeletePasses > 0) SecureWipe(file, options.SecureDeletePasses);
+            if (options.SecureDeletePasses > 0 && !SecureWipe(file, options.SecureDeletePasses))
+            {
+                // Sin sobrescritura no hay borrado normal: el archivo se queda y se dice al final.
+                skippedLinks.Add(file);
+                continue;
+            }
             DeleteFileForcibly(file);
             item.TransferredBytes += length;
             Interlocked.Add(ref _doneBytes, length);
@@ -2879,17 +2957,22 @@ public sealed class CopyEngine
         }
     }
 
-    /// <summary>Obliga a escribir a disco lo que el archivo tenga pendiente (FlushFileBuffers). Best effort.</summary>
-    private static void FlushFileToDisk(string path)
+    /// <summary>
+    /// Obliga a escribir a disco lo que el archivo tenga pendiente (FlushFileBuffers).
+    /// Devuelve false si no se pudo confirmar: en ese caso el original NO debe borrarse.
+    /// </summary>
+    private static bool FlushFileToDisk(string path)
     {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
             file.Flush(true);
+            return true;
         }
-        catch
+        catch (Exception ex)
         {
-            // Si no se puede (archivo bloqueado de solo lectura, por ejemplo), la verificación ya se hizo.
+            FileLog.Write($"No se pudo vaciar a disco {path}: {ex.Message}");
+            return false;
         }
     }
 
@@ -3387,13 +3470,16 @@ public sealed class CopyEngine
         }
     }
 
-    /// <summary>Sobrescribe el contenido antes de borrar (borrado seguro).</summary>
-    private static void SecureWipe(string path, int passes)
+    /// <summary>
+    /// Sobrescribe el contenido antes de borrar (borrado seguro). Devuelve false si no se pudo
+    /// sobrescribir: quien llama NO debe seguir con un borrado normal.
+    /// </summary>
+    private static bool SecureWipe(string path, int passes)
     {
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length == 0) return;
+            if (!info.Exists || info.Length == 0) return true;
             ClearReadOnly(path);
             var length = info.Length;
             var buffer = new byte[1024 * 1024];
@@ -3412,10 +3498,12 @@ public sealed class CopyEngine
                 stream.Flush(true);
             }
             FileLog.Write($"Borrado seguro ({passes} pasada(s)): {path}");
+            return true;
         }
         catch (Exception ex)
         {
             FileLog.Write("No se pudo sobrescribir " + path + ": " + ex.Message);
+            return false;
         }
     }
 }
