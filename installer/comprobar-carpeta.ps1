@@ -80,7 +80,13 @@ function Revisar-Objeto([string]$objeto, [int]$mascara, [string]$etiqueta, [bool
     if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
         $motivos.Add("$etiqueta es un punto de reanálisis (unión o enlace), no se admite: $objeto")
     }
-    $acl = Get-Acl -LiteralPath $objeto
+    # API de .NET y no Get-Acl: Get-Acl depende de la autocarga del módulo Microsoft.PowerShell.Security, que
+    # falla cuando PSModulePath no incluye Windows PowerShell (p. ej. heredado de pwsh). Así no depende del entorno.
+    $acl = if (Test-Path -LiteralPath $objeto -PathType Container) {
+        [System.IO.Directory]::GetAccessControl($objeto)
+    } else {
+        [System.IO.File]::GetAccessControl($objeto)
+    }
     $propietario = Resolver-Sid $acl.Owner
     if (-not (Es-Confiable $propietario)) {
         $motivos.Add("$etiqueta tiene un propietario sin privilegios de administración: $objeto ($($acl.Owner))")

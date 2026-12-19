@@ -527,9 +527,10 @@ jobs:
       # Antes solo se ejecutaba a mano (workflow_dispatch), así que las versiones publicadas
       # salían SIN probar la instalación. Ahora se prueba en cada build y, al publicar una
       # etiqueta, un fallo aquí impide que se cree la release.
-      # Diagnóstico acotado: la misma llamada a PowerShell que hace el instalador (comprobación de carpeta).
-      # Si se queda colgada, se ve aquí en lugar de bloquear toda la prueba de instalación.
-      - name: Diagnóstico de la comprobación de carpeta (acotado)
+      # La misma llamada a PowerShell que hace el instalador antes de copiar archivos. Debe devolver 0 en CI.
+      # Si devuelve otro código, el instalador mostraría un cuadro modal (que en silencio se queda esperando),
+      # así que aquí se falla de inmediato y con el motivo visible.
+      - name: Comprobar la carpeta del instalador (entorno de CI)
         shell: pwsh
         run: |
           $dir = Join-Path $env:ProgramFiles 'XoPy'
@@ -546,6 +547,7 @@ jobs:
             Write-Host "::notice title=Comprobar carpeta::codigo=$($p.ExitCode)"
           }
           if (Test-Path $inf) { Get-Content $inf | ForEach-Object { Write-Host "::notice title=Comprobar carpeta::$_" } }
+          if ($p.HasExited -and $p.ExitCode -ne 0) { throw "La comprobación de carpeta del instalador devuelve $($p.ExitCode) en CI" }
 
       - name: Probar el instalador
         shell: pwsh
