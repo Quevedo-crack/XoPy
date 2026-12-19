@@ -203,6 +203,13 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
+## Novedades de la versión 3.0.9
+
+- **Cambiar el destino de una lista no mueve lo que ya estaba en ella.** Lo añadido antes conserva su carpeta; solo lo nuevo va a la carpeta elegida.
+- **Multihilo automático.** Por defecto XoPy recomienda según los discos y lo aplica. El botón del rayo cambia entre Automático, Sí y No. «Sí» usa el número de Preferencias también hacia una memoria USB.
+- **Ventana sin salto.** XoPy aparece ya con su tamaño compacto, sin el primer fotograma a tamaño completo.
+- **Borrado seguro de carpetas fail-closed.** Si una subcarpeta no se puede leer, se conserva en el origen y se indica; no se borra con el resto.
+
 ## Novedades de la versión 3.0.8
 
 - **Mover nunca borra un original sin copia confirmada.** Si el vaciado a disco de la copia falla, o si el original
