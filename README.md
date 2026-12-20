@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.9** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.0
+
+- **«Sin copiar» vuelve a la cola.** En el menú de la lista, «Volver a la cola los sin copiar seleccionados» devuelve a «En cola» los archivos cancelados, saltados o con error.
+- **Parar no convierte lo pendiente en «Sin copiar».** Al detener, lo que no había empezado sigue «En cola»; «Tal como quedó» en el historial lo respeta.
+- **Panel TRABAJOS.** El nombre de la lista se ve completo cuando cabe, la velocidad y el tiempo ya no se cortan y la lista se repinta solo donde cambia.
 
 ## Novedades de la versión 3.0.9
 

@@ -172,4 +172,25 @@ public class Endurecimiento
         Assert.False(ShellIntegration.EsRutaInstalada(@"D:\Portable\XoPy.exe", @"C:\Program Files", @"C:\Program Files (x86)"));
         Assert.False(ShellIntegration.EsRutaInstalada(@"C:\Program Files Extra\XoPy.exe", @"C:\Program Files"));
     }
+
+    [Fact]
+    public void SinCopiar_VolverALaColaDevuelveSoloLoNoCopiado()
+    {
+        // «Volver a la cola» de «Sin copiar»: cancelados, saltados y con error vuelven a Pendiente;
+        // lo copiado no se toca y las carpetas no cuentan.
+        var items = new List<TransferItem>
+        {
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\a.bin", State = ItemState.Cancelled, Error = "x" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\b.bin", State = ItemState.Skipped, Error = "y" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\c.bin", State = ItemState.Failed, Error = "z" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\d.bin", State = ItemState.Completed },
+            new() { Kind = ItemKind.Folder, SourcePath = @"C:\o", State = ItemState.Failed },
+        };
+        var devueltos = MainForm.ReopenUncopied(items);
+        Assert.Equal(3, devueltos.Count);
+        Assert.All(items.Take(3), item => Assert.Equal(ItemState.Pending, item.State));
+        Assert.All(items.Take(3), item => Assert.Null(item.Error));
+        Assert.Equal(ItemState.Completed, items[3].State);
+        Assert.Equal(ItemState.Failed, items[4].State);
+    }
 }

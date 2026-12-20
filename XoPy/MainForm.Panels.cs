@@ -1696,7 +1696,13 @@ public sealed partial class MainForm
         {
             if (mismasListas)
             {
-                for (var index = 0; index < entries.Count; index++) _jobsList.Items[index] = entries[index];
+                // Solo se reemplaza la tarjeta que ha cambiado: asignar un elemento repinta su fila,
+                // y reasignarlas todas en cada cambio (tres veces por segundo) era el parpadeo.
+                for (var index = 0; index < entries.Count; index++)
+                {
+                    if (_jobsList.Items[index] is JobLine previous && previous.SameLook(entries[index])) continue;
+                    _jobsList.Items[index] = entries[index];
+                }
             }
             else
             {
@@ -1750,6 +1756,13 @@ public sealed partial class MainForm
         public ListStage Stage { get; }
         public bool Running { get; }
         public bool Paused { get; }
+
+        /// <summary>Si la tarjeta se pinta igual que la otra (para no repintar las que no cambian).</summary>
+        public bool SameLook(JobLine other) =>
+            ReferenceEquals(List, other.List) && Title == other.Title && Source == other.Source
+            && Destination == other.Destination && Right1 == other.Right1 && Right2 == other.Right2
+            && Math.Abs(Percent - other.Percent) < 0.05 && Stage == other.Stage
+            && Running == other.Running && Paused == other.Paused;
 
         public override string ToString() => Title;
     }

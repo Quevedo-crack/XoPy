@@ -17,6 +17,9 @@ public sealed partial class MainForm
 {
     // ---------------------------------------------------------------- ajustes
 
+    /// <summary>Ancho con el que XoPy abre en vista reducida (el del diseño de la captura de la barra).</summary>
+    private const int CompactDefaultWidth = 860;
+
     private void ApplyWindowGeometry()
     {
         // Solo se restaura la POSICIÓN. El tamaño lo decide el modo de ventana (reducida o
@@ -58,8 +61,11 @@ public sealed partial class MainForm
             // Sin tope de pantalla: si el mínimo fuera menor que la barra, los botones de la
             // derecha se ocultarían. Es el mismo mínimo que usa CompactMinimumWidth().
             var compactMin = Math.Max(CompactMinimumWidth(), barra);
-            var compactWidth = Math.Max(compactMin, Math.Min(
-                _settings.WindowWidth > 400 ? _settings.WindowWidth : Width, workingArea.Width));
+            // ANCHO FIJO DE LA VISTA REDUCIDA. Antes se usaba el ancho guardado (_settings.WindowWidth),
+            // que es el de la vista completa o el de la última copia: al abrir, XoPy salía más ancho
+            // de lo que le corresponde y luego se encogía. Ahora sale siempre a CompactDefaultWidth,
+            // y solo sube si la barra de botones lo exige.
+            var compactWidth = Math.Max(compactMin, Math.Min(CompactDefaultWidth, workingArea.Width));
             MinimumSize = new Size(compactMin, compactHeight);
             try { Size = new Size(compactWidth, compactHeight); }
             catch { }

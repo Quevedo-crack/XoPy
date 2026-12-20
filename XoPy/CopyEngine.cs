@@ -1081,7 +1081,10 @@ public sealed class CopyEngine
             }
             lock (_parallelismLock)
             {
-                _speedSampleTicks = _clock.Elapsed.Ticks;
+                // Mismo reloj que SpeedBytesPerSecond (Elapsed, SIN las pausas). Antes se usaba
+                // _clock.Elapsed (con pausas): tras reanudar, la muestra quedaba en el futuro y la
+                // velocidad no se volvía a calcular hasta mucho después.
+                _speedSampleTicks = Elapsed.Ticks;
                 _speedSampleBytes = DoneBytes;
                 _recentSpeed = 0;
             }
@@ -1192,8 +1195,14 @@ public sealed class CopyEngine
                         break;
                     }
                 }
-                if (token.IsCancellationRequested)
-                    for (; next < items.Count; next++) items[next].State = ItemState.Cancelled;
+                // PARADA: lo que aún no había empezado NO pasa a «Cancelado» (eso lo convertía en
+                // «Sin copiar» y, al devolver la lista, se perdía que estaba en cola). Sigue
+                // Pendiente; solo se espera a lo ya empezado y se sale.
+                if (token.IsCancellationRequested && active.Count == 0)
+                {
+                    lock (_queueLock) _accepting = false;
+                    break;
+                }
 
                 var snapshot = ConcurrencySnapshot();
                 // EN PAUSA NO SE DESPACHA NADA NUEVO. Antes el bucle seguía tomando archivos hasta
@@ -1253,7 +1262,9 @@ public sealed class CopyEngine
         finally
         {
             if (token.IsCancellationRequested)
-                foreach (var item in items.Where(i => i.State is ItemState.Pending or ItemState.Running or ItemState.Paused or ItemState.Verifying))
+                // Solo lo que estaba A MEDIAS es «cancelado». Lo que no había empezado sigue en cola
+                // (Pendiente) para reanudar: nunca pasa a «Sin copiar».
+                foreach (var item in items.Where(i => i.State is ItemState.Running or ItemState.Paused or ItemState.Verifying))
                     item.State = ItemState.Cancelled;
             foreach (var pair in _itemPauseEvents.ToArray())
             {
@@ -1294,12 +1305,16 @@ public sealed class CopyEngine
 
     private async Task ProcessItemAsync(TransferItem item, EngineOptions options, CancellationToken token)
     {
+        // Hasta que el archivo realmente empieza sigue «En cola»: si se para antes, vuelve a
+        // Pendiente y no a Cancelado (Sin copiar). Ver el catch de OperationCanceledException.
+        var empezado = false;
         try
         {
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
             // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
             // abre ni el archivo.
             if (TakeSkip(item)) throw new SkipRequestedException();
+            empezado = true;
             item.State = ItemState.Running;
             item.Error = null;
             item.TransferredBytes = 0;
@@ -1314,7 +1329,7 @@ public sealed class CopyEngine
                 if (item.State == ItemState.Completed) item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
             }
         }
-        catch (OperationCanceledException) { item.State = ItemState.Cancelled; }
+        catch (OperationCanceledException) { item.State = empezado ? ItemState.Cancelled : ItemState.Pending; }
         catch (SkipRequestedException) { item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
         catch (Exception ex)
         {

@@ -3686,6 +3686,51 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// «Volver a la cola» para lo que está en «Sin copiar» (cancelado, saltado o con error): los
+    /// archivos seleccionados vuelven a EN COLA para que se intenten otra vez.
+    /// </summary>
+    private void RequeueSelectedUncopied()
+    {
+        var candidatos = SelectedItems().Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        if (candidatos.Count == 0)
+        {
+            SetStatus("Selecciona archivos de «Sin copiar» para volver a ponerlos en la cola.");
+            return;
+        }
+        if (_activeList is not null && IsListRunning(_activeList))
+        {
+            SetStatus("La lista está copiando: pausa la copia o espera a que termine para volver a encolar.");
+            return;
+        }
+        var devueltos = ReopenUncopied(candidatos);
+        SyncRows();
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+        SetStatus($"{Format.Files(devueltos.Count)} de vuelta en la cola.");
+    }
+
+    /// <summary>
+    /// Devuelve a PENDIENTE los archivos «Sin copiar» (cancelados, saltados o con error). Lo copiado
+    /// no se toca. Pura, para la prueba de regresión.
+    /// </summary>
+    internal static List<TransferItem> ReopenUncopied(IEnumerable<TransferItem> items)
+    {
+        var reabiertos = items.Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        foreach (var item in reabiertos)
+        {
+            item.State = ItemState.Pending;
+            item.Error = null;
+            item.TransferredBytes = 0;
+            item.HashSource = null;
+            item.HashTarget = null;
+        }
+        return reabiertos;
+    }
+
+    /// <summary>
     /// Devuelve a PENDIENTE los archivos que estaban COMPLETADOS (carpetas y fallidos no se tocan).
     /// Lo usa «Volver a copiar los finalizados» y lo comprueba la prueba de CI 2850.
     /// </summary>
@@ -5457,7 +5502,7 @@ public sealed partial class MainForm
         }
         engine.Cancel();
         if (!_compactView) ApplyCompactView(true, persist: false);
-        SetStatus("Copia detenida: la lista pasa al Historial. Desde ahí puedes devolverla a Trabajos y seguir donde se quedó.");
+        SetStatus("Copia detenida. La lista queda parada en Trabajos: «Reanudar» sigue donde se quedó (lo copiado no se repite).");
         UpdateJobs();
         UpdateButtons();
     }

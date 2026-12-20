@@ -61,4 +61,53 @@ public sealed class MotorDeCopiaFallos : IDisposable
         Assert.True((item.Error ?? string.Empty).StartsWith("Omitido tras error", StringComparison.Ordinal), detalle);
         Assert.True(engine.Errors == 1, detalle);
     }
+
+    [Fact]
+    public void Parada_LoQueNoEmpezoSigueEnCola()
+    {
+        // Antes, al detener, TODO lo pendiente pasaba a «Cancelado» (Sin copiar) y al devolver la lista
+        // se perdía que estaba en cola. Con un solo hilo, como mucho UNO queda cancelado (el que estaba
+        // copiando); el resto debe seguir Pendiente.
+        var origen = Path.Combine(_root, "origen-parada");
+        var destino = Path.Combine(_root, "destino-parada");
+        Directory.CreateDirectory(origen);
+        Directory.CreateDirectory(destino);
+        const int tamano = 8 * 1024 * 1024;
+        var items = new List<TransferItem>();
+        for (var i = 0; i < 5; i++)
+        {
+            var ruta = Path.Combine(origen, $"f{i}.bin");
+            File.WriteAllBytes(ruta, new byte[tamano]);
+            items.Add(new TransferItem
+            {
+                Kind = ItemKind.File,
+                Operation = OperationType.Copy,
+                SourcePath = ruta,
+                RelativePath = $"f{i}.bin",
+                SizeBytes = tamano,
+                State = ItemState.Pending,
+            });
+        }
+        var options = new EngineOptions
+        {
+            Destination = destino,
+            Conflict = ConflictPolicy.Overwrite,
+            OnError = ErrorPolicy.Skip,
+            Parallelism = 1,
+            PreserveTimestamps = false,
+            Engine = CopyEngineKind.Managed,
+            UseRecycleBin = false,
+        };
+
+        var engine = new CopyEngine();
+        Assert.True(engine.Start(items, options));
+        engine.Cancel();
+        var limite = DateTime.UtcNow.AddSeconds(60);
+        while (engine.IsRunning && DateTime.UtcNow < limite) Thread.Sleep(20);
+
+        var detalle = string.Join(", ", items.Select(item => item.State));
+        Assert.False(engine.IsRunning, detalle);
+        Assert.True(items.Count(item => item.State == ItemState.Cancelled) <= 1, detalle);
+        Assert.True(items.Count(item => item.State == ItemState.Pending) >= 4, detalle);
+    }
 }
