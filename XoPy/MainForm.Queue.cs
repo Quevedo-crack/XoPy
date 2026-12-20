@@ -4995,12 +4995,6 @@ public sealed partial class MainForm
             Parallelism = Math.Max(1, _settings.Parallelism),
             MultiThreadOn = _settings.MultiThreadCopy,
             MultiThreadAuto = _settings.MultiThreadAuto,
-            // LA VELOCIDAD LA AJUSTA EL MOTOR. Con «varios archivos a la vez» encendido,
-            // el motor mira los discos y BAJA sus hilos solo cuando hay un disco mecánico
-            // (uno si origen y destino están en ese mismo disco, para que el cabezal no se
-            // pase buscando; dos si son discos distintos). En SSD no toca nada: copia con
-            // lo que hayas pedido, sin tope.
-            AutoParallelism = _settings.ParallelismAuto,
             BufferSize = _settings.BufferKiB * 1024,
             // SIN LÍMITE DE VELOCIDAD: la copia va a la máxima velocidad del disco con cualquier motor.
             // Solo las autopruebas (que necesitan copias lentas para pausar, cancelar o medir) pueden fijarlo.
@@ -5247,7 +5241,7 @@ public sealed partial class MainForm
         // En caliente: las copias en marcha (también las pausadas) cambian de hilos sin pararse.
         foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
         {
-            try { engine.ApplyMultiThreadMode(false, nuevo, _settings.ParallelismAuto); }
+            try { engine.ApplyMultiThreadMode(false, nuevo); }
             catch { }
         }
         UpdateMultiThreadButton();
@@ -5578,23 +5572,35 @@ public sealed partial class MainForm
         var lista = NewSideList(entry.Destination);
         lista.Name = string.IsNullOrWhiteSpace(entry.Name) ? lista.Name : entry.Name;
         SwitchToList(lista);
-        await AddPathsAsync(existentes, lista, askDestination: false);
-        // Cada origen vuelve a SU carpeta si la tuvo (se añadió con «otra carpeta»).
-        if (entry.DestinationsBySource.Count > 0)
-            foreach (var nuevo in lista.Items.Where(x => x.ParentId is null).ToList())
-                if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
-        MarkRestoredAsFinished(lista, finalizados, talComoQuedo ? entry.FinishedFiles : null);
-        if (talComoQuedo)
+        // «TAL COMO QUEDÓ» CON EL DETALLE GUARDADO: cada elemento vuelve tal cual (mismo número de archivos,
+        // mismo estado, su destino y su operación). Antes se volvían a añadir las carpetas desde el disco y
+        // luego se reconstruía todo por nombres: dos carpetas con el mismo nombre se fundían y faltaban archivos.
+        var exacta = talComoQuedo && entry.Items.Count > 0;
+        if (exacta)
         {
-            MarkRestoredAsFailed(lista, entry.Failed);
-            // Los cancelados y saltados vuelven con su estado («Sin copiar»), no como pendientes.
-            MarkRestoredAsState(lista, entry.CancelledFiles, ItemState.Cancelled, "Cancelado antes de devolver la lista a Trabajos.");
-            MarkRestoredAsState(lista, entry.SkippedFiles, ItemState.Skipped, "Saltado antes: ya estaba en el destino.");
+            HistoryRestore.RestoreItemsExactly(lista.Items, entry.Items);
+        }
+        else
+        {
+            await AddPathsAsync(existentes, lista, askDestination: false);
+            // Cada origen vuelve a SU carpeta si la tuvo (se añadió con «otra carpeta»).
+            if (entry.DestinationsBySource.Count > 0)
+                foreach (var nuevo in lista.Items.Where(x => x.ParentId is null).ToList())
+                    if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
+            MarkRestoredAsFinished(lista, finalizados, talComoQuedo ? entry.FinishedFiles : null);
+            if (talComoQuedo)
+            {
+                MarkRestoredAsFailed(lista, entry.Failed);
+                // Los cancelados y saltados vuelven con su estado («Sin copiar»), no como pendientes.
+                MarkRestoredAsState(lista, entry.CancelledFiles, ItemState.Cancelled, "Cancelado antes de devolver la lista a Trabajos.");
+                MarkRestoredAsState(lista, entry.SkippedFiles, ItemState.Skipped, "Saltado antes: ya estaba en el destino.");
+            }
         }
         // «TAL COMO QUEDÓ» CON ALGO YA COPIADO: la lista vuelve PARADA a mano, como si le hubieran dado a
         // Detener. El botón dice «Reanudar» y reanudar sigue donde se quedó: lo copiado no se repite ni
         // sale de Finalizados. Sin nada copiado (o «La lista inicial») queda lista para Copiar.
-        var yaCopiado = finalizados.Count > 0 || (talComoQuedo && entry.FinishedFiles.Count > 0);
+        var yaCopiado = finalizados.Count > 0 || (talComoQuedo && entry.FinishedFiles.Count > 0)
+            || (exacta && entry.Items.Any(r => r.Kind == ItemKind.File && r.State == ItemState.Completed));
         if (!start && yaCopiado && !string.IsNullOrWhiteSpace(lista.Destination)
             && lista.Items.Any(item => item.Kind == ItemKind.File && !IsFinished(item)))
             lista.Detenida = true;
@@ -5701,15 +5707,15 @@ public sealed partial class MainForm
         return (kept, dropped);
     }
 
+    /// <summary>Bytes que de verdad se escriben: los movimientos dentro del mismo disco no cuentan.</summary>
+    private static long SpaceNeeded(IEnumerable<TransferItem> items, OperationType operation, string destination, bool unSoloDestino)
+        => RequiredBytes(items.Where(item => !CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino)));
+
     /// <summary>
     /// Lo que de verdad hace falta en el destino. Si la copia SUSTITUYE archivos (opción «Sobrescribir»), el
     /// antiguo se quita antes de escribir el nuevo (ver CopyCoreAsync), así que su tamaño cuenta a favor.
     /// Solo se mira el disco si, sin contarlo, ya no cabe: en el caso normal no cuesta nada.
     /// </summary>
-    /// <summary>Bytes que de verdad se escriben: los movimientos dentro del mismo disco no cuentan.</summary>
-    private static long SpaceNeeded(IEnumerable<TransferItem> items, OperationType operation, string destination, bool unSoloDestino)
-        => RequiredBytes(items.Where(item => !CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino)));
-
     private long NetRequiredBytes(List<TransferItem> leaves, string destination, OperationType operation, bool unSoloDestino, long required)
     {
         if (_settings.Conflict != ConflictPolicy.Overwrite || required <= 0) return required;
@@ -6298,6 +6304,7 @@ public sealed partial class MainForm
                 destinosPropios[top.SourcePath] = top.DestinationRoot;
         _store.AppendHistory(new HistoryEntry
         {
+            Items = ownItems.Select(HistoryRestore.ToHistoryItem).ToList(),
             FinishedAt = DateTime.Now,
             DestinationsBySource = destinosPropios,
             Operation = ranOperation,

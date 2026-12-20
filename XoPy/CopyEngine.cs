@@ -48,7 +48,6 @@ public sealed class EngineOptions
     /// hace que una copia de muchos archivos vaya al máximo que dé el equipo en vez de
     /// quedarse a un tercio de la velocidad del disco.
     /// </summary>
-    public bool AutoParallelism { get; set; }
     public int BufferSize { get; set; } = 1024 * 1024;
     /// <summary>
     /// Freno de velocidad. La INTERFAZ NUNCA LO FIJA (0 = máxima velocidad). Solo las autopruebas lo usan
@@ -218,13 +217,13 @@ public sealed class CopyEngine
     internal static bool MultiOnFor(bool auto, bool on, int recomendado) => auto ? recomendado > 1 : on;
 
     /// <summary>
-    /// Número de archivos a la vez según el modo. Automático: la recomendación (uno si no conviene,
-    /// y el tope o el número que decide XoPy si sí). Manual: uno (apagado) o el tope de Preferencias (sí),
-    /// sin que la recomendación lo impida: el usuario manda.
+    /// Número de archivos a la vez. SIEMPRE es el de Preferencias (el tope) cuando el multihilo está encendido.
+    /// El modo automático solo decide si se enciende (según lo que recomienda el disco): no cambia el número.
+    /// Apagado, es uno.
     /// </summary>
-    internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado, bool autoCount)
+    internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado)
     {
-        if (auto) return recomendado > 1 ? (autoCount ? Math.Min(recomendado, tope) : tope) : 1;
+        if (auto) return recomendado > 1 ? tope : 1;
         return on ? tope : 1;
     }
 
@@ -232,10 +231,10 @@ public sealed class CopyEngine
     /// Cambia el multihilo EN CALIENTE sin parar la copia: el motor sube o baja sus hilos al número
     /// que corresponda al nuevo modo.
     /// </summary>
-    public void ApplyMultiThreadMode(bool auto, bool on, bool autoCount)
+    public void ApplyMultiThreadMode(bool auto, bool on)
     {
         var tope = Math.Max(1, Ceiling);
-        var n = ThreadsFor(auto, on, tope, RecommendedThreads, autoCount);
+        var n = ThreadsFor(auto, on, tope, RecommendedThreads);
         MultiOn = MultiOnFor(auto, on, RecommendedThreads);
         AutoOn = true;
         AutoLimit = n;
@@ -784,14 +783,13 @@ public sealed class CopyEngine
         var tope = Math.Max(1, options.Parallelism);
         // La recomendación se calcula siempre (es lo que muestra el botón en automático). Manual: manda el usuario.
         var recomendado = AutoThreads(list, options.Destinations, tope);
-        var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado, options.AutoParallelism);
+        var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado);
         Ceiling = tope;
         RecommendedThreads = recomendado;
         MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado);
         AutoLimit = decidido;
         AutoOn = true;
-        if (options.MultiThreadAuto || options.AutoParallelism)
-            FileLog.Write($"Archivos a la vez (automático={options.MultiThreadAuto}): {decidido} (recomendado {recomendado}, tope {tope}).");
+        FileLog.Write($"Archivos a la vez: {decidido} (preferencias {tope}, automático={options.MultiThreadAuto}, recomendado {recomendado}, multihilo {(MultiOn ? "encendido" : "apagado")}).");
         options.Parallelism = decidido;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();

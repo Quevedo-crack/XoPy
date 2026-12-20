@@ -75,16 +75,62 @@ public class Endurecimiento
     }
 
     [Fact]
+    public void Historial_TalComoQuedoConservaCadaElementoYSuDestino()
+    {
+        // Dos carpetas «Fotos» de orígenes distintos con destinos distintos, un archivo copiado a dos destinos y
+        // todos los estados. Antes se volvían a añadir desde el disco y se fundían por nombre.
+        var fotosA = new TransferItem { Kind = ItemKind.Folder, SourcePath = @"D:\a\Fotos", RelativePath = "Fotos", DestinationPath = @"X:\Fotos", DestinationRoot = @"X:\", Operation = OperationType.Copy, State = ItemState.Pending };
+        var fotosB = new TransferItem { Kind = ItemKind.Folder, SourcePath = @"E:\b\Fotos", RelativePath = "Fotos", DestinationPath = @"Y:\Fotos", DestinationRoot = @"Y:\", Operation = OperationType.Copy, State = ItemState.Pending };
+        var hecho = new TransferItem { Kind = ItemKind.File, ParentId = fotosA.Id, Depth = 1, SourcePath = @"D:\a\Fotos\1.jpg", RelativePath = @"Fotos\1.jpg", SizeBytes = 10, Operation = OperationType.Copy, State = ItemState.Completed };
+        var cancelado = new TransferItem { Kind = ItemKind.File, ParentId = fotosA.Id, Depth = 1, SourcePath = @"D:\a\Fotos\2.jpg", RelativePath = @"Fotos\2.jpg", SizeBytes = 20, Operation = OperationType.Copy, State = ItemState.Cancelled };
+        var saltado = new TransferItem { Kind = ItemKind.File, ParentId = fotosB.Id, Depth = 1, SourcePath = @"E:\b\Fotos\1.jpg", RelativePath = @"Fotos\1.jpg", SizeBytes = 30, Operation = OperationType.Copy, State = ItemState.Skipped };
+        var enCurso = new TransferItem { Kind = ItemKind.File, ParentId = fotosB.Id, Depth = 1, SourcePath = @"E:\b\Fotos\3.jpg", RelativePath = @"Fotos\3.jpg", SizeBytes = 40, Operation = OperationType.Copy, State = ItemState.Running };
+        var doc1 = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\s\doc.txt", DestinationRoot = @"X:\", SizeBytes = 5, Operation = OperationType.Move, RequestedOperation = OperationType.Move, State = ItemState.Failed, Error = "Sin permiso" };
+        var doc2 = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\s\doc.txt", DestinationRoot = @"Y:\", SizeBytes = 5, Operation = OperationType.Copy, State = ItemState.Pending };
+        var original = new List<TransferItem> { fotosA, hecho, cancelado, fotosB, saltado, enCurso, doc1, doc2 };
+
+        // Mismo camino que el historial: a JSON y de vuelta.
+        var json = System.Text.Json.JsonSerializer.Serialize(new HistoryEntry { Items = original.Select(HistoryRestore.ToHistoryItem).ToList() });
+        var entrada = System.Text.Json.JsonSerializer.Deserialize<HistoryEntry>(json)!;
+        var restaurada = new List<TransferItem>();
+        HistoryRestore.RestoreItemsExactly(restaurada, entrada.Items);
+
+        // Mismo número de elementos, y las dos carpetas «Fotos» siguen separadas.
+        Assert.Equal(original.Count, restaurada.Count);
+        var carpetas = restaurada.Where(x => x.Kind == ItemKind.Folder && x.Name == "Fotos").ToList();
+        Assert.Equal(2, carpetas.Count);
+        Assert.Equal(2, carpetas.Select(x => x.DestinationPath).Distinct().Count());
+        // Cada archivo sigue dentro de SU carpeta.
+        var nuevaA = carpetas.Single(x => x.DestinationPath == @"X:\Fotos");
+        var nuevaB = carpetas.Single(x => x.DestinationPath == @"Y:\Fotos");
+        Assert.Equal(2, restaurada.Count(x => x.ParentId == nuevaA.Id));
+        Assert.Equal(2, restaurada.Count(x => x.ParentId == nuevaB.Id));
+        // Cada estado vuelve igual; lo que estaba copiándose vuelve como pendiente.
+        Assert.Equal(ItemState.Completed, restaurada.Single(x => x.SourcePath == @"D:\a\Fotos\1.jpg").State);
+        Assert.Equal(ItemState.Cancelled, restaurada.Single(x => x.SourcePath == @"D:\a\Fotos\2.jpg").State);
+        Assert.Equal(ItemState.Skipped, restaurada.Single(x => x.SourcePath == @"E:\b\Fotos\1.jpg").State);
+        Assert.Equal(ItemState.Pending, restaurada.Single(x => x.SourcePath == @"E:\b\Fotos\3.jpg").State);
+        // El mismo archivo a dos destinos sigue siendo dos elementos, cada uno con su destino y su error.
+        var copias = restaurada.Where(x => x.SourcePath == @"C:\s\doc.txt").ToList();
+        Assert.Equal(2, copias.Count);
+        Assert.Equal(2, copias.Select(x => x.DestinationRoot).Distinct().Count());
+        Assert.Equal(ItemState.Failed, copias.Single(x => x.DestinationRoot == @"X:\").State);
+        Assert.Equal("Sin permiso", copias.Single(x => x.DestinationRoot == @"X:\").Error);
+        Assert.Equal(OperationType.Move, copias.Single(x => x.DestinationRoot == @"X:\").Operation);
+    }
+
+    [Fact]
     public void Multihilo_AutomaticoRecomiendaYManualManda()
     {
-        // Automático: lo que recomienda XoPy (USB o mecánico = uno; SSD = el tope).
-        Assert.Equal(1, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 1, autoCount: false));
-        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 4, autoCount: false));
-        Assert.Equal(2, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2, autoCount: true));
-        // Manual «sí»: el número de Preferencias aunque la recomendación diga uno (USB incluido).
-        Assert.Equal(4, CopyEngine.ThreadsFor(auto: false, on: true, tope: 4, recomendado: 1, autoCount: true));
+        // Automático: la recomendación decide SI se enciende (USB o mecánico = apagado; SSD = encendido).
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 1));
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 4));
+        // Encendido: SIEMPRE el número de Preferencias, nunca uno que decida el motor.
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2));
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: false, on: true, tope: 4, recomendado: 1));
+        Assert.Equal(3, CopyEngine.ThreadsFor(auto: false, on: true, tope: 3, recomendado: 4));
         // Manual «no»: uno aunque la recomendación diga varios.
-        Assert.Equal(1, CopyEngine.ThreadsFor(auto: false, on: false, tope: 4, recomendado: 4, autoCount: false));
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: false, on: false, tope: 4, recomendado: 4));
     }
 
     [Fact]

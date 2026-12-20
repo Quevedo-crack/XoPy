@@ -213,6 +213,13 @@ public sealed class HistoryEntry
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>
+    /// CADA ELEMENTO de la lista tal como quedó al parar o terminar (identificador, padre, origen, destino
+    /// propio, operación y estado). «Tal como quedó» lo restaura EXACTO: mismo número de archivos, cada uno en
+    /// su estado y con su destino. Vacío en las entradas anteriores: entonces se usa el camino antiguo.
+    /// </summary>
+    public List<HistoryItem> Items { get; set; } = new();
+
     /// <summary>Archivos que quedaron SIN copiar cuando la lista salió de TRABAJOS.</summary>
     public int Pending { get; set; }
 
@@ -365,12 +372,6 @@ public sealed class AppSettings
     /// </summary>
     public bool MultiThreadAuto { get; set; } = true;
 
-    /// <summary>
-    /// «Archivos a la vez» AUTOMÁTICO: XoPy decide el número mirando los discos (uno dentro de un disco
-    /// mecánico, dos entre discos distintos con alguno mecánico, sin tope en SSD). Apagado, el número
-    /// es el de «Parallelism». Vale para cualquier tipo de disco; el disco solo cambia lo que decide.
-    /// </summary>
-    public bool ParallelismAuto { get; set; } = true;
     public int BufferKiB { get; set; } = 4096;
     public int SpeedLimitMiB { get; set; }
     public bool PreserveTimestamps { get; set; } = true;
@@ -997,6 +998,25 @@ public enum ListStage
     AMedias = 6,
     /// <summary>Parada a mano con «Detener»: sigue en Trabajos, apagada, hasta pulsar Reanudar.</summary>
     Detenida = 7
+}
+
+/// <summary>Un elemento de una lista en el historial: lo necesario para volver a montarlo igual.</summary>
+public sealed class HistoryItem
+{
+    public Guid Id { get; set; }
+    public Guid? ParentId { get; set; }
+    public int Depth { get; set; }
+    public ItemKind Kind { get; set; } = ItemKind.File;
+    public string Name { get; set; } = string.Empty;
+    public string SourcePath { get; set; } = string.Empty;
+    public string RelativePath { get; set; } = string.Empty;
+    public string DestinationPath { get; set; } = string.Empty;
+    public string? DestinationRoot { get; set; }
+    public OperationType Operation { get; set; }
+    public OperationType? RequestedOperation { get; set; }
+    public long SizeBytes { get; set; }
+    public ItemState State { get; set; }
+    public string? Error { get; set; }
 }
 
 public sealed class TransferList
