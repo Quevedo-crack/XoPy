@@ -2404,6 +2404,8 @@ public sealed class CopyEngine
         // lento de los dos en lugar de ser la suma de ambos.
         var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
         var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        // REVISIÓN 3.1.2 (P2-7): declarada FUERA del try para que el finally la vea.
+        Task<int>? lecturaEnVuelo = null;
         try
         {
             var throttle = Stopwatch.StartNew();
@@ -2420,7 +2422,6 @@ public sealed class CopyEngine
             // REVISIÓN 3.1.2 (P2-7): la lectura en vuelo se guarda aquí para que el finally la espere
             // ANTES de devolver los búferes al pool. Si no, una cancelación o un fallo entre el inicio de
             // la lectura y su await dejaba una escritura sobre un búfer ya devuelto al pool.
-            Task<int>? lecturaEnVuelo = null;
 
             while (read > 0)
             {

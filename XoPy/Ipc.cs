@@ -231,9 +231,11 @@ internal static class IpcServer
                         if (request.Operation == OperationType.Move && !await form.ConfirmarMoverDesdeTuberiaAsync(request))
                         {
                             FileLog.Write("Tubería: movimiento no confirmado en la ventana; no se mueve nada.");
-                            estado = EstadoPeticion.Hecho;
+                            // Respuesta HONESTA: no se hizo nada, así que no es un «hecho» (ni un ACK). El cliente
+                            // sin elevar muestra el aviso «no ha aceptado la orden» y no abre ninguna ventana.
+                            estado = EstadoPeticion.Error;
                             if (id.Length > 0) Recordar(id, estado);
-                            try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch { }
+                            try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
                             await DrenarAsync(server);
                             continue;
                         }
