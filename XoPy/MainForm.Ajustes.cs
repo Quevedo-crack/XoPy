@@ -3173,12 +3173,6 @@ public sealed partial class MainForm
         var planAntes = _dropPlanForTest;
         var preguntarAntes = _settings.AskWhenBusy;
         var frenoAntes = _settings.SpeedLimitMiB;
-        // La parada debe llegar con trabajo pendiente: con varios archivos a la vez los pequeños terminan antes
-        // de Detener y no quedan cancelados. Esta prueba fija la copia de uno en uno, como las demás.
-        var multiAntes = _settings.MultiThreadCopy;
-        var autoAntesMulti = _settings.MultiThreadAuto;
-        _settings.MultiThreadAuto = false;
-        _settings.MultiThreadCopy = false;
         TransferList? listaA = null;
         var planDestino = dB;
         var planPorElemento = true;
@@ -3218,11 +3212,15 @@ public sealed partial class MainForm
             // Detener deja la lista en el Historial: esa entrada es la que se devuelve al final.
             EsperarHasta(() => _history.Count > historialAntesDeParar, 10000);
             var entradaParadaA = _history.Count > historialAntesDeParar ? _history[0] : null;
+            // Tras Detener, lo que no se copió queda «Sin copiar» (cancelado, si estaba en curso) o «En cola»
+            // (pendiente, lo que no había empezado): las dos cosas cuentan como no copiado.
             var cancelados = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled).ToList();
-            report.Add($"detener_cancelados={cancelados.Count}");
-            Check(cancelados.Count > 0, "la parada no dejó archivos cancelados: la prueba no es válida");
+            var pendientes = listaA.Items.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Pending).ToList();
+            report.Add($"detener_cancelados={cancelados.Count},pendientes={pendientes.Count}");
+            Check(cancelados.Count + pendientes.Count > 0, "la parada no dejó archivos sin copiar: la prueba no es válida");
             // Se vuelve a añadir uno cualquiera que NO sea el de destino propio (ese se comprueba al final).
-            var volver = cancelados.FirstOrDefault(item => !string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
+            var volver = cancelados.FirstOrDefault(item => !string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase))
+                ?? pendientes.FirstOrDefault(item => !string.Equals(item.SourcePath, pick, StringComparison.OrdinalIgnoreCase));
             if (volver is not null)
             {
                 var nombre = Path.GetFileName(volver.SourcePath);
@@ -3298,8 +3296,6 @@ public sealed partial class MainForm
                 if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
             }
             _settings.SpeedLimitMiB = frenoAntes;
-            _settings.MultiThreadCopy = multiAntes;
-            _settings.MultiThreadAuto = autoAntesMulti;
             _settings.AskWhenBusy = preguntarAntes;
             _listDecisionForTest = testAntes;
             _dropPlanForTest = planAntes;
