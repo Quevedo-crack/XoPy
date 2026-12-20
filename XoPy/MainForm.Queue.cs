@@ -260,6 +260,9 @@ public sealed partial class MainForm
     private void FileDragEnter(object? sender, DragEventArgs e)
     {
         var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
+        // REVISIÓN 3.1.2 (1): registro de diagnóstico. Si el arrastre llega aquí, el log lo dice; si no aparece
+        // nunca, el bloqueo está antes (UIPI/OLE) y no en el procesado de los archivos.
+        FileLog.Write($"Arrastre: entra en la ventana (archivos={hasFiles}, elevada={ArrastreUipi.EsElevada()}).");
         var shift = (e.KeyState & 0x04) != 0;
         e.Effect = !hasFiles ? DragDropEffects.None
             : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
@@ -291,7 +294,7 @@ public sealed partial class MainForm
                     control.DragEnter += FileDragEnter;
                     control.DragOver += FileDragOver;
                     control.DragDrop += FileDropOnControl;
-                    control.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(control.Handle);
+                    control.HandleCreated += (_, _) => { PermitDropsFromLowerIntegrity(control.Handle); ArrastreUipi.PermitirEnHiloActual(); };
                     control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
                 }
                 if (control.IsHandleCreated) PermitDropsFromLowerIntegrity(control.Handle);
@@ -3698,7 +3701,8 @@ public sealed partial class MainForm
             SetStatus("Selecciona archivos de «Sin copiar» para volver a ponerlos en la cola.");
             return;
         }
-        if (_activeList is not null && IsListRunning(_activeList))
+        // REVISIÓN 3.1.2 (3): una lista EN PAUSA también vale. Solo se bloquea si está copiando de verdad.
+        if (_activeList is not null && IsListCopying(_activeList))
         {
             SetStatus("La lista está copiando: pausa la copia o espera a que termine para volver a encolar.");
             return;
@@ -5044,6 +5048,28 @@ public sealed partial class MainForm
         _runSources[list?.Id ?? Guid.Empty] = (list is null ? _items : list.Items)
             .Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
             .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // REVISIÓN 3.1.2 (4): MOVER DENTRO DEL MISMO DISCO = copiador de Windows (renombrado instantáneo).
+        // Solo con un destino. Lo que no se puede renombrar sigue por el motor de siempre.
+        if (operation == OperationType.Move && additionalDestinations.Count == 0)
+        {
+            targets = CopyEngine.RenombrarDentroDelVolumen(targets, destination, out var renombrados);
+            if (renombrados > 0)
+            {
+                FileLog.Write($"Mover: {renombrados} archivo(s) renombrados en el mismo volumen (copiador de Windows, sin motor).");
+                SyncRows();
+                UpdateJobs();
+                UpdateFooter();
+                UpdateButtons();
+            }
+            if (targets.Count == 0)
+            {
+                SetStatus(renombrados == 1
+                    ? "Movido al instante dentro del mismo disco."
+                    : $"{Format.Files(renombrados)} movidos al instante dentro del mismo disco.");
+                if (list is not null) OnEngineFinished(engine);
+                return;
+            }
+        }
         if (!engine.Start(targets, options))
         {
             var missing = targets.Count(item => item.State == ItemState.Failed && item.Error?.Contains("ya no existe") == true);
@@ -5460,6 +5486,29 @@ public sealed partial class MainForm
         SetStatus(engine.IsPaused
             ? "Archivo saltado. La copia sigue en pausa: pulsa Reanudar para continuar con el siguiente."
             : "Saltando el archivo actual…");
+        // REVISIÓN 3.1.2 (3): en pausa, «Saltar» se VE en la lista al momento y la lista se alinea con el
+        // siguiente archivo pendiente, para ver cuáles se van saltando.
+        if (engine.IsPaused) AlignToNextPending();
+    }
+
+    /// <summary>Refresca la lista y la desplaza hasta el primer archivo pendiente (el siguiente en copiarse).</summary>
+    private void AlignToNextPending()
+    {
+        try
+        {
+            SyncRows();
+            UpdateJobs();
+            UpdateFooter();
+            for (var i = 0; i < _list.Items.Count; i++)
+            {
+                if (_list.Items[i].Tag is TransferItem row && row.Kind == ItemKind.File && row.State == ItemState.Pending)
+                {
+                    _list.EnsureVisible(i);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex) { FileLog.Write("Alinear tras Saltar: " + ex.Message); }
     }
 
     /// <summary>
@@ -5512,10 +5561,12 @@ public sealed partial class MainForm
         list.Detenida = false;
         // Lo que la parada dejó «cancelado» (no llegó a copiarse) vuelve a estar pendiente. Lo ya
         // copiado está en Completed y no se toca, así que no se repite.
+        // REVISIÓN 3.1.2 (3): lo que la parada dejó a medias VUELVE A PENDIENTE CONSERVANDO SUS BYTES: el
+        // archivo sigue desde su porcentaje (el motor usa el parcial). Los «Sin copiar» (fallidos, saltados)
+        // no se tocan: no pasan a la cola ni desaparecen al reanudar.
         foreach (var item in list.Items.Where(item => item.State == ItemState.Cancelled))
         {
             item.State = ItemState.Pending;
-            item.TransferredBytes = 0;
             item.Error = null;
         }
         SetStatus($"Reanudando «{list.DisplayName}»…");
@@ -7991,6 +8042,8 @@ public sealed partial class MainForm
                 // lista colocada a mano y recuperarla descolocada no servía de nada.
                 Sources = VisualItems().Where(item => item.ParentId is null)
                     .Select(item => item.SourcePath).ToList(),
+                // REVISIÓN 3.1.2 (5): además de las rutas, el estado exacto de cada elemento.
+                Elementos = VisualItems().Select(HistoryRestore.ToHistoryItem).ToList(),
                 SourceDestinations = VisualItems().Where(item => item.ParentId is null)
                     .Select(item => item.DestinationRoot ?? string.Empty).ToList(),
                 ExtraDestinations = _settings.ExtraDestinations.ToList(),
@@ -8048,7 +8101,9 @@ public sealed partial class MainForm
             RefreshExtraDestinations();
         }
         _verifyCheck.Checked = snapshot.VerifyAfterCopy;
-        await AddPathsAsync(existentes, lista, askDestination: false);
+        // REVISIÓN 3.1.2 (5): si la lista trae su estado exacto, se monta tal cual (sin copiar sigue sin copiar).
+        if (!RestoreExactFromSnapshot(snapshot))
+            await AddPathsAsync(existentes, lista, askDestination: false);
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
@@ -8059,6 +8114,27 @@ public sealed partial class MainForm
                   + (string.IsNullOrWhiteSpace(lista.Destination)
                       ? ". Elige el destino y pulsa Copiar."
                       : $" → {lista.Destination}. Pulsa Copiar cuando quieras."));
+    }
+
+    /// <summary>
+    /// REVISIÓN 3.1.2 (5): monta en la lista ACTIVA los elementos guardados con su estado exacto (copiado,
+    /// sin copiar, carpeta, destino propio). Solo entran los que siguen existiendo en disco. Devuelve false si
+    /// la lista no trae estado exacto (listas antiguas): entonces se usa la carga por rutas.
+    /// </summary>
+    private bool RestoreExactFromSnapshot(QueueSnapshot snapshot)
+    {
+        if (snapshot.Elementos is not { Count: > 0 }) return false;
+        var vivos = snapshot.Elementos
+            .Where(registro => !string.IsNullOrWhiteSpace(registro.SourcePath)
+                               && (File.Exists(registro.SourcePath) || Directory.Exists(registro.SourcePath)))
+            .ToList();
+        if (vivos.Count == 0) return false;
+        var montados = new List<TransferItem>(vivos.Count);
+        HistoryRestore.RestoreItemsExactly(montados, vivos);
+        _items.AddRange(montados);
+        SyncRows();
+        FileLog.Write($"Lista guardada: {montados.Count} elemento(s) montados con su estado exacto.");
+        return true;
     }
 
     private bool LoadQueueSnapshot(string file, bool startAfterLoad = false)
@@ -8083,7 +8159,8 @@ public sealed partial class MainForm
             _verifyCheck.Checked = snapshot.VerifyAfterCopy;
             if (startAfterLoad) _settings.Verify = snapshot.Verify;
 
-            _ = AddSnapshotSourcesAsync(snapshot.Sources, snapshot.SourceDestinations);
+            if (!RestoreExactFromSnapshot(snapshot))
+                _ = AddSnapshotSourcesAsync(snapshot.Sources, snapshot.SourceDestinations);
             if (startAfterLoad)
             {
                 SetStatus("Reanudando la cola guardada…");

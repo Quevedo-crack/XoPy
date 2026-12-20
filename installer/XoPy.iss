@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.1.1
-AppVerName=XoPy 3.1.1
+AppVersion=3.1.2
+AppVerName=XoPy 3.1.2
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.1.1
+UninstallDisplayName=XoPy 3.1.2
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -41,10 +41,10 @@ RestartIfNeededByRun=no
 ; No se reinicia jamás el equipo: AlwaysRestart=no es el valor por defecto y se deja
 ; explícito para que nadie lo cambie por accidente.
 AlwaysRestart=no
-AppMutex=Local\\XoPy.SingleInstance.5C1A93
+AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.1.1.0
-VersionInfoProductVersion=3.1.1.0
+VersionInfoVersion=3.1.2.0
+VersionInfoProductVersion=3.1.2.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -108,12 +108,43 @@ Filename: "{app}\XoPy.exe"; Parameters: "{code:HooksParams}"; Flags: runhidden w
 Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v XoPy /f"; Flags: runhidden waituntilterminated
 ; Sin «Inicio automático» la tarea existe igualmente (disparador de fecha lejana: no arranca sola),
 ; para que XoPy pueda arrancar en segundo plano sin UAC desde el primer momento.
-Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Check: not IsTaskSelected('autostart')
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Check: not IsTaskSelected('autostart') and not ElevatedTaskForbidden
 ; Con «Inicio automático» marcado, la tarea arranca al iniciar sesión (la versión anterior de la línea).
-Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart; Check: not ElevatedTaskForbidden
 Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy"; Flags: postinstall nowait skipifsilent
 
 [Code]
+// P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
+// es escribible por usuarios normales: cualquiera podría cambiar el .exe que Windows ejecuta con
+// privilegios. Se comprueban los permisos reales con icacls (Users/Usuarios, Everyone, Authenticated Users).
+function AppDirWritableByUsers(const Dir: String): Boolean;
+var
+  Tmp, Linea: String;
+  Lineas: TArrayOfString;
+  Codigo, I: Integer;
+  Concede: Boolean;
+begin
+  Result := True;   // ante la duda, NO se crea la tarea
+  Tmp := ExpandConstant('{tmp}\xopy-acl.txt');
+  if not Exec(ExpandConstant('{sys}\cmd.exe'), '/c icacls "' + Dir + '" > "' + Tmp + '"', '', SW_HIDE, ewWaitUntilTerminated, Codigo) then Exit;
+  if not LoadStringsFromFile(Tmp, Lineas) then Exit;
+  Result := False;
+  for I := 0 to GetArrayLength(Lineas) - 1 do
+  begin
+    Linea := Lowercase(Lineas[I]);
+    Concede := (Pos('users', Linea) > 0) or (Pos('usuarios', Linea) > 0) or (Pos('everyone', Linea) > 0)
+      or (Pos('todos', Linea) > 0) or (Pos('authenticated', Linea) > 0) or (Pos('autentica', Linea) > 0);
+    if Concede and ((Pos('(m)', Linea) > 0) or (Pos('(f)', Linea) > 0) or (Pos('(w)', Linea) > 0)
+      or (Pos('(d)', Linea) > 0) or (Pos('(ad)', Linea) > 0)) then Result := True;
+  end;
+  DeleteFile(Tmp);
+end;
+
+function ElevatedTaskForbidden: Boolean;
+begin
+  Result := AppDirWritableByUsers(ExpandConstant('{app}'));
+end;
+
 // Notificación al shell para refrescar el menú contextual sin reiniciar el Explorador.
 // (SHCNE_ASSOCCHANGED = $08000000, SHCNF_IDLIST = 0)
 procedure SHChangeNotify(wEventId: Longint; uFlags: Cardinal; dwItem1, dwItem2: Cardinal);

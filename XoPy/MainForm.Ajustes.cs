@@ -17,8 +17,15 @@ public sealed partial class MainForm
 {
     // ---------------------------------------------------------------- ajustes
 
-    /// <summary>Ancho con el que XoPy abre en vista reducida (el del diseño de la captura de la barra).</summary>
-    private const int CompactDefaultWidth = 860;
+    /// <summary>
+    /// Tamaño con el que XoPy abre en vista reducida: el mínimo compacto (la barra de botones completa), a
+    /// la altura de la banda. Pura, para la prueba de regresión: no depende de nada guardado.
+    /// </summary>
+    internal static Size CompactStartSize(int compactMinWidth, int compactHeight, int workingAreaWidth)
+    {
+        var ancho = Math.Min(Math.Max(compactMinWidth, 1), Math.Max(compactMinWidth, workingAreaWidth));
+        return new Size(ancho, Math.Max(1, compactHeight));
+    }
 
     private void ApplyWindowGeometry()
     {
@@ -65,9 +72,11 @@ public sealed partial class MainForm
             // que es el de la vista completa o el de la última copia: al abrir, XoPy salía más ancho
             // de lo que le corresponde y luego se encogía. Ahora sale siempre a CompactDefaultWidth,
             // y solo sube si la barra de botones lo exige.
-            var compactWidth = Math.Max(compactMin, Math.Min(CompactDefaultWidth, workingArea.Width));
+            // REVISIÓN 3.1.2: el arranque reducido es el ANCHO MÍNIMO COMPACTO (el que pide la barra de
+            // botones), sin pasar por ningún ancho guardado ni por el de la última copia.
+            var size = CompactStartSize(compactMin, compactHeight, workingArea.Width);
             MinimumSize = new Size(compactMin, compactHeight);
-            try { Size = new Size(compactWidth, compactHeight); }
+            try { Size = size; }
             catch { }
         }
         else if (_settings.WindowWidth > 400 && _settings.WindowHeight > 300)
@@ -6052,7 +6061,10 @@ public sealed partial class MainForm
         try
         {
             var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            if (bounds.Width > 400 && bounds.Height > 300)
+            // La vista reducida NO guarda su tamaño: el tamaño guardado es el de la vista completa
+            // (la «última copia» con la lista abierta). Si se guardara el compacto, el arranque
+            // siguiente tomaría un tamaño que no es el de la vista completa.
+            if (!_compactView && bounds.Width > 400 && bounds.Height > 300)
             {
                 _settings.WindowWidth = bounds.Width;
                 _settings.WindowHeight = bounds.Height;

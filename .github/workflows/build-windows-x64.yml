@@ -17,19 +17,21 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read   # REVISIÓN 3.1.2 (P1-6): lectura por defecto; el job de publicación pide escritura.
 
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.x"
 
@@ -98,7 +100,7 @@ jobs:
             -o publish-carpeta/XoPy
           if (-not (Test-Path 'publish-carpeta/XoPy/XoPy.exe')) { throw 'No se pudo publicar la versión en carpeta' }
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: x64
 
@@ -116,14 +118,14 @@ jobs:
 
       - name: Adjuntar log de la extensión si falla
         if: failure() && hashFiles('shell-extension-build.log') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: shell-extension-build-log
           path: shell-extension-build.log
           retention-days: 7
 
       - name: Instalar Inno Setup
-        run: choco install innosetup --yes --no-progress
+        run: choco install innosetup --version 6.7.1 --yes --no-progress   # versión fija (publicada en Chocolatey)
 
       - name: Verificar contenido de publish antes del instalador
         shell: pwsh
@@ -788,21 +790,21 @@ jobs:
           }
           Get-Content $log | Write-Host
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: XoPy-Setup-win-x64
           path: installer-output/XoPy-Setup-win-x64.exe
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: XoPy-Portable-win-x64
           path: publish/XoPy.exe
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: XoPy-Build-Info
           path: BUILD-INFO.txt
@@ -820,7 +822,7 @@ jobs:
 
       - name: Subir log de build si falla
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: build-log
           path: build.log
@@ -857,7 +859,7 @@ jobs:
 
       - name: Subir log de instalador si falla
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installer-build-log
           path: installer-build.log
@@ -886,7 +888,7 @@ jobs:
       # Con el paquete alternativo (carpeta) y las huellas SHA-256 en los artefactos del PR,
       # no solo en la release: así se puede comprobar la descarga y hay plan B si el
       # ejecutable único no arranca.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: XoPy-Alternativa-y-SHA256-win-x64
           path: |

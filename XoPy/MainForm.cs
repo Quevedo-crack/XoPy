@@ -364,7 +364,7 @@ public sealed partial class MainForm : Form
         // hijo, también los que aparezcan después (vista compacta, paneles), recibe el mismo arrastre.
         WireFileDropEverywhere(root);
         // Con XoPy elevado, Windows bloquea el arrastre desde el Explorador (UIPI): se permite aquí.
-        HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(Handle);
+        HandleCreated += (_, _) => { PermitDropsFromLowerIntegrity(Handle); ArrastreUipi.PermitirEnHiloActual(); };
         Shown += (_, _) =>
         {
             // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
@@ -933,6 +933,9 @@ public sealed partial class MainForm : Form
         _multiThreadButton = BarButton(MultiThreadLabel(), Icons.Lightning,
             (_, _) => ToggleMultiThread());
         _multiThreadButton.AutoSize = false;
+        // REVISIÓN 3.1.2 (P2-9): clic derecho en el rayo → Automático / Encendido / Apagado. Antes, tras
+        // elegir a mano, la única vuelta a «Decidir solo» era Preferencias.
+        WireMultiThreadMenu();
         // Lo justo para el rayo y dos cifras, ni un pixel más: el usuario lo ha pedido dos
         // veces. El rayo mide 18 px, los números van a 8,75 pt («16» ocupa 16 px) y el
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el

@@ -65,6 +65,47 @@ internal static class Ipc
         return false;
     }
 
+    /// <summary>
+    /// P1 (2): una petición que llega por la TUBERÍA no puede imponer opciones peligrosas. Se quitan (y
+    /// se devuelve la lista de lo quitado, para el registro):
+    ///   · conflicto «Preguntar» o «Saltar»: decide la ventana elevada, no la petición;
+    ///   · «saltar archivos bloqueados» (CopyLockedFiles): nunca se activa por tubería;
+    ///   · borrado seguro (SecureDeletePasses) y motor (Engine): los fija la ventana;
+    ///   · destinos extra: solo se aceptan los que la ventana ya tiene guardados.
+    /// Así la instancia normal sigue pudiendo pedir copias normales (destino, sobrescribir, mover con
+    /// confirmación), sin que una petición ajena cambie la protección de la ventana elevada.
+    /// </summary>
+    public static List<string> SaneaPeticionTuberia(StartupRequest request, IEnumerable<string> destinosGuardados)
+    {
+        var quitados = new List<string>();
+        if (request.Conflict is ConflictPolicy.Ask or ConflictPolicy.Skip)
+        {
+            quitados.Add("conflicto " + request.Conflict);
+            request.Conflict = null;
+        }
+        if (request.CopyLockedFiles)
+        {
+            quitados.Add("archivos bloqueados");
+            request.CopyLockedFiles = false;
+        }
+        if (request.SecureDeletePasses is not null)
+        {
+            quitados.Add("borrado seguro");
+            request.SecureDeletePasses = null;
+        }
+        if (request.Engine is not null)
+        {
+            quitados.Add("motor");
+            request.Engine = null;
+        }
+        var guardados = new HashSet<string>(destinosGuardados ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var extras = (request.ExtraDestinations ?? new List<string>()).Where(guardados.Contains).ToList();
+        if (extras.Count != (request.ExtraDestinations?.Count ?? 0))
+            quitados.Add("destinos extra no guardados");
+        request.ExtraDestinations = extras;
+        return quitados;
+    }
+
     /// <summary>Arranca la instancia elevada en segundo plano con la tarea. No pide UAC.</summary>
     public static bool RunTask() => RunSchtasks("/Run", "/TN", TaskName);
 
@@ -153,6 +194,10 @@ internal static class IpcServer
                         try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
                         continue;
                     }
+                    // P1 (2): opciones peligrosas que no vienen de la ventana elevada se quitan antes de nada.
+                    var quitados = Ipc.SaneaPeticionTuberia(request, form.DestinosExtraGuardados());
+                    if (quitados.Count > 0)
+                        FileLog.Write("Tubería: opciones no aceptadas por esta vía y quitadas: " + string.Join(", ", quitados));
 
                     // Borrar, capturas o interruptores de instalación NO se aceptan por aquí.
                     // Se responde «rechazado» y el cliente NO pide UAC: antes el rechazo sin respuesta acababa en
@@ -181,6 +226,17 @@ internal static class IpcServer
                     var estado = EstadoPeticion.Error;
                     try
                     {
+                        // P1 (2): mover desde fuera exige confirmación en la ventana elevada. Si el usuario
+                        // dice que no, la petición se da por atendida y no se mueve nada.
+                        if (request.Operation == OperationType.Move && !await form.ConfirmarMoverDesdeTuberiaAsync(request))
+                        {
+                            FileLog.Write("Tubería: movimiento no confirmado en la ventana; no se mueve nada.");
+                            estado = EstadoPeticion.Hecho;
+                            if (id.Length > 0) Recordar(id, estado);
+                            try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch { }
+                            await DrenarAsync(server);
+                            continue;
+                        }
                         if (request.SeparateWindow)
                         {
                             // Una ventana aparte se abre con un proceso HIJO de esta instancia elevada: hereda la
