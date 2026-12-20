@@ -205,8 +205,17 @@ public sealed class CopyEngine
     /// <summary>¿El número lo decide XoPy (automático)?</summary>
     public bool AutoOn { get; private set; }
 
-    /// <summary>Lo que recomienda XoPy para esta copia (1 = de uno en uno). Solo informativo en modo manual.</summary>
+    /// <summary>Lo que recomienda XoPy para esta copia (1 = de uno en uno).</summary>
     public int RecommendedThreads { get; private set; } = 1;
+
+    /// <summary>
+    /// ¿Multihilo ENCENDIDO ahora mismo? Es la decisión que muestra el rayo: automático (lo que recomienda
+    /// XoPy) o manual (lo que eligió el usuario). Se actualiza al empezar y al cambiarlo en caliente.
+    /// </summary>
+    public bool MultiOn { get; private set; }
+
+    /// <summary>Decisión de encendido: automático = la recomendación; manual = la elección.</summary>
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => auto ? recomendado > 1 : on;
 
     /// <summary>
     /// Número de archivos a la vez según el modo. Automático: la recomendación (uno si no conviene,
@@ -227,6 +236,7 @@ public sealed class CopyEngine
     {
         var tope = Math.Max(1, Ceiling);
         var n = ThreadsFor(auto, on, tope, RecommendedThreads, autoCount);
+        MultiOn = MultiOnFor(auto, on, RecommendedThreads);
         AutoOn = true;
         AutoLimit = n;
         SetParallelism(n);
@@ -777,6 +787,7 @@ public sealed class CopyEngine
         var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado, options.AutoParallelism);
         Ceiling = tope;
         RecommendedThreads = recomendado;
+        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado);
         AutoLimit = decidido;
         AutoOn = true;
         if (options.MultiThreadAuto || options.AutoParallelism)

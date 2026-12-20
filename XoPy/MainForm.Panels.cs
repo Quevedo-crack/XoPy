@@ -2491,9 +2491,24 @@ public sealed partial class MainForm
             var needed = MeasureColumnContent();
             if (needed is not null)
             {
+                // Hueco que queda en la ventana para las columnas 1–6 (lo que ocupan ya cuenta).
+                int Libre()
+                {
+                    var ocupado = 0;
+                    for (var k = 1; k <= 6; k++) ocupado += _list.Columns[k].Width;
+                    return _list.ClientSize.Width - ocupado - 4 - scrollbar;
+                }
                 for (var index = 1; index <= 4; index++)
-                    if (ManualWidth(index) is null && needed[index] > _list.Columns[index].Width)
-                        SetWidth(_list.Columns[index], needed[index]);
+                {
+                    if (ManualWidth(index) is not null || needed[index] <= _list.Columns[index].Width) continue;
+                    // En VISTA REDUCIDA (o con la ventana estrecha) una columna solo crece con el hueco que
+                    // queda: lo que no cabe se recorta con «…». Antes crecía al contenido entero, empujaba
+                    // las demás fuera de la ventana y la vista compacta no se ajustaba.
+                    var actual = _list.Columns[index].Width;
+                    var crece = needed[index] - actual;
+                    if (_compactView) crece = Math.Clamp(Libre(), 0, crece);
+                    if (crece > 0) SetWidth(_list.Columns[index], actual + crece);
+                }
                 used = _list.Columns[1].Width + _list.Columns[2].Width + _list.Columns[3].Width
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
                 available = _list.ClientSize.Width - used - 4 - scrollbar;
@@ -2509,7 +2524,9 @@ public sealed partial class MainForm
             // de abajo sale en oscuro como el resto (ApplyDarkScrollbars se lo dice a
             // Windows en cuanto se crea), así que ya no es la franja blanca de antes.
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
-            else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
+            else SetWidth(_list.Columns[0], _compactView
+                ? Math.Max(150, available)   // compacta: el nombre se queda con el hueco; lo demás se recorta con «…»
+                : Math.Max(Math.Max(150, available), needed?[0] ?? 0));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna

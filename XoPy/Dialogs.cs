@@ -350,9 +350,7 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _startWithWindows;
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
-    // Estado del multihilo al abrir Preferencias: si la casilla no se toca, sigue en automático.
-    private bool _multiThreadAutoAlAbrir = true;
-    private bool _multiThreadAlAbrir;
+    private readonly CheckBox _multiThreadAuto;
     private readonly CheckBox _parallelAuto;
     private readonly CheckBox _showMenuBar;
     private readonly CheckBox _showJobs;
@@ -479,9 +477,8 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThreadAutoAlAbrir = settings.MultiThreadAuto;
-        _multiThreadAlAbrir = settings.MultiThreadCopy;
-        _multiThread = Check("Copiar varios archivos a la vez (se puede encender en cualquier disco y en cualquier momento)", settings.MultiThreadCopy);
+        _multiThreadAuto = Check("Decidir solo: XoPy elige si conviene copiar varios archivos a la vez (según los discos)", settings.MultiThreadAuto);
+        _multiThread = Check("Copiar varios archivos a la vez (si no decide solo, lo que marques aquí)", settings.MultiThreadCopy);
         _parallelAuto = Check("Automático: XoPy decide cuántos según los discos (si no, el número de abajo)", settings.ParallelismAuto);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
@@ -1074,6 +1071,7 @@ internal sealed class OptionsDialog : Form
         _tabs.TabPages.Add(Page("Transferencia", 11,
             ("", Intro("Cómo copia XoPy: cuántos archivos a la vez, qué motor usa y qué hace con las fechas, " +
                        "la papelera y los archivos en uso. Lo de fábrica va bien para casi todo."), 0),
+            ("", _multiThreadAuto, 32),
             ("", _multiThread, 32),
             ("", _parallelAuto, 32),
             ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
@@ -1387,8 +1385,7 @@ internal sealed class OptionsDialog : Form
         else Result.PortableStartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
-        // Si se toca la casilla, es una elección manual. Si no, se conserva el modo (automático o no).
-        Result.MultiThreadAuto = _multiThreadAutoAlAbrir && _multiThread.Checked == _multiThreadAlAbrir;
+        Result.MultiThreadAuto = _multiThreadAuto.Checked;
         Result.ParallelismAuto = _parallelAuto.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
         Result.ShowJobs = _showJobs.Checked;

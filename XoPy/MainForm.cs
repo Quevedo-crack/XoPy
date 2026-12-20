@@ -358,6 +358,7 @@ public sealed partial class MainForm : Form
         // Arrastrar archivos: COPIAR por defecto. MOVER solo con Mayús pulsada (y si el origen lo
         // permite). Antes el arrastre fijaba la copia siempre, sin opción.
         DragEnter += FileDragEnter;
+        DragOver += FileDragOver;
         DragDrop += (_, e) => DropPaths(e);
         // Cualquier parte de la ventana acepta archivos (no solo el fondo del formulario): cada control
         // hijo, también los que aparezcan después (vista compacta, paneles), recibe el mismo arrastre.
@@ -937,7 +938,7 @@ public sealed partial class MainForm : Form
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
         // relleno recortado a la mitad y se mide con la letra de verdad.
         _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
-        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO", "AUTO"), 36);
+        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.
@@ -3147,7 +3148,7 @@ public sealed partial class MainForm : Form
     private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
     private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
-    private bool _reutilizarRespuestaCuadro;
+
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
     private long _ultimaPeticionExternaTick;
 
@@ -3169,10 +3170,8 @@ public sealed partial class MainForm : Form
         {
             var pendiente = _peticionesDiferidas[0];
             _peticionesDiferidas.RemoveAt(0);
-            if (_ultimaDecisionExterna is null) continue;
-            _reutilizarRespuestaCuadro = true;
-            try { await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop); }
-            finally { _reutilizarRespuestaCuadro = false; }
+            // Cada petición aparcada PREGUNTA POR SÍ MISMA (C-07): nunca hereda la respuesta de otra.
+            await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop);
         }
     }
 
@@ -3223,20 +3222,8 @@ public sealed partial class MainForm : Form
         // ARRASTRAR A LA VENTANA: se pregunta SIEMPRE que haya alguna lista a la que añadir
         // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
         var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
-        var previa = _ultimaDecisionExterna;
-        // Solo las peticiones que llegaron MIENTRAS el cuadro estaba abierto reutilizan su respuesta
-        // (ver HandleExternalFiles). Una petición nueva, en otro momento, siempre pregunta.
-        var reutilizar = _reutilizarRespuestaCuadro && askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
-            && previa is not null && previa.FromDrop == fromDrop
-            && _lists.Contains(previa.Target);
-        if (reutilizar)
-        {
-            target = previa!.Target;
-            move = previa.Move;
-            resolvedDestination = previa.Destination;
-            changeDestination = previa.ChangeDestination;
-        }
-        else if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
+        // Cada petición pregunta por sí misma: no se reutiliza la respuesta de otra (C-07).
+        if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
             _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);

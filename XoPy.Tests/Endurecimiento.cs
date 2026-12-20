@@ -122,4 +122,33 @@ public class Endurecimiento
     {
         Assert.False(new EngineOptions().ReplaceSpaceAuthorized);
     }
+
+    [Fact]
+    public void Historial_DevolverConservaCanceladosYSaltados()
+    {
+        // C-06: lo cancelado o saltado al parar debe volver con su estado «Sin copiar»,
+        // no como pendiente. Lo ya terminado nunca cambia.
+        var cancelado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\a.bin", State = ItemState.Pending };
+        var saltado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\b.bin", State = ItemState.Pending };
+        var terminado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\c.bin", State = ItemState.Completed };
+        var items = new[] { cancelado, saltado, terminado };
+        MainForm.ApplyRestoredState(items, new[] { @"C:\o\a.bin" }, ItemState.Cancelled, "x");
+        MainForm.ApplyRestoredState(items, new[] { @"C:\o\b.bin", @"C:\o\c.bin" }, ItemState.Skipped, "y");
+        Assert.Equal(ItemState.Cancelled, cancelado.State);
+        Assert.Equal(ItemState.Skipped, saltado.State);
+        Assert.Equal(ItemState.Completed, terminado.State);
+    }
+
+    [Fact]
+    public void Tuberia_AckSoloConAceptacionReal()
+    {
+        // C-08: un fallo del manejador NO se responde como OK; un reintento de una petición en curso no es éxito falso.
+        Assert.Equal(Ipc.Ack, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.Hecho));
+        Assert.Equal(Ipc.Error, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.Error));
+        Assert.Equal(Ipc.EnCurso, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.EnCurso));
+        Assert.Equal(ResultadoEnvio.Entregado, IpcClient.InterpretarRespuesta(Ipc.Ack));
+        Assert.Equal(ResultadoEnvio.Entregado, IpcClient.InterpretarRespuesta(Ipc.EnCurso));
+        Assert.Equal(ResultadoEnvio.Fallido, IpcClient.InterpretarRespuesta(Ipc.Error));
+        Assert.Equal(ResultadoEnvio.SinRespuesta, IpcClient.InterpretarRespuesta(null));
+    }
 }

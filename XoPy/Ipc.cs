@@ -10,7 +10,7 @@ using System.Windows.Forms;
 namespace XoPy;
 
 /// <summary>Resultado de entregar una petición a la instancia en segundo plano.</summary>
-internal enum ResultadoEnvio { Entregado, Rechazado, OtraCopia, SinRespuesta }
+internal enum ResultadoEnvio { Entregado, Rechazado, OtraCopia, SinRespuesta, Fallido }
 
 /// <summary>
 /// ARQUITECTURA DE INSTANCIA ÚNICA. XoPy tiene una sola instancia ELEVADA en segundo plano (la que arranca
@@ -31,6 +31,10 @@ internal static class Ipc
 
     /// <summary>Respuesta a un cliente que no es la misma copia de XoPy (otro programa o un exe distinto).</summary>
     public const string OtraCopia = "XOPY-OTRA-COPIA";
+    /// <summary>La petición se aceptó pero AÚN no se ha procesado (cola de la ventana). No se reenvía.</summary>
+    public const string EnCurso = "XOPY-EN-CURSO";
+    /// <summary>La instancia recibió la petición pero NO pudo procesarla. No es un éxito.</summary>
+    public const string Error = "XOPY-ERROR";
 
     /// <summary>Tarea programada con privilegios máximos que arranca XoPy en segundo plano.</summary>
     public const string TaskName = "XoPyInicio";
@@ -160,34 +164,62 @@ internal static class IpcServer
                         continue;
                     }
 
-                    var handled = false;
+                    // IDEMPOTENCIA (C-08): un reintento de una petición ya conocida recibe su resultado sin repetir la orden.
+                    var id = request.RequestId ?? string.Empty;
+                    if (id.Length > 0 && Recordadas.TryGetValue(id, out var conocida))
+                    {
+                        FileLog.Write("Tubería: reintento de una petición ya conocida (no se repite).");
+                        try { await writer.WriteLineAsync(RespuestaPara(conocida.Estado)).ConfigureAwait(false); } catch { }
+                        await DrenarAsync(server);
+                        continue;
+                    }
+                    if (id.Length > 0) Recordar(id, EstadoPeticion.EnCurso);
+
+                    // ACK SOLO CON ACEPTACIÓN REAL. Un fallo del manejador se responde como error, no como OK.
+                    // Si la ventana tarda más de 8 s, la petición sigue en cola: se responde «en curso» y el
+                    // resultado queda anotado para los reintentos.
+                    var estado = EstadoPeticion.Error;
                     try
                     {
                         if (request.SeparateWindow)
                         {
                             // Una ventana aparte se abre con un proceso HIJO de esta instancia elevada: hereda la
                             // elevación, así que no hay UAC. No se mezcla con la lista principal.
-                            handled = LanzarVentanaAparte(request);
+                            estado = LanzarVentanaAparte(request) ? EstadoPeticion.Hecho : EstadoPeticion.Error;
                         }
                         else if (!form.IsDisposed)
                         {
                             var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                             form.BeginInvoke(new Action(() =>
                             {
-                                try { form.HandleExternalRequest(request); }
-                                catch { }
-                                finally { done.TrySetResult(true); }
+                                var ok = false;
+                                try { form.HandleExternalRequest(request); ok = true; }
+                                catch (Exception ex) { FileLog.Write("Tubería: la ventana no pudo procesar la petición: " + ex.Message); }
+                                finally { done.TrySetResult(ok); }
                             }));
-                            handled = await Task.WhenAny(done.Task, Task.Delay(8000)).ConfigureAwait(false) == done.Task;
+                            var llego = await Task.WhenAny(done.Task, Task.Delay(8000)).ConfigureAwait(false) == done.Task;
+                            if (llego)
+                            {
+                                estado = await done.Task.ConfigureAwait(false) ? EstadoPeticion.Hecho : EstadoPeticion.Error;
+                            }
+                            else
+                            {
+                                estado = EstadoPeticion.EnCurso;
+                                if (id.Length > 0)
+                                    _ = done.Task.ContinueWith(t => Recordar(id, t.Result ? EstadoPeticion.Hecho : EstadoPeticion.Error),
+                                        TaskScheduler.Default);
+                            }
                         }
                     }
-                    catch { handled = false; }
-
-                    if (handled)
+                    catch (Exception ex)
                     {
-                        try { await writer.WriteLineAsync(Ipc.Ack).ConfigureAwait(false); } catch { }
+                        FileLog.Write("Tubería: error al atender la petición: " + ex.Message);
+                        estado = EstadoPeticion.Error;
                     }
-                    try { server.WaitForPipeDrain(); } catch { }
+                    if (id.Length > 0 && estado != EstadoPeticion.EnCurso) Recordar(id, estado);
+
+                    try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch { }
+                    await DrenarAsync(server);
                 }
                 catch
                 {
@@ -199,6 +231,39 @@ internal static class IpcServer
 
     /// <summary>Tamaño máximo de una petición por la tubería. Una petición real de XoPy pesa unos cientos de bytes.</summary>
     internal const int MaxPeticion = 64 * 1024;
+
+    internal enum EstadoPeticion { EnCurso, Hecho, Error }
+
+    private sealed record Registro(EstadoPeticion Estado, DateTime Cuando);
+
+    /// <summary>Peticiones recientes (por RequestId). Se olvidan a los 10 minutos o al pasar de 500.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Registro> Recordadas = new();
+
+    private static void Recordar(string id, EstadoPeticion estado)
+    {
+        var ahora = DateTime.UtcNow;
+        Recordadas[id] = new Registro(estado, ahora);
+        if (Recordadas.Count <= 500) return;
+        foreach (var vieja in Recordadas.Where(par => ahora - par.Value.Cuando > TimeSpan.FromMinutes(10)).Select(par => par.Key).ToList())
+            Recordadas.TryRemove(vieja, out _);
+    }
+
+    internal static string RespuestaPara(EstadoPeticion estado) => estado switch
+    {
+        EstadoPeticion.Hecho => Ipc.Ack,
+        EstadoPeticion.EnCurso => Ipc.EnCurso,
+        _ => Ipc.Error,
+    };
+
+    /// <summary>
+    /// Espera ACOTADA a que el cliente lea la respuesta (antes no tenía límite: un cliente parado
+    /// bloqueaba al servidor para siempre).
+    /// </summary>
+    private static async Task DrenarAsync(NamedPipeServerStream servidor)
+    {
+        try { await Task.Run(() => servidor.WaitForPipeDrain()).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+        catch { }
+    }
 
     /// <summary>
     /// Lee una línea (hasta el salto de línea) con un límite de caracteres. Devuelve null si la conexión
@@ -310,6 +375,18 @@ internal static class IpcServer
 
 internal static class IpcClient
 {
+    /// <summary>Traduce la línea de respuesta de la instancia elevada (C-08: solo «XOPY-OK» es éxito).</summary>
+    internal static ResultadoEnvio InterpretarRespuesta(string? linea) => linea?.Trim() switch
+    {
+        Ipc.Ack => ResultadoEnvio.Entregado,
+        // Aceptada y en cola: la ventana la procesará. NO se vuelve a enviar.
+        Ipc.EnCurso => ResultadoEnvio.Entregado,
+        Ipc.Error => ResultadoEnvio.Fallido,
+        Ipc.Rechazo => ResultadoEnvio.Rechazado,
+        Ipc.OtraCopia => ResultadoEnvio.OtraCopia,
+        _ => ResultadoEnvio.SinRespuesta,
+    };
+
     /// <summary>
     /// Entrega la petición a la instancia elevada y espera su respuesta. Distingue «rechazada» (la instancia
     /// está viva pero no acepta la orden: NO se debe pedir UAC) de «sin respuesta» (no hay instancia).
@@ -322,6 +399,8 @@ internal static class IpcClient
             client.Connect(1500);
             using var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
             using var reader = new StreamReader(client, Encoding.UTF8, false, 1024, leaveOpen: true);
+            // Mismo identificador en todos los reintentos: el servidor no repite una orden ya recibida (C-08).
+            request.RequestId ??= Guid.NewGuid().ToString("N");
             // Las unidades de red asignadas no existen para la instancia elevada: se envían como UNC.
             request.Paths = request.Paths.Select(RutasDeRed.ParaElevado).ToList();
             request.Destination = request.Destination is null ? null : RutasDeRed.ParaElevado(request.Destination);
@@ -330,13 +409,7 @@ internal static class IpcClient
 
             var reply = reader.ReadLineAsync();
             if (!reply.Wait(TimeSpan.FromSeconds(10))) return ResultadoEnvio.SinRespuesta;
-            return reply.Result?.Trim() switch
-            {
-                Ipc.Ack => ResultadoEnvio.Entregado,
-                Ipc.Rechazo => ResultadoEnvio.Rechazado,
-                Ipc.OtraCopia => ResultadoEnvio.OtraCopia,
-                _ => ResultadoEnvio.SinRespuesta,
-            };
+            return InterpretarRespuesta(reply.Result);
         }
         catch
         {

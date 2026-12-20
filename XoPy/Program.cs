@@ -166,13 +166,15 @@ internal static class Program
                     try { mutex?.Dispose(); } catch { }
                     return;
                 }
-                if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia)
+                if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia or ResultadoEnvio.Fallido)
                 {
-                    // Hay una instancia viva que no atiende esta orden: NO se pide UAC.
-                    Log("10g. La instancia en segundo plano rechaza la orden (" + envio + "): sin UAC");
+                    // Hay una instancia viva que no atiende esta orden (o no pudo): NO se pide UAC.
+                    Log("10g. La instancia en segundo plano no atiende la orden (" + envio + "): sin UAC");
                     MostrarAviso(envio == ResultadoEnvio.OtraCopia
                         ? "La instancia de XoPy que está en segundo plano es de otra copia. Usa esa copia o ciérrala."
-                        : "La instancia de XoPy en segundo plano no ha aceptado la orden.");
+                        : envio == ResultadoEnvio.Fallido
+                            ? "La instancia de XoPy en segundo plano recibió la orden pero no pudo procesarla. Revisa el registro de XoPy."
+                            : "La instancia de XoPy en segundo plano no ha aceptado la orden.");
                     try { mutex?.Dispose(); } catch { }
                     return;
                 }
@@ -206,7 +208,7 @@ internal static class Program
                 {
                     var envio = IpcClient.Send(request);
                     delivered = envio == ResultadoEnvio.Entregado;
-                    if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia) break;
+                    if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia or ResultadoEnvio.Fallido) break;
                     if (!delivered) Thread.Sleep(250);
                 }
                 if (delivered)

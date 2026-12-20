@@ -201,6 +201,15 @@ public sealed class HistoryEntry
     /// </summary>
     public List<string> FinishedFiles { get; set; } = new();
 
+    /// <summary>
+    /// Archivos CANCELADOS por la parada (estado «Sin copiar»). Al devolver «tal como quedó» vuelven
+    /// cancelados, no como pendientes: la lista de no copiados es la misma que había al parar.
+    /// </summary>
+    public List<string> CancelledFiles { get; set; } = new();
+
+    /// <summary>Archivos SALTADOS a propósito (estado «Sin copiar»). Igual que los cancelados.</summary>
+    public List<string> SkippedFiles { get; set; } = new();
+
     /// <summary>Nombre que tenía la lista, para reconocerla en el historial.</summary>
     public string Name { get; set; } = string.Empty;
 
@@ -515,6 +524,12 @@ public sealed class StartupRequest
     /// <summary>Argumentos tal como llegaron al proceso (la instancia elevada los reutiliza para ventanas aparte).</summary>
     public List<string> RawArgs { get; set; } = new();
     public string? Destination { get; set; }
+
+    /// <summary>
+    /// Identificador de la PETICIÓN (C-08). Los reintentos del cliente llevan el mismo: el servidor
+    /// responde con el resultado ya conocido y no repite la orden (no se copia dos veces por un reintento).
+    /// </summary>
+    public string? RequestId { get; set; }
     public bool PasteFromClipboard { get; set; }
     public bool StartMinimized { get; set; }
     public bool NoShellHook { get; set; }
