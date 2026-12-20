@@ -174,6 +174,21 @@ public class Endurecimiento
     }
 
     [Fact]
+    public void Mover_MismoDisco_EsRenombradoYNoNecesitaEspacio()
+    {
+        // Mover dentro del mismo volumen se hace con el renombrado de Windows (instantáneo), así que no
+        // debe pedir espacio libre. Copiar, mover a otro volumen o con destinos adicionales sí cuenta.
+        var carpeta = Path.Combine(Path.GetTempPath(), "xopy-mismo-disco");
+        var mismo = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Move, SourcePath = Path.Combine(carpeta, "a.bin"), SizeBytes = 500 };
+        var copia = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, RequestedOperation = OperationType.Copy, SourcePath = Path.Combine(carpeta, "c.bin"), SizeBytes = 200 };
+        var otroVolumen = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Move, SourcePath = Path.Combine(carpeta, "b.bin"), SizeBytes = 300, DestinationRoot = @"Z:\destino" };
+        Assert.True(CopyEngine.SeRenombraEnMismoVolumen(mismo, OperationType.Move, carpeta, true));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(copia, OperationType.Move, carpeta, true));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(mismo, OperationType.Move, carpeta, false));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(otroVolumen, OperationType.Move, carpeta, true));
+    }
+
+    [Fact]
     public void SinCopiar_VolverALaColaDevuelveSoloLoNoCopiado()
     {
         // «Volver a la cola» de «Sin copiar»: cancelados, saltados y con error vuelven a Pendiente;

@@ -207,6 +207,7 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 
 - **«Sin copiar» vuelve a la cola.** En el menú de la lista, «Volver a la cola los sin copiar seleccionados» devuelve a «En cola» los archivos cancelados, saltados o con error.
 - **Parar no convierte lo pendiente en «Sin copiar».** Al detener, lo que no había empezado sigue «En cola»; «Tal como quedó» en el historial lo respeta.
+- **Mover dentro del mismo disco no pide espacio.** Es un renombrado de Windows (instantáneo): no se comprueba el espacio libre ni se copia nada.
 - **Panel TRABAJOS.** El nombre de la lista se ve completo cuando cabe, la velocidad y el tiempo ya no se cortan y la lista se repinta solo donde cambia.
 
 ## Novedades de la versión 3.0.9

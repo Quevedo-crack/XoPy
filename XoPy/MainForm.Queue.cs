@@ -4875,7 +4875,9 @@ public sealed partial class MainForm
         // Cada elemento usa SU operación si la eligió al añadirlo (cortado = mover, copiado = copiar);
         // el resto sigue la operación de la tanda. Así una lista puede copiar y mover a la vez.
         var anyMove = leaves.Any(leaf => (leaf.RequestedOperation ?? operation) == OperationType.Move);
-        var required = NetRequiredBytes(leaves, destination, RequiredBytes(leaves));
+        // Un MOVER dentro del mismo disco es un renombrado: no necesita espacio libre (ni cuenta para el reemplazo).
+        var unSoloDestino = additionalDestinations.Count == 0;
+        var required = NetRequiredBytes(leaves, destination, operation, unSoloDestino, SpaceNeeded(leaves, operation, destination, unSoloDestino));
         var freeSpaceMode = FreeSpaceMode.Ignore;
         var availableFreeBytes = 0L;
         // La comprobación de espacio se puede desactivar en Preferencias.
@@ -4885,7 +4887,7 @@ public sealed partial class MainForm
 
         // REEMPLAZO SIN ESPACIO PARA LOS DOS: si lo neto cabe pero lo bruto no, XoPy quita cada antiguo justo antes
         // de copiar su sustituto. Si la copia se cancela o falla a mitad, ese antiguo se pierde: se pregunta antes.
-        var brutoReemplazo = RequiredBytes(leaves);
+        var brutoReemplazo = SpaceNeeded(leaves, operation, destination, unSoloDestino);
         if (operation is OperationType.Copy or OperationType.Move
             && _settings.Conflict == ConflictPolicy.Overwrite
             && required > 0 && required < brutoReemplazo
@@ -4895,7 +4897,8 @@ public sealed partial class MainForm
         // La selección conserva el orden y no vuelve a iniciar los archivos descartados.
         if (freeSpaceMode == FreeSpaceMode.FitOnly)
         {
-            var (kept, dropped) = SelectItemsThatFit(leaves, availableFreeBytes);
+            var (kept, dropped) = SelectItemsThatFit(leaves, availableFreeBytes,
+                item => CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino));
             foreach (var item in dropped)
             {
                 item.State = ItemState.Skipped;
@@ -5677,13 +5680,15 @@ public sealed partial class MainForm
     }
 
     private static (List<TransferItem> Kept, List<TransferItem> Dropped) SelectItemsThatFit(
-        IReadOnlyList<TransferItem> items, long freeBytes)
+        IReadOnlyList<TransferItem> items, long freeBytes, Func<TransferItem, bool>? sinEspacio = null)
     {
         var kept = new List<TransferItem>(items.Count);
         var dropped = new List<TransferItem>();
         var budget = Math.Max(0, freeBytes);
         foreach (var item in items)
         {
+            // Un renombrado en el mismo disco no ocupa nada: siempre cabe.
+            if (sinEspacio is not null && sinEspacio(item)) { kept.Add(item); continue; }
             var size = Math.Max(0, item.SizeBytes);
             if (size > budget)
             {
@@ -5701,7 +5706,11 @@ public sealed partial class MainForm
     /// antiguo se quita antes de escribir el nuevo (ver CopyCoreAsync), así que su tamaño cuenta a favor.
     /// Solo se mira el disco si, sin contarlo, ya no cabe: en el caso normal no cuesta nada.
     /// </summary>
-    private long NetRequiredBytes(List<TransferItem> leaves, string destination, long required)
+    /// <summary>Bytes que de verdad se escriben: los movimientos dentro del mismo disco no cuentan.</summary>
+    private static long SpaceNeeded(IEnumerable<TransferItem> items, OperationType operation, string destination, bool unSoloDestino)
+        => RequiredBytes(items.Where(item => !CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino)));
+
+    private long NetRequiredBytes(List<TransferItem> leaves, string destination, OperationType operation, bool unSoloDestino, long required)
     {
         if (_settings.Conflict != ConflictPolicy.Overwrite || required <= 0) return required;
         var libre = CopyEngine.FreeBytesFor(destination);
@@ -5710,6 +5719,7 @@ public sealed partial class MainForm
         foreach (var leaf in leaves)
         {
             if (leaf.Kind != ItemKind.File || string.IsNullOrEmpty(leaf.DestinationPath)) continue;
+            if (CopyEngine.SeRenombraEnMismoVolumen(leaf, operation, destination, unSoloDestino)) continue;
             try
             {
                 var existente = new FileInfo(leaf.DestinationPath);

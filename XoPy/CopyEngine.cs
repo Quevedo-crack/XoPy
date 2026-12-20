@@ -3173,6 +3173,20 @@ public sealed class CopyEngine
     /// ¿Origen y destino están en la MISMA unidad? Solo entonces se puede renombrar en vez
     /// de copiar. Se compara la raíz de la ruta (C:\, D:\, \\servidor\recurso).
     /// </summary>
+    /// <summary>
+    /// ¿Este elemento se MUEVE dentro del mismo volumen? Entonces XoPy lo hace con el renombrado de
+    /// Windows (el mismo que usa el Explorador): es instantáneo y no ocupa espacio en el destino, así
+    /// que no debe contar en la comprobación de espacio libre. Solo vale con UN destino: con destinos
+    /// adicionales el movimiento se copia y sí hace falta espacio.
+    /// </summary>
+    internal static bool SeRenombraEnMismoVolumen(TransferItem item, OperationType fallback, string destinationRoot, bool unSoloDestino)
+    {
+        if (!unSoloDestino || item.Kind != ItemKind.File || string.IsNullOrWhiteSpace(item.SourcePath)) return false;
+        if ((item.RequestedOperation ?? fallback) != OperationType.Move) return false;
+        var root = string.IsNullOrWhiteSpace(item.DestinationRoot) ? destinationRoot : item.DestinationRoot!;
+        return !string.IsNullOrWhiteSpace(root) && SameVolume(item.SourcePath, root);
+    }
+
     private static bool SameVolume(string source, string target)
     {
         try
