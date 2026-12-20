@@ -350,6 +350,7 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _startWithWindows;
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
+    private readonly CheckBox _multiThreadAuto;
     private readonly CheckBox _parallelAuto;
     private readonly CheckBox _showMenuBar;
     private readonly CheckBox _showJobs;
@@ -418,9 +419,10 @@ internal sealed class OptionsDialog : Form
         MinimizeBox = false;
         MaximizeBox = true;
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
-        ClientSize = new Size(Math.Min(1000, Math.Max(820, workArea.Width - 120)),
-            Math.Min(740, Math.Max(520, workArea.Height - 40)));
-        MinimumSize = new Size(840, 560);
+        // Más ancha que antes (1000): con 1000 las frases largas de la columna derecha se cortaban.
+        ClientSize = new Size(Math.Min(1180, Math.Max(900, workArea.Width - 120)),
+            Math.Min(800, Math.Max(600, workArea.Height - 40)));
+        MinimumSize = new Size(900, 600);
 
 
         // DarkTabs y no TabControl: el de serie se enmarca solo en blanco (ver Theme.cs).
@@ -438,9 +440,8 @@ internal sealed class OptionsDialog : Form
             // que, si Windows llegara a pintar por su cuenta, no escriba las pestañas con
             // los colores del tema claro.
             DrawMode = TabDrawMode.OwnerDrawFixed,
-            // EN VARIAS FILAS. Con ocho pestañas en una sola fila no cabían y Windows ponía
-            // dos flechitas para ir pasándolas de una en una: no se veía dónde estaba cada
-            // cosa. Ahora se ven TODAS a la vez, repartidas en dos renglones.
+            // EN VARIAS FILAS por si el ancho no basta: ahora son tres pestañas, así que
+            // normalmente caben en una sola fila y se ven todas a la vez.
             Multiline = true,
             Font = new Font("Segoe UI", 9f)
         };
@@ -476,7 +477,8 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThread = Check("Copiar varios archivos a la vez (se puede encender en cualquier disco y en cualquier momento)", settings.MultiThreadCopy);
+        _multiThreadAuto = Check("Decidir solo: XoPy elige si conviene copiar varios archivos a la vez (según los discos)", settings.MultiThreadAuto);
+        _multiThread = Check("Copiar varios archivos a la vez (si no decide solo, lo que marques aquí)", settings.MultiThreadCopy);
         _parallelAuto = Check("Automático: XoPy decide cuántos según los discos (si no, el número de abajo)", settings.ParallelismAuto);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
@@ -554,6 +556,21 @@ internal sealed class OptionsDialog : Form
         _windowMode = new ChoiceButton(palette, new[] { "Solo el progreso", "Completa", "Automático" },
             Math.Clamp(settings.WindowMode, 0, 2));
         _windowMode.Width = 170;
+
+        // COPIA PORTABLE: las opciones del Explorador solo las gestiona la copia instalada (ver
+        // ShellIntegration.Apply). Aquí se muestran desactivadas y con el motivo, en vez de parecer que hacen algo.
+        if (!instalada)
+        {
+            const string soloInstalada = " (solo en la copia instalada)";
+            _registerCopyManager.Text += soloInstalada;
+            _defaultCopyManager.Text += soloInstalada;
+            _addExplorerMenu.Text += soloInstalada;
+            _replaceCopier.Text += soloInstalada;
+            _registerCopyManager.Enabled = false;
+            _defaultCopyManager.Enabled = false;
+            _addExplorerMenu.Enabled = false;
+            _replaceCopier.Enabled = false;
+        }
 
         BuildPages();
         _tabs.SelectedIndex = 0;
@@ -740,6 +757,11 @@ internal sealed class OptionsDialog : Form
         right.Controls.Add(Stack(_minimizeToTray, _startWithWindows));
         right.Controls.Add(Stack(_alwaysTrayIcon));
 
+        // Cada columna pide al menos el ancho de su texto más largo: si la ventana es estrecha aparece
+        // la barra horizontal de su panel en vez de cortar las frases («preguntar a qu…»).
+        left.MinimumSize = new Size(AnchoNatural(left) + 16, 0);
+        right.MinimumSize = new Size(AnchoNatural(right) + 16, 0);
+
         var columns = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -800,6 +822,14 @@ internal sealed class OptionsDialog : Form
         page.Controls.Add(bottom, 0, 1);
         page.SetColumnSpan(bottom, 2);
         return page;
+    }
+
+    /// <summary>Ancho que necesita un bloque con todo su texto (su control más ancho, con márgenes).</summary>
+    private static int AnchoNatural(Control control)
+    {
+        var ancho = control.PreferredSize.Width + control.Margin.Horizontal;
+        foreach (Control hijo in control.Controls) ancho = Math.Max(ancho, AnchoNatural(hijo));
+        return ancho;
     }
 
     /// <summary>Muestra las pestañas de opciones avanzadas (destino, motor, verificación…).</summary>
@@ -870,6 +900,16 @@ internal sealed class OptionsDialog : Form
         Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
         BackColor = Color.Transparent,
         Margin = new Padding(0, 2, 0, 6)
+    };
+
+    /// <summary>Texto explicativo pequeño y apagado (el mismo estilo que las notas de cada pestaña).</summary>
+    private Label Nota(string text) => new()
+    {
+        Text = text,
+        AutoSize = true,
+        ForeColor = _palette.Muted,
+        Font = new Font("Segoe UI", 8.5f),
+        BackColor = Color.Transparent
     };
 
     /// <summary>Texto de presentación de una pestaña: dice para qué sirve lo que hay debajo.</summary>
@@ -1017,12 +1057,15 @@ internal sealed class OptionsDialog : Form
 
         // Rótulo corto a propósito: con ocho pestañas repartiéndose el ancho, «Destino
         // predeterminado» obligaba a dos renglones y dejaba medio renglón en blanco.
-        _tabs.TabPages.Add(Page("Destino", 3,
+        // PESTAÑAS REDUCIDAS A TRES (antes eran ocho, casi vacías): Carpetas, Copia y Sistema.
+        var filasCarpetas = new List<(string Label, Control Control, int Height)>
+        {
             ("", Intro("La carpeta que XoPy propone al copiar cuando todavía no se ha elegido ninguna. " +
                        "Si se deja vacía, XoPy pregunta a dónde copiar cada vez."), 0),
             ("Carpeta de destino predeterminada", destinationRow, 48),
             ("", _confirmDelete, 40),
-            ("", _startMinimized, 40)));
+            ("", _startMinimized, 40),
+        };
 
         var extraPanel = new TableLayoutPanel
         {
@@ -1066,9 +1109,18 @@ internal sealed class OptionsDialog : Form
         extraPanel.Controls.Add(_extraDestinations, 0, 0);
         extraPanel.Controls.Add(extraButtons, 0, 1);
 
-        _tabs.TabPages.Add(Page("Transferencia", 11,
+        // Copias extra: recuperada la fila y su nota (se había perdido al reagrupar las pestañas).
+        filasCarpetas.Add(("Carpetas que reciben una copia de todo", extraPanel, 230));
+        filasCarpetas.Add(("", Nota("Cada destino adicional recibe una copia completa de lo que se copie o mueva."), 40));
+        // Favoritos entran en «Carpetas» (primera pestaña, como antes «Destino»).
+        filasCarpetas.Add(("Favoritos", BuildFavoritesPanel(), 230));
+        _tabs.TabPages.Add(Page("Carpetas", 0, filasCarpetas.ToArray()));
+
+        var filasCopia = new List<(string Label, Control Control, int Height)>
+        {
             ("", Intro("Cómo copia XoPy: cuántos archivos a la vez, qué motor usa y qué hace con las fechas, " +
-                       "la papelera y los archivos en uso. Lo de fábrica va bien para casi todo."), 0),
+                       "la papelera y los archivos en uso. Los valores por defecto sirven en la mayoría de casos."), 0),
+            ("", _multiThreadAuto, 32),
             ("", _multiThread, 32),
             ("", _parallelAuto, 32),
             ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
@@ -1076,79 +1128,43 @@ internal sealed class OptionsDialog : Form
             ("", _preserveTimestamps, 36),
             ("", _recycleBin, 36),
             ("", _copyLocked, 32),
-            // La casilla de la barra de menús existía pero no se añadía a ninguna página:
-            // no había forma de mostrarla ni ocultarla desde Preferencias.
-            ("", _showMenuBar, 32),
-            ("", _showJobs, 32),
             ("Motor de copia", _engine, 40),
             ("", _resumePartials, 32),
             ("", _writeChecksums, 32),
-            ("Pasadas de borrado seguro (0 = normal)", _securePasses, 40)));
-
-        _tabs.TabPages.Add(Page("Copias extra", 3,
-            ("Carpetas que reciben una copia de todo", extraPanel, 260),
-            ("", new Label
-            {
-                Text = "Cada destino adicional recibe una copia completa de lo que se copie o mueva. " +
-                       "El script final recibe la carpeta de destino, los errores y la operación.",
-                AutoSize = true,
-                ForeColor = _palette.Muted,
-                Font = new Font("Segoe UI", 8.5f),
-                BackColor = Color.Transparent
-            }, 44)));
-
-        var verifyPage = Page("Verificación", 3,
-            ("Algoritmo", _verifyAlgorithm, 48),
+            ("Pasadas de borrado seguro (0 = normal)", _securePasses, 40),
+            // Verificación
+            ("Verificación: algoritmo", _verifyAlgorithm, 48),
             ("", _verifyAfterCopy, 40),
-            ("", new Label
-            {
-                Text = "La verificación compara el archivo copiado con el original. Con SHA-256 puedes " +
-                       "estar seguro de que la copia es idéntica bit a bit, a costa de leer los archivos dos " +
-                       "veces. Desactívala para copiar a máxima velocidad.",
-                AutoSize = true,
-                ForeColor = _palette.Muted,
-                Font = new Font("Segoe UI", 8.5f),
-                BackColor = Color.Transparent
-            }, 110));
-        _tabs.TabPages.Add(verifyPage);
-
-        _tabs.TabPages.Add(Page("Conflictos", 3,
+            ("", Nota("La verificación compara cada copia con su original al terminar. Si la desactivas, " +
+                      "la copia es más rápida, pero no se comprueba que el archivo quedó igual."), 60),
+            // Conflictos
             ("", Intro("Qué hacer cuando el archivo ya está en el destino o cuando algo falla. " +
                        "Con «Preguntar», XoPy enseña los dos archivos y decides tú."), 0),
             ("Si el archivo ya existe", _conflict, 48),
             ("Si aparece un error", _onError, 48),
-            ("Reintentos por archivo", _retries, 48)));
+            ("Reintentos por archivo", _retries, 48),
+        };
+        _tabs.TabPages.Add(Page("Copia", 0, filasCopia.ToArray()));
 
-        _tabs.TabPages.Add(Page("Integración", 3,
+        // Integración con Windows y qué pasa al terminar (antes dos pestañas casi vacías).
+        var filasSistema = new List<(string Label, Control Control, int Height)>
+        {
             ("", _replaceCopier, 60),
-            ("", new Label
-            {
-                Text = "Ctrl+V y Mayús+Insert en el Explorador y el escritorio se transfieren con XoPy. " +
-                       "«Enviar a → XoPy» abre el selector de destino. Si el portapapeles contiene elementos " +
-                       "cortados, XoPy los mueve y elimina el origen al finalizar." + Environment.NewLine + Environment.NewLine +
-                       "El pegado nativo del menú contextual de Windows se conserva: Windows no ofrece una " +
-                       "forma compatible de reemplazarlo globalmente. XoPy no añade otra opción «Pegar» al " +
-                       "menú contextual; así se evita el duplicado y no se reinicia Explorer.",
-                AutoSize = true,
-                ForeColor = _palette.Muted,
-                Font = new Font("Segoe UI", 8.5f),
-                BackColor = Color.Transparent
-            }, 160)));
-
-        // «Reproducir un sonido» y «Abrir la carpeta de destino» están en la pantalla
-        // principal de Preferencias (sección «Al finalizar»): repetirlos aquí los borraba
-        // de allí y dejaba esta página con filas vacías.
-        _tabs.TabPages.Add(Page("Al terminar", 3,
-            ("", Intro("Qué pasa cuando la copia acaba."), 0),
+            ("", Nota("Con «Sustituir el copiador de Windows», Ctrl+V y Mayús+Insert en el Explorador usan XoPy. " +
+                      "«Enviar a → XoPy» abre el selector de destino. Estas opciones solo se aplican a la copia " +
+                      "instalada: la portable no modifica el Explorador."), 110),
+            ("", Intro("Ventana y trabajos:"), 0),
+            ("", _showMenuBar, 32),
+            ("", _showJobs, 32),
+            ("", Intro("Al terminar la copia:"), 0),
             ("", _closeWhenDone, 42),
-            ("", _shutdown, 42)));
-
-        _tabs.TabPages.Add(BuildFavoritesPage());
+            ("", _shutdown, 42),
+        };
+        _tabs.TabPages.Add(Page("Sistema", 0, filasSistema.ToArray()));
     }
 
-    private TabPage BuildFavoritesPage()
+    private Control BuildFavoritesPanel()
     {
-        var page = new TabPage("Favoritos") { BackColor = _palette.Canvas, Padding = new Padding(16) };
         _favorites.Dock = DockStyle.Fill;
         _favorites.BorderStyle = BorderStyle.FixedSingle;
         _favorites.BackColor = _palette.Surface;
@@ -1186,8 +1202,7 @@ internal sealed class OptionsDialog : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.Controls.Add(_favorites, 0, 0);
         layout.Controls.Add(buttons, 1, 0);
-        page.Controls.Add(layout);
-        return page;
+        return layout;
     }
 
     /// <summary>
@@ -1382,6 +1397,7 @@ internal sealed class OptionsDialog : Form
         else Result.PortableStartWithWindows = _startWithWindows.Checked;
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
+        Result.MultiThreadAuto = _multiThreadAuto.Checked;
         Result.ParallelismAuto = _parallelAuto.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
         Result.ShowJobs = _showJobs.Checked;
@@ -1449,6 +1465,7 @@ internal sealed class OptionsDialog : Form
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
         target.MultiThreadCopy = Result.MultiThreadCopy;
+        target.MultiThreadAuto = Result.MultiThreadAuto;
         target.ParallelismAuto = Result.ParallelismAuto;
         target.ShowMenuBar = Result.ShowMenuBar;
         target.ShowJobs = Result.ShowJobs;
@@ -1501,6 +1518,7 @@ internal sealed class OptionsDialog : Form
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
         MultiThreadCopy = source.MultiThreadCopy,
+        MultiThreadAuto = source.MultiThreadAuto,
         ParallelismAuto = source.ParallelismAuto,
         ShowMenuBar = source.ShowMenuBar,
         ShowJobs = source.ShowJobs,

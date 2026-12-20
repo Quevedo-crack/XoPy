@@ -38,6 +38,11 @@ public sealed class EngineOptions
     /// <summary>Multihilo encendido al empezar. Apagado, la copia va de uno en uno, pero se puede encender en caliente.</summary>
     public bool MultiThreadOn { get; set; } = true;
     /// <summary>
+    /// Multihilo AUTOMÁTICO: XoPy recomienda según los discos y lo aplica (MultiThreadOn no se mira).
+    /// Apagado, manda MultiThreadOn: «sí» usa el número de Preferencias en cualquier disco, USB incluido.
+    /// </summary>
+    public bool MultiThreadAuto { get; set; }
+    /// <summary>
     /// El NÚMERO de archivos a la vez lo decide el motor mirando los discos: uno solo
     /// dentro de un disco mecánico y varios entre discos rápidos o distintos. Es lo que
     /// hace que una copia de muchos archivos vaya al máximo que dé el equipo en vez de
@@ -199,6 +204,43 @@ public sealed class CopyEngine
 
     /// <summary>¿El número lo decide XoPy (automático)?</summary>
     public bool AutoOn { get; private set; }
+
+    /// <summary>Lo que recomienda XoPy para esta copia (1 = de uno en uno).</summary>
+    public int RecommendedThreads { get; private set; } = 1;
+
+    /// <summary>
+    /// ¿Multihilo ENCENDIDO ahora mismo? Es la decisión que muestra el rayo: automático (lo que recomienda
+    /// XoPy) o manual (lo que eligió el usuario). Se actualiza al empezar y al cambiarlo en caliente.
+    /// </summary>
+    public bool MultiOn { get; private set; }
+
+    /// <summary>Decisión de encendido: automático = la recomendación; manual = la elección.</summary>
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => auto ? recomendado > 1 : on;
+
+    /// <summary>
+    /// Número de archivos a la vez según el modo. Automático: la recomendación (uno si no conviene,
+    /// y el tope o el número que decide XoPy si sí). Manual: uno (apagado) o el tope de Preferencias (sí),
+    /// sin que la recomendación lo impida: el usuario manda.
+    /// </summary>
+    internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado, bool autoCount)
+    {
+        if (auto) return recomendado > 1 ? (autoCount ? Math.Min(recomendado, tope) : tope) : 1;
+        return on ? tope : 1;
+    }
+
+    /// <summary>
+    /// Cambia el multihilo EN CALIENTE sin parar la copia: el motor sube o baja sus hilos al número
+    /// que corresponda al nuevo modo.
+    /// </summary>
+    public void ApplyMultiThreadMode(bool auto, bool on, bool autoCount)
+    {
+        var tope = Math.Max(1, Ceiling);
+        var n = ThreadsFor(auto, on, tope, RecommendedThreads, autoCount);
+        MultiOn = MultiOnFor(auto, on, RecommendedThreads);
+        AutoOn = true;
+        AutoLimit = n;
+        SetParallelism(n);
+    }
     // SALTAR ES «SALTAR ESTE ARCHIVO», NO «SALTAR UNO CUALQUIERA». Antes era una marca
     // suelta: si el archivo terminaba antes de que el motor la mirase, la marca se quedaba
     // puesta y quien la encontraba era el archivo SIGUIENTE, que desaparecía sin que nadie
@@ -740,12 +782,17 @@ public sealed class CopyEngine
         // EL NÚMERO: el tope es el de Preferencias. Con «automático» XoPy lo decide mirando los discos; si no,
         // es el tope. El multihilo puede empezar apagado (una a una) y encenderse en caliente.
         var tope = Math.Max(1, options.Parallelism);
-        var decidido = options.AutoParallelism ? AutoThreads(list, options.Destinations, tope) : tope;
+        // La recomendación se calcula siempre (es lo que muestra el botón en automático). Manual: manda el usuario.
+        var recomendado = AutoThreads(list, options.Destinations, tope);
+        var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado, options.AutoParallelism);
         Ceiling = tope;
+        RecommendedThreads = recomendado;
+        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado);
         AutoLimit = decidido;
-        AutoOn = options.AutoParallelism;
-        if (options.AutoParallelism) FileLog.Write($"Archivos a la vez (automático): {decidido} (tope {tope}).");
-        options.Parallelism = options.MultiThreadOn ? decidido : 1;
+        AutoOn = true;
+        if (options.MultiThreadAuto || options.AutoParallelism)
+            FileLog.Write($"Archivos a la vez (automático={options.MultiThreadAuto}): {decidido} (recomendado {recomendado}, tope {tope}).");
+        options.Parallelism = decidido;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
@@ -1034,7 +1081,10 @@ public sealed class CopyEngine
             }
             lock (_parallelismLock)
             {
-                _speedSampleTicks = _clock.Elapsed.Ticks;
+                // Mismo reloj que SpeedBytesPerSecond (Elapsed, SIN las pausas). Antes se usaba
+                // _clock.Elapsed (con pausas): tras reanudar, la muestra quedaba en el futuro y la
+                // velocidad no se volvía a calcular hasta mucho después.
+                _speedSampleTicks = Elapsed.Ticks;
                 _speedSampleBytes = DoneBytes;
                 _recentSpeed = 0;
             }
@@ -1145,8 +1195,14 @@ public sealed class CopyEngine
                         break;
                     }
                 }
-                if (token.IsCancellationRequested)
-                    for (; next < items.Count; next++) items[next].State = ItemState.Cancelled;
+                // PARADA: lo que aún no había empezado NO pasa a «Cancelado» (eso lo convertía en
+                // «Sin copiar» y, al devolver la lista, se perdía que estaba en cola). Sigue
+                // Pendiente; solo se espera a lo ya empezado y se sale.
+                if (token.IsCancellationRequested && active.Count == 0)
+                {
+                    lock (_queueLock) _accepting = false;
+                    break;
+                }
 
                 var snapshot = ConcurrencySnapshot();
                 // EN PAUSA NO SE DESPACHA NADA NUEVO. Antes el bucle seguía tomando archivos hasta
@@ -1206,7 +1262,9 @@ public sealed class CopyEngine
         finally
         {
             if (token.IsCancellationRequested)
-                foreach (var item in items.Where(i => i.State is ItemState.Pending or ItemState.Running or ItemState.Paused or ItemState.Verifying))
+                // Solo lo que estaba A MEDIAS es «cancelado». Lo que no había empezado sigue en cola
+                // (Pendiente) para reanudar: nunca pasa a «Sin copiar».
+                foreach (var item in items.Where(i => i.State is ItemState.Running or ItemState.Paused or ItemState.Verifying))
                     item.State = ItemState.Cancelled;
             foreach (var pair in _itemPauseEvents.ToArray())
             {
@@ -1247,12 +1305,16 @@ public sealed class CopyEngine
 
     private async Task ProcessItemAsync(TransferItem item, EngineOptions options, CancellationToken token)
     {
+        // Hasta que el archivo realmente empieza sigue «En cola»: si se para antes, vuelve a
+        // Pendiente y no a Cancelado (Sin copiar). Ver el catch de OperationCanceledException.
+        var empezado = false;
         try
         {
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
             // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
             // abre ni el archivo.
             if (TakeSkip(item)) throw new SkipRequestedException();
+            empezado = true;
             item.State = ItemState.Running;
             item.Error = null;
             item.TransferredBytes = 0;
@@ -1267,7 +1329,7 @@ public sealed class CopyEngine
                 if (item.State == ItemState.Completed) item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
             }
         }
-        catch (OperationCanceledException) { item.State = ItemState.Cancelled; }
+        catch (OperationCanceledException) { item.State = empezado ? ItemState.Cancelled : ItemState.Pending; }
         catch (SkipRequestedException) { item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
         catch (Exception ex)
         {
@@ -2735,6 +2797,9 @@ public sealed class CopyEngine
 
         // Enlaces, uniones y archivos de la nube que NO se copiaron (Saltar) se quedan en el origen.
         // Antes el borrado recursivo los eliminaba sin aviso: se conserva la carpeta y se dice por qué.
+        // FAIL-CLOSED: todo lo que no se pueda enumerar o leer (permisos, errores de E/S) cuenta
+        // como «se queda en el origen». Antes esos errores se tragaban y el borrado recursivo
+        // final eliminaba también lo que nunca se llegó a copiar.
         var skippedLinks = new List<string>();
         foreach (var file in EnumerateFiles(source, skippedLinks.Add))
         {
@@ -2758,14 +2823,16 @@ public sealed class CopyEngine
         if (skippedLinks.Count > 0)
         {
             var names = string.Join(", ", skippedLinks.Take(3).Select(ruta => Path.GetFileName(ruta)));
-            item.Error ??= $"Omitido por política: {skippedLinks.Count} enlace(s), unión(es) o archivo(s) especiales " +
-                           $"se quedan en el origen (no se copiaron: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
+            item.Error ??= $"Omitido por política: {skippedLinks.Count} elemento(s) no se han borrado " +
+                           $"(enlaces, uniones, archivos especiales, o no se pudieron leer o sobrescribir: {names}{(skippedLinks.Count > 3 ? ", …" : string.Empty)}). " +
                            "La carpeta de origen no se borra.";
-            FileLog.Write($"Mover: se conserva {source}; enlaces sin copiar: {skippedLinks.Count}");
+            FileLog.Write($"Mover: se conserva {source}; elementos no borrados: {skippedLinks.Count}");
             item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
             return;
         }
-        Directory.Delete(source, true);
+        // Sin borrado recursivo: si queda algo dentro (algo que no se pudo ver o borrar), Windows
+        // se niega y NO se elimina nada más. Así nunca se tira contenido sin verificar.
+        Directory.Delete(source, false);
         item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
     }
 
@@ -2966,7 +3033,7 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
-    private static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
+    internal static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
         var stack = new Stack<string>();
         stack.Push(root);
@@ -2980,19 +3047,25 @@ public sealed class CopyEngine
                 files = Directory.GetFiles(directory);
                 children = Directory.GetDirectories(directory);
             }
-            catch { continue; }
+            catch
+            {
+                // No se puede leer la carpeta: lo que contiene NO se ha visto, así que se reporta
+                // como no borrable (antes se saltaba en silencio y luego se borraba igual).
+                skipped?.Invoke(directory);
+                continue;
+            }
 
             foreach (var file in files)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(file); } catch { continue; }
+                try { attributes = File.GetAttributes(file); } catch { skipped?.Invoke(file); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) yield return file;
                 else skipped?.Invoke(file);
             }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { continue; }
+                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) stack.Push(child);
                 else skipped?.Invoke(child);
             }
@@ -3007,11 +3080,12 @@ public sealed class CopyEngine
         {
             var directory = stack.Pop();
             string[] children;
-            try { children = Directory.GetDirectories(directory); } catch { continue; }
+            try { children = Directory.GetDirectories(directory); }
+            catch { skipped?.Invoke(directory); continue; }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { continue; }
+                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped?.Invoke(child); continue; }
                 yield return child;
                 stack.Push(child);
@@ -3099,6 +3173,20 @@ public sealed class CopyEngine
     /// ¿Origen y destino están en la MISMA unidad? Solo entonces se puede renombrar en vez
     /// de copiar. Se compara la raíz de la ruta (C:\, D:\, \\servidor\recurso).
     /// </summary>
+    /// <summary>
+    /// ¿Este elemento se MUEVE dentro del mismo volumen? Entonces XoPy lo hace con el renombrado de
+    /// Windows (el mismo que usa el Explorador): es instantáneo y no ocupa espacio en el destino, así
+    /// que no debe contar en la comprobación de espacio libre. Solo vale con UN destino: con destinos
+    /// adicionales el movimiento se copia y sí hace falta espacio.
+    /// </summary>
+    internal static bool SeRenombraEnMismoVolumen(TransferItem item, OperationType fallback, string destinationRoot, bool unSoloDestino)
+    {
+        if (!unSoloDestino || item.Kind != ItemKind.File || string.IsNullOrWhiteSpace(item.SourcePath)) return false;
+        if ((item.RequestedOperation ?? fallback) != OperationType.Move) return false;
+        var root = string.IsNullOrWhiteSpace(item.DestinationRoot) ? destinationRoot : item.DestinationRoot!;
+        return !string.IsNullOrWhiteSpace(root) && SameVolume(item.SourcePath, root);
+    }
+
     private static bool SameVolume(string source, string target)
     {
         try

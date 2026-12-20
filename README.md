@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.0.8** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,24 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.0
+
+- **«Sin copiar» vuelve a la cola.** En el menú de la lista, «Volver a la cola los sin copiar seleccionados» devuelve a «En cola» los archivos cancelados, saltados o con error.
+- **Parar no convierte lo pendiente en «Sin copiar».** Al detener, lo que no había empezado sigue «En cola»; «Tal como quedó» en el historial lo respeta.
+- **Mover dentro del mismo disco no pide espacio.** Es un renombrado de Windows (instantáneo): no se comprueba el espacio libre ni se copia nada.
+- **Panel TRABAJOS.** El nombre de la lista se ve completo cuando cabe, la velocidad y el tiempo ya no se cortan y la lista se repinta solo donde cambia.
+
+## Novedades de la versión 3.0.9
+
+- **Cambiar el destino de una lista no mueve lo que ya estaba en ella.** Lo añadido antes conserva su carpeta; solo lo nuevo va a la carpeta elegida.
+- **Multihilo automático.** Por defecto XoPy recomienda según los discos y lo aplica. El botón del rayo cambia entre Automático, Sí y No. «Sí» usa el número de Preferencias también hacia una memoria USB.
+- **Ventana sin salto.** XoPy aparece ya con su tamaño compacto, sin el primer fotograma a tamaño completo.
+- **Borrado seguro de carpetas fail-closed.** Si una subcarpeta no se puede leer, se conserva en el origen y se indica; no se borra con el resto.
+- **Desinstalar deja el equipo limpio.** La copia portable ya no vuelve a crear «Enviar a → XoPy» ni la integración con el Explorador: eso lo hace solo la copia instalada.
+- **Arrastrar sobre una carpeta mueve.** Al soltar archivos o carpetas sobre otra carpeta del Explorador, el menú ofrece «Copiar aquí» y «Mover aquí» con XoPy (sin «Crear accesos directos»), y por defecto mueve.
+- **Preferencias más claras.** La ventana es más ancha y las frases largas ya no se cortan. «Opciones avanzadas» pasa de ocho pestañas casi vacías a tres: Carpetas, Copia y Sistema.
+- **Columnas al reducir la ventana.** Cada columna se ajusta a su espacio; lo que no cabe se corta con «…».
 
 ## Novedades de la versión 3.0.8
 

@@ -267,6 +267,12 @@ public sealed partial class MainForm
     }
 
     /// <summary>
+    /// El cursor sigue sobre la ventana: el efecto (copiar/mover/no) se vuelve a decidir en cada movimiento.
+    /// Sin esto, el efecto del primer DragEnter podía quedarse fijo y Windows mostraba «no se puede soltar».
+    /// </summary>
+    private void FileDragOver(object? sender, DragEventArgs e) => FileDragEnter(sender, e);
+
+    /// <summary>
     /// Conecta la entrega de archivos a todos los controles de la ventana. La lista (ListView) tiene su
     /// propio arrastre (reordenar y soltar archivos). Los demás reenvían al mismo sitio que el formulario.
     /// Se aplica también a los controles que se añadan después (ControlAdded).
@@ -283,6 +289,7 @@ public sealed partial class MainForm
                 if (_dropWired.Add(control))
                 {
                     control.DragEnter += FileDragEnter;
+                    control.DragOver += FileDragOver;
                     control.DragDrop += FileDropOnControl;
                     control.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(control.Handle);
                     control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
@@ -298,16 +305,40 @@ public sealed partial class MainForm
 
     private void DropPaths(DragEventArgs e)
     {
-        if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
-        // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
-        paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
-        if (!_uiReady)
+        try
         {
-            // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
-            SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
-            return;
+            if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0)
+            {
+                FileLog.Write("Arrastre: soltado sin archivos (se ignora).");
+                return;
+            }
+            FileLog.Write($"Arrastre: {paths.Length} elemento(s) soltados, efecto {e.Effect}, listo={_uiReady}.");
+            // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
+            paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
+            if (!_uiReady)
+            {
+                // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
+                SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
+                return;
+            }
+            // Fire-and-forget con red de seguridad: un error aquí NO puede quedarse en silencio.
+            _ = DropIntoCopierSeguro(paths, e.Effect == DragDropEffects.Move);
         }
-        _ = DropIntoCopier(paths, e.Effect == DragDropEffects.Move);
+        catch (Exception ex)
+        {
+            FileLog.Write("Arrastre: error al procesar lo soltado: " + ex);
+            SetStatus("No se pudo añadir lo que soltaste: " + ex.Message);
+        }
+    }
+
+    private async Task DropIntoCopierSeguro(IReadOnlyList<string> paths, bool move)
+    {
+        try { await DropIntoCopier(paths, move); }
+        catch (Exception ex)
+        {
+            FileLog.Write("Arrastre: DropIntoCopier falló: " + ex);
+            SetStatus("No se pudo añadir lo que soltaste: " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -450,6 +481,32 @@ public sealed partial class MainForm
             item.State = ItemState.Failed;
             item.Error = "Con error en la copia anterior (al devolver la lista a Trabajos).";
         }
+        RebuildRows();
+        UpdateFooter();
+        UpdateButtons();
+        UpdateJobs();
+    }
+
+    /// <summary>
+    /// Reparto puro de un estado de «Sin copiar» (C-06): solo cambia archivos sueltos de «rutas» que no
+    /// estén Completed. Lo terminado nunca vuelve a pendiente ni a cancelado.
+    /// </summary>
+    internal static void ApplyRestoredState(IEnumerable<TransferItem> items, IEnumerable<string> rutas, ItemState estado, string motivo)
+    {
+        var set = new HashSet<string>(rutas ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        if (set.Count == 0) return;
+        foreach (var item in items.Where(item => item.Kind == ItemKind.File
+                     && set.Contains(item.SourcePath) && item.State != ItemState.Completed).ToList())
+        {
+            item.State = estado;
+            item.Error = motivo;
+        }
+    }
+
+    /// <summary>Pone un estado de «Sin copiar» (cancelado o saltado) a los archivos que lo tenían al parar.</summary>
+    private void MarkRestoredAsState(TransferList lista, List<string> rutas, ItemState estado, string motivo)
+    {
+        ApplyRestoredState(lista.Items, rutas, estado, motivo);
         RebuildRows();
         UpdateFooter();
         UpdateButtons();
@@ -2884,7 +2941,7 @@ public sealed partial class MainForm
     /// entró en la lista y ya no cambia cuando luego cambian el cuadro de destino o la lista. Antes el motor
     /// usaba la carpeta de ARRANQUE y la pantalla la de AHORA: lo que ponía «Destino» no era lo que se escribía.
     /// </summary>
-    private static void PinUnpinnedItems(IEnumerable<TransferItem> items, string? destination)
+    internal static void PinUnpinnedItems(IEnumerable<TransferItem> items, string? destination)
     {
         if (string.IsNullOrWhiteSpace(destination)) return;
         var limpio = destination.Trim();
@@ -3626,6 +3683,51 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus($"{Format.Files(finalizados.Count)} de vuelta en la cola para copiarlos otra vez.");
+    }
+
+    /// <summary>
+    /// «Volver a la cola» para lo que está en «Sin copiar» (cancelado, saltado o con error): los
+    /// archivos seleccionados vuelven a EN COLA para que se intenten otra vez.
+    /// </summary>
+    private void RequeueSelectedUncopied()
+    {
+        var candidatos = SelectedItems().Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        if (candidatos.Count == 0)
+        {
+            SetStatus("Selecciona archivos de «Sin copiar» para volver a ponerlos en la cola.");
+            return;
+        }
+        if (_activeList is not null && IsListRunning(_activeList))
+        {
+            SetStatus("La lista está copiando: pausa la copia o espera a que termine para volver a encolar.");
+            return;
+        }
+        var devueltos = ReopenUncopied(candidatos);
+        SyncRows();
+        UpdateJobs();
+        UpdateFooter();
+        UpdateButtons();
+        SetStatus($"{Format.Files(devueltos.Count)} de vuelta en la cola.");
+    }
+
+    /// <summary>
+    /// Devuelve a PENDIENTE los archivos «Sin copiar» (cancelados, saltados o con error). Lo copiado
+    /// no se toca. Pura, para la prueba de regresión.
+    /// </summary>
+    internal static List<TransferItem> ReopenUncopied(IEnumerable<TransferItem> items)
+    {
+        var reabiertos = items.Where(item => item.Kind != ItemKind.Folder
+            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        foreach (var item in reabiertos)
+        {
+            item.State = ItemState.Pending;
+            item.Error = null;
+            item.TransferredBytes = 0;
+            item.HashSource = null;
+            item.HashTarget = null;
+        }
+        return reabiertos;
     }
 
     /// <summary>
@@ -4773,7 +4875,9 @@ public sealed partial class MainForm
         // Cada elemento usa SU operación si la eligió al añadirlo (cortado = mover, copiado = copiar);
         // el resto sigue la operación de la tanda. Así una lista puede copiar y mover a la vez.
         var anyMove = leaves.Any(leaf => (leaf.RequestedOperation ?? operation) == OperationType.Move);
-        var required = NetRequiredBytes(leaves, destination, RequiredBytes(leaves));
+        // Un MOVER dentro del mismo disco es un renombrado: no necesita espacio libre (ni cuenta para el reemplazo).
+        var unSoloDestino = additionalDestinations.Count == 0;
+        var required = NetRequiredBytes(leaves, destination, operation, unSoloDestino, SpaceNeeded(leaves, operation, destination, unSoloDestino));
         var freeSpaceMode = FreeSpaceMode.Ignore;
         var availableFreeBytes = 0L;
         // La comprobación de espacio se puede desactivar en Preferencias.
@@ -4783,7 +4887,7 @@ public sealed partial class MainForm
 
         // REEMPLAZO SIN ESPACIO PARA LOS DOS: si lo neto cabe pero lo bruto no, XoPy quita cada antiguo justo antes
         // de copiar su sustituto. Si la copia se cancela o falla a mitad, ese antiguo se pierde: se pregunta antes.
-        var brutoReemplazo = RequiredBytes(leaves);
+        var brutoReemplazo = SpaceNeeded(leaves, operation, destination, unSoloDestino);
         if (operation is OperationType.Copy or OperationType.Move
             && _settings.Conflict == ConflictPolicy.Overwrite
             && required > 0 && required < brutoReemplazo
@@ -4793,7 +4897,8 @@ public sealed partial class MainForm
         // La selección conserva el orden y no vuelve a iniciar los archivos descartados.
         if (freeSpaceMode == FreeSpaceMode.FitOnly)
         {
-            var (kept, dropped) = SelectItemsThatFit(leaves, availableFreeBytes);
+            var (kept, dropped) = SelectItemsThatFit(leaves, availableFreeBytes,
+                item => CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino));
             foreach (var item in dropped)
             {
                 item.State = ItemState.Skipped;
@@ -4889,6 +4994,7 @@ public sealed partial class MainForm
             RetryCount = _settings.RetryCount,
             Parallelism = Math.Max(1, _settings.Parallelism),
             MultiThreadOn = _settings.MultiThreadCopy,
+            MultiThreadAuto = _settings.MultiThreadAuto,
             // LA VELOCIDAD LA AJUSTA EL MOTOR. Con «varios archivos a la vez» encendido,
             // el motor mira los discos y BAJA sus hilos solo cuando hay un disco mecánico
             // (uno si origen y destino están en ese mismo disco, para que el cabezal no se
@@ -5066,50 +5172,42 @@ public sealed partial class MainForm
     /// a la vez, el número es el de archivos que se están copiando. Sin copia: el número configurado,
     /// o «NO» si es uno o menos.
     /// </summary>
-    private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool on)
+    /// <summary>Última decisión automática (para enseñar el rayo antes de la siguiente copia).</summary>
+    private bool? _autoMultiOn;
+
+    /// <summary>
+    /// ¿Multihilo encendido AHORA? Es lo que se ve en el rayo y lo que se usa: con copia en marcha,
+    /// lo que decidió el motor (automático o manual); si no, la última decisión automática o el ajuste.
+    /// </summary>
+    private bool MultiThreadOnNow()
     {
-        if (!on) return (true, false, "NO", string.Empty);
-        if (AnyEngineRunning)
+        var copiando = _engines.Values.Where(engine => engine.IsRunning).ToList();
+        if (copiando.Count > 0)
         {
-            var engines = _engines.Values.Where(engine => engine.IsRunning).ToList();
-            // Lo que se usará al encender: el objetivo de la copia (automático o el de Preferencias).
-            // El botón NUNCA se deshabilita: encenderlo en caliente tiene que funcionar siempre.
-            var limite = engines.Count == 0 ? 1 : engines.Max(engine => engine.TargetParallelism);
-            if (limite <= 1)
-                return (true, false, "NO", "Copia de uno en uno: XoPy (o el número de Preferencias) pide un solo archivo a la vez.");
-            if (engines.All(engine => engine.IsPaused))
-                return (true, true, limite.ToString(), string.Empty);
-            var enMarcha = FilesCopyingNow();
-            if (enMarcha <= 1)
-                return (true, false, "NO", "Ahora mismo se copia un solo archivo: el multihilo no se usa todavía.");
-            return (true, true, enMarcha.ToString(), string.Empty);
+            var encendido = copiando.Any(engine => engine.MultiOn);
+            if (_settings.MultiThreadAuto) _autoMultiOn = encendido;
+            return encendido;
         }
-        var configurado = Math.Max(1, _settings.Parallelism);
-        return configurado >= 2
-            ? (true, true, configurado.ToString(), string.Empty)
-            : (true, false, "NO", string.Empty);
+        return _settings.MultiThreadAuto ? _autoMultiOn ?? _settings.MultiThreadCopy : _settings.MultiThreadCopy;
     }
 
     /// <summary>
-    /// Lo que pone el botón del rayo: «no» o el NÚMERO de archivos que se copian a la vez.
-    /// La palabra «multihilo» no aparece por ningún lado (el usuario la pidió fuera): el
-    /// rayo ya dice de qué va y la cifra dice cuántos.
+    /// Lo que pone el rayo: «NO» con el multihilo apagado y el NÚMERO de archivos copiándose a la vez
+    /// cuando está encendido. El número coincide con lo que pasa de verdad; el color, con on/off.
     /// </summary>
-    private string MultiThreadLabel()
+    private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool _)
     {
-        // EN MAYÚSCULAS: a 8,75 pt un «no» en minúscula dentro de un botón pequeño se lee
-        // como un borrón. Pedido expreso del usuario.
-        if (!_settings.MultiThreadCopy) return "NO";
-        if (AnyEngineRunning && _settings.ParallelismAuto)
-        {
-            var decidido = _engines.Values.Where(engine => engine.IsRunning).Select(engine => engine.TargetParallelism).DefaultIfEmpty(1).Max();
-            if (decidido >= 1) return decidido.ToString();
-        }
-        // El número es el CONFIGURADO (Preferencias). Antes mostraba los archivos en curso: con el
-        // multihilo activado y un solo archivo copiándose ponía «1», y se leía como «desactivado».
-        // Lo que pasa ahora mismo va en el texto emergente (MultiThreadTooltip).
-        return Math.Max(1, _settings.Parallelism).ToString();
+        var motivo = _settings.MultiThreadAuto
+            ? "Automático: XoPy decide según los discos. Pulsa para cambiarlo a mano."
+            : "Elegido por ti. Pulsa para cambiarlo.";
+        if (!MultiThreadOnNow()) return (true, false, "NO", motivo);
+        var copiando = _engines.Values.Any(engine => engine.IsRunning);
+        var numero = copiando ? Math.Max(1, FilesCopyingNow()) : Math.Max(1, _settings.Parallelism);
+        return (true, true, numero.ToString(), motivo);
     }
+
+    /// <summary>Texto del rayo (lo mismo que MultiThreadStateNow).</summary>
+    private string MultiThreadLabel() => MultiThreadStateNow(true).Text;
 
     /// <summary>Hilos ocupados ahora mismo en todos los motores en marcha.</summary>
     private int FilesCopyingNow()
@@ -5122,21 +5220,14 @@ public sealed partial class MainForm
 
     private string MultiThreadTooltip()
     {
-        if (!_settings.MultiThreadCopy)
-            return "Un archivo cada vez. Pulsa para copiar varios a la vez: con discos rápidos o entre dos discos distintos va bastante más rápido.";
-        var texto = $"Varios archivos a la vez: {_settings.Parallelism}, los que dice Preferencias.";
-        // Lo que está pasando AHORA: hilos realmente ocupados. Puede ser menos que Preferencias
-        // (XoPy baja a uno en los discos mecánicos, o no hay tantos archivos pendientes).
-        var enMarcha = RunningLists();
-        if (enMarcha.Count > 0)
-        {
-            var ahora = FilesCopyingNow();
-            texto += enMarcha.Count > 1
-                ? $"\nAhora mismo hay {enMarcha.Count} listas copiando y {ahora} archivo(s) a la vez en total."
-                : $"\nAhora mismo esta copia tiene {ahora} archivo(s) a la vez"
-                  + (ahora < _settings.Parallelism ? " (puede ser menos de Preferencias: quedan pocos archivos o el disco es mecánico)." : ".");
-        }
-        return texto + "\nPulsa para dejarlo en uno.";
+        var on = MultiThreadOnNow();
+        var texto = _settings.MultiThreadAuto
+            ? "Multihilo automático: XoPy decide si conviene copiar varios archivos a la vez."
+            : "Multihilo elegido por ti.";
+        texto += on
+            ? $"\nAhora: encendido, hasta {Math.Max(1, _settings.Parallelism)} archivo(s) a la vez."
+            : "\nAhora: apagado, un archivo cada vez.";
+        return texto + "\nPulsa para encenderlo o apagarlo a mano (la elección manual manda sobre la recomendación).";
     }
 
     /// <summary>
@@ -5146,19 +5237,23 @@ public sealed partial class MainForm
     /// </summary>
     private void ToggleMultiThread()
     {
-        _settings.MultiThreadCopy = !_settings.MultiThreadCopy;
+        // Lo que se ve es lo que cambia: encendido → apagado → encendido. Pasa a manual (la elección
+        // tuya manda); «Decidir solo» en Preferencias vuelve al automático.
+        var nuevo = !MultiThreadOnNow();
+        _settings.MultiThreadAuto = false;
+        _settings.MultiThreadCopy = nuevo;
+        _autoMultiOn = nuevo;
         SaveSettingsFile();
+        // En caliente: las copias en marcha (también las pausadas) cambian de hilos sin pararse.
+        foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
+        {
+            try { engine.ApplyMultiThreadMode(false, nuevo, _settings.ParallelismAuto); }
+            catch { }
+        }
         UpdateMultiThreadButton();
-        // Encender en caliente: el número que decidió XoPy (automático) o el de Preferencias.
-        var engine = ViewEngine;
-        var threads = _settings.MultiThreadCopy
-            ? (engine.IsRunning ? engine.TargetParallelism : Math.Clamp(_settings.Parallelism, 1, 16))
-            : 1;
-        try { engine.SetParallelism(Math.Max(1, threads)); }
-        catch { }
-        SetStatus(_settings.MultiThreadCopy
-            ? $"A partir de ahora se copian varios archivos a la vez (hasta {threads}, el número de Preferencias)."
-            : "A partir de ahora se copia un archivo cada vez.");
+        SetStatus(nuevo
+            ? $"Varios archivos a la vez: encendido (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
+            : "Varios archivos a la vez: apagado, un archivo cada vez.");
     }
 
 
@@ -5219,7 +5314,7 @@ public sealed partial class MainForm
         if (e.Data?.GetDataPresent("XoPy.QueueItem") == true)
             e.Effect = DragDropEffects.Move;
         else if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
-            e.Effect = DragDropEffects.Copy;
+            FileDragEnter(sender, e);   // archivos de fuera: mismo criterio que en el resto de la ventana (Mayús = mover)
         else
             e.Effect = DragDropEffects.None;
     }
@@ -5410,7 +5505,7 @@ public sealed partial class MainForm
         }
         engine.Cancel();
         if (!_compactView) ApplyCompactView(true, persist: false);
-        SetStatus("Copia detenida: la lista pasa al Historial. Desde ahí puedes devolverla a Trabajos y seguir donde se quedó.");
+        SetStatus("Copia detenida. La lista queda parada en Trabajos: «Reanudar» sigue donde se quedó (lo copiado no se repite).");
         UpdateJobs();
         UpdateButtons();
     }
@@ -5489,7 +5584,13 @@ public sealed partial class MainForm
             foreach (var nuevo in lista.Items.Where(x => x.ParentId is null).ToList())
                 if (entry.DestinationsBySource.TryGetValue(nuevo.SourcePath, out var propia)) nuevo.DestinationRoot = propia;
         MarkRestoredAsFinished(lista, finalizados, talComoQuedo ? entry.FinishedFiles : null);
-        if (talComoQuedo) MarkRestoredAsFailed(lista, entry.Failed);
+        if (talComoQuedo)
+        {
+            MarkRestoredAsFailed(lista, entry.Failed);
+            // Los cancelados y saltados vuelven con su estado («Sin copiar»), no como pendientes.
+            MarkRestoredAsState(lista, entry.CancelledFiles, ItemState.Cancelled, "Cancelado antes de devolver la lista a Trabajos.");
+            MarkRestoredAsState(lista, entry.SkippedFiles, ItemState.Skipped, "Saltado antes: ya estaba en el destino.");
+        }
         // «TAL COMO QUEDÓ» CON ALGO YA COPIADO: la lista vuelve PARADA a mano, como si le hubieran dado a
         // Detener. El botón dice «Reanudar» y reanudar sigue donde se quedó: lo copiado no se repite ni
         // sale de Finalizados. Sin nada copiado (o «La lista inicial») queda lista para Copiar.
@@ -5579,13 +5680,15 @@ public sealed partial class MainForm
     }
 
     private static (List<TransferItem> Kept, List<TransferItem> Dropped) SelectItemsThatFit(
-        IReadOnlyList<TransferItem> items, long freeBytes)
+        IReadOnlyList<TransferItem> items, long freeBytes, Func<TransferItem, bool>? sinEspacio = null)
     {
         var kept = new List<TransferItem>(items.Count);
         var dropped = new List<TransferItem>();
         var budget = Math.Max(0, freeBytes);
         foreach (var item in items)
         {
+            // Un renombrado en el mismo disco no ocupa nada: siempre cabe.
+            if (sinEspacio is not null && sinEspacio(item)) { kept.Add(item); continue; }
             var size = Math.Max(0, item.SizeBytes);
             if (size > budget)
             {
@@ -5603,7 +5706,11 @@ public sealed partial class MainForm
     /// antiguo se quita antes de escribir el nuevo (ver CopyCoreAsync), así que su tamaño cuenta a favor.
     /// Solo se mira el disco si, sin contarlo, ya no cabe: en el caso normal no cuesta nada.
     /// </summary>
-    private long NetRequiredBytes(List<TransferItem> leaves, string destination, long required)
+    /// <summary>Bytes que de verdad se escriben: los movimientos dentro del mismo disco no cuentan.</summary>
+    private static long SpaceNeeded(IEnumerable<TransferItem> items, OperationType operation, string destination, bool unSoloDestino)
+        => RequiredBytes(items.Where(item => !CopyEngine.SeRenombraEnMismoVolumen(item, operation, destination, unSoloDestino)));
+
+    private long NetRequiredBytes(List<TransferItem> leaves, string destination, OperationType operation, bool unSoloDestino, long required)
     {
         if (_settings.Conflict != ConflictPolicy.Overwrite || required <= 0) return required;
         var libre = CopyEngine.FreeBytesFor(destination);
@@ -5612,6 +5719,7 @@ public sealed partial class MainForm
         foreach (var leaf in leaves)
         {
             if (leaf.Kind != ItemKind.File || string.IsNullOrEmpty(leaf.DestinationPath)) continue;
+            if (CopyEngine.SeRenombraEnMismoVolumen(leaf, operation, destination, unSoloDestino)) continue;
             try
             {
                 var existente = new FileInfo(leaf.DestinationPath);
@@ -6205,6 +6313,11 @@ public sealed partial class MainForm
             Finished = terminados,
             FinishedFiles = finishedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Failed = conError,
+            // Lo que quedó «Sin copiar» por parada o salto: al devolver la copia vuelve con el mismo estado.
+            CancelledFiles = ownItems.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Cancelled)
+                .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            SkippedFiles = ownItems.Where(item => item.Kind == ItemKind.File && item.State == ItemState.Skipped)
+                .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Name = finishedList?.DisplayName ?? string.Empty,
             Pending = sinCopiar,
             Stopped = laParoElUsuario,

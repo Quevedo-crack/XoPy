@@ -1281,7 +1281,7 @@ public sealed partial class MainForm
         text.AppendLine("---------------- AJUSTES ----------------");
         Line("Motor", _settings.Engine);
         Line("Verificación", _settings.Verify);
-        Line("Varios archivos a la vez", _settings.MultiThreadCopy);
+        Line("Varios archivos a la vez", _settings.MultiThreadAuto ? "automático" : _settings.MultiThreadCopy ? "sí" : "no");
         Line("Cuántos a la vez", _settings.Parallelism);
         Line("Búfer (KiB)", _settings.BufferKiB);
         Line("Reintentos", _settings.RetryCount);
@@ -1696,7 +1696,13 @@ public sealed partial class MainForm
         {
             if (mismasListas)
             {
-                for (var index = 0; index < entries.Count; index++) _jobsList.Items[index] = entries[index];
+                // Solo se reemplaza la tarjeta que ha cambiado: asignar un elemento repinta su fila,
+                // y reasignarlas todas en cada cambio (tres veces por segundo) era el parpadeo.
+                for (var index = 0; index < entries.Count; index++)
+                {
+                    if (_jobsList.Items[index] is JobLine previous && previous.SameLook(entries[index])) continue;
+                    _jobsList.Items[index] = entries[index];
+                }
             }
             else
             {
@@ -1750,6 +1756,13 @@ public sealed partial class MainForm
         public ListStage Stage { get; }
         public bool Running { get; }
         public bool Paused { get; }
+
+        /// <summary>Si la tarjeta se pinta igual que la otra (para no repintar las que no cambian).</summary>
+        public bool SameLook(JobLine other) =>
+            ReferenceEquals(List, other.List) && Title == other.Title && Source == other.Source
+            && Destination == other.Destination && Right1 == other.Right1 && Right2 == other.Right2
+            && Math.Abs(Percent - other.Percent) < 0.05 && Stage == other.Stage
+            && Running == other.Running && Paused == other.Paused;
 
         public override string ToString() => Title;
     }
@@ -2457,6 +2470,27 @@ public sealed partial class MainForm
 
     private void ForgetMeasuredWidths() => _autoWidths = null;
 
+    /// <summary>Ancho mínimo de «Archivo y ruta»: el hueco de las demás columnas deja siempre este espacio.</summary>
+    internal const int MinimoColumnaNombre = 150;
+
+    /// <summary>
+    /// Ancho que tiene una columna tras su ajuste: crece hasta «necesario» solo con el «hueco» disponible
+    /// y nunca encoge por debajo de lo que ya tenía. Lo que no cabe se corta con «…» (C-05).
+    /// </summary>
+    internal static int AnchoDeColumna(int actual, int necesario, int hueco)
+    {
+        if (necesario <= actual) return actual;
+        return actual + Math.Clamp(necesario - actual, 0, Math.Max(0, hueco));
+    }
+
+    /// <summary>Espacio libre para crecer las columnas 1–6, reservando el mínimo del nombre.</summary>
+    private int HuecoParaColumnas(int scrollbar)
+    {
+        var ocupado = 0;
+        for (var k = 1; k <= 6; k++) ocupado += _list.Columns[k].Width;
+        return _list.ClientSize.Width - ocupado - 4 - scrollbar - MinimoColumnaNombre;
+    }
+
     private void ResizeColumns()
     {
         if (_list is null || _list.Columns.Count < 7 || _updatingColumns) return;
@@ -2484,16 +2518,18 @@ public sealed partial class MainForm
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
                 available = _list.ClientSize.Width - used - 4 - scrollbar;
             }
-            // TODO EL DATO, SIN RECORTAR. Cada columna se mide con su contenido más largo
-            // (y con el título de su cabecera) y se le da ese ancho: nada de «Pro…» ni de
-            // «C:\…\informe.pdf». Si entre todas pasan del ancho de la ventana, aparece la
-            // barra de abajo y se desplaza, que es mejor que esconder la mitad del texto.
+            // Cada columna crece hasta su contenido más largo, pero SOLO con el hueco que queda en la
+            // ventana (C-05, decisión del usuario): al reducir la ventana, lo que no cabe se corta con «…»
+            // y las columnas siguen dentro de la ventana, sin empujarla ni dejar la vista compacta descuadrada.
             var needed = MeasureColumnContent();
             if (needed is not null)
             {
                 for (var index = 1; index <= 4; index++)
-                    if (ManualWidth(index) is null && needed[index] > _list.Columns[index].Width)
-                        SetWidth(_list.Columns[index], needed[index]);
+                {
+                    if (ManualWidth(index) is not null) continue;
+                    var hueco = HuecoParaColumnas(scrollbar);
+                    SetWidth(_list.Columns[index], AnchoDeColumna(_list.Columns[index].Width, needed[index], hueco));
+                }
                 used = _list.Columns[1].Width + _list.Columns[2].Width + _list.Columns[3].Width
                        + _list.Columns[4].Width + _list.Columns[5].Width + _list.Columns[6].Width;
                 available = _list.ClientSize.Width - used - 4 - scrollbar;
@@ -2509,7 +2545,7 @@ public sealed partial class MainForm
             // de abajo sale en oscuro como el resto (ApplyDarkScrollbars se lo dice a
             // Windows en cuanto se crea), así que ya no es la franja blanca de antes.
             if (ManualWidth(0) is { } manualFirst) SetWidth(_list.Columns[0], manualFirst);
-            else SetWidth(_list.Columns[0], Math.Max(Math.Max(150, available), needed?[0] ?? 0));
+            else SetWidth(_list.Columns[0], Math.Max(MinimoColumnaNombre, available));
 
             // Si sobra espacio a la derecha de la última columna, el ListView pinta esa
             // franja con el color del sistema (blanco). Se la come la última columna

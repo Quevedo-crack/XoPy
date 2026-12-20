@@ -83,6 +83,17 @@ public static class ShellIntegration
     /// </summary>
     public static void Apply(bool enabled)
     {
+        // COPIA PORTABLE: no crea nada en el Explorador (menú «Enviar a», extensión «Pegar», claves de
+        // rutas de aplicación, indicador de copiador). Eso lo gestiona la copia INSTALADA. Antes, cada vez
+        // que se abría el portable volvía a crear «Enviar a → XoPy» apuntando a su propio .exe: tras
+        // desinstalar, el acceso seguía apareciendo y abría el portable.
+        // Solo borra restos de versiones antiguas (Unregister solo toca las claves de menú antiguas).
+        if (!EsCopiaInstalada())
+        {
+            try { Unregister(); } catch { }
+            FileLog.Write("Copia portable: no se crea la integración con el Explorador.");
+            return;
+        }
         if (enabled)
         {
             // Se limpian las entradas de menú de versiones antiguas (el workflow de CI las
@@ -108,6 +119,8 @@ public static class ShellIntegration
     /// </summary>
     public static void EnsurePasteExtension()
     {
+        // Solo la copia instalada registra la extensión (ver Apply).
+        if (!EsCopiaInstalada()) return;
         var dll = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty, "XoPyShell.dll");
         if (!File.Exists(dll)) return;
 
@@ -522,15 +535,34 @@ public static class ShellIntegration
     }
 
     /// <summary>true si el ejecutable está en Archivos de programa (instalación, no portable).</summary>
+    /// <summary>
+    /// true si esta copia es la INSTALADA: está en Archivos de programa o junto a su desinstalador
+    /// (el instalador siempre deja «unins*.exe» en su carpeta, aunque el usuario elija otra ruta).
+    /// La copia portable no tiene desinstalador, así que no toca el Explorador.
+    /// </summary>
     public static bool EsCopiaInstalada()
+    {
+        if (EsRutaInstalada(Application.ExecutablePath,
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)))
+            return true;
+        try
+        {
+            var carpeta = Path.GetDirectoryName(Application.ExecutablePath);
+            return !string.IsNullOrEmpty(carpeta) && Directory.EnumerateFiles(carpeta, "unins*.exe").Any();
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Pura: ¿el ejecutable está dentro de alguna de las carpetas de programas indicadas?</summary>
+    internal static bool EsRutaInstalada(string exe, params string[] raicesDeProgramas)
     {
         try
         {
-            var exe = Path.GetFullPath(Application.ExecutablePath).TrimEnd('\\') + "\\";
-            foreach (var carpeta in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+            var carpeta = Path.GetFullPath(exe).TrimEnd('\\') + "\\";
+            foreach (var raiz in raicesDeProgramas)
             {
-                var raiz = Environment.GetFolderPath(carpeta);
-                if (!string.IsNullOrEmpty(raiz) && exe.StartsWith(raiz.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(raiz) && carpeta.StartsWith(raiz.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
         }

@@ -36,6 +36,58 @@ public class Endurecimiento
     }
 
     [Fact]
+    public void BorradoSeguro_CarpetaIlegibleSeReportaNoSeOculta()
+    {
+        // Una carpeta que no se puede leer NO puede desaparecer en silencio del recorrido de
+        // borrado: se reporta para que el origen se conserve (antes se saltaba y luego se borraba).
+        var ruta = Path.Combine(Path.GetTempPath(), "xopy-no-existe-" + Guid.NewGuid().ToString("N"));
+        var avisos = new List<string>();
+        var archivos = CopyEngine.EnumerateFiles(ruta, avisos.Add).ToList();
+        Assert.Empty(archivos);
+        Assert.Contains(ruta, avisos);
+    }
+
+    [Fact]
+    public void DestinoDeLista_LoYaAnadidoConservaSuCarpetaAlCambiarla()
+    {
+        // Cambiar el destino de una lista parada solo debe valer para lo NUEVO. Lo que ya estaba
+        // (sin carpeta propia) se fija a su destino anterior; lo que tenía carpeta propia la conserva.
+        var viejo = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\a.bin", RelativePath = "a.bin", State = ItemState.Pending,
+        };
+        var propio = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\b.bin", RelativePath = "b.bin", State = ItemState.Pending,
+            DestinationRoot = @"D:\propia",
+        };
+        var terminado = new TransferItem
+        {
+            Kind = ItemKind.File, Operation = OperationType.Copy,
+            SourcePath = @"C:\origen\c.bin", RelativePath = "c.bin", State = ItemState.Completed,
+        };
+        MainForm.PinUnpinnedItems(new[] { viejo, propio, terminado }, @"E:\anterior");
+        Assert.Equal(@"E:\anterior", viejo.DestinationRoot);
+        Assert.Equal(@"D:\propia", propio.DestinationRoot);
+        Assert.Null(terminado.DestinationRoot);
+    }
+
+    [Fact]
+    public void Multihilo_AutomaticoRecomiendaYManualManda()
+    {
+        // Automático: lo que recomienda XoPy (USB o mecánico = uno; SSD = el tope).
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 1, autoCount: false));
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 4, autoCount: false));
+        Assert.Equal(2, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2, autoCount: true));
+        // Manual «sí»: el número de Preferencias aunque la recomendación diga uno (USB incluido).
+        Assert.Equal(4, CopyEngine.ThreadsFor(auto: false, on: true, tope: 4, recomendado: 1, autoCount: true));
+        // Manual «no»: uno aunque la recomendación diga varios.
+        Assert.Equal(1, CopyEngine.ThreadsFor(auto: false, on: false, tope: 4, recomendado: 4, autoCount: false));
+    }
+
+    [Fact]
     public void Tuberia_LeeUnaLineaCompleta()
     {
         using var reader = new StringReader("{\"a\":1}\r\nresto");
@@ -69,5 +121,91 @@ public class Endurecimiento
     public void Reemplazo_LaAutorizacionNoViene_PorDefecto()
     {
         Assert.False(new EngineOptions().ReplaceSpaceAuthorized);
+    }
+
+    [Fact]
+    public void Historial_DevolverConservaCanceladosYSaltados()
+    {
+        // C-06: lo cancelado o saltado al parar debe volver con su estado «Sin copiar»,
+        // no como pendiente. Lo ya terminado nunca cambia.
+        var cancelado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\a.bin", State = ItemState.Pending };
+        var saltado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\b.bin", State = ItemState.Pending };
+        var terminado = new TransferItem { Kind = ItemKind.File, SourcePath = @"C:\o\c.bin", State = ItemState.Completed };
+        var items = new[] { cancelado, saltado, terminado };
+        MainForm.ApplyRestoredState(items, new[] { @"C:\o\a.bin" }, ItemState.Cancelled, "x");
+        MainForm.ApplyRestoredState(items, new[] { @"C:\o\b.bin", @"C:\o\c.bin" }, ItemState.Skipped, "y");
+        Assert.Equal(ItemState.Cancelled, cancelado.State);
+        Assert.Equal(ItemState.Skipped, saltado.State);
+        Assert.Equal(ItemState.Completed, terminado.State);
+    }
+
+    [Fact]
+    public void Tuberia_AckSoloConAceptacionReal()
+    {
+        // C-08: un fallo del manejador NO se responde como OK; un reintento de una petición en curso no es éxito falso.
+        Assert.Equal(Ipc.Ack, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.Hecho));
+        Assert.Equal(Ipc.Error, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.Error));
+        Assert.Equal(Ipc.EnCurso, IpcServer.RespuestaPara(IpcServer.EstadoPeticion.EnCurso));
+        Assert.Equal(ResultadoEnvio.Entregado, IpcClient.InterpretarRespuesta(Ipc.Ack));
+        Assert.Equal(ResultadoEnvio.Entregado, IpcClient.InterpretarRespuesta(Ipc.EnCurso));
+        Assert.Equal(ResultadoEnvio.Fallido, IpcClient.InterpretarRespuesta(Ipc.Error));
+        Assert.Equal(ResultadoEnvio.SinRespuesta, IpcClient.InterpretarRespuesta(null));
+    }
+
+    [Fact]
+    public void Columnas_ReducidaNoEmpujaLaVentana()
+    {
+        // C-05: una columna crece hasta su contenido SOLO con el hueco de la ventana. Lo que no cabe se corta
+        // con «…»; antes crecía entera, empujaba las demás fuera de la ventana y la vista compacta se descuadraba.
+        Assert.Equal(100, MainForm.AnchoDeColumna(100, 80, 0));    // ya cabe: no encoge
+        Assert.Equal(300, MainForm.AnchoDeColumna(100, 300, 500)); // hay hueco de sobra: crece entera
+        Assert.Equal(150, MainForm.AnchoDeColumna(100, 300, 50));  // solo hay 50 px de hueco: crece 50
+        Assert.Equal(100, MainForm.AnchoDeColumna(100, 300, -20)); // sin hueco: no crece
+    }
+
+    [Fact]
+    public void CopiaPortable_NoSeTomaPorInstalada()
+    {
+        // Tras desinstalar, la copia PORTABLE no debe volver a registrar «Enviar a» ni el resto de la integración
+        // con el Explorador: solo la copia instalada (dentro de Archivos de programa) lo hace.
+        Assert.True(ShellIntegration.EsRutaInstalada(@"C:\Program Files\XoPy\XoPy.exe", @"C:\Program Files", @"C:\Program Files (x86)"));
+        Assert.False(ShellIntegration.EsRutaInstalada(@"D:\Portable\XoPy.exe", @"C:\Program Files", @"C:\Program Files (x86)"));
+        Assert.False(ShellIntegration.EsRutaInstalada(@"C:\Program Files Extra\XoPy.exe", @"C:\Program Files"));
+    }
+
+    [Fact]
+    public void Mover_MismoDisco_EsRenombradoYNoNecesitaEspacio()
+    {
+        // Mover dentro del mismo volumen se hace con el renombrado de Windows (instantáneo), así que no
+        // debe pedir espacio libre. Copiar, mover a otro volumen o con destinos adicionales sí cuenta.
+        var carpeta = Path.Combine(Path.GetTempPath(), "xopy-mismo-disco");
+        var mismo = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Move, SourcePath = Path.Combine(carpeta, "a.bin"), SizeBytes = 500 };
+        var copia = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Copy, RequestedOperation = OperationType.Copy, SourcePath = Path.Combine(carpeta, "c.bin"), SizeBytes = 200 };
+        var otroVolumen = new TransferItem { Kind = ItemKind.File, Operation = OperationType.Move, SourcePath = Path.Combine(carpeta, "b.bin"), SizeBytes = 300, DestinationRoot = @"Z:\destino" };
+        Assert.True(CopyEngine.SeRenombraEnMismoVolumen(mismo, OperationType.Move, carpeta, true));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(copia, OperationType.Move, carpeta, true));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(mismo, OperationType.Move, carpeta, false));
+        Assert.False(CopyEngine.SeRenombraEnMismoVolumen(otroVolumen, OperationType.Move, carpeta, true));
+    }
+
+    [Fact]
+    public void SinCopiar_VolverALaColaDevuelveSoloLoNoCopiado()
+    {
+        // «Volver a la cola» de «Sin copiar»: cancelados, saltados y con error vuelven a Pendiente;
+        // lo copiado no se toca y las carpetas no cuentan.
+        var items = new List<TransferItem>
+        {
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\a.bin", State = ItemState.Cancelled, Error = "x" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\b.bin", State = ItemState.Skipped, Error = "y" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\c.bin", State = ItemState.Failed, Error = "z" },
+            new() { Kind = ItemKind.File, SourcePath = @"C:\o\d.bin", State = ItemState.Completed },
+            new() { Kind = ItemKind.Folder, SourcePath = @"C:\o", State = ItemState.Failed },
+        };
+        var devueltos = MainForm.ReopenUncopied(items);
+        Assert.Equal(3, devueltos.Count);
+        Assert.All(items.Take(3), item => Assert.Equal(ItemState.Pending, item.State));
+        Assert.All(items.Take(3), item => Assert.Null(item.Error));
+        Assert.Equal(ItemState.Completed, items[3].State);
+        Assert.Equal(ItemState.Failed, items[4].State);
     }
 }

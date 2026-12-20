@@ -272,6 +272,10 @@ public sealed partial class MainForm : Form
         _palette = Palette.For(_settings.DarkTheme);
         XoMessage.SetDarkTheme(_settings.DarkTheme);
         Current = this;
+        // Invisible hasta que OnShown ha montado la interfaz y aplicado la geometría (vista
+        // reducida incluida). Sin esto, el primer fotograma salía con el tamaño guardado
+        // (1200×838) y luego la ventana se encogía: el salto que señala el usuario.
+        Opacity = 0;
     }
 
     /// <summary>
@@ -354,6 +358,7 @@ public sealed partial class MainForm : Form
         // Arrastrar archivos: COPIAR por defecto. MOVER solo con Mayús pulsada (y si el origen lo
         // permite). Antes el arrastre fijaba la copia siempre, sin opción.
         DragEnter += FileDragEnter;
+        DragOver += FileDragOver;
         DragDrop += (_, e) => DropPaths(e);
         // Cualquier parte de la ventana acepta archivos (no solo el fondo del formulario): cada control
         // hijo, también los que aparezcan después (vista compacta, paneles), recibe el mismo arrastre.
@@ -1626,7 +1631,12 @@ public sealed partial class MainForm : Form
         var stateText = TransferList.StageText(line.Stage);
         var stateWanted = TextRenderer.MeasureText(graphics, stateText, small).Width + 2;
         var titleRoom = Math.Max(10, width - 21);
-        var stateWidth = Math.Min(stateWanted, Math.Max(0, titleRoom - (int)(titleRoom * 0.55)));
+        // El NOMBRE completo tiene prioridad: si cabe entero junto al estado, el estado va completo;
+        // si no, el estado se queda con como mucho el 30 % y el nombre con el resto.
+        var titleWanted = TextRenderer.MeasureText(graphics, line.Title, active ? bold : _jobsList.Font).Width + 4;
+        var stateWidth = titleWanted + stateWanted <= titleRoom
+            ? stateWanted
+            : Math.Min(stateWanted, Math.Max(0, titleRoom - (int)(titleRoom * 0.70)));
         TextRenderer.DrawText(graphics, line.Title, active ? bold : _jobsList.Font,
             new Rectangle(left + 21, card.Y + 5, Math.Max(10, titleRoom - stateWidth), 20), text,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -1653,7 +1663,9 @@ public sealed partial class MainForm : Form
         // ── líneas 2 y 3: de dónde sale y a dónde va, con las cifras a la derecha ──
         void Row(int y, string path, string number, Color color)
         {
-            var numberWidth = Math.Min(96, TextRenderer.MeasureText(graphics, number, small).Width + 4);
+            // La cifra de la derecha (velocidad y tiempo, p. ej. «1,7 MB/s · 1:17:37») necesita hasta la mitad
+            // de la tarjeta: con 96 px fijos se cortaba por la izquierda («/B/s · 1:17:37»).
+            var numberWidth = Math.Min(Math.Max(96, width / 2), TextRenderer.MeasureText(graphics, number, small).Width + 4);
             TextRenderer.DrawText(graphics, path, small,
                 new Rectangle(left, y, Math.Max(10, width - numberWidth - 6), 16), color,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis | TextFormatFlags.NoPrefix);
@@ -2277,6 +2289,8 @@ public sealed partial class MainForm : Form
         _listMenu.Items.Add("Quitar de la lista (Supr)", null, (_, _) => RemoveSelected());
         _listMenu.Items.Add("Reintentar los fallidos", null, (_, _) => RetryFailed());
         _listMenu.Items.Add("Volver a copiar los finalizados seleccionados", null, (_, _) => RequeueSelectedFinished());
+        // «Sin copiar» (cancelado, saltado o con error): vuelven a la cola para intentarlos otra vez.
+        _listMenu.Items.Add("Volver a la cola los sin copiar seleccionados", null, (_, _) => RequeueSelectedUncopied());
         _listMenu.Items.Add(new ToolStripSeparator());
         // Ordenar desde el propio menú del botón derecho, con LAS MISMAS opciones que el
         // menú Cola y el botón «Ordenar» de la lista (ver FillSortItems).
@@ -2888,7 +2902,9 @@ public sealed partial class MainForm : Form
                 porElemento = IsListRunning(target);
                 if (!porElemento)
                 {
-                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre.
+                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre, pero lo que
+                    // YA estaba en ella conserva su carpeta (si no, se redirigía en silencio a la nueva).
+                    PinUnpinnedItems(target.Items, target.Destination);
                     target.Destination = destino;
                     if (target == _activeList) _destination.Text = destino;
                     UpdateTargetTab();
@@ -3141,7 +3157,7 @@ public sealed partial class MainForm : Form
     private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
     private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
-    private bool _reutilizarRespuestaCuadro;
+
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
     private long _ultimaPeticionExternaTick;
 
@@ -3163,10 +3179,8 @@ public sealed partial class MainForm : Form
         {
             var pendiente = _peticionesDiferidas[0];
             _peticionesDiferidas.RemoveAt(0);
-            if (_ultimaDecisionExterna is null) continue;
-            _reutilizarRespuestaCuadro = true;
-            try { await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop); }
-            finally { _reutilizarRespuestaCuadro = false; }
+            // Cada petición aparcada PREGUNTA POR SÍ MISMA (C-07): nunca hereda la respuesta de otra.
+            await HandleExternalFilesCore(pendiente.Files, pendiente.Destination, pendiente.Move, pendiente.IsPaste, pendiente.FromDrop);
         }
     }
 
@@ -3217,20 +3231,8 @@ public sealed partial class MainForm : Form
         // ARRASTRAR A LA VENTANA: se pregunta SIEMPRE que haya alguna lista a la que añadir
         // (copiando, en pausa, parada o sin empezar). Pegar sigue preguntando solo con copia en marcha.
         var askBecauseOpenList = fromDrop ? _lists.Any(IsOfferableList) : hasRunningTransfer;
-        var previa = _ultimaDecisionExterna;
-        // Solo las peticiones que llegaron MIENTRAS el cuadro estaba abierto reutilizan su respuesta
-        // (ver HandleExternalFiles). Una petición nueva, en otro momento, siempre pregunta.
-        var reutilizar = _reutilizarRespuestaCuadro && askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot
-            && previa is not null && previa.FromDrop == fromDrop
-            && _lists.Contains(previa.Target);
-        if (reutilizar)
-        {
-            target = previa!.Target;
-            move = previa.Move;
-            resolvedDestination = previa.Destination;
-            changeDestination = previa.ChangeDestination;
-        }
-        else if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
+        // Cada petición pregunta por sí misma: no se reutiliza la respuesta de otra (C-07).
+        if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
             _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);
@@ -3282,6 +3284,8 @@ public sealed partial class MainForm : Form
             ? resolvedDestination : null;
         if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
+            // Lo que ya estaba en la lista conserva SU carpeta: el cambio de destino solo vale para lo nuevo.
+            PinUnpinnedItems(target.Items, target.Destination);
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
             UpdateTargetTab();

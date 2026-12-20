@@ -17,6 +17,9 @@ public sealed partial class MainForm
 {
     // ---------------------------------------------------------------- ajustes
 
+    /// <summary>Ancho con el que XoPy abre en vista reducida (el del diseño de la captura de la barra).</summary>
+    private const int CompactDefaultWidth = 860;
+
     private void ApplyWindowGeometry()
     {
         // Solo se restaura la POSICIÓN. El tamaño lo decide el modo de ventana (reducida o
@@ -58,8 +61,11 @@ public sealed partial class MainForm
             // Sin tope de pantalla: si el mínimo fuera menor que la barra, los botones de la
             // derecha se ocultarían. Es el mismo mínimo que usa CompactMinimumWidth().
             var compactMin = Math.Max(CompactMinimumWidth(), barra);
-            var compactWidth = Math.Max(compactMin, Math.Min(
-                _settings.WindowWidth > 400 ? _settings.WindowWidth : Width, workingArea.Width));
+            // ANCHO FIJO DE LA VISTA REDUCIDA. Antes se usaba el ancho guardado (_settings.WindowWidth),
+            // que es el de la vista completa o el de la última copia: al abrir, XoPy salía más ancho
+            // de lo que le corresponde y luego se encogía. Ahora sale siempre a CompactDefaultWidth,
+            // y solo sube si la barra de botones lo exige.
+            var compactWidth = Math.Max(compactMin, Math.Min(CompactDefaultWidth, workingArea.Width));
             MinimumSize = new Size(compactMin, compactHeight);
             try { Size = new Size(compactWidth, compactHeight); }
             catch { }
@@ -1194,11 +1200,14 @@ public sealed partial class MainForm
 
             // ══════════ LOTE 2.7.2 nº 7: el rayo no dice «multihilo» ══════════════════
             var antesRayo = _settings.MultiThreadCopy;
+            var autoAntesRayo = _settings.MultiThreadAuto;
+            _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
             _settings.MultiThreadCopy = true;
             var rayoSi = MultiThreadLabel();
             _settings.MultiThreadCopy = false;
             var rayoNo = MultiThreadLabel();
             _settings.MultiThreadCopy = antesRayo;
+            _settings.MultiThreadAuto = autoAntesRayo;
             UpdateMultiThreadButton();
             report.Add($"rayo_encendido={rayoSi},rayo_apagado={rayoNo}");
             Check(!rayoSi.Contains("ultihilo", StringComparison.OrdinalIgnoreCase)
@@ -1494,13 +1503,20 @@ public sealed partial class MainForm
             // ══════════ las columnas enseñan el dato entero, sin recortar ═════════════
             ResetColumnWidths();
             Pump(200);
+            // C-05 (decisión del usuario): si TODO cabe en la ventana, ninguna columna corta el dato.
+            // Si no cabe, lo que sobra se corta con «…» y las columnas no pasan del ancho de la ventana.
             var medidas = MeasureColumnContent();
             var recortadas = 0;
+            var pideTodo = 0;
             if (medidas is not null)
                 for (var index = 0; index <= 4; index++)
+                {
+                    pideTodo += medidas[index];
                     if (_list.Columns[index].Width > 0 && _list.Columns[index].Width + 2 < medidas[index]) recortadas++;
-            report.Add($"columnas_recortadas={recortadas},progreso={_list.Columns[4].Width},nombre={_list.Columns[0].Width}");
-            Check(recortadas == 0, $"{recortadas} columnas siguen recortando el dato que enseñan");
+                }
+            var cabeTodo = pideTodo + 8 <= _list.ClientSize.Width;
+            report.Add($"columnas_recortadas={recortadas},cabe_todo={cabeTodo},progreso={_list.Columns[4].Width},nombre={_list.Columns[0].Width}");
+            Check(!cabeTodo || recortadas == 0, $"{recortadas} columnas recortan el dato aunque la ventana tiene sitio para todo");
 
             // ══════════ nº 8 y 9: dos listas copiando A LA VEZ, a toda velocidad ═══════
             var origenA = Path.Combine(folder, "parA");
@@ -3976,6 +3992,8 @@ public sealed partial class MainForm
         // ══════════ nº 4: EL RAYO DICE LO QUE DICE LA CONFIGURACIÓN ══════════
         var hilosAntes = _settings.Parallelism;
         var multiAntes = _settings.MultiThreadCopy;
+        var autoAntes = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         _settings.MultiThreadCopy = true;
         _settings.Parallelism = 6;
         UpdateMultiThreadButton();
@@ -3984,6 +4002,7 @@ public sealed partial class MainForm
         Check(rayo == "6", $"el botón del rayo dice «{rayo}» y en la configuración hay 6");
         _settings.Parallelism = hilosAntes;
         _settings.MultiThreadCopy = multiAntes;
+        _settings.MultiThreadAuto = autoAntes;
         UpdateMultiThreadButton();
 
         // ══════════ nº 5: LA TARJETA SE ENTERA DE LA PAUSA ══════════
@@ -4509,12 +4528,18 @@ public sealed partial class MainForm
         // blanco a la derecha.
         ResetColumnWidths();
         Pump(150);
+        // C-05 (decisión del usuario): «Archivo y ruta» ocupa todo el hueco. Si su texto cabe, se lee entero;
+        // si no cabe, se corta con «…» y no deja hueco blanco ni empuja las demás columnas fuera.
         var anchos = MeasureColumnContent();
         var anchoNombre = _list.Columns[0].Width;
         var pideNombre = anchos is null ? 0 : anchos[0];
-        report.Add($"columna_ruta_entera={anchoNombre}>={pideNombre}");
-        Check(anchos is null || anchoNombre + 2 >= pideNombre,
-            $"la columna «Archivo y ruta» mide {anchoNombre} px y su texto más largo pide {pideNombre}: se sigue cortando");
+        var sumaOtras = 0;
+        for (var k = 1; k <= 6; k++) sumaOtras += _list.Columns[k].Width;
+        var hueco = _list.ClientSize.Width - sumaOtras - 4 - (NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth : 0);
+        var esperado = Math.Min(pideNombre, Math.Max(MinimoColumnaNombre, hueco));
+        report.Add($"columna_ruta={anchoNombre}, pide={pideNombre}, hueco={hueco}");
+        Check(anchos is null || anchoNombre + 2 >= esperado,
+            $"«Archivo y ruta» mide {anchoNombre} px; debía ocupar {esperado} px (texto {pideNombre}, hueco {hueco})");
 
         // ══════════ nº 6: NI UNA LISTA VACÍA ══════════
         AddNewList(Path.Combine(raiz, "vacia1"));
@@ -4790,6 +4815,8 @@ public sealed partial class MainForm
         }
 
         var hiloAntes = _settings.MultiThreadCopy;
+        var autoAntesHilo = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         var frenoAntes = _settings.SpeedLimitMiB;
         _settings.SpeedLimitMiB = 3;             // freno, para que la copia dure lo suficiente
                                                  // y dé tiempo a contar los archivos en marcha
@@ -4830,6 +4857,7 @@ public sealed partial class MainForm
         Check(topeEncendido >= 2, $"con el multihilo ENCENDIDO solo se copió {topeEncendido} archivo a la vez");
 
         _settings.MultiThreadCopy = hiloAntes;
+        _settings.MultiThreadAuto = autoAntesHilo;
         _settings.SpeedLimitMiB = frenoAntes;
         if (listaUno is not null) DeleteLists(new[] { listaUno }, ask: false);
         if (listaVarios is not null) DeleteLists(new[] { listaVarios }, ask: false);
@@ -5238,6 +5266,8 @@ public sealed partial class MainForm
         var ok = true;
         var folder = Path.Combine(Path.GetTempPath(), "xopy-cola-viva");
         var multiAntes = _settings.MultiThreadCopy;
+        var autoAntes = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;   // la prueba fija el número a mano
         var limiteAntes = _settings.SpeedLimitMiB;
         List<string>? extrasAntes = null;
 
@@ -5378,6 +5408,7 @@ public sealed partial class MainForm
         {
             if (extrasAntes is not null) _settings.ExtraDestinations = extrasAntes;
             _settings.MultiThreadCopy = multiAntes;
+            _settings.MultiThreadAuto = autoAntes;
             _settings.SpeedLimitMiB = limiteAntes;
             report.Add("resultado=" + (ok ? "OK" : "FALLO"));
             try { File.WriteAllLines(reportPath, report); } catch { }
