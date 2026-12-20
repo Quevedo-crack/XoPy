@@ -351,7 +351,6 @@ internal sealed class OptionsDialog : Form
     private readonly CheckBox _startMinimized;
     private readonly CheckBox _multiThread;
     private readonly CheckBox _multiThreadAuto;
-    private readonly CheckBox _parallelAuto;
     private readonly CheckBox _showMenuBar;
     private readonly CheckBox _showJobs;
     private readonly NumericUpDown _parallel;
@@ -479,13 +478,10 @@ internal sealed class OptionsDialog : Form
 
         _multiThreadAuto = Check("Decidir solo: XoPy elige si conviene copiar varios archivos a la vez (según los discos)", settings.MultiThreadAuto);
         _multiThread = Check("Copiar varios archivos a la vez (si no decide solo, lo que marques aquí)", settings.MultiThreadCopy);
-        _parallelAuto = Check("Automático: XoPy decide cuántos según los discos (si no, el número de abajo)", settings.ParallelismAuto);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
             settings.ShowJobs);
         _parallel = Numeric(settings.Parallelism, 1, 16, 1);
-        _parallel.Enabled = !settings.ParallelismAuto;
-        _parallelAuto.CheckedChanged += (_, _) => _parallel.Enabled = !_parallelAuto.Checked;
         _buffer = Numeric(settings.BufferKiB, 64, 8192, 64);
         _preserveTimestamps = Check("Conservar las fechas de modificación", settings.PreserveTimestamps);
         _recycleBin = Check("Enviar a la Papelera de reciclaje al eliminar", settings.UseRecycleBin);
@@ -1122,8 +1118,7 @@ internal sealed class OptionsDialog : Form
                        "la papelera y los archivos en uso. Los valores por defecto sirven en la mayoría de casos."), 0),
             ("", _multiThreadAuto, 32),
             ("", _multiThread, 32),
-            ("", _parallelAuto, 32),
-            ("Cuántos archivos a la vez (como mucho)", _parallel, 44),
+            ("Archivos a la vez con multihilo", _parallel, 44),
             ("Búfer por archivo (KiB)", _buffer, 44),
             ("", _preserveTimestamps, 36),
             ("", _recycleBin, 36),
@@ -1398,7 +1393,6 @@ internal sealed class OptionsDialog : Form
         Result.StartMinimized = _startMinimized.Checked;
         Result.MultiThreadCopy = _multiThread.Checked;
         Result.MultiThreadAuto = _multiThreadAuto.Checked;
-        Result.ParallelismAuto = _parallelAuto.Checked;
         Result.ShowMenuBar = _showMenuBar.Checked;
         Result.ShowJobs = _showJobs.Checked;
         Result.Parallelism = (int)_parallel.Value;
@@ -1466,7 +1460,6 @@ internal sealed class OptionsDialog : Form
         target.Parallelism = Result.Parallelism;
         target.MultiThreadCopy = Result.MultiThreadCopy;
         target.MultiThreadAuto = Result.MultiThreadAuto;
-        target.ParallelismAuto = Result.ParallelismAuto;
         target.ShowMenuBar = Result.ShowMenuBar;
         target.ShowJobs = Result.ShowJobs;
         target.CollapseJobs = !Result.ShowJobs;
@@ -1519,7 +1512,6 @@ internal sealed class OptionsDialog : Form
         Parallelism = source.Parallelism,
         MultiThreadCopy = source.MultiThreadCopy,
         MultiThreadAuto = source.MultiThreadAuto,
-        ParallelismAuto = source.ParallelismAuto,
         ShowMenuBar = source.ShowMenuBar,
         ShowJobs = source.ShowJobs,
         BufferKiB = source.BufferKiB,

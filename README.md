@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.1** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,12 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.1
+
+- **Multihilo aplica el número de Preferencias.** Con el multihilo encendido se usa siempre el número de «Archivos a la vez con multihilo», sin que el motor elija otro. El modo automático solo decide si se enciende, según lo que recomienda el disco. Se quitó la opción «Automático: XoPy decide cuántos».
+- **«Tal como quedó» devuelve la lista exacta.** La lista del historial guarda cada elemento (origen, destino, operación y estado). Al devolverla aparecen los mismos archivos, sin fundir carpetas con el mismo nombre en destinos distintos y con el mismo archivo copiado a varios destinos.
+- **La barra de avance muestra el destino real.** La ruta del archivo que se escribe es la misma que la de la lista.
 
 ## Novedades de la versión 3.1.0
 

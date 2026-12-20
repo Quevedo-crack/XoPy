@@ -801,7 +801,7 @@ public sealed partial class MainForm
             pillBottom.Accent = running && !string.IsNullOrWhiteSpace(_destination.Text) ? _palette.AccentSoft : _palette.Raised;
         // RUTA COMPLETA HASTA EL ARCHIVO, no la carpeta: el usuario quiere leer de un
         // vistazo el archivo que se está escribiendo, igual que arriba lee el de origen.
-        var destination = DestinationPathOf(runningLeaf);
+        var destination = DestinationFileOf(runningLeaf);
         var extras = _settings.ExtraDestinations.Count;
         _hdrCopyPath.Text = extras > 0 ? $"{destination}  (+{extras})" : destination;
 
@@ -867,6 +867,27 @@ public sealed partial class MainForm
         _hdrCopyBar.Value = percent;
         _hdrCopyBar.FillColor = _items.Any(item => item.State == ItemState.Failed) && !running ? _palette.Warning : _palette.Accent;
         _hdrTargetPercent.Text = leafCount == 0 ? "—" : $"{percent:0.0} %";
+    }
+
+    /// <summary>
+    /// Ruta completa del archivo de destino TAL COMO LA MUESTRA LA LISTA: la misma carpeta que
+    /// <see cref="DestinationText"/> (el destino real de la copia en marcha) más el nombre del archivo.
+    /// Antes la barra usaba la caja de destino, que puede no ser la carpeta que se está escribiendo.
+    /// </summary>
+    private string DestinationFileOf(TransferItem? leaf)
+    {
+        if (leaf is null) return DestinationPathOf(null);
+        var carpeta = DestinationText(leaf);
+        if (string.IsNullOrWhiteSpace(carpeta)) return DestinationPathOf(leaf);
+        try
+        {
+            var nombre = !string.IsNullOrWhiteSpace(leaf.DestinationPath) ? Path.GetFileName(leaf.DestinationPath)
+                : !string.IsNullOrWhiteSpace(leaf.RelativePath) ? Path.GetFileName(leaf.RelativePath)
+                : Path.GetFileName(leaf.SourcePath);
+            if (leaf.Kind != ItemKind.File || string.IsNullOrWhiteSpace(nombre)) return carpeta;
+            return Path.Combine(carpeta, nombre);
+        }
+        catch { return carpeta; }
     }
 
     /// <summary>
