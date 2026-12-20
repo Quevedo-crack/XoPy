@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace XoPy.Tests;
@@ -12,7 +14,8 @@ public class RondaRevision312Instalador
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "installer", "XoPy.iss")))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir!.FullName, "installer", "XoPy.iss"));
+        // En Windows, git puede dejar CRLF (autocrlf): se normaliza para que las comprobaciones sean iguales.
+        return File.ReadAllText(Path.Combine(dir!.FullName, "installer", "XoPy.iss")).Replace("\r\n", "\n");
     }
 
     [Fact]
@@ -28,7 +31,10 @@ public class RondaRevision312Instalador
     public void Instalador_TareaElevadaNoSeCreaEnCarpetaEscribiblePorUsuarios()
     {
         var texto = LeerInstalador();
-        var lineasHighest = texto.Split('\n').Where(l => l.Contains("/RL HIGHEST", StringComparison.Ordinal)).ToList();
+        // Solo las órdenes reales (Filename:), no los comentarios que las mencionan.
+        var lineasHighest = texto.Split('\n')
+            .Where(l => l.StartsWith("Filename:", StringComparison.Ordinal) && l.Contains("/RL HIGHEST", StringComparison.Ordinal))
+            .ToList();
         Assert.Equal(2, lineasHighest.Count);
         foreach (var linea in lineasHighest)
             Assert.Contains("ElevatedTaskForbidden", linea);
