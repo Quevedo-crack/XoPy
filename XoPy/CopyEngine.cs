@@ -705,7 +705,8 @@ public sealed class CopyEngine
         var stale = 0;
         foreach (var item in requested)
         {
-            if (item.State == ItemState.Completed) continue;
+            // REVISIÓN 3.1.2 (3): lo «Saltado» NO vuelve a copiarse al reanudar (antes sí). Lo completado tampoco.
+            if (item.State is ItemState.Completed or ItemState.Skipped) continue;
             if (!HasSource(item))
             {
                 item.State = ItemState.Failed;
@@ -795,9 +796,14 @@ public sealed class CopyEngine
         if (options.CopyLockedFiles) Privileges.EnableBackupPrivileges();
 
         var destinations = Math.Max(1, options.Destinations.Count);
-        Interlocked.Exchange(ref _doneBytes, 0);
+        // REVISIÓN 3.1.2 (3): al REANUDAR, lo ya copiado (o saltado) cuenta como hecho desde el principio.
+        // Antes el progreso volvía a 0 % aunque la lista estuviera al 60 %.
+        var hechosBytes = requested.Where(item => item.Kind == ItemKind.File && item.State is ItemState.Completed or ItemState.Skipped)
+            .Sum(item => Math.Max(0, item.SizeBytes));
+        Interlocked.Exchange(ref _doneBytes, hechosBytes * destinations);
         Interlocked.Exchange(ref _errors, 0);
-        Interlocked.Exchange(ref _totalBytes, list.Sum(item => Math.Max(0, item.SizeBytes)) * destinations);
+        // El total incluye lo ya hecho: así el porcentaje sigue donde se quedó y no vuelve a 0.
+        Interlocked.Exchange(ref _totalBytes, (list.Sum(item => Math.Max(0, item.SizeBytes)) + hechosBytes) * destinations);
         _clock.Restart();
         _sourceHashes.Clear();
         FileLog.Write($"Inicio: {list.Count} elementos, destinos={string.Join(" | ", options.Destinations)}, verificar={options.VerifyAfterCopy} ({options.Verify}), reanudar={options.ResumePartials}");
@@ -1121,6 +1127,10 @@ public sealed class CopyEngine
             if (item.State != ItemState.Pending) continue;
             if (ShouldSkip(item)) continue;
             _skipIds[item.Id] = 1;
+            // REVISIÓN 3.1.2 (3): en PAUSA el archivo se marca YA como «Saltado» (antes seguía «En cola» hasta
+            // reanudar y no se veía qué se saltaba). Al despacharlo, TakeSkip lo recoge sin abrirlo.
+            item.State = ItemState.Skipped;
+            item.Error = "Omitido a petición del usuario (Saltar).";
             return true;
         }
         return false;
@@ -2394,6 +2404,8 @@ public sealed class CopyEngine
         // lento de los dos en lugar de ser la suma de ambos.
         var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
         var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        // REVISIÓN 3.1.2 (P2-7): declarada FUERA del try para que el finally la vea.
+        Task<int>? lecturaEnVuelo = null;
         try
         {
             var throttle = Stopwatch.StartNew();
@@ -2407,6 +2419,9 @@ public sealed class CopyEngine
             var current = bufferA;
             var spare = bufferB;
             var read = await input.ReadAsync(current.AsMemory(0, size), token).ConfigureAwait(false);
+            // REVISIÓN 3.1.2 (P2-7): la lectura en vuelo se guarda aquí para que el finally la espere
+            // ANTES de devolver los búferes al pool. Si no, una cancelación o un fallo entre el inicio de
+            // la lectura y su await dejaba una escritura sobre un búfer ya devuelto al pool.
 
             while (read > 0)
             {
@@ -2432,6 +2447,7 @@ public sealed class CopyEngine
                 // puede volver a mirar.
                 var writing = output.WriteAsync(current.AsMemory(0, read), token).AsTask();
                 var reading = input.ReadAsync(spare.AsMemory(0, size), token).AsTask();
+                lecturaEnVuelo = reading;
 
                 try
                 {
@@ -2452,6 +2468,7 @@ public sealed class CopyEngine
                 await ThrottleAsync(read, throttle, options, token).ConfigureAwait(false);
 
                 read = await reading.ConfigureAwait(false);
+                lecturaEnVuelo = null;
                 (current, spare) = (spare, current);
             }
 
@@ -2459,6 +2476,11 @@ public sealed class CopyEngine
         }
         finally
         {
+            // Nada de devolver búferes con una lectura todavía escribiendo en ellos.
+            if (lecturaEnVuelo is not null)
+            {
+                try { await lecturaEnVuelo.ConfigureAwait(false); } catch { }
+            }
             System.Buffers.ArrayPool<byte>.Shared.Return(bufferA);
             System.Buffers.ArrayPool<byte>.Shared.Return(bufferB);
         }
@@ -3097,8 +3119,21 @@ public sealed class CopyEngine
     /// </summary>
     private static bool FlushFileToDisk(string path)
     {
+        // P0 (1): ApplyMetadata copia «solo lectura» del origen al destino. Un archivo de solo lectura
+        // no se puede abrir para escribir: el vaciado fallaba, el original NO se borraba y el «mover»
+        // quedaba a medias. Se quita el atributo solo mientras dura el vaciado y se restaura después.
+        FileAttributes? previos = null;
         try
         {
+            if (File.Exists(path))
+            {
+                var atributos = File.GetAttributes(path);
+                if ((atributos & FileAttributes.ReadOnly) != 0)
+                {
+                    previos = atributos;
+                    File.SetAttributes(path, atributos & ~FileAttributes.ReadOnly);
+                }
+            }
             using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
             file.Flush(true);
             return true;
@@ -3107,6 +3142,13 @@ public sealed class CopyEngine
         {
             FileLog.Write($"No se pudo vaciar a disco {path}: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            if (previos is { } original)
+            {
+                try { File.SetAttributes(path, original); } catch { }
+            }
         }
     }
 
@@ -3185,6 +3227,56 @@ public sealed class CopyEngine
         return !string.IsNullOrWhiteSpace(root) && SameVolume(item.SourcePath, root);
     }
 
+    /// <summary>
+    /// REVISIÓN 3.1.2 (4): mover ARCHIVOS dentro del mismo volumen con el renombrado de Windows (MoveFileEx,
+    /// el mismo que usa el Explorador): instantáneo y sin pasar por el motor. Devuelve lo que queda para el
+    /// motor: otros volúmenes, carpetas, nombres ya ocupados (ahí manda la política de conflictos) y fallos.
+    /// </summary>
+    internal static List<TransferItem> RenombrarDentroDelVolumen(IEnumerable<TransferItem> items, string destination, out int renombrados)
+    {
+        renombrados = 0;
+        var resto = new List<TransferItem>();
+        foreach (var item in items)
+        {
+            var root = string.IsNullOrWhiteSpace(item.DestinationRoot) ? destination : item.DestinationRoot!;
+            if (item.Kind != ItemKind.File || (item.RequestedOperation ?? item.Operation) != OperationType.Move
+                || item.State != ItemState.Pending || string.IsNullOrWhiteSpace(item.SourcePath)
+                || string.IsNullOrWhiteSpace(root) || !File.Exists(item.SourcePath) || !SameVolume(item.SourcePath, root))
+            {
+                resto.Add(item);
+                continue;
+            }
+            try
+            {
+                var relative = string.IsNullOrWhiteSpace(item.RelativePath) ? Path.GetFileName(item.SourcePath) : item.RelativePath;
+                var target = Path.Combine(root, relative);
+                if (SameFilePath(item.SourcePath, target) || File.Exists(target))
+                {
+                    resto.Add(item);
+                    continue;
+                }
+                var folder = Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
+                if (!TryFastMove(item.SourcePath, target))
+                {
+                    resto.Add(item);
+                    continue;
+                }
+                item.DestinationPath = target;
+                item.TransferredBytes = Math.Max(0, item.SizeBytes);
+                item.Error = null;
+                item.State = ItemState.Completed;
+                renombrados++;
+            }
+            catch (Exception ex)
+            {
+                FileLog.Write($"Renombrado dentro del volumen falló ({ex.Message}); pasa al motor: {item.SourcePath}");
+                resto.Add(item);
+            }
+        }
+        return resto;
+    }
+
     private static bool SameVolume(string source, string target)
     {
         try
@@ -3211,10 +3303,18 @@ public sealed class CopyEngine
             // El renombrado con reemplazo es atómico: el destino anterior sigue intacto hasta que el
             // nuevo está en su sitio. Solo se quitan los atributos que lo bloquean.
             if (File.Exists(target)) ClearReadOnly(target);
+            // P0 (1b): los atributos del origen (solo lectura, oculto…) se quitan para poder renombrar y
+            // DEBEN volver al destino tras el renombrado. Antes se perdían en silencio.
+            var atributosOrigen = File.Exists(source) ? File.GetAttributes(source) : (FileAttributes)0;
             ClearReadOnly(source);
             const int replaceExisting = 0x1;
             const int writeThrough = 0x8;
-            if (NativeMethods.MoveFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), replaceExisting | writeThrough)) return true;
+            if (NativeMethods.MoveFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), replaceExisting | writeThrough))
+            {
+                RestoreAttributes(target, atributosOrigen);
+                return true;
+            }
+            if (atributosOrigen != 0) { try { File.SetAttributes(source, atributosOrigen); } catch { } }
             var error = Marshal.GetLastWin32Error();
             FileLog.Write($"El renombrado rápido no se pudo hacer (win32={error}); se copia y se borra: {source}");
             return false;
@@ -3232,6 +3332,17 @@ public sealed class CopyEngine
     /// oculto o de sistema aunque haya permisos de sobra, y así es como 209 archivos de una
     /// carpeta de juego fallaban uno detrás de otro en la segunda copia.
     /// </summary>
+    /// <summary>Devuelve al destino los atributos del origen (sin los que no se copian: carpeta, enlace).</summary>
+    internal static void RestoreAttributes(string path, FileAttributes attributes)
+    {
+        try
+        {
+            if (attributes == 0 || !File.Exists(path)) return;
+            File.SetAttributes(path, attributes & ~(FileAttributes.ReparsePoint | FileAttributes.Directory));
+        }
+        catch { }
+    }
+
     private static void ClearReadOnly(string path)
     {
         try
@@ -4014,6 +4125,16 @@ public static class ShellFile
     private const ushort FOF_NOCONFIRMATION = 0x0010;
     private const ushort FOF_ALLOWUNDO = 0x0040;
     private const ushort FOF_NOERRORUI = 0x0400;
+    // REVISIÓN 3.1.2 (P1-4): si el elemento no se puede enviar a la Papelera, Windows AVISA antes de borrarlo
+    // para siempre (en vez de hacerlo en silencio).
+    private const ushort FOF_WANTNUKEWARNING = 0x4000;
+
+    /// <summary>
+    /// REVISIÓN 3.1.2 (P1-4): éxito de enviar a la Papelera SOLO si Windows devuelve 0, NO se abortó la
+    /// operación (fAnyOperationsAborted) y el origen YA NO existe. Pura, para la prueba de regresión.
+    /// </summary>
+    internal static bool ResultadoPapelera(int codigo, int operacionAbortada, bool origenSigueExistiendo)
+        => codigo == 0 && operacionAbortada == 0 && !origenSigueExistiendo;
 
     public static bool Recycle(string path)
     {
@@ -4022,10 +4143,13 @@ public static class ShellFile
             var operation = new SHFILEOPSTRUCT
             {
                 wFunc = FO_DELETE,
-                pFrom = path + "\0",
-                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+                // pFrom exige DOBLE terminador nulo (un solo «\0» puede leer basura tras la ruta).
+                pFrom = path + "\0\0",
+                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
             };
-            return SHFileOperation(ref operation) == 0;
+            var codigo = SHFileOperation(ref operation);
+            var sigue = File.Exists(path) || Directory.Exists(path);
+            return ResultadoPapelera(codigo, operation.fAnyOperationsAborted, sigue);
         }
         catch
         {

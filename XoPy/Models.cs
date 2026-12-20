@@ -516,6 +516,13 @@ public sealed class QueueSnapshot
     public bool VerifyAfterCopy { get; set; }
     public VerifyAlgorithm Verify { get; set; } = VerifyAlgorithm.Sha256;
     public DateTime SavedAt { get; set; } = DateTime.Now;
+
+    /// <summary>
+    /// REVISIÓN 3.1.2 (5): el ESTADO EXACTO de cada elemento (copiado, sin copiar, carpeta, destino propio).
+    /// Lo escriben las listas nuevas; al abrirlas se vuelve a montar tal cual, como «Tal como quedó» del
+    /// historial. Las listas antiguas no lo traen y se abren como antes, desde las rutas.
+    /// </summary>
+    public List<HistoryItem> Elementos { get; set; } = new();
 }
 
 public sealed class StartupRequest

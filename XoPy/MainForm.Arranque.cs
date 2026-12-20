@@ -82,7 +82,6 @@ public sealed partial class MainForm
             LoadSettingsIntoUi();
             Program.Log("MF2. LoadSettingsIntoUi done");
 
-            Program.Log("MF3. ApplyCompactView");
             // Modo de ventana de Preferencias: 0 reducida, 1 completa (por defecto) y
             // 2 automático. «Automático» usa la reducida SOLO cuando XoPy se abre para copiar
             // algo (pegado, menú contextual, --to): ahí interesa una ventanita de progreso.
@@ -101,6 +100,14 @@ public sealed partial class MainForm
             // pequeña con la que XoPy arranca.
             if (_startupRequest.Screenshot)
                 compactOnStart = string.Equals(_startupRequest.ScreenshotMode, "compact", StringComparison.Ordinal);
+            // REVISIÓN 3.1.2: la geometría se fija ANTES de la vista. Antes ApplyCompactView corría con la
+            // ventana en su tamaño por defecto y ApplyWindowGeometry lo corregía después: dos cambios de
+            // tamaño visibles al arrancar. Ahora sale ya con su tamaño definitivo (compacto mínimo si la
+            // vista es reducida, el guardado si es completa).
+            _compactView = compactOnStart;
+            Program.Log("MF3a. ApplyWindowGeometry (antes de la vista)");
+            try { ApplyWindowGeometry(); } catch (Exception ex) { Program.Log("MF3a. ApplyWindowGeometry FATAL: " + ex.Message); }
+            Program.Log("MF3. ApplyCompactView");
             ApplyCompactView(compactOnStart, persist: false);
             Program.Log("MF3. ApplyCompactView done");
 
@@ -116,9 +123,7 @@ public sealed partial class MainForm
             try { EnsureDefaultList(); Program.Log("MF6. EnsureDefaultList done"); }
             catch (Exception ex) { Program.Log("MF6. EnsureDefaultList FATAL: " + ex.GetType().FullName + " - " + ex.Message); Program.Log("MF6. EnsureDefaultList Stack: " + ex.StackTrace); }
 
-            Program.Log("MF7. ApplyWindowGeometry start");
-            try { ApplyWindowGeometry(); Program.Log("MF7. ApplyWindowGeometry done"); }
-            catch (Exception ex) { Program.Log("MF7. ApplyWindowGeometry FATAL: " + ex.GetType().FullName + " - " + ex.Message); Program.Log("MF7. ApplyWindowGeometry Stack: " + ex.StackTrace); }
+            Program.Log("MF7. geometría aplicada en MF3a");
 
             Program.Log("MF8. Timer start");
             try { _timer.Tick += (_, _) => TimerTick(); _timer.Start(); Program.Log("MF8. Timer start done"); }
