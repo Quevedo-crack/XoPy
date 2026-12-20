@@ -3173,6 +3173,12 @@ public sealed partial class MainForm
         var planAntes = _dropPlanForTest;
         var preguntarAntes = _settings.AskWhenBusy;
         var frenoAntes = _settings.SpeedLimitMiB;
+        // La parada debe llegar con trabajo pendiente: con varios archivos a la vez los pequeños terminan antes
+        // de Detener y no quedan cancelados. Esta prueba fija la copia de uno en uno, como las demás.
+        var multiAntes = _settings.MultiThreadCopy;
+        var autoAntesMulti = _settings.MultiThreadAuto;
+        _settings.MultiThreadAuto = false;
+        _settings.MultiThreadCopy = false;
         TransferList? listaA = null;
         var planDestino = dB;
         var planPorElemento = true;
@@ -3292,6 +3298,8 @@ public sealed partial class MainForm
                 if (_lists.Contains(listaA)) DeleteLists(new List<TransferList> { listaA }, ask: false);
             }
             _settings.SpeedLimitMiB = frenoAntes;
+            _settings.MultiThreadCopy = multiAntes;
+            _settings.MultiThreadAuto = autoAntesMulti;
             _settings.AskWhenBusy = preguntarAntes;
             _listDecisionForTest = testAntes;
             _dropPlanForTest = planAntes;
