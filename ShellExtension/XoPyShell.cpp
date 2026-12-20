@@ -302,23 +302,28 @@ public:
         // que lleva usándose desde hace muchos años.
         if (dragDrop_)
         {
+            // XoPy NO crea accesos directos: se quita «Crear accesos directos aquí» del menú de soltar
+            // (antes, al soltar archivos o carpetas sobre una carpeta, Windows podía dejar un acceso dentro).
+            RemoveShortcutDropItems(menu);
             InsertMenuW(menu, index, MF_BYPOSITION | MF_STRING, first + kCmdCopyHere, L"Copiar aquí con XoPy");
             InsertMenuW(menu, index + 1, MF_BYPOSITION | MF_STRING, first + kCmdMoveHere, L"Mover aquí con XoPy");
             if (IsDefaultCopier())
             {
-                // Se respeta lo que Windows había elegido: si iba a mover, se mueve con
-                // XoPy; si iba a copiar, se copia con XoPy.
+                // Por defecto MOVER (es lo que se quiere al soltar sobre una carpeta). Solo se copia si
+                // Windows había elegido copiar. Si el predeterminado era el acceso directo (ya quitado),
+                // o no había ninguno, se mueve.
                 const int previous = GetMenuDefaultItem(menu, FALSE, 0);
                 wchar_t text[128] = {};
-                bool move = false;
+                bool copy = false;
                 if (previous >= 0 && GetMenuStringW(menu, static_cast<UINT>(previous), text, 128, MF_BYCOMMAND) > 0)
                 {
                     const std::wstring label = text;
-                    move = label.find(L"Mover") != std::wstring::npos || label.find(L"Move") != std::wstring::npos;
+                    copy = label.find(L"Copiar") != std::wstring::npos || label.find(L"Copy") != std::wstring::npos;
                 }
-                SetMenuDefaultItem(menu, first + (move ? kCmdMoveHere : kCmdCopyHere), FALSE);
+                SetMenuDefaultItem(menu, first + (copy ? kCmdCopyHere : kCmdMoveHere), FALSE);
             }
-            return MAKE_HRESULT(SEVERITY_SUCCESS, 0, kCmdPaste + 1);
+            // Valor de retorno = desplazamiento del último comando añadido + 1 (aquí 2 elementos: 0 y 1).
+            return MAKE_HRESULT(SEVERITY_SUCCESS, 0, kCmdMoveHere + 1);
         }
         // ------------------------------------------------------------------------------
 
@@ -377,6 +382,24 @@ public:
             if (s_bitmap) { item.hbmpItem = s_bitmap; SetMenuItemInfoW(menu, first + kCmdPaste, FALSE, &item); }
         }
         return MAKE_HRESULT(SEVERITY_SUCCESS, 0, kCmdPaste + 1);
+    }
+
+    /// Quita del menú de soltar las entradas de «crear acceso directo» (en cualquier idioma: el texto
+    /// trae «acceso directo», «accesos directos» o «shortcut»).
+    static void RemoveShortcutDropItems(HMENU menu)
+    {
+        const int count = GetMenuItemCount(menu);
+        for (int i = count - 1; i >= 0; --i)
+        {
+            wchar_t text[256] = {};
+            if (GetMenuStringW(menu, static_cast<UINT>(i), text, 256, MF_BYPOSITION) <= 0) continue;
+            const std::wstring label = text;
+            if (label.find(L"acceso directo") != std::wstring::npos
+                || label.find(L"accesos directos") != std::wstring::npos
+                || label.find(L"shortcut") != std::wstring::npos
+                || label.find(L"Shortcut") != std::wstring::npos)
+                DeleteMenu(menu, static_cast<UINT>(i), MF_BYPOSITION);
+        }
     }
 
     HRESULT STDMETHODCALLTYPE InvokeCommand(LPCMINVOKECOMMANDINFO info) override

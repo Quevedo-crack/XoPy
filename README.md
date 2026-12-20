@@ -209,6 +209,10 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - **Multihilo automático.** Por defecto XoPy recomienda según los discos y lo aplica. El botón del rayo cambia entre Automático, Sí y No. «Sí» usa el número de Preferencias también hacia una memoria USB.
 - **Ventana sin salto.** XoPy aparece ya con su tamaño compacto, sin el primer fotograma a tamaño completo.
 - **Borrado seguro de carpetas fail-closed.** Si una subcarpeta no se puede leer, se conserva en el origen y se indica; no se borra con el resto.
+- **Desinstalar deja el equipo limpio.** La copia portable ya no vuelve a crear «Enviar a → XoPy» ni la integración con el Explorador: eso lo hace solo la copia instalada.
+- **Arrastrar sobre una carpeta mueve.** Al soltar archivos o carpetas sobre otra carpeta del Explorador, el menú ofrece «Copiar aquí» y «Mover aquí» con XoPy (sin «Crear accesos directos»), y por defecto mueve.
+- **Preferencias más claras.** La ventana es más ancha y las frases largas ya no se cortan. «Opciones avanzadas» pasa de ocho pestañas casi vacías a tres: Carpetas, Copia y Sistema.
+- **Columnas al reducir la ventana.** Cada columna se ajusta a su espacio; lo que no cabe se corta con «…».
 
 ## Novedades de la versión 3.0.8
 

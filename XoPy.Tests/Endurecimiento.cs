@@ -162,4 +162,14 @@ public class Endurecimiento
         Assert.Equal(150, MainForm.AnchoDeColumna(100, 300, 50));  // solo hay 50 px de hueco: crece 50
         Assert.Equal(100, MainForm.AnchoDeColumna(100, 300, -20)); // sin hueco: no crece
     }
+
+    [Fact]
+    public void CopiaPortable_NoSeTomaPorInstalada()
+    {
+        // Tras desinstalar, la copia PORTABLE no debe volver a registrar «Enviar a» ni el resto de la integración
+        // con el Explorador: solo la copia instalada (dentro de Archivos de programa) lo hace.
+        Assert.True(ShellIntegration.EsRutaInstalada(@"C:\Program Files\XoPy\XoPy.exe", @"C:\Program Files", @"C:\Program Files (x86)"));
+        Assert.False(ShellIntegration.EsRutaInstalada(@"D:\Portable\XoPy.exe", @"C:\Program Files", @"C:\Program Files (x86)"));
+        Assert.False(ShellIntegration.EsRutaInstalada(@"C:\Program Files Extra\XoPy.exe", @"C:\Program Files"));
+    }
 }
