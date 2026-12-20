@@ -83,13 +83,15 @@ public static class ShellIntegration
     /// </summary>
     public static void Apply(bool enabled)
     {
-        // COPIA PORTABLE: no escribe nada en el Explorador (menú «Enviar a», extensión «Pegar», claves de
+        // COPIA PORTABLE: no crea nada en el Explorador (menú «Enviar a», extensión «Pegar», claves de
         // rutas de aplicación, indicador de copiador). Eso lo gestiona la copia INSTALADA. Antes, cada vez
         // que se abría el portable volvía a crear «Enviar a → XoPy» apuntando a su propio .exe: tras
         // desinstalar, el acceso seguía apareciendo y abría el portable.
+        // Solo borra restos de versiones antiguas (Unregister solo toca las claves de menú antiguas).
         if (!EsCopiaInstalada())
         {
-            FileLog.Write("Copia portable: no se modifica la integración con el Explorador.");
+            try { Unregister(); } catch { }
+            FileLog.Write("Copia portable: no se crea la integración con el Explorador.");
             return;
         }
         if (enabled)

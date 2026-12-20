@@ -762,6 +762,19 @@ jobs:
             Write-Host "::notice title=Instalador fase::restos=$($restos -join ',')"
             $bad = $restos | Where-Object { $_ -ne 'carpeta_app' }
             if ($bad) { throw "La desinstalación dejó restos: $($bad -join ', ')" }
+            # REGRESIÓN «Enviar a → XoPy» (reportada por el usuario): tras desinstalar, abrir la copia
+            # PORTABLE no debe volver a crear el acceso de Enviar a ni la extensión Pegar.
+            $portableTrasDesinstalar = (Resolve-Path 'publish/XoPy.exe').Path
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            $portableAbierta = Start-Process -FilePath $portableTrasDesinstalar -ArgumentList '--tray' -PassThru
+            Start-Sleep -Seconds 12
+            Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            $sendToTrasPortable = @(Get-ChildItem -Path @([Environment]::GetFolderPath('SendTo'), (Join-Path $env:APPDATA 'Microsoft\Windows\SendTo')) -Filter '*XoPy*.lnk' -ErrorAction SilentlyContinue)
+            $pegarTrasPortable = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\Directory\Background\shellex\ContextMenuHandlers\XoPyPaste', '', $null)
+            "sendto_tras_portable=$($sendToTrasPortable.Count) pegar_tras_portable=$pegarTrasPortable" | Add-Content $log
+            if ($sendToTrasPortable.Count -gt 0) { throw 'Tras desinstalar, abrir la portable volvió a crear «Enviar a → XoPy»' }
+            if ($pegarTrasPortable) { throw 'Tras desinstalar, abrir la portable volvió a registrar la extensión Pegar' }
             "OK" | Add-Content $log
           } catch {
             "ERROR: $_" | Add-Content $log
