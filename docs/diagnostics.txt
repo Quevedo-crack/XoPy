@@ -1,73 +1,15 @@
   Determining projects to restore...
-  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 27 ms).
-  XoPy -> D:\a\XoPy\XoPy\XoPy\bin\Release\net10.0-windows\win-x64\XoPy.dll
+  Restored D:\a\XoPy\XoPy\XoPy\XoPy.csproj (in 23 ms).
+D:\a\XoPy\XoPy\XoPy\CopyEngine.cs(2479,17): error CS0103: The name 'lecturaEnVuelo' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\CopyEngine.cs(2481,29): error CS0103: The name 'lecturaEnVuelo' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Arranque.cs(89,28): error CS0841: Cannot use local variable 'compactOnStart' before it is declared [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
 
-Build succeeded.
+Build FAILED.
+
+D:\a\XoPy\XoPy\XoPy\CopyEngine.cs(2479,17): error CS0103: The name 'lecturaEnVuelo' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\CopyEngine.cs(2481,29): error CS0103: The name 'lecturaEnVuelo' does not exist in the current context [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
+D:\a\XoPy\XoPy\XoPy\MainForm.Arranque.cs(89,28): error CS0841: Cannot use local variable 'compactOnStart' before it is declared [D:\a\XoPy\XoPy\XoPy\XoPy.csproj]
     0 Warning(s)
-    0 Error(s)
+    3 Error(s)
 
-Time Elapsed 00:00:04.58
-FILE: carpeta (1 bytes)
-FILE: exitcode.txt (24 bytes)
-FILE: informe.pdf (10242 bytes)
-FILE: shot.png (37414 bytes)
-FILE: video.mp4 (20482 bytes)
---- C:\xopytest\exitcode.txt
-exitcode=0 exited=True
---- startup.log (últimas 80 líneas)
-2026-12-20 12:42:19.262 1. Inicio Main
-2026-12-20 12:42:19.278 2. ApplicationConfiguration.Initialize
-2026-12-20 12:42:19.286 2b. Modo oscuro del sistema
-2026-12-20 12:42:19.364 3. SetUnhandledExceptionMode
-2026-12-20 12:42:19.365 4. ThreadException handler
-2026-12-20 12:42:19.367 5. UnhandledException handler
-2026-12-20 12:42:19.367 8. StartupRequest.Parse
-2026-12-20 12:42:19.367 9. Crear Mutex
-2026-12-20 12:42:19.370 10. Verificar primera instancia
-2026-12-20 12:42:19.371 13. Crear MainForm
-2026-12-20 12:42:19.462 14. Iniciar IpcServer
-2026-12-20 12:42:19.463 15. Application.Run
-2026-12-20 12:42:19.465 MF-OnHandleCreated done
-2026-12-20 12:42:19.498 MF-OnShown start
-2026-12-20 12:42:19.499 MF-OnShown base.OnShown done
-2026-12-20 12:42:19.502 MF-OnShown Activate
-2026-12-20 12:42:19.503 MF-OnShown Activate done
-2026-12-20 12:42:19.504 MF1. BuildUi
-2026-12-20 12:42:19.821 MF1. BuildUi done
-2026-12-20 12:42:19.821 MF2. LoadSettingsIntoUi
-2026-12-20 12:42:19.822 MF2. LoadSettingsIntoUi done
-2026-12-20 12:42:19.822 MF3. ApplyCompactView
-2026-12-20 12:42:19.867 MF3. ApplyCompactView done
-2026-12-20 12:42:19.867 MF4. ApplyJobsCollapsed
-2026-12-20 12:42:19.868 MF4. ApplyJobsCollapsed done
-2026-12-20 12:42:19.868 MF5. WireEngine
-2026-12-20 12:42:19.868 MF5. WireEngine done
-2026-12-20 12:42:19.869 MF6. EnsureDefaultList start
-2026-12-20 12:42:19.870 MF6. EnsureDefaultList done
-2026-12-20 12:42:19.870 MF7. ApplyWindowGeometry start
-2026-12-20 12:42:19.873 MF7. ApplyWindowGeometry done
-2026-12-20 12:42:19.873 MF8. Timer start
-2026-12-20 12:42:19.874 MF8. Timer start done
-2026-12-20 12:42:19.875 MF9. UpdateButtons start
-2026-12-20 12:42:19.876 MF9. UpdateButtons done
-2026-12-20 12:42:19.876 MF10. UpdateFooter start
-2026-12-20 12:42:19.878 MF10. UpdateFooter done
-2026-12-20 12:42:19.879 MF11. UpdateHashColumns start
-2026-12-20 12:42:19.905 MF11. UpdateHashColumns done
-2026-12-20 12:42:19.905 MF12. UpdateJobs start
-2026-12-20 12:42:19.906 MF12. UpdateJobs done
-2026-12-20 12:42:19.906 MF13. BuildTray start
-2026-12-20 12:42:19.917 MF13. BuildTray done
-2026-12-20 12:42:19.918 MF-OnShown end (UI lista)
-2026-12-20 12:42:19.918 MF-OnShown HandleExternalAsync(startup) start
-2026-12-20 12:42:20.057 MF14. ApplyCopierReplacement start
-2026-12-20 12:42:20.059 MF14. ApplyCopierReplacement done
-2026-12-20 12:42:20.059 MF15. InstallShellHookIfNeeded start
-2026-12-20 12:42:20.061 MF15. InstallShellHookIfNeeded done
-2026-12-20 12:42:20.077 MF16. CaptureScreenshot start
-2026-12-20 12:42:23.542 MF16. Capturas guardadas con modo window
-2026-12-20 12:42:23.542 MF16. CaptureScreenshot end
---- transfer.log (últimas 120 líneas)
-2026-12-20 12:42:19.919  Arranque: destinos extra=[] guardados=[]
-2026-12-20 12:42:20.059  Copia portable: no se modifica la integración con el Explorador.
-2026-12-20 12:42:20.061  Interceptor de pegado instalado (Ctrl+V / Mayús+Insert en el Explorador).
+Time Elapsed 00:00:03.67
