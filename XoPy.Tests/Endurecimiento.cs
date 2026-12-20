@@ -151,4 +151,15 @@ public class Endurecimiento
         Assert.Equal(ResultadoEnvio.Fallido, IpcClient.InterpretarRespuesta(Ipc.Error));
         Assert.Equal(ResultadoEnvio.SinRespuesta, IpcClient.InterpretarRespuesta(null));
     }
+
+    [Fact]
+    public void Columnas_ReducidaNoEmpujaLaVentana()
+    {
+        // C-05: una columna crece hasta su contenido SOLO con el hueco de la ventana. Lo que no cabe se corta
+        // con «…»; antes crecía entera, empujaba las demás fuera de la ventana y la vista compacta se descuadraba.
+        Assert.Equal(100, MainForm.AnchoDeColumna(100, 80, 0));    // ya cabe: no encoge
+        Assert.Equal(300, MainForm.AnchoDeColumna(100, 300, 500)); // hay hueco de sobra: crece entera
+        Assert.Equal(150, MainForm.AnchoDeColumna(100, 300, 50));  // solo hay 50 px de hueco: crece 50
+        Assert.Equal(100, MainForm.AnchoDeColumna(100, 300, -20)); // sin hueco: no crece
+    }
 }

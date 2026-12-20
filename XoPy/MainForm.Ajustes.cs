@@ -1497,13 +1497,20 @@ public sealed partial class MainForm
             // ══════════ las columnas enseñan el dato entero, sin recortar ═════════════
             ResetColumnWidths();
             Pump(200);
+            // C-05 (decisión del usuario): si TODO cabe en la ventana, ninguna columna corta el dato.
+            // Si no cabe, lo que sobra se corta con «…» y las columnas no pasan del ancho de la ventana.
             var medidas = MeasureColumnContent();
             var recortadas = 0;
+            var pideTodo = 0;
             if (medidas is not null)
                 for (var index = 0; index <= 4; index++)
+                {
+                    pideTodo += medidas[index];
                     if (_list.Columns[index].Width > 0 && _list.Columns[index].Width + 2 < medidas[index]) recortadas++;
-            report.Add($"columnas_recortadas={recortadas},progreso={_list.Columns[4].Width},nombre={_list.Columns[0].Width}");
-            Check(recortadas == 0, $"{recortadas} columnas siguen recortando el dato que enseñan");
+                }
+            var cabeTodo = pideTodo + 8 <= _list.ClientSize.Width;
+            report.Add($"columnas_recortadas={recortadas},cabe_todo={cabeTodo},progreso={_list.Columns[4].Width},nombre={_list.Columns[0].Width}");
+            Check(!cabeTodo || recortadas == 0, $"{recortadas} columnas recortan el dato aunque la ventana tiene sitio para todo");
 
             // ══════════ nº 8 y 9: dos listas copiando A LA VEZ, a toda velocidad ═══════
             var origenA = Path.Combine(folder, "parA");
@@ -4515,12 +4522,18 @@ public sealed partial class MainForm
         // blanco a la derecha.
         ResetColumnWidths();
         Pump(150);
+        // C-05 (decisión del usuario): «Archivo y ruta» ocupa todo el hueco. Si su texto cabe, se lee entero;
+        // si no cabe, se corta con «…» y no deja hueco blanco ni empuja las demás columnas fuera.
         var anchos = MeasureColumnContent();
         var anchoNombre = _list.Columns[0].Width;
         var pideNombre = anchos is null ? 0 : anchos[0];
-        report.Add($"columna_ruta_entera={anchoNombre}>={pideNombre}");
-        Check(anchos is null || anchoNombre + 2 >= pideNombre,
-            $"la columna «Archivo y ruta» mide {anchoNombre} px y su texto más largo pide {pideNombre}: se sigue cortando");
+        var sumaOtras = 0;
+        for (var k = 1; k <= 6; k++) sumaOtras += _list.Columns[k].Width;
+        var hueco = _list.ClientSize.Width - sumaOtras - 4 - (NativeTheme.HasVerticalScrollBar(_list) ? SystemInformation.VerticalScrollBarWidth : 0);
+        var esperado = Math.Min(pideNombre, Math.Max(MinimoColumnaNombre, hueco));
+        report.Add($"columna_ruta={anchoNombre}, pide={pideNombre}, hueco={hueco}");
+        Check(anchos is null || anchoNombre + 2 >= esperado,
+            $"«Archivo y ruta» mide {anchoNombre} px; debía ocupar {esperado} px (texto {pideNombre}, hueco {hueco})");
 
         // ══════════ nº 6: NI UNA LISTA VACÍA ══════════
         AddNewList(Path.Combine(raiz, "vacia1"));
