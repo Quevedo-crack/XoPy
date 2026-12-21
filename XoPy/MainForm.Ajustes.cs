@@ -29,63 +29,52 @@ public sealed partial class MainForm
 
     private void ApplyWindowGeometry()
     {
-        // Solo se restaura la POSICIÓN. El tamaño lo decide el modo de ventana (reducida o
-        // completa) y el usuario cuando la redimensiona a mano. Restaurar aquí el tamaño
-        // guardado deshacía el arranque contraído: la ventana se abría grande.
-        var workingArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        // 3.1.3 (P2 12): la posición guardada se valida contra el MONITOR donde está, no contra el primario
+        // (un monitor secundario, o uno ya desconectado, dejaba la ventana fuera de pantalla). Posición y tamaño
+        // se fijan en UNA sola llamada, para que no haya dos desplazamientos visibles.
+        var primaria = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        var areas = Screen.AllScreens.Select(s => s.WorkingArea).ToArray();
+        if (areas.Length == 0) areas = new[] { primaria };
 
         // ANCHO MÍNIMO = LO QUE PIDE LA BARRA. Si los botones no caben, Windows esconde los
         // últimos («Detener», el primero en caer) en el desplegable « » y el usuario abre
         // el programa con medio juego de botones.
         var barra = EnsureToolbarFits();
 
-        var posX = _settings.WindowX != int.MinValue
-            ? _settings.WindowX
-            : workingArea.X + (workingArea.Width - Width) / 2;
-        var posY = _settings.WindowY != int.MinValue
-            ? _settings.WindowY
-            : workingArea.Y + (workingArea.Height - Height) / 2;
-        if (posX < workingArea.Left - 40 || posX > workingArea.Right - 240) posX = workingArea.Left + 40;
-        if (posY < workingArea.Top - 10 || posY > workingArea.Bottom - 180) posY = workingArea.Top + 30;
-
-        StartPosition = FormStartPosition.Manual;
-        Location = new Point(posX, posY);
-
-        // NUNCA se abre maximizada. El usuario lo pidió expresamente: XoPy arranca en su
-        // ventana normal (el tamaño que tenía la última vez, si cabe en la pantalla) y
-        // maximiza quien quiera, cuando quiera.
+        // NUNCA se abre maximizada. El usuario lo pidió expresamente.
         WindowState = FormWindowState.Normal;
+
+        Size tamano;
+        Size minimo;
         if (_compactView)
         {
-            // VISTA REDUCIDA AL ARRANCAR: el alto tiene que ser EXACTAMENTE el de lo que se
-            // ve (barra + cabecera). ApplyCompactView solo encogía la ventana cuando el
-            // usuario pulsaba el botón («persist»), así que al abrir el programa la ventana
-            // conservaba su alto grande y quedaba media pantalla negra debajo: ese es el
-            // hueco que el usuario señala en cada captura.
+            // VISTA REDUCIDA AL ARRANCAR: alto EXACTO de lo que se ve (barra + cabecera) y el ancho mínimo
+            // compacto que pide la barra, sin pasar por ningún ancho guardado.
             var compactHeight = CompactWindowHeight();
-            // El mínimo de la vista reducida también respeta la barra: en reducida la barra
-            // de botones sigue estando, y es justo donde más se nota que falte «Detener».
-            // Sin tope de pantalla: si el mínimo fuera menor que la barra, los botones de la
-            // derecha se ocultarían. Es el mismo mínimo que usa CompactMinimumWidth().
             var compactMin = Math.Max(CompactMinimumWidth(), barra);
-            // ANCHO FIJO DE LA VISTA REDUCIDA. Antes se usaba el ancho guardado (_settings.WindowWidth),
-            // que es el de la vista completa o el de la última copia: al abrir, XoPy salía más ancho
-            // de lo que le corresponde y luego se encogía. Ahora sale siempre a CompactDefaultWidth,
-            // y solo sube si la barra de botones lo exige.
-            // REVISIÓN 3.1.2: el arranque reducido es el ANCHO MÍNIMO COMPACTO (el que pide la barra de
-            // botones), sin pasar por ningún ancho guardado ni por el de la última copia.
-            var size = CompactStartSize(compactMin, compactHeight, workingArea.Width);
-            MinimumSize = new Size(compactMin, compactHeight);
-            try { Size = size; }
-            catch { }
+            tamano = CompactStartSize(compactMin, compactHeight, primaria.Width);
+            minimo = new Size(compactMin, compactHeight);
         }
-        else if (_settings.WindowWidth > 400 && _settings.WindowHeight > 300)
+        else
         {
-            var width = Math.Min(Math.Max(_settings.WindowWidth, MinimumSize.Width), workingArea.Width);
-            var height = Math.Min(_settings.WindowHeight, workingArea.Height);
-            try { Size = new Size(width, height); }
-            catch { }
+            minimo = new Size(MinimumSize.Width, MinimumSize.Height);
+            if (_settings.WindowWidth > 400 && _settings.WindowHeight > 300)
+                tamano = new Size(Math.Max(_settings.WindowWidth, minimo.Width), _settings.WindowHeight);
+            else
+                tamano = Size;
         }
+
+        // Posición guardada, o centrada en el primario si no hay ninguna.
+        var posX = _settings.WindowX != int.MinValue ? _settings.WindowX : primaria.X + (primaria.Width - tamano.Width) / 2;
+        var posY = _settings.WindowY != int.MinValue ? _settings.WindowY : primaria.Y + (primaria.Height - tamano.Height) / 2;
+
+        var sitio = GeometriaVentana.EnMonitor(new Rectangle(posX, posY, tamano.Width, tamano.Height), areas, primaria);
+
+        // Pantalla pequeña: el mínimo nunca puede ser mayor que el área donde cabe la ventana.
+        StartPosition = FormStartPosition.Manual;
+        MinimumSize = new Size(Math.Min(minimo.Width, sitio.Width), Math.Min(minimo.Height, sitio.Height));
+        try { SetBounds(sitio.X, sitio.Y, sitio.Width, sitio.Height); }
+        catch { }
     }
 
     /// <summary>
