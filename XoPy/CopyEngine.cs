@@ -214,7 +214,13 @@ public sealed class CopyEngine
     public bool MultiOn { get; private set; }
 
     /// <summary>Decisión de encendido: automático = la recomendación; manual = la elección.</summary>
-    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => auto ? recomendado > 1 : on;
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => MultiOnFor(auto, on, recomendado, int.MaxValue);
+
+    /// <summary>
+    /// 3.1.3 (P2 15): el indicador de multihilo es «encendido» solo si el número EFECTIVO de archivos a la vez es
+    /// mayor que uno. Antes, con tope 1 el rayo marcaba multihilo copiando de uno en uno.
+    /// </summary>
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado, int tope) => ThreadsFor(auto, on, tope, recomendado) > 1;
 
     /// <summary>
     /// Número de archivos a la vez. SIEMPRE es el de Preferencias (el tope) cuando el multihilo está encendido.
@@ -235,7 +241,7 @@ public sealed class CopyEngine
     {
         var tope = Math.Max(1, Ceiling);
         var n = ThreadsFor(auto, on, tope, RecommendedThreads);
-        MultiOn = MultiOnFor(auto, on, RecommendedThreads);
+        MultiOn = MultiOnFor(auto, on, RecommendedThreads, tope);
         AutoOn = true;
         AutoLimit = n;
         SetParallelism(n);
@@ -787,7 +793,7 @@ public sealed class CopyEngine
         var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado);
         Ceiling = tope;
         RecommendedThreads = recomendado;
-        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado);
+        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado, tope);
         AutoLimit = decidido;
         AutoOn = true;
         FileLog.Write($"Archivos a la vez: {decidido} (preferencias {tope}, automático={options.MultiThreadAuto}, recomendado {recomendado}, multihilo {(MultiOn ? "encendido" : "apagado")}).");
@@ -1170,20 +1176,32 @@ public sealed class CopyEngine
     {
         try
         {
-            var destination = destinations.FirstOrDefault();
-            var destinationSpinning = Storage.IsSpinningDisk(destination);
-            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
-            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
-            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
-            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
-            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
-
-            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
-            var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
-            return requested;
+            var destinos = destinations.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
+            var fuentes = list.Select(item => item.SourcePath).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+            return RecomendarHilos(destinos, fuentes, requested,
+                ruta => Storage.IsSpinningDisk(ruta),
+                ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
+                SameVolume(list, destinations));
         }
         catch { return 2; }
+    }
+
+    /// <summary>
+    /// 3.1.3 (P2 15): decisión del modo automático, pura. Mira TODOS los volúmenes (cada destino y cada origen),
+    /// no solo el primero. USB/extraíble en cualquier destino: uno. Mismo volumen: uno si el destino es mecánico;
+    /// si no, el pedido. Otros volúmenes con un mecánico o un extraíble (origen o destino): dos. Nunca sube del pedido.
+    /// </summary>
+    internal static int RecomendarHilos(IReadOnlyList<string> destinos, IReadOnlyList<string> fuentes, int pedido,
+        Func<string, bool> giratorio, Func<string, bool> extraible, bool mismoVolumen)
+    {
+        var pedidoSeguro = Math.Max(1, pedido);
+        if (destinos.Any(extraible)) return 1;
+        var destinoGiratorio = destinos.Any(giratorio);
+        if (mismoVolumen) return destinoGiratorio ? 1 : pedidoSeguro;
+        var algunGiratorio = destinoGiratorio || fuentes.Any(giratorio);
+        var algunExtraible = fuentes.Any(extraible);
+        if (algunGiratorio || algunExtraible) return Math.Min(pedidoSeguro, 2);
+        return pedidoSeguro;
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
@@ -1501,9 +1519,11 @@ public sealed class CopyEngine
 
         static string? Root(string path)
         {
+            // 3.1.3 (P2 15): identidad de VOLUMEN real (GUID), no la letra: un punto de montaje o una unión
+            // dentro de otra unidad no es el mismo volumen.
             if (string.IsNullOrWhiteSpace(path)) return null;
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
-            return string.IsNullOrEmpty(root) ? null : root.TrimEnd('\\');
+            var identidad = Storage.IdentidadDeVolumen(path);
+            return identidad == "?" ? null : identidad;
         }
     }
 
@@ -3337,9 +3357,9 @@ public sealed class CopyEngine
     {
         try
         {
-            var a = Path.GetPathRoot(Path.GetFullPath(source));
-            var b = Path.GetPathRoot(Path.GetFullPath(target));
-            return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            var a = Storage.IdentidadDeVolumen(source);
+            var b = Storage.IdentidadDeVolumen(target);
+            return a != "?" && b != "?" && !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
     }
@@ -3876,6 +3896,61 @@ public static class Storage
     /// una memoria flash no acelera: se pelean por el mismo controlador y cada escritura
     /// pequeña cuesta más. Por eso el reparto de hilos la trata como a un mecánico.
     /// </summary>
+    /// <summary>
+    /// Identidad del VOLUMEN donde está la ruta (3.1.3, P2 15). Resuelve la ruta final (junciones y uniones
+    /// incluidas), busca el punto de montaje y devuelve el GUID del volumen. Si algo falla, devuelve la letra o
+    /// el recurso de red: nunca «mismo volumen» por error (dos textos distintos no coinciden).
+    /// </summary>
+    public static string IdentidadDeVolumen(string path)
+    {
+        var raiz = RaizTextual(path);
+        try
+        {
+            var completa = Path.GetFullPath(path);
+            if (raiz.StartsWith("\\\\", StringComparison.Ordinal)) return raiz;
+            var dir = Directory.Exists(completa) ? completa : (Path.GetDirectoryName(completa) ?? raiz);
+            while (!Directory.Exists(dir) && Path.GetDirectoryName(dir) is { Length: > 0 } padre) dir = padre;
+            return VolumenCache.GetOrAdd(dir, d => ResolverVolumen(d, raiz));
+        }
+        catch { return raiz; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> VolumenCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static string RaizTextual(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            return string.IsNullOrEmpty(root) ? "?" : root.TrimEnd('\\');
+        }
+        catch { return "?"; }
+    }
+
+    private static string ResolverVolumen(string dir, string respaldo)
+    {
+        try
+        {
+            using var handle = NativeMethods.CreateFileW(dir, 0x80, NativeMethods.FileShareAll, IntPtr.Zero,
+                NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
+            if (handle.IsInvalid) return respaldo;
+            var final = new System.Text.StringBuilder(1024);
+            var n = NativeMethods.GetFinalPathNameByHandleW(handle, final, 1024, 0);
+            if (n == 0 || n >= 1024) return respaldo;
+            var ruta = final.ToString();
+            if (ruta.StartsWith("\\\\?\\", StringComparison.Ordinal)) ruta = ruta.Substring(4);
+            if (ruta.StartsWith("UNC\\", StringComparison.OrdinalIgnoreCase)) return respaldo;
+            var montaje = new System.Text.StringBuilder(1024);
+            if (!NativeMethods.GetVolumePathNameW(ruta, montaje, 1024)) return respaldo;
+            var volumen = new System.Text.StringBuilder(100);
+            if (!NativeMethods.GetVolumeNameForVolumeMountPointW(montaje.ToString(), volumen, 100)) return respaldo;
+            var guid = volumen.ToString();
+            return string.IsNullOrEmpty(guid) ? respaldo : guid.ToUpperInvariant();
+        }
+        catch { return respaldo; }
+    }
+
     public static bool IsRemovable(string? path)
     {
         try
@@ -4014,6 +4089,18 @@ internal static class NativeMethods
         out ulong total, out ulong libreTotal);
 
     public const uint GenericRead = 0x80000000;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle hFile,
+        System.Text.StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool GetVolumePathNameW(string lpszFileName, System.Text.StringBuilder lpszVolumePathName,
+        uint cchBufferLength);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool GetVolumeNameForVolumeMountPointW(string lpszVolumeMountPoint,
+        System.Text.StringBuilder lpszVolumeName, uint cchBufferLength);
     public const uint FileShareAll = 0x00000007;
     public const uint OpenExisting = 3;
     public const uint FileFlagBackupSemantics = 0x02000000;
