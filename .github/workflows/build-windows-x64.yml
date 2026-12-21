@@ -115,6 +115,20 @@ jobs:
           $compileExit = $LASTEXITCODE
           if ($compileExit -ne 0) { throw "No se pudo compilar la extensión C++ (código $compileExit)" }
 
+      - name: Pruebas de la extensión C++ (lista de archivos y registro COM)
+        shell: pwsh
+        run: |
+          # AUDITORÍA 3.1.3 (P1 5 y 6). La lista usa E/S falsa; el registro usa una rama aislada HKCU\Software\XoPyTest.
+          New-Item -ItemType Directory -Force publish\pruebas-shell | Out-Null
+          cl.exe /nologo /utf-8 /EHsc /W4 ShellExtension\tests\ListaArchivosPruebas.cpp /Fe:publish\pruebas-shell\ListaArchivosPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "No compila ListaArchivosPruebas (código $LASTEXITCODE)" }
+          & publish\pruebas-shell\ListaArchivosPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de la lista de la extensión" }
+          cl.exe /nologo /utf-8 /EHsc /W4 ShellExtension\tests\RegistroComPruebas.cpp /Fe:publish\pruebas-shell\RegistroComPruebas.exe advapi32.lib ole32.lib
+          if ($LASTEXITCODE -ne 0) { throw "No compila RegistroComPruebas (código $LASTEXITCODE)" }
+          & publish\pruebas-shell\RegistroComPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas del registro de la extensión" }
+
 
       - name: Adjuntar log de la extensión si falla
         if: failure() && hashFiles('shell-extension-build.log') != ''
