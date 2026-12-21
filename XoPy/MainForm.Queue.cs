@@ -6123,9 +6123,12 @@ public sealed partial class MainForm
         try
         {
             foreach (var mensaje in new uint[] { 0x0233 /* WM_DROPFILES */, 0x004A /* WM_COPYDATA */, 0x0049 /* WM_COPYGLOBALDATA */ })
-                ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero);
+            {
+                if (!ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero))
+                    FileLog.Write($"Arrastre UIPI: no se aplicó el filtro 0x{mensaje:X4} a la ventana {hwnd} (error {Marshal.GetLastWin32Error()}).");
+            }
         }
-        catch { }
+        catch (Exception ex) { FileLog.Anotar("filtro UIPI de la ventana de la interfaz", ex); }
     }
     // Desplazamiento de la lista POR MENSAJE. Con el dibujo congelado (WM_SETREDRAW),
     // asignar TopItem no mueve nada: el ListView se guarda el encargo «para luego» y la
