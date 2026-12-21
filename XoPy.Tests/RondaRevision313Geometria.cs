@@ -76,10 +76,12 @@ public sealed class RondaRevision313Geometria
     }
 
     [Fact]
-    public void CompactStartSize_NoSuperaElAreaDeTrabajo()
+    public void CompactStartSize_RespetaElMinimoDeLaBarra()
     {
+        // Diseño: la vista reducida nunca es más estrecha que lo que pide la barra de botones, aunque el área
+        // de trabajo sea menor. El recorte a la pantalla lo hace EnMonitor (ver arriba) con el mínimo ajustado.
         var tamano = MainForm.CompactStartSize(520, 150, 400);
-        Assert.Equal(400, tamano.Width);
+        Assert.Equal(520, tamano.Width);
         Assert.Equal(150, tamano.Height);
     }
 }
