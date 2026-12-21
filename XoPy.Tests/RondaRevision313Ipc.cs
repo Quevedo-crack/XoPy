@@ -61,9 +61,7 @@ public sealed class RondaRevision313Ipc
             var resultado = await Task.Run(() => IpcClient.Send(request));
 
             // El cliente NO debe entregar la petición (rutas y destino) a un proceso que no es esta copia.
-            // Si falla, el mensaje del CI muestra también la excepción capturada (Expected/Actual).
-            var ex = IpcClient.UltimaExcepcion;
-            Assert.Equal("Fallido", resultado + (ex is null ? "" : " | " + ex.GetType().Name + ": " + ex.Message));
+            Assert.Equal("Fallido", resultado);
 
             // El proceso falso cierra cuando el cliente se desconecta: debe haber anotado que NO recibió nada.
             falso.WaitForExit(20000);
