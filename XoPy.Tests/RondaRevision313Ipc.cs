@@ -36,8 +36,10 @@ public sealed class RondaRevision313Ipc
         var resultado = await Task.Run(() => IpcClient.Send(request));
 
         // El cliente NO debe entregar la petición (rutas y destino) a un servidor que no es esta copia.
-        Assert.True(resultado == ResultadoEnvio.Fallido,
-            $"Resultado {resultado}. Última excepción: {IpcClient.UltimaExcepcion}");
+        // Primero la excepción capturada (si la hubo), como texto que el CI muestra en Expected/Actual.
+        var ex = IpcClient.UltimaExcepcion;
+        Assert.Equal("", ex is null ? "" : ex.GetType().FullName + " :: " + ex.Message);
+        Assert.Equal(ResultadoEnvio.Fallido, resultado);
         var llego = await Task.WhenAny(recibido, Task.Delay(TimeSpan.FromSeconds(3))) == recibido;
         Assert.False(llego && await recibido is not null,
             "El servidor falso recibió la petición: el cliente no autenticó al servidor.");
