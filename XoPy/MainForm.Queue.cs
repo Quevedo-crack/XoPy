@@ -3694,8 +3694,10 @@ public sealed partial class MainForm
     /// </summary>
     private void RequeueSelectedUncopied()
     {
-        var candidatos = SelectedItems().Where(item => item.Kind != ItemKind.Folder
-            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        // AUDITORÍA 3.1.3 (P2 8): una carpeta seleccionada aporta sus descendientes «Sin copiar» (no los
+        // Completados, sin duplicados). Se busca en la lista COMPLETA: los hijos de una carpeta plegada no
+        // están en las filas visibles.
+        var candidatos = UncopiedWithDescendants(SelectedItems(), _items);
         if (candidatos.Count == 0)
         {
             SetStatus("Selecciona archivos de «Sin copiar» para volver a ponerlos en la cola.");
@@ -3713,6 +3715,37 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus($"{Format.Files(devueltos.Count)} de vuelta en la cola.");
+    }
+
+    /// <summary>
+    /// Elementos «Sin copiar» (cancelados, saltados o con error) de la selección, incluidos los descendientes de
+    /// las carpetas seleccionadas. Nunca devuelve un Completado, ni carpetas, ni un mismo elemento dos veces.
+    /// Pura, para la prueba de regresión.
+    /// </summary>
+    internal static List<TransferItem> UncopiedWithDescendants(IEnumerable<TransferItem> selected, IEnumerable<TransferItem> all)
+    {
+        var todos = all.ToList();
+        var hijos = new Dictionary<Guid, List<TransferItem>>();
+        foreach (var item in todos)
+        {
+            if (item.ParentId is not { } padre) continue;
+            if (!hijos.TryGetValue(padre, out var lista)) hijos[padre] = lista = new List<TransferItem>();
+            lista.Add(item);
+        }
+
+        var vistos = new HashSet<Guid>();
+        var resultado = new List<TransferItem>();
+        var pila = new Stack<TransferItem>(selected.DistinctBy(item => item.Id));
+        while (pila.Count > 0)
+        {
+            var item = pila.Pop();
+            if (!vistos.Add(item.Id)) continue;
+            if (item.Kind != ItemKind.Folder && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed)
+                resultado.Add(item);
+            if (hijos.TryGetValue(item.Id, out var descendientes))
+                foreach (var hijo in descendientes) pila.Push(hijo);
+        }
+        return resultado;
     }
 
     /// <summary>
