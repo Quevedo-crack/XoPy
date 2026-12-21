@@ -139,17 +139,32 @@ public sealed class RondaRevision313Papelera : IDisposable
     private void DenegarBorrado(FileSystemInfo objeto, SecurityIdentifier sid, FileSystemRights derechos)
     {
         var regla = new FileSystemAccessRule(sid, derechos, AccessControlType.Deny);
-        var acl = objeto is DirectoryInfo dir ? dir.GetAccessControl() : ((FileInfo)objeto).GetAccessControl();
-        acl.AddAccessRule(regla);
-        if (objeto is DirectoryInfo d2) d2.SetAccessControl(acl);
-        else ((FileInfo)objeto).SetAccessControl(acl);
-
-        _restaurar.Add(() =>
+        if (objeto is DirectoryInfo dir)
         {
-            var deshecha = objeto is DirectoryInfo d3 ? d3.GetAccessControl() : ((FileInfo)objeto).GetAccessControl();
-            deshecha.RemoveAccessRule(regla);
-            if (objeto is DirectoryInfo d4) d4.SetAccessControl(deshecha);
-            else ((FileInfo)objeto).SetAccessControl(deshecha);
-        });
+            var acl = dir.GetAccessControl();
+            acl.AddAccessRule(regla);
+            dir.SetAccessControl(acl);
+            _restaurar.Add(() =>
+            {
+                var d = new DirectoryInfo(dir.FullName);
+                var deshecha = d.GetAccessControl();
+                deshecha.RemoveAccessRule(regla);
+                d.SetAccessControl(deshecha);
+            });
+        }
+        else
+        {
+            var fichero = (FileInfo)objeto;
+            var acl = fichero.GetAccessControl();
+            acl.AddAccessRule(regla);
+            fichero.SetAccessControl(acl);
+            _restaurar.Add(() =>
+            {
+                var f = new FileInfo(fichero.FullName);
+                var deshecha = f.GetAccessControl();
+                deshecha.RemoveAccessRule(regla);
+                f.SetAccessControl(deshecha);
+            });
+        }
     }
 }
