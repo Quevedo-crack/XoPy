@@ -537,6 +537,9 @@ internal static class IpcClient
     /// Entrega la petición a la instancia elevada y espera su respuesta. Distingue «rechazada» (la instancia
     /// está viva pero no acepta la orden: NO se debe pedir UAC) de «sin respuesta» (no hay instancia).
     /// </summary>
+    /// <summary>Última excepción de un envío fallido (diagnóstico; lo muestran las pruebas si fallan).</summary>
+    internal static Exception? UltimaExcepcion { get; private set; }
+
     public static ResultadoEnvio Send(StartupRequest request)
     {
         try
@@ -565,8 +568,11 @@ internal static class IpcClient
             if (!reply.Wait(TimeSpan.FromSeconds(10))) return ResultadoEnvio.SinRespuesta;
             return InterpretarRespuesta(reply.Result);
         }
-        catch
+        catch (Exception ex)
         {
+            // Sin respuesta (no hay instancia). Se registra el motivo: antes se tragaba y no había forma de saberlo.
+            UltimaExcepcion = ex;
+            FileLog.Write("Tubería: no se pudo entregar la petición: " + ex.GetType().Name + ": " + ex.Message);
             return ResultadoEnvio.SinRespuesta;
         }
     }
