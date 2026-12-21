@@ -15,7 +15,7 @@ namespace XoPy.Tests;
 public sealed class RondaRevision313Ipc
 {
     [Fact]
-    public void Cliente_ServidorFalso_NoEnviaNada()
+    public async Task Cliente_ServidorFalso_NoEnviaNada()
     {
         // Un proceso que NO es XoPy.exe crea la tubería antes de que XoPy la use y espera una petición.
         using var falso = new NamedPipeServerStream(Ipc.PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
@@ -33,11 +33,12 @@ public sealed class RondaRevision313Ipc
             Paths = new List<string> { @"C:\secreto\archivo.txt" },
             Destination = @"D:\destino",
         };
-        var resultado = IpcClient.Send(request);
+        var resultado = await Task.Run(() => IpcClient.Send(request));
 
         // El cliente NO debe entregar la petición (rutas y destino) a un servidor que no es esta copia.
         Assert.Equal(ResultadoEnvio.Fallido, resultado);
-        Assert.False(recibido.Wait(TimeSpan.FromSeconds(3)) && recibido.Result is not null,
+        var llego = await Task.WhenAny(recibido, Task.Delay(TimeSpan.FromSeconds(3))) == recibido;
+        Assert.False(llego && await recibido is not null,
             "El servidor falso recibió la petición: el cliente no autenticó al servidor.");
     }
 

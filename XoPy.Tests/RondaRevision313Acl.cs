@@ -72,11 +72,11 @@ public sealed class RondaRevision313Acl : IDisposable
         var hijo = Path.Combine(padre, "hijo");
         Directory.CreateDirectory(hijo);
         var todos = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
-        var acl = Directory.GetAccessControl(padre);
+        var acl = new DirectoryInfo(padre).GetAccessControl();
         acl.AddAccessRule(new FileSystemAccessRule(todos, FileSystemRights.ReadData,
             InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
             PropagationFlags.InheritOnly, AccessControlType.Allow));
-        Directory.SetAccessControl(padre, acl);
+        new DirectoryInfo(padre).SetAccessControl(acl);
 
         var salida = Powershell(
             $". '{Predicado()}'; " +

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Security.AccessControl;
 using System.Threading.Tasks;
 using XoPy;
 using Xunit;
@@ -48,11 +49,11 @@ public class Endurecimiento
         var todos = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
         try
         {
-            var acl = Directory.GetAccessControl(carpeta);
+            var acl = new DirectoryInfo(carpeta).GetAccessControl();
             acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
                 System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
                 System.Security.AccessControl.AccessControlType.Deny));
-            Directory.SetAccessControl(carpeta, acl);
+            new DirectoryInfo(carpeta).SetAccessControl(acl);
 
             var legible = true;
             try { Directory.GetFiles(carpeta); } catch { legible = false; }
@@ -67,11 +68,11 @@ public class Endurecimiento
         {
             try
             {
-                var acl = Directory.GetAccessControl(carpeta);
+                var acl = new DirectoryInfo(carpeta).GetAccessControl();
                 acl.RemoveAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
                     System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
                     System.Security.AccessControl.AccessControlType.Deny));
-                Directory.SetAccessControl(carpeta, acl);
+                new DirectoryInfo(carpeta).SetAccessControl(acl);
             }
             catch { }
             try { Directory.Delete(carpeta, true); } catch { }
