@@ -69,4 +69,18 @@ public sealed class RondaRevision313Gestos
         // …y el más antiguo ya se olvidó (la lista no crece sin límite).
         Assert.True(puerta.TryClaim("kbd:0"));
     }
+
+    /// <summary>
+    /// Revisión de AskWhenPasting frente a AskWhenBusy (punto 10): el pegado usa su preferencia propia y el arrastre,
+    /// la otra instancia y los añadidos usan AskWhenBusy. Se vigila el código fuente para que no se mezclen.
+    /// </summary>
+    [Fact]
+    public void PreferenciaDeAvisoSegunOrigen_PegarUsaAskWhenPasting_ArrastrarUsaAskWhenBusy()
+    {
+        var dir = new System.IO.DirectoryInfo(System.AppContext.BaseDirectory);
+        while (dir is not null && !System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "XoPy", "MainForm.cs"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var codigo = System.IO.File.ReadAllText(System.IO.Path.Combine(dir!.FullName, "XoPy", "MainForm.cs"));
+        Assert.Contains("var askWhenBusy = isPaste ? _settings.AskWhenPasting : _settings.AskWhenBusy;", codigo);
+    }
 }
