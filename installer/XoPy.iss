@@ -73,6 +73,7 @@ Source: "..\publish\XoPyShell.dll"; DestDir: "{app}"; Flags: ignoreversion 64bit
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Comprobación de permisos de la carpeta de instalación (ACL reales). Se extrae a {tmp} solo al instalar.
 Source: "comprobar-carpeta.ps1"; Flags: dontcopy
+Source: "reglas-acl.ps1"; Flags: dontcopy
 
 [InstallDelete]
 Type: files; Name: "{sendto}\*XoPy*.lnk"
@@ -223,6 +224,7 @@ var
   Script, Informe, Args: String;
   Codigo: Integer;
 begin
+  ExtractTemporaryFile('reglas-acl.ps1');
   ExtractTemporaryFile('comprobar-carpeta.ps1');
   Script := ExpandConstant('{tmp}\comprobar-carpeta.ps1');
   Informe := ExpandConstant('{tmp}\xopy-comprobar-carpeta.txt');
