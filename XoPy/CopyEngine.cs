@@ -4225,23 +4225,34 @@ public static class ShellFile
     internal static bool ResultadoPapelera(int codigo, int operacionAbortada, bool origenSigueExistiendo)
         => codigo == 0 && operacionAbortada == 0 && !origenSigueExistiendo;
 
+    /// <summary>
+    /// Envía un elemento a la Papelera. Devuelve true SOLO si Windows lo confirma y el origen ya no existe.
+    /// AUDITORÍA 3.1.3 (P2 14): los FLAGS NO CAMBIAN (no verificados en Windows; ver SECURITY/CHANGELOG). Lo que sí
+    /// se corrige: la ruta se normaliza a completa (SHFileOperation no acepta relativas), y cada fallo queda
+    /// registrado con su código y si la operación se abortó, en vez de un «false» mudo.
+    /// </summary>
     public static bool Recycle(string path)
     {
         try
         {
+            var completa = Path.GetFullPath(path);
             var operation = new SHFILEOPSTRUCT
             {
                 wFunc = FO_DELETE,
                 // pFrom exige DOBLE terminador nulo (un solo «\0» puede leer basura tras la ruta).
-                pFrom = path + "\0\0",
+                pFrom = completa + "\0\0",
                 fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
             };
             var codigo = SHFileOperation(ref operation);
-            var sigue = File.Exists(path) || Directory.Exists(path);
-            return ResultadoPapelera(codigo, operation.fAnyOperationsAborted, sigue);
+            var sigue = File.Exists(completa) || Directory.Exists(completa);
+            var ok = ResultadoPapelera(codigo, operation.fAnyOperationsAborted, sigue);
+            if (!ok)
+                FileLog.Write($"Papelera: no enviado ({completa}): código {codigo}, abortada {operation.fAnyOperationsAborted}, sigue en su origen {sigue}.");
+            return ok;
         }
-        catch
+        catch (Exception ex)
         {
+            FileLog.Write("Papelera: error al enviar «" + path + "»: " + ex.Message);
             return false;
         }
     }
