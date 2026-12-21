@@ -8168,13 +8168,11 @@ public sealed partial class MainForm
     private bool RestoreExactFromSnapshot(QueueSnapshot snapshot)
     {
         if (snapshot.Elementos is not { Count: > 0 }) return false;
-        var vivos = snapshot.Elementos
-            .Where(registro => !string.IsNullOrWhiteSpace(registro.SourcePath)
-                               && (File.Exists(registro.SourcePath) || Directory.Exists(registro.SourcePath)))
-            .ToList();
-        if (vivos.Count == 0) return false;
-        var montados = new List<TransferItem>(vivos.Count);
-        HistoryRestore.RestoreItemsExactly(montados, vivos);
+        // 3.1.3 (P2 9): no se filtra por existencia aquí. Cada elemento se valida dentro de RestoreItemsExactly:
+        // lo finalizado conserva su estado y un pendiente sin origen queda como «no disponible».
+        var todos = snapshot.Elementos;
+        var montados = new List<TransferItem>(todos.Count);
+        HistoryRestore.RestoreItemsExactly(montados, todos);
         _items.AddRange(montados);
         SyncRows();
         FileLog.Write($"Lista guardada: {montados.Count} elemento(s) montados con su estado exacto.");

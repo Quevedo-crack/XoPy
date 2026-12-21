@@ -125,7 +125,9 @@ public class Endurecimiento
         var json = System.Text.Json.JsonSerializer.Serialize(new HistoryEntry { Items = original.Select(HistoryRestore.ToHistoryItem).ToList() });
         var entrada = System.Text.Json.JsonSerializer.Deserialize<HistoryEntry>(json)!;
         var restaurada = new List<TransferItem>();
-        HistoryRestore.RestoreItemsExactly(restaurada, entrada.Items);
+        // Esta prueba mide la FIDELIDAD DEL ESTADO (rutas de ejemplo que no existen): el origen se da por existente.
+        // La regla «pendiente sin origen = no disponible» tiene sus pruebas en RondaRevision313Historial.
+        HistoryRestore.RestoreItemsExactly(restaurada, entrada.Items, _ => true);
 
         // Mismo número de elementos, y las dos carpetas «Fotos» siguen separadas.
         Assert.Equal(original.Count, restaurada.Count);
