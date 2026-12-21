@@ -2879,14 +2879,19 @@ public sealed partial class MainForm : Form
     {
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
 
+        // AUDITORÍA 3.1.3 (P1 3): DECISIÓN TRANSACCIONAL. Nada de la lista cambia hasta la confirmación final
+        // («¿Copiar o cortar?»). Antes, «Otro destino» fijaba los elementos y cambiaba el destino de la lista
+        // ANTES de esa pregunta: cancelar dejaba la lista modificada.
         var actual = target.Destination?.Trim() ?? string.Empty;
-        var destino = actual;
+        string destino;
+        CambioDeDestino? cambio = null;
         var porElemento = false;
         if (actual.Length == 0)
         {
-            if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
-                || string.IsNullOrWhiteSpace(target.Destination)) return null;
-            destino = target.Destination.Trim();
+            var elegida = ElegirCarpetaParaLista(target, sayNothingIfCancelled: true);
+            if (string.IsNullOrWhiteSpace(elegida)) return null;
+            destino = elegida.Trim();
+            cambio = new CambioDeDestino(string.Empty, destino, PinearNoPropios: false);
         }
         else
         {
@@ -2898,20 +2903,17 @@ public sealed partial class MainForm : Form
             {
                 // Se elige la carpeta en un contenedor temporal: la lista conserva SU destino. Si la
                 // lista está copiando, lo elegido va a cada elemento nuevo (ver HandleExternalFiles).
-                var eleccion = new TransferList { Name = target.Name };
-                if (!PromptDestinationForList(eleccion, sayNothingIfCancelled: true)
-                    || string.IsNullOrWhiteSpace(eleccion.Destination)) return null;
-                destino = eleccion.Destination.Trim();
+                var elegida = ElegirCarpetaParaLista(target, sayNothingIfCancelled: true);
+                if (string.IsNullOrWhiteSpace(elegida)) return null;
+                destino = elegida.Trim();
                 porElemento = IsListRunning(target);
-                if (!porElemento)
-                {
-                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre, pero lo que
-                    // YA estaba en ella conserva su carpeta (si no, se redirigía en silencio a la nueva).
-                    PinUnpinnedItems(target.Items, target.Destination);
-                    target.Destination = destino;
-                    if (target == _activeList) _destination.Text = destino;
-                    UpdateTargetTab();
-                }
+                // Lista parada o sin empezar: el destino de la lista cambia, y lo que ya estaba en ella
+                // conserva su carpeta (se fija al destino ANTERIOR). Solo se anota aquí; se aplica al confirmar.
+                if (!porElemento) cambio = new CambioDeDestino(actual, destino, PinearNoPropios: true);
+            }
+            else
+            {
+                destino = actual;
             }
         }
 
@@ -2920,7 +2922,33 @@ public sealed partial class MainForm : Form
             $"Destino: {destino}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
             new[] { "Copiar", "Cortar", "Cancelar" });
         if (que is not (0 or 1)) return null;
+
+        // CONFIRMADO: ahora sí se aplica el cambio (una sola vez), con lo que antes hacía PromptDestinationForList.
+        if (cambio is not null && !porElemento)
+        {
+            AplicarCambioDeDestino(target, cambio);
+            if (target == _activeList) _destination.Text = destino;
+            _settings.Destination = destino;
+            SaveSettingsFile();
+            UpdateTargetTab();
+            SetStatus("Destino: " + destino);
+        }
         return (que == 1, destino, target, porElemento);
+    }
+
+    /// <summary>
+    /// Cambio de destino de una lista PARADA, decidido pero no aplicado. Pura: construirla no toca la lista.
+    /// </summary>
+    internal sealed record CambioDeDestino(string Anterior, string Nuevo, bool PinearNoPropios);
+
+    /// <summary>
+    /// Aplica un cambio de destino ya confirmado. Los elementos sin carpeta propia se fijan al destino ANTERIOR
+    /// (así no se redirigen en silencio) y después cambia el destino de la lista.
+    /// </summary>
+    internal static void AplicarCambioDeDestino(TransferList target, CambioDeDestino cambio)
+    {
+        if (cambio.PinearNoPropios) PinUnpinnedItems(target.Items, cambio.Anterior);
+        target.Destination = cambio.Nuevo;
     }
 
     /// <summary>

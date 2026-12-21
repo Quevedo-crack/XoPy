@@ -7481,6 +7481,24 @@ public sealed partial class MainForm
     /// </summary>
     private bool PromptDestinationForList(TransferList list, bool sayNothingIfCancelled = false)
     {
+        var path = ElegirCarpetaParaLista(list, sayNothingIfCancelled);
+        if (path is null) return false;
+
+        list.Destination = path;
+        if (list == _activeList) _destination.Text = path;
+        _settings.Destination = path;
+        SaveSettingsFile();
+        UpdateTargetTab();
+        SetStatus("Destino: " + path);
+        return true;
+    }
+
+    /// <summary>
+    /// Solo ELIGE una carpeta (con el diálogo). No cambia la lista, ni los ajustes, ni guarda nada.
+    /// Así una decisión que luego se cancela no deja cambios (AUDITORÍA 3.1.3, punto 3).
+    /// </summary>
+    private string? ElegirCarpetaParaLista(TransferList list, bool sayNothingIfCancelled)
+    {
         using var dialog = new FolderBrowserDialog
         {
             Description = $"¿A qué carpeta quieres copiar los elementos de «{list.DisplayName}»?",
@@ -7492,20 +7510,13 @@ public sealed partial class MainForm
         {
             if (!sayNothingIfCancelled)
                 SetStatus("Sin destino: elige una carpeta para poder copiar.");
-            return false;
+            return null;
         }
 
         var path = dialog.SelectedPath?.Trim() ?? string.Empty;
-        if (path.Length == 0) return false;
+        if (path.Length == 0) return null;
         try { Directory.CreateDirectory(path); } catch { }
-
-        list.Destination = path;
-        if (list == _activeList) _destination.Text = path;
-        _settings.Destination = path;
-        SaveSettingsFile();
-        UpdateTargetTab();
-        SetStatus("Destino: " + path);
-        return true;
+        return path;
     }
 
     /// <summary>
