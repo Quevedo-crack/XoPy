@@ -321,7 +321,9 @@ public sealed partial class MainForm
             if (!_uiReady)
             {
                 // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
-                SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
+                SetStatus(_arranqueFallido
+                    ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
+                    : "La ventana aún se está preparando. Suelta los archivos en un segundo.");
                 return;
             }
             // Fire-and-forget con red de seguridad: un error aquí NO puede quedarse en silencio.
@@ -4436,7 +4438,9 @@ public sealed partial class MainForm
         {
             // Nunca arrancar una transferencia con controles a medio crear: es la causa del
             // NullReferenceException que mostraba «No se pudo iniciar la transferencia».
-            SetStatus("La ventana aún se está preparando. Espera un momento e inténtalo de nuevo.");
+            SetStatus(_arranqueFallido
+                ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
+                : "La ventana aún se está preparando. Espera un momento e inténtalo de nuevo.");
             return;
         }
 

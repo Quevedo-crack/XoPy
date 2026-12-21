@@ -6348,6 +6348,12 @@ public sealed partial class MainForm
             if (IsDisposed) return;
             if (!_uiReady)
             {
+                // Si el arranque falló, no hay nada que esperar: se dice y se suelta el pegado.
+                if (_arranqueFallido)
+                {
+                    SetStatus("XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo.");
+                    return;
+                }
                 // La UI aún no está construida: se reintenta cuando el formulario esté listo
                 // en lugar de descartar el pegado (eso rompía el Ctrl+V al abrir XoPy).
                 var captured = files;
@@ -6360,6 +6366,7 @@ public sealed partial class MainForm
                         {
                             if (IsDisposed) return;
                             if (_uiReady) _ = HandleExplorerPasteAsync(captured, destination, move, capturedKey);
+                            else if (_arranqueFallido) SetStatus("XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo.");
                             else Retry();
                         }));
                     }

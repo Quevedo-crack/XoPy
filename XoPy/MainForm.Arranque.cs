@@ -29,6 +29,34 @@ public sealed partial class MainForm
         catch (Exception ex) { Program.Log("MF15. InstallShellHookIfNeeded FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
     }
 
+    /// <summary>
+    /// Verdadero si falló un paso ESENCIAL del arranque (construir la interfaz, cargar los ajustes en ella o la
+    /// geometría). En ese caso la ventana no se da por lista: ver FinalizarArranque.
+    /// </summary>
+    private volatile bool _arranqueFallido;
+
+    /// <summary>
+    /// FINALIZACIÓN EXPLÍCITA DEL ARRANQUE (3.1.3, P2 11). Es el ÚNICO sitio que activa <c>_uiReady</c>, y solo si la
+    /// interfaz se construyó entera. Tras un fallo esencial la ventana queda sin activar: los pegados y arrastres lo
+    /// dicen en vez de esperar para siempre. La integración con Windows va después, en otro turno del bucle.
+    /// </summary>
+    private void FinalizarArranque(bool interfazLista)
+    {
+        if (!interfazLista)
+        {
+            Program.Log("MF-OnShown FALLIDO: la interfaz no está completa; _uiReady no se activa.");
+            return;
+        }
+        _uiReady = true;
+        Program.Log("MF-OnShown end (UI lista)");
+
+        // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
+        // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
+        // esperan en línea para que su informe sea determinista.
+        if (_startupRequest.EnAutopruebas) IntegrarConWindows();
+        else BeginInvoke(new Action(IntegrarConWindows));
+    }
+
     protected override async void OnShown(EventArgs e)
     {
         if (_shown) return;
@@ -164,6 +192,8 @@ public sealed partial class MainForm
         }
         catch (Exception ex)
         {
+            // 3.1.3 (P2 11): un fallo en un paso esencial NO deja la ventana como «lista».
+            _arranqueFallido = true;
             Program.Log($"MF-OnShown-FATAL: {ex.GetType().FullName} - {ex.Message}");
             Program.Log($"MF-OnShown-FATAL Stack: {ex.StackTrace}");
             try
@@ -176,14 +206,8 @@ public sealed partial class MainForm
 
         // Se muestra ya con la geometría y la interfaz definitivas (ver el constructor).
         try { Opacity = 1; } catch { }
-        _uiReady = true;
-        Program.Log("MF-OnShown end (UI lista)");
-
-        // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
-        // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
-        // esperan en línea para que su informe sea determinista.
-        if (_startupRequest.EnAutopruebas) IntegrarConWindows();
-        else BeginInvoke(new Action(IntegrarConWindows));
+        FinalizarArranque(!_arranqueFallido);
+        if (_arranqueFallido) return;
 
         // Prueba de repetición (CI): necesita la UI ya lista, porque arranca transferencias
         // por la misma ruta que el botón Copiar. Antes se ejecutaba en OnShown temprano y
