@@ -100,7 +100,7 @@ public sealed class RondaRevision313Historial : IDisposable
         HistoryRestore.RestoreItemsExactly(montados, registros);
 
         Assert.Equal(ItemState.Failed, montados[0].State);
-        Assert.Contains("no disponible", montados[0].Error ?? string.Empty);
+        Assert.Equal(HistoryRestore.OrigenNoDisponible, montados[0].Error);
     }
 
     [Fact]
