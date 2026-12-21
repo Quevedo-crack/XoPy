@@ -10,23 +10,28 @@ namespace XoPy.Tests;
 /// </summary>
 public sealed class RondaRevision313Ci
 {
+    /// <summary>Lee un flujo con finales de línea NORMALIZADOS: en Windows el checkout puede dejar CRLF (autocrlf).</summary>
     private static string Flujo(string nombre)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, ".github", "workflows"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir!.FullName, ".github", "workflows", nombre));
+        return File.ReadAllText(Path.Combine(dir!.FullName, ".github", "workflows", nombre)).Replace("\r\n", "\n");
     }
 
-    /// <summary>Texto de un job: desde su cabecera «  nombre:» hasta la cabecera del siguiente job (mismo nivel).</summary>
+    /// <summary>
+    /// Texto de un job: desde la línea «  nombre:» hasta la siguiente cabecera de job (dos espacios, sin «#»).
+    /// Trabaja por líneas para no depender de finales de línea ni de expresiones multilínea.
+    /// </summary>
     private static string Job(string texto, string nombre)
     {
-        var cabecera = "\n  " + nombre + ":\n";
-        var inicio = texto.IndexOf(cabecera, StringComparison.Ordinal);
+        var lineas = texto.Split('\n');
+        var inicio = Array.FindIndex(lineas, l => l.TrimEnd() == "  " + nombre + ":");
         Assert.True(inicio >= 0, $"No existe el job {nombre}.");
-        var cuerpo = inicio + cabecera.Length;
-        var siguiente = System.Text.RegularExpressions.Regex.Match(texto.Substring(cuerpo), @"(?m)^  [a-z][a-z-]*:[ \t]*$");
-        return siguiente.Success ? texto.Substring(inicio, cabecera.Length + siguiente.Index) : texto.Substring(inicio);
+        var fin = Array.FindIndex(lineas, inicio + 1, l =>
+            l.Length > 3 && l[0] == ' ' && l[1] == ' ' && l[2] != ' ' && l[2] != '#' && l.TrimEnd().EndsWith(':'));
+        if (fin < 0) fin = lineas.Length;
+        return string.Join("\n", lineas, inicio, fin - inicio);
     }
 
     [Fact]

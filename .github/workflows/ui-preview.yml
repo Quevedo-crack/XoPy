@@ -504,7 +504,7 @@ jobs:
             $out += "--- transfer.log (últimas 120 líneas)"
             $out += Get-Content $log -Tail 120
           }
-          # Diagnóstico como ARTEFACTO (antes se confirmaba en docs/ con git push).
+          # Diagnóstico como ARTEFACTO (antes se confirmaba en docs/ con un envío a la rama).
           $out | Set-Content diagnostico-xopy.txt
 
       - name: Subir el diagnóstico como artefacto
