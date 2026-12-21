@@ -1332,7 +1332,7 @@ public sealed class CopyEngine
             // Al terminar una copia el registro se guarda entero: si luego cierran XoPy a
             // lo bruto (o lo cierra el sistema), el resumen ya está en el disco.
             FileLog.Flush();
-            try { Finished?.Invoke(this, EventArgs.Empty); } catch (Exception errorAnotado) { FileLog.Anotar("manejador del evento Finished", ex); }
+            try { Finished?.Invoke(this, EventArgs.Empty); } catch (Exception errorAnotado) { FileLog.Anotar("manejador del evento Finished", errorAnotado); }
         }
     }
 
@@ -1479,7 +1479,7 @@ public sealed class CopyEngine
                     {
                         if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory, false);
                     }
-                    catch (Exception errorAnotado) { FileLog.Anotar("limpieza de carpeta vacía tras mover", ex); }
+                    catch (Exception errorAnotado) { FileLog.Anotar("limpieza de carpeta vacía tras mover", errorAnotado); }
                 }
                 if (!Directory.EnumerateFileSystemEntries(root).Any())
                 {
@@ -2031,7 +2031,7 @@ public sealed class CopyEngine
         // solo en el reintento); ahora se quitan ANTES, que es cuando no cuesta nada.
         if (File.Exists(target))
         {
-            try { ClearReadOnly(target); } catch (Exception errorAnotado) { FileLog.Anotar("quitar atributo de solo lectura del destino previo", ex); }
+            try { ClearReadOnly(target); } catch (Exception errorAnotado) { FileLog.Anotar("quitar atributo de solo lectura del destino previo", errorAnotado); }
         }
 
         long existing = 0;
@@ -2388,7 +2388,7 @@ public sealed class CopyEngine
             var attributes = File.GetAttributes(source) & ~(FileAttributes.ReparsePoint | FileAttributes.Directory);
             File.SetAttributes(target, attributes);
         }
-        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos del destino copiado", ex); }
+        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos del destino copiado", errorAnotado); }
     }
 
     private async Task WriteFileAsync(string source, string destination, TransferItem item, EngineOptions options,
@@ -2552,7 +2552,7 @@ public sealed class CopyEngine
         }
         finally
         {
-            try { if (Directory.Exists(stageDirectory)) Directory.Delete(stageDirectory, true); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta de preparación", ex); }
+            try { if (Directory.Exists(stageDirectory)) Directory.Delete(stageDirectory, true); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta de preparación", errorAnotado); }
         }
     }
 
@@ -2637,7 +2637,7 @@ public sealed class CopyEngine
         }
         finally
         {
-            if (suspended) { try { NtResumeProcess(process.Handle); } catch (Exception errorAnotado) { FileLog.Anotar("reanudar proceso suspendido (Robocopy)", ex); } }
+            if (suspended) { try { NtResumeProcess(process.Handle); } catch (Exception errorAnotado) { FileLog.Anotar("reanudar proceso suspendido (Robocopy)", errorAnotado); } }
             if (token.IsCancellationRequested) { try { process.Kill(true); } catch { } }
         }
 
@@ -2909,7 +2909,7 @@ public sealed class CopyEngine
         }
         foreach (var directory in EnumerateDirectories(source, skippedLinks.Add).Reverse())
         {
-            try { Directory.Delete(directory, false); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta del origen tras mover", ex); }
+            try { Directory.Delete(directory, false); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta del origen tras mover", errorAnotado); }
         }
         if (skippedLinks.Count > 0)
         {
@@ -3471,7 +3471,7 @@ public sealed class CopyEngine
             if ((attributes & blocking) != 0)
                 File.SetAttributes(path, attributes & ~blocking);
         }
-        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos tras mover", ex); }
+        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos tras mover", errorAnotado); }
     }
 
     private static long SafeLength(string path)
@@ -3844,12 +3844,12 @@ public sealed class CopyEngine
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal", ex); }
+        try { if (File.Exists(path)) File.Delete(path); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal", errorAnotado); }
         // Un trozo «.xopy-part» que se borra se lleva consigo su «.xopy-part.id»: antes, al borrar el
         // trozo por cualquier otra ruta (verificación fallida, copia sin reanudar, restos), el id quedaba suelto.
         if (path.EndsWith(".xopy-part", StringComparison.OrdinalIgnoreCase))
         {
-            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal de identidad", ex); }
+            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal de identidad", errorAnotado); }
         }
     }
 
