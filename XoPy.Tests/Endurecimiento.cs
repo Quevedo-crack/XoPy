@@ -166,18 +166,18 @@ public class Endurecimiento
     }
 
     [Fact]
-    public void Tuberia_LeeUnaLineaCompleta()
+    public async Task Tuberia_LeeUnaLineaCompleta()
     {
         using var reader = new StringReader("{\"a\":1}\r\nresto");
-        var linea = IpcServer.LeerLineaAcotada(reader, 1024).GetAwaiter().GetResult();
+        var linea = await IpcServer.LeerLineaAcotada(reader, 1024);
         Assert.Equal("{\"a\":1}", linea);
     }
 
     [Fact]
-    public void Tuberia_MensajeIncompletoDevuelveNull()
+    public async Task Tuberia_MensajeIncompletoDevuelveNull()
     {
         using var reader = new StringReader("sin salto de linea");
-        Assert.Null(IpcServer.LeerLineaAcotada(reader, 1024).GetAwaiter().GetResult());
+        Assert.Null(await IpcServer.LeerLineaAcotada(reader, 1024));
     }
 
     [Fact]

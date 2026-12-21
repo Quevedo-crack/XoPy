@@ -2404,12 +2404,16 @@ public sealed class CopyEngine
         // destino, el siguiente ya se está leyendo del origen al otro búfer. Los dos discos
         // trabajan a la vez y, en archivos grandes, el tiempo total se acerca al del más
         // lento de los dos en lugar de ser la suma de ambos.
-        var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
-        var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        // AUDITORÍA 3.1.3 (P2 16): si el SEGUNDO alquiler falla, el primero se devuelve igualmente (antes el fallo
+        // ocurría fuera del try y el búfer ya alquilado se perdía). Los alquileres pasan por RentBuffer/ReturnBuffer
+        // (costura para las pruebas).
+        var bufferA = RentBuffer(size);
+        byte[]? bufferB = null;
         // REVISIÓN 3.1.2 (P2-7): declarada FUERA del try para que el finally la vea.
         Task<int>? lecturaEnVuelo = null;
         try
         {
+            bufferB = RentBuffer(size);
             var throttle = Stopwatch.StartNew();
             long copied = offset;
 
@@ -2419,7 +2423,7 @@ public sealed class CopyEngine
             var paused = false;
 
             var current = bufferA;
-            var spare = bufferB;
+            var spare = bufferB!;
             var read = await input.ReadAsync(current.AsMemory(0, size), token).ConfigureAwait(false);
             // REVISIÓN 3.1.2 (P2-7): la lectura en vuelo se guarda aquí para que el finally la espere
             // ANTES de devolver los búferes al pool. Si no, una cancelación o un fallo entre el inicio de
@@ -2483,10 +2487,18 @@ public sealed class CopyEngine
             {
                 try { await lecturaEnVuelo.ConfigureAwait(false); } catch { }
             }
-            System.Buffers.ArrayPool<byte>.Shared.Return(bufferA);
-            System.Buffers.ArrayPool<byte>.Shared.Return(bufferB);
+            ReturnBuffer(bufferA);
+            if (bufferB is not null) ReturnBuffer(bufferB);
         }
     }
+
+    /// <summary>
+    /// Alquiler de búferes de copia. Costura para las pruebas: permite contar alquileres y devoluciones y forzar el
+    /// fallo del segundo alquiler. En producción es el almacén compartido de ArrayPool.
+    /// </summary>
+    internal static Func<int, byte[]> RentBuffer { get; set; } = n => System.Buffers.ArrayPool<byte>.Shared.Rent(n);
+
+    internal static Action<byte[]> ReturnBuffer { get; set; } = b => System.Buffers.ArrayPool<byte>.Shared.Return(b);
 
     /// <summary>Abre el origen permitiendo que otro programa lo tenga abierto; si está bloqueado, usa la API de copia de seguridad.</summary>
     /// <summary>Copia un archivo con Robocopy (rápido con muchos archivos, redes y rutas largas).</summary>

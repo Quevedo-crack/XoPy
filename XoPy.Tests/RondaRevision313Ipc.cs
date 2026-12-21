@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading.Tasks;
@@ -17,32 +18,62 @@ public sealed class RondaRevision313Ipc
     [Fact]
     public async Task Cliente_ServidorFalso_NoEnviaNada()
     {
-        // Un proceso que NO es XoPy.exe crea la tubería antes de que XoPy la use y espera una petición.
-        using var falso = new NamedPipeServerStream(Ipc.PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
-        var recibido = Task.Run(async () =>
+        // El «servidor falso» debe ser OTRO PROCESO (no esta prueba): si fuera el mismo, su ruta coincidiría con la
+        // del cliente y la comprobación de identidad lo aceptaría. Un PowerShell hijo crea la tubería, espera una
+        // petición y anota si recibió algo.
+        var carpeta = Path.Combine(Path.GetTempPath(), "xopy-r313-falso-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(carpeta);
+        try
         {
-            await falso.WaitForConnectionAsync();
-            using var lector = new StreamReader(falso, leaveOpen: true);
-            return await lector.ReadLineAsync();
-        });
+            var script = Path.Combine(carpeta, "falso.ps1");
+            var anotado = Path.Combine(carpeta, "recibido.txt");
+            var listo = Path.Combine(carpeta, "listo.txt");
+            File.WriteAllText(script, string.Join("\r\n", new[]
+            {
+                "$ErrorActionPreference = 'Stop'",
+                $"$p = New-Object System.IO.Pipes.NamedPipeServerStream('{Ipc.PipeName}', 'InOut', 1, 'Byte', 'Asynchronous')",
+                $"Set-Content -LiteralPath '{listo}' -Value 'LISTO'",
+                "try {",
+                "  $p.WaitForConnection()",
+                "  $r = New-Object System.IO.StreamReader($p)",
+                "  $linea = $r.ReadLine()",
+                $"  if ($null -eq $linea) {{ Set-Content -LiteralPath '{anotado}' -Value 'NADA' }} else {{ Set-Content -LiteralPath '{anotado}' -Value ('RECIBIDO:' + $linea) }}",
+                "} finally { $p.Dispose() }",
+            }));
 
-        var request = new StartupRequest
+            using var falso = Process.Start(new ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script + "\"")
+            { UseShellExecute = false, CreateNoWindow = true })!;
+
+            // Esperar a que el proceso falso HAYA creado la tubería (lo anuncia con un archivo «listo»).
+            var limite = DateTime.UtcNow.AddSeconds(30);
+            while (!File.Exists(listo) && DateTime.UtcNow < limite)
+                await Task.Delay(100);
+            Assert.True(File.Exists(listo), "El proceso falso no creó la tubería a tiempo.");
+
+            var request = new StartupRequest
+            {
+                Operation = OperationType.Copy,
+                Paths = new List<string> { @"C:\secreto\archivo.txt" },
+                Destination = @"D:\destino",
+            };
+            var resultado = await Task.Run(() => IpcClient.Send(request));
+
+            // El cliente NO debe entregar la petición (rutas y destino) a un proceso que no es esta copia.
+            // Si falla, el mensaje del CI muestra también la excepción capturada (Expected/Actual).
+            var ex = IpcClient.UltimaExcepcion;
+            Assert.Equal("Fallido", resultado + (ex is null ? "" : " | " + ex.GetType().Name + ": " + ex.Message));
+
+            // El proceso falso cierra cuando el cliente se desconecta: debe haber anotado que NO recibió nada.
+            falso.WaitForExit(20000);
+            Assert.True(File.Exists(anotado), "El proceso falso no llegó a anotar nada.");
+            Assert.Equal("NADA", File.ReadAllText(anotado).Trim());
+        }
+        finally
         {
-            Operation = OperationType.Copy,
-            Paths = new List<string> { @"C:\secreto\archivo.txt" },
-            Destination = @"D:\destino",
-        };
-        var resultado = await Task.Run(() => IpcClient.Send(request));
-
-        // El cliente NO debe entregar la petición (rutas y destino) a un servidor que no es esta copia.
-        // Primero la excepción capturada (si la hubo), como texto que el CI muestra en Expected/Actual.
-        var ex = IpcClient.UltimaExcepcion;
-        Assert.Equal("", ex is null ? "" : ex.GetType().FullName + " :: " + ex.Message);
-        Assert.Equal(ResultadoEnvio.Fallido, resultado);
-        var llego = await Task.WhenAny(recibido, Task.Delay(TimeSpan.FromSeconds(3))) == recibido;
-        Assert.False(llego && await recibido is not null,
-            "El servidor falso recibió la petición: el cliente no autenticó al servidor.");
+            try { Directory.Delete(carpeta, true); } catch { }
+        }
     }
 
     [Fact]
