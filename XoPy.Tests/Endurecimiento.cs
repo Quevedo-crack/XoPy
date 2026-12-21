@@ -38,13 +38,44 @@ public class Endurecimiento
     [Fact]
     public void BorradoSeguro_CarpetaIlegibleSeReportaNoSeOculta()
     {
-        // Una carpeta que no se puede leer NO puede desaparecer en silencio del recorrido de
-        // borrado: se reporta para que el origen se conserve (antes se saltaba y luego se borraba).
-        var ruta = Path.Combine(Path.GetTempPath(), "xopy-no-existe-" + Guid.NewGuid().ToString("N"));
-        var avisos = new List<string>();
-        var archivos = CopyEngine.EnumerateFiles(ruta, avisos.Add).ToList();
-        Assert.Empty(archivos);
-        Assert.Contains(ruta, avisos);
+        // AUDITORÍA 3.1.3: la versión anterior usaba una ruta INEXISTENTE y no probaba nada.
+        // Ahora: carpeta REAL con una ACL que deniega listarla y leerla. Si la ACL no aplica en el entorno,
+        // la prueba falla (no pasa en falso).
+        var carpeta = Path.Combine(Path.GetTempPath(), "xopy-ilegible-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(carpeta);
+        var archivo = Path.Combine(carpeta, "dentro.txt");
+        File.WriteAllText(archivo, "CONTENIDO PROTEGIDO");
+        var todos = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+        try
+        {
+            var acl = Directory.GetAccessControl(carpeta);
+            acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
+                System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
+                System.Security.AccessControl.AccessControlType.Deny));
+            Directory.SetAccessControl(carpeta, acl);
+
+            var legible = true;
+            try { Directory.GetFiles(carpeta); } catch { legible = false; }
+            Assert.False(legible, "La ACL no bloquea la lectura en este entorno: la prueba no es válida.");
+
+            var avisos = new List<string>();
+            Assert.Empty(CopyEngine.EnumerateFiles(carpeta, avisos.Add).ToList());
+            Assert.Contains(carpeta, avisos);
+            Assert.True(File.Exists(archivo), "El archivo protegido no debe borrarse.");
+        }
+        finally
+        {
+            try
+            {
+                var acl = Directory.GetAccessControl(carpeta);
+                acl.RemoveAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
+                    System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
+                    System.Security.AccessControl.AccessControlType.Deny));
+                Directory.SetAccessControl(carpeta, acl);
+            }
+            catch { }
+            try { Directory.Delete(carpeta, true); } catch { }
+        }
     }
 
     [Fact]

@@ -91,7 +91,8 @@ public sealed class RondaRevision312 : IDisposable
         Directory.CreateDirectory(origen);
         var archivo = Path.Combine(origen, "protegido.txt");
         File.WriteAllText(archivo, "contenido");
-        File.SetAttributes(archivo, FileAttributes.ReadOnly | FileAttributes.Hidden);
+        // AUDITORÍA 3.1.3 (P1 7): ReadOnly, Hidden y System deben volver al destino.
+        File.SetAttributes(archivo, FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System);
 
         var item = new TransferItem
         {
@@ -127,5 +128,7 @@ public sealed class RondaRevision312 : IDisposable
         Assert.True(File.Exists(movido));
         var atributos = File.GetAttributes(movido);
         Assert.True((atributos & FileAttributes.ReadOnly) != 0, "El renombrado debe devolver «solo lectura» al destino.");
+        Assert.True((atributos & FileAttributes.Hidden) != 0, "El renombrado debe devolver «oculto» al destino.");
+        Assert.True((atributos & FileAttributes.System) != 0, "El renombrado debe devolver «sistema» al destino.");
     }
 }

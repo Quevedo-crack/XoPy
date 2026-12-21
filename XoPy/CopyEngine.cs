@@ -1599,12 +1599,14 @@ public sealed class CopyEngine
                     }
                     try
                     {
-                        if (TryFastMove(source, resolvedFast))
+                        if (TryFastMove(source, resolvedFast, out var avisoAtributos))
                         {
                             item.DestinationPath = resolvedFast;
                             item.TransferredBytes = item.SizeBytes;
                             Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
                             if (item.State is ItemState.Failed) item.State = ItemState.Completed;
+                            // «Movido pero no restaurado»: el archivo ESTÁ en el destino; solo fallaron sus atributos.
+                            if (avisoAtributos is not null) item.Error = avisoAtributos;
                             FileLog.Write($"Movido en el mismo disco (renombrado): {source} -> {resolvedFast}");
                             return;
                         }
@@ -2794,6 +2796,34 @@ public sealed class CopyEngine
             throw new FileNotFoundException("No se encontró el elemento: " + source, source);
 
         // El borrado seguro manda sobre la Papelera: enviar a la Papelera dejaría el contenido intacto.
+        // AUDITORÍA 3.1.3 (P0 1): la RAÍZ puede ser un enlace (junction, enlace simbólico). Sobrescribir un
+        // enlace de archivo escribe en su DESTINO, enumerar una junction recorre la carpeta real y enviar una
+        // unión a la Papelera puede recorrer su contenido. Por eso se trata ANTES de la Papelera y del borrado.
+        // Fail-closed: si los atributos no se pueden leer, EsPuntoDeReanalisis devuelve true y se conserva.
+        if (EsPuntoDeReanalisis(source))
+        {
+            if (!isDirectory && options.SecureDeletePasses <= 0)
+            {
+                // Un enlace de ARCHIVO se borra (o se envía a la Papelera) como enlace: el destino no se toca.
+                if (options.UseRecycleBin)
+                {
+                    if (!ShellFile.Recycle(source))
+                        throw new IOException("Windows no pudo enviar el enlace a la Papelera de reciclaje.");
+                }
+                else
+                {
+                    DeleteFileForcibly(source);
+                }
+                item.TransferredBytes = item.SizeBytes;
+                item.State = ItemState.Completed;
+                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                return;
+            }
+            FileLog.Write("Borrado omitido por seguridad (raíz con punto de reanálisis): " + source);
+            throw new IOException("Omitido por seguridad: el origen es un enlace o unión (junction). No se ha borrado nada " +
+                                  "y no se recorre el destino al que apunta. Borra el elemento real desde su carpeta.");
+        }
+
         if (options.UseRecycleBin && options.SecureDeletePasses <= 0)
         {
             if (!ShellFile.Recycle(source))
@@ -3053,8 +3083,20 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
+    /// <summary>
+    /// ¿Es un punto de reanálisis (junction, enlace simbólico…)? Fail-closed: si no se pueden leer los
+    /// atributos, se responde que SÍ para no tocar nada a ciegas.
+    /// </summary>
+    internal static bool EsPuntoDeReanalisis(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch { return true; }
+    }
+
     internal static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
+        // La raíz NUNCA se recorre si es un punto de reanálisis: su destino no es parte del elemento.
+        if (EsPuntoDeReanalisis(root)) { skipped?.Invoke(root); yield break; }
         var stack = new Stack<string>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -3094,6 +3136,7 @@ public sealed class CopyEngine
 
     private static IEnumerable<string> EnumerateDirectories(string root, Action<string>? skipped = null)
     {
+        if (EsPuntoDeReanalisis(root)) { skipped?.Invoke(root); yield break; }
         var stack = new Stack<string>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -3147,7 +3190,8 @@ public sealed class CopyEngine
         {
             if (previos is { } original)
             {
-                try { File.SetAttributes(path, original); } catch { }
+                // No se oculta: si no se pueden devolver los atributos, queda constancia en el registro.
+                RestoreAttributes(path, original);
             }
         }
     }
@@ -3257,14 +3301,14 @@ public sealed class CopyEngine
                 }
                 var folder = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-                if (!TryFastMove(item.SourcePath, target))
+                if (!TryFastMove(item.SourcePath, target, out var avisoAtributos))
                 {
                     resto.Add(item);
                     continue;
                 }
                 item.DestinationPath = target;
                 item.TransferredBytes = Math.Max(0, item.SizeBytes);
-                item.Error = null;
+                item.Error = avisoAtributos;
                 item.State = ItemState.Completed;
                 renombrados++;
             }
@@ -3293,8 +3337,21 @@ public sealed class CopyEngine
     /// destino ya existe se le quitan los atributos que lo protegen y se sustituye. Si no
     /// se puede, devuelve false y se usa el camino normal de copiar y borrar.
     /// </summary>
-    private static bool TryFastMove(string source, string target)
+    /// <summary>
+    /// AUDITORÍA 3.1.3 (P1 7). Atributos (solo lectura, oculto, sistema) en los tres sitios que pueden verse afectados:
+    ///  - ORIGEN: se quitan lo justo para renombrar. Si el renombrado falla, se devuelven (si no, el origen queda alterado).
+    ///  - DESTINO PREVIO: se quitan lo justo para poder reemplazarlo. Si el renombrado falla, el destino sigue
+    ///    existiendo y se le DEVUELVEN sus atributos (antes quedaba sin ellos).
+    ///  - DESTINO NUEVO: recibe los atributos del origen. Si esto falla después de mover, el archivo SÍ está en el
+    ///    destino: es el caso «movido pero no restaurado». Se devuelve true con un aviso (<paramref name="aviso"/>) y
+    ///    el elemento queda Completado con ese texto; NO se revierte el movimiento ni se oculta el fallo.
+    /// Devuelve false si no se movió nada (entonces el llamador usa el camino normal de copiar y borrar).
+    /// </summary>
+    internal static bool TryFastMove(string source, string target, out string? aviso)
     {
+        aviso = null;
+        FileAttributes? atributosDestinoPrevio = null;
+        FileAttributes? atributosOrigenGuardados = null;
         try
         {
             // Si el destino ES el mismo archivo que el origen, no se toca nada: antes se borraba
@@ -3302,20 +3359,34 @@ public sealed class CopyEngine
             if (SameFilePath(source, target)) return false;
             // El renombrado con reemplazo es atómico: el destino anterior sigue intacto hasta que el
             // nuevo está en su sitio. Solo se quitan los atributos que lo bloquean.
-            if (File.Exists(target)) ClearReadOnly(target);
+            if (File.Exists(target))
+            {
+                atributosDestinoPrevio = File.GetAttributes(target);
+                ClearReadOnly(target);
+            }
             // P0 (1b): los atributos del origen (solo lectura, oculto…) se quitan para poder renombrar y
             // DEBEN volver al destino tras el renombrado. Antes se perdían en silencio.
             var atributosOrigen = File.Exists(source) ? File.GetAttributes(source) : (FileAttributes)0;
+            atributosOrigenGuardados = atributosOrigen;
             ClearReadOnly(source);
             const int replaceExisting = 0x1;
             const int writeThrough = 0x8;
             if (NativeMethods.MoveFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), replaceExisting | writeThrough))
             {
-                RestoreAttributes(target, atributosOrigen);
+                if (!RestoreAttributes(target, atributosOrigen))
+                {
+                    aviso = "Movido, pero no se pudieron restaurar sus atributos (solo lectura/oculto/sistema). " +
+                            "El archivo está en el destino; revisa sus atributos.";
+                    FileLog.Write($"Movido pero no restaurado (atributos {atributosOrigen}): {target}");
+                }
                 return true;
             }
-            if (atributosOrigen != 0) { try { File.SetAttributes(source, atributosOrigen); } catch { } }
             var error = Marshal.GetLastWin32Error();
+            // NO movido: el origen vuelve a sus atributos y el destino previo a los suyos.
+            if (atributosOrigenGuardados is { } o && o != 0 && !RestoreAttributes(source, o))
+                FileLog.Write($"No se pudieron devolver los atributos al origen tras un renombrado fallido: {source}");
+            if (atributosDestinoPrevio is { } d && File.Exists(target) && !RestoreAttributes(target, d))
+                FileLog.Write($"No se pudieron devolver los atributos al destino previo: {target}");
             FileLog.Write($"El renombrado rápido no se pudo hacer (win32={error}); se copia y se borra: {source}");
             return false;
         }
@@ -3333,14 +3404,20 @@ public sealed class CopyEngine
     /// carpeta de juego fallaban uno detrás de otro en la segunda copia.
     /// </summary>
     /// <summary>Devuelve al destino los atributos del origen (sin los que no se copian: carpeta, enlace).</summary>
-    internal static void RestoreAttributes(string path, FileAttributes attributes)
+    /// <summary>Devuelve true si los atributos quedaron aplicados (o no había nada que aplicar). false = fallo real, registrado.</summary>
+    internal static bool RestoreAttributes(string path, FileAttributes attributes)
     {
         try
         {
-            if (attributes == 0 || !File.Exists(path)) return;
+            if (attributes == 0 || !File.Exists(path)) return true;
             File.SetAttributes(path, attributes & ~(FileAttributes.ReparsePoint | FileAttributes.Directory));
+            return true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            FileLog.Write($"No se pudieron restaurar los atributos ({attributes}) en {path}: {ex.Message}");
+            return false;
+        }
     }
 
     private static void ClearReadOnly(string path)
