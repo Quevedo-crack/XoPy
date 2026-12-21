@@ -622,7 +622,8 @@ public sealed partial class MainForm
         // ahora o a una nueva? Igual que con la ventana abierta y sin copia en marcha.
         if (_settings.AskWhenBusy && !_startupRequest.Screenshot && _lists.Any(IsOfferableList))
         {
-            await HandleExternalFiles(paths, currentDestination, move, fromDrop: true);
+            // Cada llamada es UN arrastre: su clave de gesto es nueva (un arrastre igual, otra vez, no es un eco).
+            await HandleExternalFiles(paths, currentDestination, move, fromDrop: true, gestureKey: "drop:" + Guid.NewGuid().ToString("N"));
             return;
         }
 

@@ -3183,14 +3183,14 @@ public sealed partial class MainForm : Form
     /// arrastrar archivos a la pestaña). Ofrece añadir a la lista actual, a otra lista activa
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
-    private string _ultimaPeticionExterna = string.Empty;
+    /// <summary>Gestos ya atendidos (anti-eco por clave de gesto, no por tiempo). Ver ExternalGestureGate.</summary>
+    private readonly ExternalGestureGate _gestos = new();
     /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
     private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
     private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
 
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
-    private long _ultimaPeticionExternaTick;
 
     /// <summary>
     /// Entrada de los archivos que llegan de fuera. Con el cuadro «¿A qué lista?» ABIERTO, las peticiones
@@ -3198,8 +3198,16 @@ public sealed partial class MainForm : Form
     /// se resuelven con LA MISMA respuesta. Si el usuario cancela, no se añade nada de lo aparcado.
     /// </summary>
     private async Task HandleExternalFiles(
-        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false,
+        string? gestureKey = null)
     {
+        // ANTI-ECO (3.1.3, P2 10): se decide por la clave del GESTO, no por parecido en el tiempo. Un eco del mismo
+        // gesto se descarta aquí, también mientras el cuadro de listas está abierto (no llega a aparcarse).
+        if (!_gestos.TryClaim(gestureKey))
+        {
+            FileLog.Write("Eco de un gesto ya atendido: se ignora.");
+            return;
+        }
         if (_listDecisionOpen)
         {
             if (files is { Count: > 0 }) _peticionesDiferidas.Add((files.ToList(), detectedDestination, move, isPaste, fromDrop));
@@ -3220,21 +3228,6 @@ public sealed partial class MainForm : Form
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
-
-        // UNA SOLA PETICIÓN POR PEGADO. Un mismo Ctrl+V llega dos veces (el gancho del teclado y la
-        // copia predeterminada del Explorador) y cada llegada abría su cuadro: dos cuadros idénticos,
-        // uno detrás de otro. Si llega la misma selección, al mismo destino y con la misma operación
-        // en menos de tres segundos, es el eco del mismo gesto y se descarta.
-        var firma = string.Join("|", files.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
-                    + "#" + (detectedDestination ?? string.Empty) + "#" + move;
-        var ahora = Environment.TickCount64;
-        if (firma == _ultimaPeticionExterna && ahora - _ultimaPeticionExternaTick < 3000)
-        {
-            FileLog.Write("Petición repetida (mismo pegado en menos de 3 s): se ignora el eco.");
-            return;
-        }
-        _ultimaPeticionExterna = firma;
-        _ultimaPeticionExternaTick = ahora;
 
         EnsureDefaultList();
         var target = _activeList;
@@ -3455,6 +3448,7 @@ public sealed partial class MainForm : Form
         // Todos los pegados usan la misma ruta de decisión que la integración del Explorador,
         // pero conservan su preferencia específica (AskWhenPasting, separada de AskWhenBusy).
         // La ruta espera a que se añadan los archivos antes de arrancar.
-        await HandleExternalFiles(files, destination, move, isPaste: true);
+        // Cada pegado propio es un gesto nuevo (clave propia): dos Ctrl+V seguidos con el mismo contenido son dos pegados.
+        await HandleExternalFiles(files, destination, move, isPaste: true, gestureKey: "xopy:" + Guid.NewGuid().ToString("N"));
     }
 }

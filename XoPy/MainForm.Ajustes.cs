@@ -6245,12 +6245,12 @@ public sealed partial class MainForm
             {
                 if (_pasteHook is not null) return;
                 _pasteHook = new ShellPasteHook { Enabled = true };
-                _pasteHook.PasteRequested += (files, destination, move) =>
+                _pasteHook.PasteRequested += (files, destination, move, gesto) =>
                 {
                     try
                     {
                         if (IsHandleCreated && !IsDisposed)
-                            BeginInvoke(new Action(() => HandleExplorerPaste(files.Select(RutasDeRed.ParaElevado).ToList(), destination, move)));
+                            BeginInvoke(new Action(() => HandleExplorerPaste(files.Select(RutasDeRed.ParaElevado).ToList(), destination, move, gesto)));
                     }
                     catch { }
                 };
@@ -6328,20 +6328,20 @@ public sealed partial class MainForm
     /// de teclado, así que SIEMPRE se transfiere al hilo de la interfaz antes de tocar
     /// cualquier control: en otro hilo esas llamadas lanzaban NullReferenceException.
     /// </summary>
-    private void HandleExplorerPaste(IReadOnlyList<string> files, string destination, bool move)
+    private void HandleExplorerPaste(IReadOnlyList<string> files, string destination, bool move, string? gestureKey = null)
     {
         if (IsDisposed) return;
         if (InvokeRequired)
         {
-            try { BeginInvoke(new Action(() => HandleExplorerPaste(files, destination, move))); }
+            try { BeginInvoke(new Action(() => HandleExplorerPaste(files, destination, move, gestureKey))); }
             catch (ObjectDisposedException) { }
             catch (InvalidOperationException) { }
             return;
         }
-        _ = HandleExplorerPasteAsync(files, destination, move);
+        _ = HandleExplorerPasteAsync(files, destination, move, gestureKey);
     }
 
-    private async Task HandleExplorerPasteAsync(IReadOnlyList<string> files, string destination, bool move)
+    private async Task HandleExplorerPasteAsync(IReadOnlyList<string> files, string destination, bool move, string? gestureKey = null)
     {
         try
         {
@@ -6351,6 +6351,7 @@ public sealed partial class MainForm
                 // La UI aún no está construida: se reintenta cuando el formulario esté listo
                 // en lugar de descartar el pegado (eso rompía el Ctrl+V al abrir XoPy).
                 var captured = files;
+                var capturedKey = gestureKey;
                 void Retry()
                 {
                     try
@@ -6358,7 +6359,7 @@ public sealed partial class MainForm
                         BeginInvoke(new Action(() =>
                         {
                             if (IsDisposed) return;
-                            if (_uiReady) _ = HandleExplorerPasteAsync(captured, destination, move);
+                            if (_uiReady) _ = HandleExplorerPasteAsync(captured, destination, move, capturedKey);
                             else Retry();
                         }));
                     }
@@ -6367,7 +6368,7 @@ public sealed partial class MainForm
                 Retry();
                 return;
             }
-            await HandleExternalFiles(files, destination, move, isPaste: true);
+            await HandleExternalFiles(files, destination, move, isPaste: true, gestureKey: gestureKey);
         }
         catch (NullReferenceException ex)
         {
