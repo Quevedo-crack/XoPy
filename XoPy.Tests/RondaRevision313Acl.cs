@@ -78,17 +78,19 @@ public sealed class RondaRevision313Acl : IDisposable
             PropagationFlags.InheritOnly, AccessControlType.Allow));
         new DirectoryInfo(padre).SetAccessControl(acl);
 
+        // La identidad de una regla leída suele venir como NOMBRE («Everyone»): se compara por SID traducido.
         var salida = Powershell(
             $". '{Predicado()}'; " +
-            $"$a = [System.IO.Directory]::GetAccessControl('{padre}'); " +
+            $"$a = (New-Object System.IO.DirectoryInfo '{padre}').GetAccessControl(); " +
             "foreach ($r in $a.Access) { if (([int]$r.PropagationFlags -band [int][System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { " +
             "'PADRE_SOLO_HERENCIA=' + (Regla-AplicaAlObjeto $r.PropagationFlags) } }; " +
-            $"$h = [System.IO.Directory]::GetAccessControl('{hijo}'); " +
-            "foreach ($r in $h.Access) { if ($r.IdentityReference.Value -eq 'S-1-1-0' -and $r.IsInherited) { 'HIJO_HEREDADA=' + (Regla-AplicaAlObjeto $r.PropagationFlags) } }");
+            $"$h = (New-Object System.IO.DirectoryInfo '{hijo}').GetAccessControl(); " +
+            "foreach ($r in $h.Access) { $sid = $r.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value; " +
+            "if ($sid -eq 'S-1-1-0' -and $r.IsInherited) { 'HIJO_HEREDADA=' + (Regla-AplicaAlObjeto $r.PropagationFlags) } }");
 
         // En el padre, la regla «solo herencia» NO concede acceso al propio directorio…
-        Assert.Contains("PADRE_SOLO_HERENCIA=False", salida);
+        Assert.True(salida.Contains("PADRE_SOLO_HERENCIA=False"), "Salida de PowerShell:\n" + salida);
         // …pero el hijo recibe esa regla heredada (que el script revisa por separado).
-        Assert.Contains("HIJO_HEREDADA=", salida);
+        Assert.True(salida.Contains("HIJO_HEREDADA="), "Salida de PowerShell:\n" + salida);
     }
 }

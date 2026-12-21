@@ -40,6 +40,16 @@ internal static class Ipc
     /// <summary>Tarea programada con privilegios máximos que arranca XoPy en segundo plano.</summary>
     public const string TaskName = "XoPyInicio";
 
+    /// <summary>
+    /// Ruta del .exe de ESTA copia para autenticar la tubería. Application.ExecutablePath puede fallar fuera de la
+    /// aplicación (por ejemplo, en el host de pruebas): en ese caso se usa la ruta del proceso.
+    /// </summary>
+    public static string RutaPropia()
+    {
+        try { return Application.ExecutablePath; }
+        catch { return Environment.ProcessPath ?? string.Empty; }
+    }
+
     public static bool IsElevated()
     {
         try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
@@ -221,7 +231,7 @@ internal static class IpcServer
                     // Solo atiende a la MISMA copia de XoPy (mismo .exe) que tiene la ventana. Cualquier otro
                     // programa del mismo usuario, aunque hable el protocolo, recibe un no.
                     var cliente = RutaDelCliente(server.SafePipeHandle.DangerousGetHandle());
-                    if (cliente is null || !MismaRuta(cliente, Application.ExecutablePath))
+                    if (cliente is null || !MismaRuta(cliente, Ipc.RutaPropia()))
                     {
                         FileLog.Write("Tubería: petición de otro programa u otra copia de XoPy (no atendida)");
                         try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
@@ -536,7 +546,7 @@ internal static class IpcClient
             // AUTENTICACIÓN DEL SERVIDOR (3.1.3, P1 4): antes de enviar NADA (rutas, destinos, órdenes) se comprueba
             // que quien atiende la tubería es la misma copia de XoPy. Si no se puede comprobar, no se envía nada.
             var rutaServidor = IpcServer.RutaDelServidor(client.SafePipeHandle.DangerousGetHandle());
-            if (rutaServidor is null || !IpcServer.MismaRuta(rutaServidor, Application.ExecutablePath))
+            if (string.IsNullOrEmpty(rutaServidor) || !IpcServer.MismaRuta(rutaServidor, Ipc.RutaPropia()))
             {
                 FileLog.Write("Tubería: el servidor no es esta copia de XoPy; no se envía la petición.");
                 return ResultadoEnvio.Fallido;
