@@ -77,7 +77,6 @@ public class RondaRevision312Tuberia
         Assert.Equal(segura, peticion.Conflict);
         Assert.DoesNotContain(quitados, m => m.StartsWith("conflicto", StringComparison.Ordinal));
         Assert.Equal(OperationType.Copy, peticion.Operation);
-        Assert.Equal(OperationType.Move, peticion.Operation);
         Assert.Equal(@"D:\destino", peticion.Destination);
     }
 }
