@@ -1,0 +1,65 @@
+name: Benchmark de copia (Windows x64)
+
+# AUDITORÍA 3.1.3 (punto 3): solo a mano. No participa en releases ni en los PR. Mide el disco del runner
+# (SSD→SSD). HDD, SMB y el objetivo de 4 GiB se miden con herramientas/benchmark-copia.ps1 en hardware real.
+on:
+  workflow_dispatch:
+    inputs:
+      tamano_gib:
+        description: "Tamaño del archivo grande en GiB (en el runner, 1 para no llenar el disco)"
+        required: false
+        default: "1"
+      repeticiones:
+        description: "Repeticiones por herramienta y escenario"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publicar XoPy (autocontenido)
+        shell: pwsh
+        run: |
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
+            -p:EnableCompressionInSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
+            -o publish
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path 'publish/XoPy.exe')) { throw 'No se pudo publicar XoPy' }
+
+      - name: Ejecutar el benchmark
+        shell: pwsh
+        env:
+          TAMANO_GIB: ${{ inputs.tamano_gib }}
+          REPETICIONES: ${{ inputs.repeticiones }}
+        run: |
+          $temp = $env:RUNNER_TEMP
+          $salida = Join-Path $temp 'resultados/benchmark.csv'
+          & (Join-Path $PWD 'herramientas/benchmark-copia.ps1') `
+            -XoPyExe (Resolve-Path 'publish/XoPy.exe').Path `
+            -Base (Join-Path $temp 'xopy-bench') `
+            -Destino (Join-Path $temp 'xopy-bench-destino') `
+            -Salida $salida `
+            -Etiqueta 'SSD->SSD (disco del runner)' `
+            -TamanoGiB ([int]$env:TAMANO_GIB) `
+            -Repeticiones ([int]$env:REPETICIONES)
+          if ($LASTEXITCODE -ne 0) { throw "El benchmark no copió todo lo esperado (código $LASTEXITCODE)" }
+
+      - name: Subir resultados del benchmark
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xopy-benchmark
+          path: ${{ runner.temp }}/resultados/benchmark.csv
+          if-no-files-found: warn
+          retention-days: 30
