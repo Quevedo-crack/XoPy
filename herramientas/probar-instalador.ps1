@@ -97,6 +97,30 @@ Remove-Item -LiteralPath $ajustes -Force -ErrorAction SilentlyContinue
 Ejecutar-Caso 'A (arranque marcado)' 'autostart,replacecopier' $true
 Ejecutar-Caso 'B (arranque desmarcado)' 'replacecopier' $false
 
+# AUDITORÍA 3.1.3 (punto 2): en una instalación SILENCIOSA no se ejecuta NextButtonClick. La validación de la
+# carpeta corre en PrepareToInstall, que sí se ejecuta en silencio: debe abortar con una carpeta que usuarios sin
+# privilegios pueden modificar, y no dejar nada dentro.
+function Probar-CarpetaInsegura {
+    Write-Host '== Caso C (/DIR en carpeta escribible por usuarios; debe abortar)'
+    $inseguro = Join-Path $env:SystemDrive 'XoPy-prueba-escribible'
+    if (Test-Path $inseguro) { Remove-Item $inseguro -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Path $inseguro -Force | Out-Null
+    # Usuarios (S-1-5-32-545) con permiso de Modificar: CarpetaSegura debe rechazarla.
+    & icacls.exe $inseguro /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    try {
+        $argumentos = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$inseguro")
+        $p = Start-Process -FilePath $Instalador -ArgumentList $argumentos -PassThru -Wait
+        Comprobar ($p.ExitCode -ne 0) "el instalador aborta en silencio con una carpeta escribible por usuarios (código $($p.ExitCode))"
+        Comprobar (-not (Test-Path (Join-Path $inseguro 'XoPy.exe'))) 'no se copia XoPy.exe en la carpeta insegura'
+        Comprobar (-not (Test-Path (Join-Path $inseguro 'unins000.exe'))) 'no queda desinstalador en la carpeta insegura'
+    }
+    finally {
+        Remove-Item $inseguro -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Probar-CarpetaInsegura
+
 if ($fallos.Count -gt 0) {
     Write-Host "`n$($fallos.Count) comprobación(es) fallida(s)."
     exit 1
