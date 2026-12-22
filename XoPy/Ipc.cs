@@ -79,7 +79,10 @@ internal static class Ipc
     /// <summary>
     /// P1 (2): una petición que llega por la TUBERÍA no puede imponer opciones peligrosas. Se quitan (y
     /// se devuelve la lista de lo quitado, para el registro):
-    ///   · conflicto «Preguntar» o «Saltar»: decide la ventana elevada, no la petición;
+    ///   · sobrescribir (Overwrite, OverwriteOlder, OverwriteSmaller): la ventana elevada NO puede sobrescribir
+    ///     por orden de la tubería, porque el proceso elevado escribe en rutas que el usuario no tocaría. Se
+    ///     degrada a «Preguntar», y la ventana elevada decide archivo por archivo.
+    ///   · «Preguntar», «Saltar» y «Renombrar» se conservan tal cual (son las políticas seguras);
     ///   · «saltar archivos bloqueados» (CopyLockedFiles): nunca se activa por tubería;
     ///   · borrado seguro (SecureDeletePasses) y motor (Engine): los fija la ventana;
     ///   · destinos extra: solo se aceptan los que la ventana ya tiene guardados.
@@ -89,10 +92,10 @@ internal static class Ipc
     public static List<string> SaneaPeticionTuberia(StartupRequest request, IEnumerable<string> destinosGuardados)
     {
         var quitados = new List<string>();
-        if (request.Conflict is ConflictPolicy.Ask or ConflictPolicy.Skip)
+        if (request.Conflict is ConflictPolicy.Overwrite or ConflictPolicy.OverwriteOlder or ConflictPolicy.OverwriteSmaller)
         {
-            quitados.Add("conflicto " + request.Conflict);
-            request.Conflict = null;
+            quitados.Add("conflicto " + request.Conflict + " (pasa a Preguntar)");
+            request.Conflict = ConflictPolicy.Ask;
         }
         if (request.CopyLockedFiles)
         {
