@@ -215,6 +215,9 @@ internal static class IpcServer
         }
     }
 
+    /// <summary>Último error del servidor de la tubería (para no repetir el mismo en el registro).</summary>
+    private static string? _ultimoErrorServidor;
+
     public static void Start(MainForm form)
     {
         if (_started) return;
@@ -337,8 +340,16 @@ internal static class IpcServer
                     try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch { }
                     await DrenarAsync(server);
                 }
-                catch
+                catch (Exception ex)
                 {
+                    // DIAGNÓSTICO (3.1.4): antes este error se tragaba. Si la instancia elevada no puede abrir
+                    // la tubería, los envíos del Explorador solo veían «sin respuesta» y no había rastro de por qué.
+                    // Se registra cada vez que cambia la causa (sin llenar el registro: el bucle reintenta cada 0,5 s).
+                    if (ex.Message != _ultimoErrorServidor)
+                    {
+                        _ultimoErrorServidor = ex.Message;
+                        FileLog.Write("Tubería: el servidor no puede atender: " + ex.GetType().Name + ": " + ex.Message);
+                    }
                     await Task.Delay(500).ConfigureAwait(false);
                 }
             }
