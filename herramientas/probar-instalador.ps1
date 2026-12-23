@@ -121,8 +121,11 @@ function Probar-CarpetaInsegura {
             $p.WaitForExit()
         }
         # Las líneas van como anotaciones (::notice) para que se vean en CI sin abrir el registro completo.
-        if (Test-Path $registro) { Get-Content $registro -Tail 40 | ForEach-Object { Write-Host "::notice title=Inno caso C::$_" } }
-        else { Write-Host '::notice title=Inno caso C::no se creó el registro de Inno' }
+        # Una sola anotación compacta: las anotaciones de CI se truncan y no se pueden descargar artefactos desde fuera.
+        $cola = if (Test-Path $registro) { (Get-Content $registro -Tail 12 | ForEach-Object { $_.Trim() }) -join ' | ' } else { 'sin registro de Inno' }
+        if ($cola.Length -gt 1200) { $cola = $cola.Substring($cola.Length - 1200) }
+        Write-Host "::notice title=Caso C diagnostico::termino=$termino; codigo=$(if ($termino) { $p.ExitCode } else { 'colgado' }); archivos=$((Get-ChildItem $inseguro -Force -ErrorAction SilentlyContinue | Measure-Object).Count); registro: $cola"
+
         Comprobar $termino 'el instalador termina solo (sin quedarse esperando) con una carpeta escribible por usuarios'
         if ($termino) { Comprobar ($p.ExitCode -ne 0) "el instalador aborta en silencio con una carpeta escribible por usuarios (código $($p.ExitCode))" }
         Comprobar (-not (Test-Path (Join-Path $inseguro 'XoPy.exe'))) 'no se copia XoPy.exe en la carpeta insegura'
