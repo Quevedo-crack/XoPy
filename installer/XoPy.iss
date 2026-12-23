@@ -257,6 +257,49 @@ begin
   Result := Codigo = 0;
 end;
 
+// AUDITORÍA 3.1.3 (punto 2), prueba real en CI: en instalación SILENCIOSA, el mensaje de PrepareToInstall
+// abre un cuadro que /SUPPRESSMSGBOXES no cierra, y el instalador se queda esperando para siempre (ocurrió en
+// /VERYSILENT /DIR="carpeta escribible"). Por eso, en silencio, la carpeta del parámetro /DIR se comprueba AQUÍ,
+// antes del asistente, y si no es segura se aborta sin mostrar nada (InitializeSetup devuelve False).
+function DirDeParametro(): String;
+var
+  Cmd: String;
+  p, q: Integer;
+begin
+  Result := '';
+  Cmd := GetCmdTail;
+  p := Pos('/DIR=', Uppercase(Cmd));
+  if p = 0 then Exit;
+  Result := Copy(Cmd, p + 5, Length(Cmd));
+  if Copy(Result, 1, 1) = '"' then
+  begin
+    Delete(Result, 1, 1);
+    q := Pos('"', Result);
+    if q > 0 then Result := Copy(Result, 1, q - 1);
+  end
+  else
+  begin
+    q := Pos(' ', Result);
+    if q > 0 then Result := Copy(Result, 1, q - 1);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if WizardSilent() then
+  begin
+    Dir := DirDeParametro();
+    if (Dir <> '') and (not DirEsSegura(Dir) or not CarpetaSegura(Dir)) then
+    begin
+      Log('Instalación silenciosa rechazada: carpeta no segura: ' + Dir);
+      Result := False;
+    end;
+  end;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
