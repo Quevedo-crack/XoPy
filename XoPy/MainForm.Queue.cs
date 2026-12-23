@@ -259,10 +259,17 @@ public sealed partial class MainForm
     /// <summary>Arrastre de archivos sobre la ventana: COPIAR por defecto; MOVER con Mayús (si el origen lo permite).</summary>
     private void FileDragEnter(object? sender, DragEventArgs e)
     {
+        // REVISIÓN 3.1.4: el diagnóstico de entrada se escribe UNA vez por entrada (DragEnter), con volcado inmediato,
+        // y no en cada movimiento del ratón. Dice si Windows entregó los datos y qué efecto admite el origen: si
+        // «datos» sale nulo o sin archivos, el «prohibido» de Windows viene de ahí.
         var hasFiles = e.Data?.GetDataPresent(DataFormats.FileDrop) == true;
-        // REVISIÓN 3.1.2 (1): registro de diagnóstico. Si el arrastre llega aquí, el log lo dice; si no aparece
-        // nunca, el bloqueo está antes (UIPI/OLE) y no en el procesado de los archivos.
-        FileLog.Write($"Arrastre: entra en la ventana (archivos={hasFiles}, elevada={ArrastreUipi.EsElevada()}).");
+        FileLog.Ahora($"Arrastre: entra en la ventana (datos={(e.Data is null ? "nulos" : "ok")}, archivos={hasFiles}, " +
+                      $"efecto_permitido={e.AllowedEffect}, elevada={ArrastreUipi.EsElevada()}).");
+        DecidirEfecto(e, hasFiles);
+    }
+
+    private void DecidirEfecto(DragEventArgs e, bool hasFiles)
+    {
         var shift = (e.KeyState & 0x04) != 0;
         e.Effect = !hasFiles ? DragDropEffects.None
             : shift && e.AllowedEffect.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move
@@ -273,7 +280,8 @@ public sealed partial class MainForm
     /// El cursor sigue sobre la ventana: el efecto (copiar/mover/no) se vuelve a decidir en cada movimiento.
     /// Sin esto, el efecto del primer DragEnter podía quedarse fijo y Windows mostraba «no se puede soltar».
     /// </summary>
-    private void FileDragOver(object? sender, DragEventArgs e) => FileDragEnter(sender, e);
+    private void FileDragOver(object? sender, DragEventArgs e) =>
+        DecidirEfecto(e, e.Data?.GetDataPresent(DataFormats.FileDrop) == true);
 
     /// <summary>
     /// Conecta la entrega de archivos a todos los controles de la ventana. La lista (ListView) tiene su
@@ -315,7 +323,7 @@ public sealed partial class MainForm
                 FileLog.Write("Arrastre: soltado sin archivos (se ignora).");
                 return;
             }
-            FileLog.Write($"Arrastre: {paths.Length} elemento(s) soltados, efecto {e.Effect}, listo={_uiReady}.");
+            FileLog.Ahora($"Arrastre: {paths.Length} elemento(s) soltados, efecto {e.Effect}, listo={_uiReady}.");
             // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
             paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
             if (!_uiReady)
@@ -5375,6 +5383,20 @@ public sealed partial class MainForm
             e.Effect = DragDropEffects.Move;
         else if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
             FileDragEnter(sender, e);   // archivos de fuera: mismo criterio que en el resto de la ventana (Mayús = mover)
+        else
+            e.Effect = DragDropEffects.None;
+    }
+
+    /// <summary>
+    /// Movimiento sobre la lista: decide el efecto sin escribir en el registro (el de entrada lo escribe ListDragEnter,
+    /// una vez por entrada). Antes ListDragEnter se usaba también en DragOver y registraba en cada movimiento.
+    /// </summary>
+    private void ListDragOver(object? sender, DragEventArgs e)
+    {
+        if (e.Data?.GetDataPresent("XoPy.QueueItem") == true)
+            e.Effect = DragDropEffects.Move;
+        else if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+            DecidirEfecto(e, true);
         else
             e.Effect = DragDropEffects.None;
     }

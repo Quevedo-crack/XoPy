@@ -363,8 +363,8 @@ public sealed partial class MainForm : Form
         // Cualquier parte de la ventana acepta archivos (no solo el fondo del formulario): cada control
         // hijo, también los que aparezcan después (vista compacta, paneles), recibe el mismo arrastre.
         WireFileDropEverywhere(root);
-        // Con XoPy elevado, Windows bloquea el arrastre desde el Explorador (UIPI): se permite aquí.
-        HandleCreated += (_, _) => { PermitDropsFromLowerIntegrity(Handle); ArrastreUipi.PermitirEnHiloActual(); };
+        // Los filtros UIPI del formulario principal se aplican en OnHandleCreated (3.1.4). Aquí, dentro de
+        // BuildUi, el identificador ya existía: el evento HandleCreated nunca se disparaba para el formulario.
         Shown += (_, _) =>
         {
             // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
@@ -2198,7 +2198,7 @@ public sealed partial class MainForm : Form
         _list.MouseDown += ListMouseDown;
         _list.ItemDrag += ListItemDrag;
         _list.DragEnter += ListDragEnter;
-        _list.DragOver += ListDragEnter;
+        _list.DragOver += ListDragOver;
         _list.DragDrop += ListDragDrop;
         _list.HandleCreated += (_, _) => PermitDropsFromLowerIntegrity(_list.Handle);
         _list.SelectedIndexChanged += (_, _) =>
@@ -2517,6 +2517,11 @@ public sealed partial class MainForm : Form
     {
         base.OnHandleCreated(e);
         Program.Log("MF-OnHandleCreated done");
+        // ARRASTRE DESDE EL EXPLORADOR HACIA XOPY ELEVADO (3.1.4): el filtro UIPI va en la ventana principal en el
+        // momento en que se crea su identificador. Antes se enganchaba en BuildUi, que corre después, y el
+        // formulario nunca lo recibía. Va antes del retorno por tema claro.
+        PermitDropsFromLowerIntegrity(Handle);
+        ArrastreUipi.PermitirEnHiloActual();
         if (!_settings.DarkTheme) return;
         try
         {

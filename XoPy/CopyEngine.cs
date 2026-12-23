@@ -101,6 +101,27 @@ public static class FileLog
         catch { }
     }
 
+    /// <summary>
+    /// Escribe una línea y la vuelca AL MOMENTO. Para los diagnósticos que pueden ser la última señal antes de
+    /// un fallo (arrastre, tubería): con Write normal, una línea escrita dentro del mismo segundo que la anterior
+    /// se queda en el búfer y no llega al disco si el proceso sigue vivo sin escribir más (3.1.4).
+    /// </summary>
+    public static void Ahora(string message)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                EnsureWriter();
+                if (_writer is null) return;
+                _writer.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}");
+                _writer.Flush();
+                _lastFlush = DateTime.UtcNow;
+            }
+        }
+        catch { }
+    }
+
     /// <summary>Vuelca al disco lo que quede en el búfer (antes de leer el registro).</summary>
     public static void Flush()
     {
