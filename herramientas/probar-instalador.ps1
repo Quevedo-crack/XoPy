@@ -108,9 +108,17 @@ function Probar-CarpetaInsegura {
     # Usuarios (S-1-5-32-545) con permiso de Modificar: CarpetaSegura debe rechazarla.
     & icacls.exe $inseguro /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
     try {
-        $argumentos = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$inseguro")
-        $p = Start-Process -FilePath $Instalador -ArgumentList $argumentos -PassThru -Wait
+        # Con límite de tiempo: un cuadro de diálogo oculto no debe colgar la CI (ocurrió en la primera ejecución).
+        $registro = Join-Path $env:TEMP 'xopy-caso-c-inno.log'
+        $argumentos = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$inseguro", "/LOG=$registro")
+        $p = Start-Process -FilePath $Instalador -ArgumentList $argumentos -PassThru
+        if (-not $p.WaitForExit(900000)) {
+            $p.Kill()
+            Comprobar $false 'el instalador no terminó en 15 minutos con una carpeta insegura (se cierra a la fuerza)'
+            return
+        }
         Comprobar ($p.ExitCode -ne 0) "el instalador aborta en silencio con una carpeta escribible por usuarios (código $($p.ExitCode))"
+        if (Test-Path $registro) { Get-Content $registro -Tail 20 | ForEach-Object { Write-Host "  inno: $_" } }
         Comprobar (-not (Test-Path (Join-Path $inseguro 'XoPy.exe'))) 'no se copia XoPy.exe en la carpeta insegura'
         Comprobar (-not (Test-Path (Join-Path $inseguro 'unins000.exe'))) 'no queda desinstalador en la carpeta insegura'
     }
