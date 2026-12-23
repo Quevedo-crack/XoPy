@@ -132,7 +132,7 @@ jobs:
 
       - name: Adjuntar log de la extensión si falla
         if: failure() && hashFiles('shell-extension-build.log') != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shell-extension-build-log
           path: shell-extension-build.log
@@ -804,28 +804,28 @@ jobs:
           }
           Get-Content $log | Write-Host
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: XoPy-Setup-win-x64
           path: installer-output/XoPy-Setup-win-x64.exe
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: XoPy-Portable-win-x64
           path: publish/XoPy.exe
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: XoPy-Build-Info
           path: BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: XoPy-Herramientas-win-x64
           path: |
@@ -845,7 +845,7 @@ jobs:
 
       - name: Subir log de build si falla
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-log
           path: build.log
@@ -882,7 +882,7 @@ jobs:
 
       - name: Subir log de instalador si falla
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-build-log
           path: installer-build.log
@@ -911,7 +911,7 @@ jobs:
       # Con el paquete alternativo (carpeta) y las huellas SHA-256 en los artefactos del PR,
       # no solo en la release: así se puede comprobar la descarga y hay plan B si el
       # ejecutable único no arranca.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: XoPy-Alternativa-y-SHA256-win-x64
           path: |
