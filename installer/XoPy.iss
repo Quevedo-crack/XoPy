@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.1.2
-AppVerName=XoPy 3.1.2
+AppVersion=3.1.3
+AppVerName=XoPy 3.1.3
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.1.2
+UninstallDisplayName=XoPy 3.1.3
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -43,8 +43,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.1.2.0
-VersionInfoProductVersion=3.1.2.0
+VersionInfoVersion=3.1.3.0
+VersionInfoProductVersion=3.1.3.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -73,6 +73,7 @@ Source: "..\publish\XoPyShell.dll"; DestDir: "{app}"; Flags: ignoreversion 64bit
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; Comprobación de permisos de la carpeta de instalación (ACL reales). Se extrae a {tmp} solo al instalar.
 Source: "comprobar-carpeta.ps1"; Flags: dontcopy
+Source: "reglas-acl.ps1"; Flags: dontcopy
 
 [InstallDelete]
 Type: files; Name: "{sendto}\*XoPy*.lnk"
@@ -223,6 +224,7 @@ var
   Script, Informe, Args: String;
   Codigo: Integer;
 begin
+  ExtractTemporaryFile('reglas-acl.ps1');
   ExtractTemporaryFile('comprobar-carpeta.ps1');
   Script := ExpandConstant('{tmp}\comprobar-carpeta.ps1');
   Informe := ExpandConstant('{tmp}\xopy-comprobar-carpeta.txt');
@@ -253,6 +255,49 @@ begin
        '"' + Dir + '" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"',
        '', SW_HIDE, ewWaitUntilTerminated, Codigo);
   Result := Codigo = 0;
+end;
+
+// AUDITORÍA 3.1.3 (punto 2), prueba real en CI: en instalación SILENCIOSA, el mensaje de PrepareToInstall
+// abre un cuadro que /SUPPRESSMSGBOXES no cierra, y el instalador se queda esperando para siempre (ocurrió en
+// /VERYSILENT /DIR="carpeta escribible"). Por eso, en silencio, la carpeta del parámetro /DIR se comprueba AQUÍ,
+// antes del asistente, y si no es segura se aborta sin mostrar nada (InitializeSetup devuelve False).
+function DirDeParametro(): String;
+var
+  Cmd: String;
+  p, q: Integer;
+begin
+  Result := '';
+  Cmd := GetCmdTail;
+  p := Pos('/DIR=', Uppercase(Cmd));
+  if p = 0 then Exit;
+  Result := Copy(Cmd, p + 5, Length(Cmd));
+  if Copy(Result, 1, 1) = '"' then
+  begin
+    Delete(Result, 1, 1);
+    q := Pos('"', Result);
+    if q > 0 then Result := Copy(Result, 1, q - 1);
+  end
+  else
+  begin
+    q := Pos(' ', Result);
+    if q > 0 then Result := Copy(Result, 1, q - 1);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  if WizardSilent() then
+  begin
+    Dir := DirDeParametro();
+    if (Dir <> '') and (not DirEsSegura(Dir) or not CarpetaSegura(Dir)) then
+    begin
+      Log('Instalación silenciosa rechazada: carpeta no segura: ' + Dir);
+      Result := False;
+    end;
+  end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;

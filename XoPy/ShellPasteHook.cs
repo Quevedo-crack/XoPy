@@ -124,7 +124,10 @@ public sealed class ShellPasteHook : IDisposable
     private IntPtr _explorerWindow;
 
     public bool Enabled { get; set; }
-    public event Action<IReadOnlyList<string>, string, bool>? PasteRequested;
+    /// <summary>Pegado pedido: archivos, destino, cortar y CLAVE DE GESTO (una por pulsación; ver ExternalGestureGate).</summary>
+    public event Action<IReadOnlyList<string>, string, bool, string>? PasteRequested;
+
+    private long _gestoSeq;
 
     public bool IsInstalled => _hook != IntPtr.Zero;
 
@@ -267,8 +270,9 @@ public sealed class ShellPasteHook : IDisposable
             // Lo único que se hace: encolar el trabajo y cancelar el pegado nativo. La
             // lectura del portapapeles (archivos y efecto cortar) la hace el hilo STA.
             // ──────────────────────────────────────────────────────────────────────────
+            var gesto = "kbd:" + Interlocked.Increment(ref _gestoSeq).ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!_work.IsAddingCompleted)
-                _work.Add(() => ProcessPaste(_explorerWindow));
+                _work.Add(() => ProcessPaste(_explorerWindow, gesto));
 
             return (IntPtr)1;
         }
@@ -285,7 +289,7 @@ public sealed class ShellPasteHook : IDisposable
     /// Aquí sí se puede hablar con el portapapeles: cancelar la pulsación no borra su
     /// contenido, así que tanto los archivos como el efecto «cortar» siguen disponibles.
     /// </summary>
-    private void ProcessPaste(IntPtr explorerWindow)
+    private void ProcessPaste(IntPtr explorerWindow, string gesto)
     {
         try
         {
@@ -308,7 +312,7 @@ public sealed class ShellPasteHook : IDisposable
             if (string.IsNullOrWhiteSpace(destination))
                 FileLog.Write("Pegado interceptado sin carpeta de destino: XoPy la preguntará.");
 
-            handler(files, destination ?? string.Empty, move);
+            handler(files, destination ?? string.Empty, move, gesto);
             FileLog.Write($"Pegado interceptado: {files.Count} elemento(s) a {destination ?? "(sin destino)"} ({(move ? "mover" : "copiar")})");
         }
         catch (Exception ex)

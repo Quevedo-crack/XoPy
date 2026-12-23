@@ -26,13 +26,22 @@ internal static class HistoryRestore
         Error = item.Error,
     };
 
+    /// <summary>Motivo que se muestra cuando un pendiente ya no tiene origen (movido, borrado o renombrado).</summary>
+    public const string OrigenNoDisponible = "No disponible: el origen ya no existe (se movió, se borró o se renombró). Añádelo de nuevo.";
+
+    private static bool RutaExiste(string ruta) => !string.IsNullOrWhiteSpace(ruta) && (File.Exists(ruta) || Directory.Exists(ruta));
+
     /// <summary>
     /// Vuelve a montar los elementos guardados TAL CUAL: mismo número, mismo estado, mismo destino y misma
     /// operación. Lo que estaba a medias (medir, copiar, en pausa o verificar) vuelve como pendiente.
-    /// Los identificadores son nuevos, pero el vínculo padre-hijo se conserva por el identificador guardado.
+    /// VALIDACIÓN POR ELEMENTO (3.1.3, P2 9): cada elemento se decide por sí mismo. Lo finalizado conserva su
+    /// estado aunque su origen ya no exista; un pendiente cuyo origen falta pasa a Fallido con el motivo
+    /// «no disponible» (no se pone en la cola). Los identificadores son nuevos, y el vínculo padre-hijo se
+    /// conserva por el identificador guardado, así que dos carpetas homónimas no se funden.
     /// </summary>
-    public static void RestoreItemsExactly(List<TransferItem> items, IReadOnlyList<HistoryItem> registros)
+    public static void RestoreItemsExactly(List<TransferItem> items, IReadOnlyList<HistoryItem> registros, Func<string, bool>? origenExiste = null)
     {
+        origenExiste ??= RutaExiste;
         var idNuevo = new Dictionary<Guid, Guid>(registros.Count);
         foreach (var registro in registros) idNuevo.TryAdd(registro.Id, Guid.NewGuid());
         foreach (var registro in registros)
@@ -40,6 +49,12 @@ internal static class HistoryRestore
             var estado = registro.State is ItemState.Measuring or ItemState.Running or ItemState.Paused or ItemState.Verifying
                 ? ItemState.Pending
                 : registro.State;
+            var error = estado == ItemState.Pending ? null : registro.Error;
+            if (estado == ItemState.Pending && !origenExiste(registro.SourcePath))
+            {
+                estado = ItemState.Failed;
+                error = OrigenNoDisponible;
+            }
             var item = new TransferItem
             {
                 Id = idNuevo[registro.Id],
@@ -54,7 +69,7 @@ internal static class HistoryRestore
                 RequestedOperation = registro.RequestedOperation,
                 SizeBytes = registro.SizeBytes,
                 State = estado,
-                Error = estado == ItemState.Pending ? null : registro.Error,
+                Error = error,
                 TransferredBytes = estado is ItemState.Completed or ItemState.Skipped ? Math.Max(0, registro.SizeBytes) : 0,
             };
             item.Name = registro.Name;

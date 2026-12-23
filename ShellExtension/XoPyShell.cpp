@@ -10,6 +10,8 @@
 #include <vector>
 #include <new>
 #include <wchar.h>
+#include "ListaArchivos.h"
+#include "RegistroCom.h"
 
 // El icono del menú necesita GDI (CreateDIBSection, SelectObject, DeleteDC…). Se declara
 // aquí además de en la línea de enlazado para que cualquier compilación local funcione.
@@ -22,6 +24,58 @@
 static const CLSID CLSID_XoPyPaste = { 0x3b1e92a7, 0x7ad6, 0x4e71, {0xa2,0x18,0x75,0x44,0x9c,0xe1,0x30,0x61} };
 static HINSTANCE g_module = nullptr;
 static long g_objects = 0;
+
+// Adaptador de E/S de la lista para la API de Windows. Los fallos se anotan con OutputDebugString
+// (visibles con DebugView): esta DLL vive dentro del Explorador y no escribe en el registro de sucesos.
+struct WinListaApi
+{
+    using Handle = HANDLE;
+
+    bool CrearTemporal(std::wstring& ruta)
+    {
+        wchar_t folder[MAX_PATH] = {};
+        if (!GetTempPathW(MAX_PATH, folder)) return false;
+        wchar_t file[MAX_PATH] = {};
+        if (!GetTempFileNameW(folder, L"xop", 0, file)) return false;
+        ruta = file;
+        return true;
+    }
+
+    bool Abrir(const std::wstring& ruta, HANDLE& h)
+    {
+        h = CreateFileW(ruta.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+        return h != INVALID_HANDLE_VALUE;
+    }
+
+    bool Escribir(HANDLE h, const void* datos, std::size_t n)
+    {
+        return XoPyLista::EscribirTodo(
+            [h](const void* p, DWORD cuantos, DWORD* escritos) { return WriteFile(h, p, cuantos, escritos, nullptr) != FALSE; },
+            datos, n);
+    }
+
+    bool Cerrar(HANDLE h) { return CloseHandle(h) != FALSE; }
+
+    void Borrar(const std::wstring& ruta) { DeleteFileW(ruta.c_str()); }
+
+    bool Utf8(const std::wstring& ruta, std::string& salida)
+    {
+        const int bytes = WideCharToMultiByte(CP_UTF8, 0, ruta.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        if (bytes <= 0) return false;
+        // Búfer con sitio para el cero final (&buffer[0] y no .data(): el compilador usa C++14 por omisión).
+        std::vector<char> buffer(static_cast<size_t>(bytes), '\0');
+        if (WideCharToMultiByte(CP_UTF8, 0, ruta.c_str(), -1, &buffer[0], bytes, nullptr, nullptr) <= 0) return false;
+        salida.assign(&buffer[0]);
+        return true;
+    }
+
+    void Registrar(const wchar_t* motivo)
+    {
+        wchar_t linea[512] = {};
+        StringCchPrintfW(linea, 512, L"XoPyShell: %ls (error de Windows %lu)\n", motivo, GetLastError());
+        OutputDebugStringW(linea);
+    }
+};
 
 static std::wstring ReadAppPath()
 {
@@ -238,31 +292,12 @@ public:
 
     /// Escribe la lista de archivos en un archivo temporal UTF-8 y devuelve su ruta: una
     /// carpeta con miles de archivos no cabe en una línea de comandos.
+    /// AUDITORÍA 3.1.3 (P1 5): o se escribe TODO y se cierra bien, o devuelve cadena vacía y borra el temporal.
+    /// La lógica está en ListaArchivos.h (probada en ShellExtension/tests).
     std::wstring WriteListFile() const
     {
-        wchar_t folder[MAX_PATH] = {};
-        if (!GetTempPathW(MAX_PATH, folder)) return L"";
-        wchar_t file[MAX_PATH] = {};
-        if (!GetTempFileNameW(folder, L"xop", 0, file)) return L"";
-        HANDLE handle = CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-        if (handle == INVALID_HANDLE_VALUE) return L"";
-        const unsigned char bom[3] = { 0xEF, 0xBB, 0xBF };
-        DWORD written = 0;
-        WriteFile(handle, bom, 3, &written, nullptr);
-        for (const auto& path : sources_)
-        {
-            const int bytes = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr, 0, nullptr, nullptr);
-            if (bytes <= 1) continue;
-            // Búfer con sitio para el cero final (&buffer[0] y no .data(): el compilador
-            // usa C++14 por omisión y ahí data() devuelve «const char*»).
-            std::vector<char> buffer(static_cast<size_t>(bytes), '\0');
-            WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, &buffer[0], bytes, nullptr, nullptr);
-            std::string utf8(&buffer[0]);
-            utf8 += "\r\n";
-            WriteFile(handle, utf8.c_str(), static_cast<DWORD>(utf8.size()), &written, nullptr);
-        }
-        CloseHandle(handle);
-        return file;
+        WinListaApi api;
+        return XoPyLista::EscribirLista(api, sources_);
     }
 
     HRESULT Launch(const std::wstring& args) const
@@ -524,17 +559,6 @@ STDAPI DllCanUnloadNow()
 // Windows seguía usando su copiador. El instalador y XoPy llaman a estas funciones.
 static const wchar_t* kClsidText = L"{3B1E92A7-7AD6-4E71-A218-75449CE13061}";
 
-static HRESULT WriteKey(HKEY root, const std::wstring& subkey, const wchar_t* name, const std::wstring& value)
-{
-    HKEY key = nullptr;
-    if (RegCreateKeyExW(root, subkey.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS)
-        return E_ACCESSDENIED;
-    const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
-    const LONG result = RegSetValueExW(key, name, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()), bytes);
-    RegCloseKey(key);
-    return result == ERROR_SUCCESS ? S_OK : E_FAIL;
-}
-
 static std::wstring ModulePath()
 {
     wchar_t path[MAX_PATH] = {};
@@ -542,31 +566,11 @@ static std::wstring ModulePath()
     return path;
 }
 
+// AUDITORÍA 3.1.3 (P1 6): los fallos se devuelven (antes se ignoraban) y el desregistro borra subclaves
+// antes que el padre, quita el valor «Approved» y trata la ausencia como éxito. Lógica en RegistroCom.h.
 static HRESULT RegisterServerImpl()
 {
-    const std::wstring clsidKey = std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText;
-    HRESULT hr = WriteKey(HKEY_CURRENT_USER, clsidKey, nullptr, L"XoPy Shell Extension");
-    if (FAILED(hr)) return hr;
-    hr = WriteKey(HKEY_CURRENT_USER, clsidKey + L"\\InprocServer32", nullptr, ModulePath());
-    if (FAILED(hr)) return hr;
-    hr = WriteKey(HKEY_CURRENT_USER, clsidKey + L"\\InprocServer32", L"ThreadingModel", L"Apartment");
-    if (FAILED(hr)) return hr;
-    hr = WriteKey(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\Background\\shellex\\ContextMenuHandlers\\XoPyPaste",
-                  nullptr, kClsidText);
-    if (FAILED(hr)) return hr;
-    // MANEJADORES DE ARRASTRAR Y SOLTAR. Es la vía por la que se lleva años
-    // quitándole la copia al Explorador: Windows monta este menú también cuando se suelta
-    // con el botón izquierdo y ejecuta su elemento predeterminado, que pasa a ser el
-    // nuestro. Se registra para carpetas, unidades y el tipo genérico «Folder».
-    for (const wchar_t* target : { L"Directory", L"Drive", L"Folder" })
-    {
-        WriteKey(HKEY_CURRENT_USER,
-                 std::wstring(L"Software\\Classes\\") + target + L"\\shellex\\DragDropHandlers\\XoPyCopier",
-                 nullptr, kClsidText);
-    }
-    WriteKey(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
-             kClsidText, L"XoPy Pegar");
-    return S_OK;
+    return XoPyReg::Register(HKEY_CURRENT_USER, L"", kClsidText, ModulePath(), L"XoPy Shell Extension");
 }
 
 STDAPI DllRegisterServer()
@@ -577,20 +581,7 @@ STDAPI DllRegisterServer()
 
 STDAPI DllUnregisterServer()
 {
-    try
-    {
-        // ORDEN: primero las subclaves y LUEGO la clave padre. RegDeleteKey no borra una clave que
-        // tiene subclaves: borrar «CLSID\{...}» antes dejaba «InprocServer32» huérfano en el registro.
-        RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText + L"\\InprocServer32").c_str());
-        RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\CLSID\\") + kClsidText).c_str());
-        RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\Classes\\Directory\\Background\\shellex\\ContextMenuHandlers\\XoPyPaste");
-        for (const wchar_t* target : { L"Directory", L"Drive", L"Folder" })
-        {
-            RegDeleteKeyW(HKEY_CURRENT_USER,
-                          (std::wstring(L"Software\\Classes\\") + target + L"\\shellex\\DragDropHandlers\\XoPyCopier").c_str());
-        }
-        return S_OK;
-    }
+    try { return XoPyReg::Unregister(HKEY_CURRENT_USER, L"", kClsidText); }
     catch (...) { return E_FAIL; }
 }
 

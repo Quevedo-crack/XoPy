@@ -321,7 +321,9 @@ public sealed partial class MainForm
             if (!_uiReady)
             {
                 // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
-                SetStatus("La ventana aún se está preparando. Suelta los archivos en un segundo.");
+                SetStatus(_arranqueFallido
+                    ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
+                    : "La ventana aún se está preparando. Suelta los archivos en un segundo.");
                 return;
             }
             // Fire-and-forget con red de seguridad: un error aquí NO puede quedarse en silencio.
@@ -622,7 +624,8 @@ public sealed partial class MainForm
         // ahora o a una nueva? Igual que con la ventana abierta y sin copia en marcha.
         if (_settings.AskWhenBusy && !_startupRequest.Screenshot && _lists.Any(IsOfferableList))
         {
-            await HandleExternalFiles(paths, currentDestination, move, fromDrop: true);
+            // Cada llamada es UN arrastre: su clave de gesto es nueva (un arrastre igual, otra vez, no es un eco).
+            await HandleExternalFiles(paths, currentDestination, move, fromDrop: true, gestureKey: "drop:" + Guid.NewGuid().ToString("N"));
             return;
         }
 
@@ -3694,8 +3697,10 @@ public sealed partial class MainForm
     /// </summary>
     private void RequeueSelectedUncopied()
     {
-        var candidatos = SelectedItems().Where(item => item.Kind != ItemKind.Folder
-            && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed).ToList();
+        // AUDITORÍA 3.1.3 (P2 8): una carpeta seleccionada aporta sus descendientes «Sin copiar» (no los
+        // Completados, sin duplicados). Se busca en la lista COMPLETA: los hijos de una carpeta plegada no
+        // están en las filas visibles.
+        var candidatos = UncopiedWithDescendants(SelectedItems(), _items);
         if (candidatos.Count == 0)
         {
             SetStatus("Selecciona archivos de «Sin copiar» para volver a ponerlos en la cola.");
@@ -3713,6 +3718,37 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus($"{Format.Files(devueltos.Count)} de vuelta en la cola.");
+    }
+
+    /// <summary>
+    /// Elementos «Sin copiar» (cancelados, saltados o con error) de la selección, incluidos los descendientes de
+    /// las carpetas seleccionadas. Nunca devuelve un Completado, ni carpetas, ni un mismo elemento dos veces.
+    /// Pura, para la prueba de regresión.
+    /// </summary>
+    internal static List<TransferItem> UncopiedWithDescendants(IEnumerable<TransferItem> selected, IEnumerable<TransferItem> all)
+    {
+        var todos = all.ToList();
+        var hijos = new Dictionary<Guid, List<TransferItem>>();
+        foreach (var item in todos)
+        {
+            if (item.ParentId is not { } padre) continue;
+            if (!hijos.TryGetValue(padre, out var lista)) hijos[padre] = lista = new List<TransferItem>();
+            lista.Add(item);
+        }
+
+        var vistos = new HashSet<Guid>();
+        var resultado = new List<TransferItem>();
+        var pila = new Stack<TransferItem>(selected.DistinctBy(item => item.Id));
+        while (pila.Count > 0)
+        {
+            var item = pila.Pop();
+            if (!vistos.Add(item.Id)) continue;
+            if (item.Kind != ItemKind.Folder && item.State is ItemState.Cancelled or ItemState.Skipped or ItemState.Failed)
+                resultado.Add(item);
+            if (hijos.TryGetValue(item.Id, out var descendientes))
+                foreach (var hijo in descendientes) pila.Push(hijo);
+        }
+        return resultado;
     }
 
     /// <summary>
@@ -4402,7 +4438,9 @@ public sealed partial class MainForm
         {
             // Nunca arrancar una transferencia con controles a medio crear: es la causa del
             // NullReferenceException que mostraba «No se pudo iniciar la transferencia».
-            SetStatus("La ventana aún se está preparando. Espera un momento e inténtalo de nuevo.");
+            SetStatus(_arranqueFallido
+                ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
+                : "La ventana aún se está preparando. Espera un momento e inténtalo de nuevo.");
             return;
         }
 
@@ -6085,9 +6123,12 @@ public sealed partial class MainForm
         try
         {
             foreach (var mensaje in new uint[] { 0x0233 /* WM_DROPFILES */, 0x004A /* WM_COPYDATA */, 0x0049 /* WM_COPYGLOBALDATA */ })
-                ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero);
+            {
+                if (!ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero))
+                    FileLog.Write($"Arrastre UIPI: no se aplicó el filtro 0x{mensaje:X4} a la ventana {hwnd} (error {Marshal.GetLastWin32Error()}).");
+            }
         }
-        catch { }
+        catch (Exception ex) { FileLog.Anotar("filtro UIPI de la ventana de la interfaz", ex); }
     }
     // Desplazamiento de la lista POR MENSAJE. Con el dibujo congelado (WM_SETREDRAW),
     // asignar TopItem no mueve nada: el ListView se guarda el encargo «para luego» y la
@@ -7481,6 +7522,24 @@ public sealed partial class MainForm
     /// </summary>
     private bool PromptDestinationForList(TransferList list, bool sayNothingIfCancelled = false)
     {
+        var path = ElegirCarpetaParaLista(list, sayNothingIfCancelled);
+        if (path is null) return false;
+
+        list.Destination = path;
+        if (list == _activeList) _destination.Text = path;
+        _settings.Destination = path;
+        SaveSettingsFile();
+        UpdateTargetTab();
+        SetStatus("Destino: " + path);
+        return true;
+    }
+
+    /// <summary>
+    /// Solo ELIGE una carpeta (con el diálogo). No cambia la lista, ni los ajustes, ni guarda nada.
+    /// Así una decisión que luego se cancela no deja cambios (AUDITORÍA 3.1.3, punto 3).
+    /// </summary>
+    private string? ElegirCarpetaParaLista(TransferList list, bool sayNothingIfCancelled)
+    {
         using var dialog = new FolderBrowserDialog
         {
             Description = $"¿A qué carpeta quieres copiar los elementos de «{list.DisplayName}»?",
@@ -7492,20 +7551,13 @@ public sealed partial class MainForm
         {
             if (!sayNothingIfCancelled)
                 SetStatus("Sin destino: elige una carpeta para poder copiar.");
-            return false;
+            return null;
         }
 
         var path = dialog.SelectedPath?.Trim() ?? string.Empty;
-        if (path.Length == 0) return false;
+        if (path.Length == 0) return null;
         try { Directory.CreateDirectory(path); } catch { }
-
-        list.Destination = path;
-        if (list == _activeList) _destination.Text = path;
-        _settings.Destination = path;
-        SaveSettingsFile();
-        UpdateTargetTab();
-        SetStatus("Destino: " + path);
-        return true;
+        return path;
     }
 
     /// <summary>
@@ -8124,13 +8176,11 @@ public sealed partial class MainForm
     private bool RestoreExactFromSnapshot(QueueSnapshot snapshot)
     {
         if (snapshot.Elementos is not { Count: > 0 }) return false;
-        var vivos = snapshot.Elementos
-            .Where(registro => !string.IsNullOrWhiteSpace(registro.SourcePath)
-                               && (File.Exists(registro.SourcePath) || Directory.Exists(registro.SourcePath)))
-            .ToList();
-        if (vivos.Count == 0) return false;
-        var montados = new List<TransferItem>(vivos.Count);
-        HistoryRestore.RestoreItemsExactly(montados, vivos);
+        // 3.1.3 (P2 9): no se filtra por existencia aquí. Cada elemento se valida dentro de RestoreItemsExactly:
+        // lo finalizado conserva su estado y un pendiente sin origen queda como «no disponible».
+        var todos = snapshot.Elementos;
+        var montados = new List<TransferItem>(todos.Count);
+        HistoryRestore.RestoreItemsExactly(montados, todos);
         _items.AddRange(montados);
         SyncRows();
         FileLog.Write($"Lista guardada: {montados.Count} elemento(s) montados con su estado exacto.");

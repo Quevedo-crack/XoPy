@@ -1,6 +1,6 @@
 # Seguridad de XoPy
 
-Este documento describe qué protege XoPy y qué no. Versión de referencia: 3.1.2.
+Este documento describe qué protege XoPy y qué no. Versión de referencia: 3.1.3.
 
 ## Modelo de ejecución
 
@@ -39,7 +39,13 @@ Prueba: `Papelera_AbortadaOQueSigueExistiendoEsFallo`.
 
 ## Firma de código
 
-Los ejecutables y el instalador **no están firmados** (Authenticode). Windows SmartScreen puede mostrar un aviso de editor desconocido. Solucionarlo requiere un certificado de firma de código, que el proyecto todavía no tiene.
+Los ejecutables y el instalador **no están firmados** (Authenticode). Windows SmartScreen puede mostrar un aviso de editor desconocido.
+
+Qué hace falta y qué no garantiza:
+
+- Una firma Authenticode con un certificado de firma de código (`signtool`, con sello de tiempo) identifica al editor y permite comprobar que el fichero no se ha modificado después de firmarlo. El proyecto todavía no tiene ese certificado, y la CI no firma nada.
+- Firmar **no garantiza** que SmartScreen deje de avisar. Su decisión depende también de la reputación del certificado y del fichero, que se acumula con las descargas y el tiempo. Por eso este documento no promete un resultado concreto.
+- Mientras tanto, para comprobar una descarga: compara su SHA-256 con el de `SHA256.txt` de la release.
 
 ## CI (P1-6)
 

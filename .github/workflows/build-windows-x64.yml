@@ -23,7 +23,7 @@ jobs:
   build:
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read   # AUDITORÍA 3.1.3 (P3 18): este job compila código del PR; sin permiso de escritura.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -114,6 +114,20 @@ jobs:
           cl.exe /nologo /utf-8 /LD /EHsc /O2 ShellExtension\XoPyShell.cpp /link /DEF:ShellExtension\XoPyShell.def /OUT:publish\XoPyShell.dll shell32.lib user32.lib advapi32.lib ole32.lib uuid.lib gdi32.lib 2>&1 | Tee-Object -FilePath shell-extension-build.log
           $compileExit = $LASTEXITCODE
           if ($compileExit -ne 0) { throw "No se pudo compilar la extensión C++ (código $compileExit)" }
+
+      - name: Pruebas de la extensión C++ (lista de archivos y registro COM)
+        shell: pwsh
+        run: |
+          # AUDITORÍA 3.1.3 (P1 5 y 6). La lista usa E/S falsa; el registro usa una rama aislada HKCU\Software\XoPyTest.
+          New-Item -ItemType Directory -Force publish\pruebas-shell | Out-Null
+          cl.exe /nologo /utf-8 /EHsc /W4 ShellExtension\tests\ListaArchivosPruebas.cpp /Fe:publish\pruebas-shell\ListaArchivosPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "No compila ListaArchivosPruebas (código $LASTEXITCODE)" }
+          & publish\pruebas-shell\ListaArchivosPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas de la lista de la extensión" }
+          cl.exe /nologo /utf-8 /EHsc /W4 ShellExtension\tests\RegistroComPruebas.cpp /Fe:publish\pruebas-shell\RegistroComPruebas.exe advapi32.lib ole32.lib
+          if ($LASTEXITCODE -ne 0) { throw "No compila RegistroComPruebas (código $LASTEXITCODE)" }
+          & publish\pruebas-shell\RegistroComPruebas.exe
+          if ($LASTEXITCODE -ne 0) { throw "Fallan las pruebas del registro de la extensión" }
 
 
       - name: Adjuntar log de la extensión si falla
@@ -811,6 +825,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: XoPy-Herramientas-win-x64
+          path: |
+            herramientas/RESCATAR-XoPy.bat
+            herramientas/DIAGNOSTICO-XoPy.bat
+          if-no-files-found: error
+          retention-days: 30
+
       # Prueba real del instalador con «Iniciar con Windows» marcado y desmarcado: comprueba la tarea
       # XoPyInicio (disparador al iniciar sesión o fecha lejana), settings.json y la desinstalación.
       - name: Probar las casillas de arranque y copiador del instalador
@@ -897,6 +920,35 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # AUDITORÍA 3.1.3 (P3 18): la publicación en Releases va en un job aparte, con escritura solo aquí. Descarga los
+  # artefactos ya compilados (no recompila) y comprueba que cada fichero aparece exactamente una vez.
+  publicar:
+    needs: build
+    if: needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Descargar los artefactos de la compilación
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artefactos
+
+      - name: Reunir los ficheros de la release (uno de cada nombre)
+        shell: pwsh
+        run: |
+          $esperados = @('XoPy-Setup-win-x64.exe', 'XoPy.exe', 'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt',
+                         'BUILD-INFO.txt', 'RESCATAR-XoPy.bat', 'DIAGNOSTICO-XoPy.bat')
+          New-Item -ItemType Directory -Force release | Out-Null
+          foreach ($nombre in $esperados) {
+            $hallados = @(Get-ChildItem artefactos -Recurse -File -Filter $nombre)
+            if ($hallados.Count -ne 1) { throw "Se esperaba un único '$nombre' en los artefactos y hay $($hallados.Count)" }
+            Copy-Item $hallados[0].FullName (Join-Path 'release' $nombre)
+          }
+          Get-ChildItem release | ForEach-Object { Write-Host "$($_.Name) $($_.Length) bytes" }
+
       - name: Publicar en GitHub Releases
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         shell: pwsh
@@ -909,12 +961,12 @@ jobs:
           $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
           $version = [string]$project.Project.PropertyGroup.Version
           if ($tag -ne "v$version") { throw "La etiqueta '$tag' no coincide con la versión compilada v$version" }
-          $assets = @('installer-output/XoPy-Setup-win-x64.exe', 'publish/XoPy.exe',
-                      'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt', 'BUILD-INFO.txt',
-                      'herramientas/RESCATAR-XoPy.bat', 'herramientas/DIAGNOSTICO-XoPy.bat')
+          $assets = @('XoPy-Setup-win-x64.exe', 'XoPy.exe', 'XoPy-portable-carpeta-win-x64.zip', 'SHA256.txt',
+                      'BUILD-INFO.txt', 'RESCATAR-XoPy.bat', 'DIAGNOSTICO-XoPy.bat') | ForEach-Object { Join-Path 'release' $_ }
+          # AUDITORÍA 3.1.3 (P3 18): una release ya publicada NO se sobrescribe. Si existe, se detiene.
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag $assets --target $env:RELEASE_TARGET --title "XoPy $tag" --generate-notes
           } else {
-            gh release upload $tag $assets --clobber
+            throw "La release $tag ya existe; no se sobrescribe. Publica una versión nueva."
           }

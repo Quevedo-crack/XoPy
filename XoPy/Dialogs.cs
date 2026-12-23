@@ -421,7 +421,8 @@ internal sealed class OptionsDialog : Form
         // Más ancha que antes (1000): con 1000 las frases largas de la columna derecha se cortaban.
         ClientSize = new Size(Math.Min(1180, Math.Max(900, workArea.Width - 120)),
             Math.Min(800, Math.Max(600, workArea.Height - 40)));
-        MinimumSize = new Size(900, 600);
+        // 3.1.3 (P2 13): el mínimo nunca supera el área de trabajo (pantallas pequeñas y escalas altas).
+        MinimumSize = EscalaDialogos.MinimoEnArea(new Size(900, 600), workArea, 24);
 
 
         // DarkTabs y no TabControl: el de serie se enmarca solo en blanco (ver Theme.cs).
@@ -1330,16 +1331,20 @@ internal sealed class OptionsDialog : Form
         }
         var count = Math.Max(1, _tabs.TabPages.Count);
         var available = Math.Max(0, _tabs.ClientSize.Width - 4);
-        var natural = Math.Max(84, widest + 34);
+        // 3.1.3 (P2 13): alturas y mínimos escalados con el DPI del monitor (a 150/200 % con 30 px fijos
+        // el título de la pestaña quedaba cortado).
+        var dpi = DeviceDpi;
+        var alto = EscalaDialogos.Px(30, dpi);
+        var natural = Math.Max(EscalaDialogos.Px(84, dpi), widest + EscalaDialogos.Px(34, dpi));
         // SE REPARTE EL ANCHO ENTERO entre las pestañas siempre que quepan en un renglón con
         // un tamaño decente. Así la fila llega hasta el borde y no queda esa banda blanca
         // que pintaba Windows en el trozo sobrante. Solo si el reparto deja las pestañas
         // demasiado estrechas se vuelve al ancho del texto (y Windows usa dos renglones).
         var share = available / count;
-        var width = share >= Math.Min(natural, 104) ? share : natural;
+        var width = share >= Math.Min(natural, EscalaDialogos.Px(104, dpi)) ? share : natural;
         // Solo se toca si cambia: asignar ItemSize dispara otra vuelta de layout.
-        if (_tabs.ItemSize.Width != width || _tabs.ItemSize.Height != 30)
-            _tabs.ItemSize = new Size(width, 30);
+        if (_tabs.ItemSize.Width != width || _tabs.ItemSize.Height != alto)
+            _tabs.ItemSize = new Size(width, alto);
     }
 
     private TextBox TextBox(string value) => new()

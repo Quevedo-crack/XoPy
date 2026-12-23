@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -39,6 +40,16 @@ internal static class Ipc
     /// <summary>Tarea programada con privilegios máximos que arranca XoPy en segundo plano.</summary>
     public const string TaskName = "XoPyInicio";
 
+    /// <summary>
+    /// Ruta del .exe de ESTA copia para autenticar la tubería. Application.ExecutablePath puede fallar fuera de la
+    /// aplicación (por ejemplo, en el host de pruebas): en ese caso se usa la ruta del proceso.
+    /// </summary>
+    public static string RutaPropia()
+    {
+        try { return Application.ExecutablePath; }
+        catch { return Environment.ProcessPath ?? string.Empty; }
+    }
+
     public static bool IsElevated()
     {
         try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
@@ -68,7 +79,10 @@ internal static class Ipc
     /// <summary>
     /// P1 (2): una petición que llega por la TUBERÍA no puede imponer opciones peligrosas. Se quitan (y
     /// se devuelve la lista de lo quitado, para el registro):
-    ///   · conflicto «Preguntar» o «Saltar»: decide la ventana elevada, no la petición;
+    ///   · sobrescribir (Overwrite, OverwriteOlder, OverwriteSmaller): la ventana elevada NO puede sobrescribir
+    ///     por orden de la tubería, porque el proceso elevado escribe en rutas que el usuario no tocaría. Se
+    ///     degrada a «Preguntar», y la ventana elevada decide archivo por archivo.
+    ///   · «Preguntar», «Saltar» y «Renombrar» se conservan tal cual (son las políticas seguras);
     ///   · «saltar archivos bloqueados» (CopyLockedFiles): nunca se activa por tubería;
     ///   · borrado seguro (SecureDeletePasses) y motor (Engine): los fija la ventana;
     ///   · destinos extra: solo se aceptan los que la ventana ya tiene guardados.
@@ -78,10 +92,10 @@ internal static class Ipc
     public static List<string> SaneaPeticionTuberia(StartupRequest request, IEnumerable<string> destinosGuardados)
     {
         var quitados = new List<string>();
-        if (request.Conflict is ConflictPolicy.Ask or ConflictPolicy.Skip)
+        if (request.Conflict is ConflictPolicy.Overwrite or ConflictPolicy.OverwriteOlder or ConflictPolicy.OverwriteSmaller)
         {
-            quitados.Add("conflicto " + request.Conflict);
-            request.Conflict = null;
+            quitados.Add("conflicto " + request.Conflict + " (pasa a Preguntar)");
+            request.Conflict = ConflictPolicy.Ask;
         }
         if (request.CopyLockedFiles)
         {
@@ -156,6 +170,51 @@ internal static class IpcServer
         return seguridad;
     }
 
+    // AUDITORÍA 3.1.3 (P1 4): creación de la PRIMERA instancia de la tubería. Sin esta marca, otro proceso del
+    // mismo usuario podía crear antes la tubería y recibir las peticiones de los clientes. Con ella, si el nombre
+    // ya existe, la creación falla y no se atiende nada (se registra y se reintenta más tarde).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        [MarshalAs(UnmanagedType.Bool)] public bool bInheritHandle;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateNamedPipeW(string lpName, uint dwOpenMode, uint dwPipeMode, uint nMaxInstances,
+        uint nOutBufferSize, uint nInBufferSize, uint nDefaultTimeOut, ref SecurityAttributes lpSecurityAttributes);
+
+    private const uint PipeAccessDuplex = 0x3;
+    private const uint FileFlagFirstPipeInstance = 0x00080000;
+    private const uint FileFlagOverlapped = 0x40000000;
+
+    /// <summary>Crea la instancia de la tubería con los mismos permisos y marca «primera instancia».</summary>
+    internal static NamedPipeServerStream CrearInstanciaPrimera(string nombre = Ipc.PipeName)
+    {
+        var descriptor = CrearPermisos().GetSecurityDescriptorBinaryForm();
+        var fijado = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
+        try
+        {
+            var atributos = new SecurityAttributes
+            {
+                nLength = Marshal.SizeOf<SecurityAttributes>(),
+                lpSecurityDescriptor = fijado.AddrOfPinnedObject(),
+                bInheritHandle = false,
+            };
+            var handle = CreateNamedPipeW(@"\\.\pipe\" + nombre,
+                PipeAccessDuplex | FileFlagOverlapped | FileFlagFirstPipeInstance,
+                0, 1, 1024, 1024, 0, ref atributos);
+            if (handle == new IntPtr(-1))
+                throw new IOException("La tubería ya existe (otro proceso la creó antes). Error " + Marshal.GetLastWin32Error());
+            return new NamedPipeServerStream(PipeDirection.InOut, true, false, new SafePipeHandle(handle, true));
+        }
+        finally
+        {
+            fijado.Free();
+        }
+    }
+
     public static void Start(MainForm form)
     {
         if (_started) return;
@@ -167,8 +226,7 @@ internal static class IpcServer
             {
                 try
                 {
-                    using var server = NamedPipeServerStreamAcl.Create(Ipc.PipeName, PipeDirection.InOut, 1,
-                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 1024, 1024, CrearPermisos());
+                    using var server = CrearInstanciaPrimera();
                     await server.WaitForConnectionAsync().ConfigureAwait(false);
                     using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
                     using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
@@ -176,7 +234,7 @@ internal static class IpcServer
                     // Solo atiende a la MISMA copia de XoPy (mismo .exe) que tiene la ventana. Cualquier otro
                     // programa del mismo usuario, aunque hable el protocolo, recibe un no.
                     var cliente = RutaDelCliente(server.SafePipeHandle.DangerousGetHandle());
-                    if (cliente is null || !MismaRuta(cliente, Application.ExecutablePath))
+                    if (cliente is null || !MismaRuta(cliente, Ipc.RutaPropia()))
                     {
                         FileLog.Write("Tubería: petición de otro programa u otra copia de XoPy (no atendida)");
                         try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
@@ -381,7 +439,40 @@ internal static class IpcServer
         }
     }
 
-    private static bool MismaRuta(string a, string b) =>
+    /// <summary>Ruta del .exe del proceso que ATIENDE la tubería (lo usa el cliente para autenticar al servidor).</summary>
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint serverProcessId);
+
+    internal static string? RutaDelServidor(IntPtr pipe)
+    {
+        try
+        {
+            if (!GetNamedPipeServerProcessId(pipe, out var pid) || pid == 0) return null;
+            return RutaDeProceso(pid);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? RutaDeProceso(uint pid)
+    {
+        var proceso = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (proceso == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(32768);
+            uint size = (uint)sb.Capacity;
+            return QueryFullProcessImageNameW(proceso, 0, sb, ref size) ? sb.ToString(0, (int)size) : null;
+        }
+        finally
+        {
+            CloseHandle(proceso);
+        }
+    }
+
+    internal static bool MismaRuta(string a, string b) =>
         string.Equals(NormalizarRuta(a), NormalizarRuta(b), StringComparison.OrdinalIgnoreCase);
 
     private static string NormalizarRuta(string ruta)
@@ -449,12 +540,23 @@ internal static class IpcClient
     /// Entrega la petición a la instancia elevada y espera su respuesta. Distingue «rechazada» (la instancia
     /// está viva pero no acepta la orden: NO se debe pedir UAC) de «sin respuesta» (no hay instancia).
     /// </summary>
+    /// <summary>Última excepción de un envío fallido (diagnóstico; lo muestran las pruebas si fallan).</summary>
+    internal static Exception? UltimaExcepcion { get; private set; }
+
     public static ResultadoEnvio Send(StartupRequest request)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", Ipc.PipeName, PipeDirection.InOut);
             client.Connect(1500);
+            // AUTENTICACIÓN DEL SERVIDOR (3.1.3, P1 4): antes de enviar NADA (rutas, destinos, órdenes) se comprueba
+            // que quien atiende la tubería es la misma copia de XoPy. Si no se puede comprobar, no se envía nada.
+            var rutaServidor = IpcServer.RutaDelServidor(client.SafePipeHandle.DangerousGetHandle());
+            if (string.IsNullOrEmpty(rutaServidor) || !IpcServer.MismaRuta(rutaServidor, Ipc.RutaPropia()))
+            {
+                FileLog.Write("Tubería: el servidor no es esta copia de XoPy; no se envía la petición.");
+                return ResultadoEnvio.Fallido;
+            }
             using var writer = new StreamWriter(client, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
             using var reader = new StreamReader(client, Encoding.UTF8, false, 1024, leaveOpen: true);
             // Mismo identificador en todos los reintentos: el servidor no repite una orden ya recibida (C-08).
@@ -469,8 +571,11 @@ internal static class IpcClient
             if (!reply.Wait(TimeSpan.FromSeconds(10))) return ResultadoEnvio.SinRespuesta;
             return InterpretarRespuesta(reply.Result);
         }
-        catch
+        catch (Exception ex)
         {
+            // Sin respuesta (no hay instancia). Se registra el motivo: antes se tragaba y no había forma de saberlo.
+            UltimaExcepcion = ex;
+            FileLog.Write("Tubería: no se pudo entregar la petición: " + ex.GetType().Name + ": " + ex.Message);
             return ResultadoEnvio.SinRespuesta;
         }
     }

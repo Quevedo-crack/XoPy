@@ -26,6 +26,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Predicados de ACL (probados por XoPy.Tests/RondaRevision313Acl.cs). Va en la misma carpeta temporal.
+. (Join-Path $PSScriptRoot 'reglas-acl.ps1')
 $motivos = New-Object System.Collections.Generic.List[string]
 $lineas = New-Object System.Collections.Generic.List[string]
 
@@ -94,7 +96,8 @@ function Revisar-Objeto([string]$objeto, [int]$mascara, [string]$etiqueta, [bool
     foreach ($ace in $acl.Access) {
         if ($ace.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
         # Una regla «solo herencia» no se aplica al propio objeto (sí a sus hijos, que también se revisan).
-        if ($ignorarSoloHerencia -and (([int]$ace.PropagationFlags) -band 0x8)) { continue }
+        # AUDITORÍA 3.1.3 (P1 2): antes era «-band 0x8», una máscara sin sentido: InheritOnly vale 2.
+        if ($ignorarSoloHerencia -and -not (Regla-AplicaAlObjeto $ace.PropagationFlags)) { continue }
         $sid = Resolver-Sid $ace.IdentityReference
         if (Es-Confiable $sid) { continue }
         # Un principal solo importa si tiene derechos PELIGROSOS. Que no se pueda traducir a SID (p. ej. «ALL

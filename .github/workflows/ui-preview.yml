@@ -15,7 +15,7 @@ jobs:
   screenshot:
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read   # AUDITORÍA 3.1.3 (P3 18): compila y ejecuta código del commit; sin escritura.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -474,7 +474,74 @@ jobs:
           }
           Write-Host "Prueba de los arreglos superada"
 
-      - name: Guardar la captura en el repositorio
+      # AUDITORÍA 3.1.3 (P3 18): las capturas se suben como artefacto; el commit a la rama lo hace el job
+      # «publicar-capturas», que es el único con escritura.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xopy-capturas
+          path: docs/xopy-*.png
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Guardar diagnóstico si falla
+        if: failure()
+        shell: pwsh
+        run: |
+          dotnet build XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true *> build-errors.txt
+          $out = @()
+          $out += Get-Content 'build-errors.txt' -ErrorAction SilentlyContinue
+          Get-ChildItem 'C:\xopytest' -ErrorAction SilentlyContinue | ForEach-Object { $out += "FILE: $($_.Name) ($($_.Length) bytes)" }
+          foreach ($file in @('C:\xopytest\exitcode.txt', 'C:\xopytest\shot.png.log', 'C:\xopytest\shot.png.error.txt', 'C:\xopytest\tab.error.txt', 'C:\xopytest\options.png.error.txt', 'C:\xopytest\conflict.png.error.txt', 'C:\xopytest\menu.error.txt', 'C:\xopytest\copiatest.txt', 'C:\xopytest\movetest.txt', 'C:\xopytest\conflictotest.txt', 'C:\xopytest\jerarquiatest.txt', 'C:\xopytest\reanudartest.txt', 'C:\xopytest\cola.txt', 'C:\xopytest\robocopytest.txt', 'C:\xopytest\history.png.error.txt')) {
+            if (Test-Path $file) { $out += "--- $file"; $out += Get-Content $file }
+          }          # Registro propio de la aplicación (destinos, conflictos y errores de copia).
+          $startupLog = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
+          if (Test-Path $startupLog) {
+            $out += '--- startup.log (últimas 80 líneas)'
+            $out += Get-Content $startupLog -Tail 80
+          }
+          $log = Join-Path $env:LOCALAPPDATA 'XoPy\transfer.log'
+          if (Test-Path $log) {
+            $out += "--- transfer.log (últimas 120 líneas)"
+            $out += Get-Content $log -Tail 120
+          }
+          # Diagnóstico como ARTEFACTO (antes se confirmaba en docs/ con un envío a la rama).
+          $out | Set-Content diagnostico-xopy.txt
+
+      - name: Subir el diagnóstico como artefacto
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xopy-diagnostico
+          path: diagnostico-xopy.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xopy-preview
+          path: docs/xopy-preview.png
+          if-no-files-found: error
+          retention-days: 14
+
+  # AUDITORÍA 3.1.3 (P3 18): único job con escritura. Solo confirma las capturas (no el diagnóstico) y solo si la
+  # prueba de interfaz ha pasado.
+  publicar-capturas:
+    needs: screenshot
+    if: needs.screenshot.result == 'success'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: xopy-capturas
+          path: docs
+
+      - name: Confirmar las capturas en la rama
         shell: pwsh
         run: |
           git config user.name "XoPy Bot"
@@ -494,43 +561,3 @@ jobs:
             }
             if (-not $subido) { throw 'No se pudo subir la captura a la rama tras 3 intentos' }
           }
-
-      - name: Guardar diagnóstico si falla
-        if: failure()
-        shell: pwsh
-        run: |
-          dotnet build XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true *> build-errors.txt
-          $out = @()
-          $out += Get-Content 'build-errors.txt' -ErrorAction SilentlyContinue
-          Get-ChildItem 'C:\xopytest' -ErrorAction SilentlyContinue | ForEach-Object { $out += "FILE: $($_.Name) ($($_.Length) bytes)" }
-          foreach ($file in @('C:\xopytest\exitcode.txt', 'C:\xopytest\shot.png.log', 'C:\xopytest\shot.png.error.txt', 'C:\xopytest\tab.error.txt', 'C:\xopytest\options.png.error.txt', 'C:\xopytest\conflict.png.error.txt', 'C:\xopytest\menu.error.txt', 'C:\xopytest\copiatest.txt', 'C:\xopytest\movetest.txt', 'C:\xopytest\conflictotest.txt', 'C:\xopytest\jerarquiatest.txt', 'C:\xopytest\reanudartest.txt', 'C:\xopytest\cola.txt', 'C:\xopytest\robocopytest.txt', 'C:\xopytest\history.png.error.txt')) {
-            if (Test-Path $file) { $out += "--- $file"; $out += Get-Content $file }
-          }
-          # Registro propio de la aplicación (destinos, conflictos y errores de copia).
-          $startupLog = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
-          if (Test-Path $startupLog) {
-            $out += '--- startup.log (últimas 80 líneas)'
-            $out += Get-Content $startupLog -Tail 80
-          }
-          $log = Join-Path $env:LOCALAPPDATA 'XoPy\transfer.log'
-          if (Test-Path $log) {
-            $out += "--- transfer.log (últimas 120 líneas)"
-            $out += Get-Content $log -Tail 120
-          }
-          New-Item -ItemType Directory -Force docs | Out-Null
-          $out | Set-Content docs\diagnostics.txt
-          git config user.name "XoPy Bot"
-          git config user.email "xopy-bot@users.noreply.github.com"
-          git add docs/diagnostics.txt
-          git diff --cached --quiet
-          if ($LASTEXITCODE -ne 0) {
-            git commit -m "Diagnóstico de la captura de interfaz"
-            git push
-          }
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: xopy-preview
-          path: docs/xopy-preview.png
-          if-no-files-found: error
-          retention-days: 14

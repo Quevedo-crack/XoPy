@@ -2879,14 +2879,19 @@ public sealed partial class MainForm : Form
     {
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
 
+        // AUDITORÍA 3.1.3 (P1 3): DECISIÓN TRANSACCIONAL. Nada de la lista cambia hasta la confirmación final
+        // («¿Copiar o cortar?»). Antes, «Otro destino» fijaba los elementos y cambiaba el destino de la lista
+        // ANTES de esa pregunta: cancelar dejaba la lista modificada.
         var actual = target.Destination?.Trim() ?? string.Empty;
-        var destino = actual;
+        string destino;
+        CambioDeDestino? cambio = null;
         var porElemento = false;
         if (actual.Length == 0)
         {
-            if (!PromptDestinationForList(target, sayNothingIfCancelled: true)
-                || string.IsNullOrWhiteSpace(target.Destination)) return null;
-            destino = target.Destination.Trim();
+            var elegida = ElegirCarpetaParaLista(target, sayNothingIfCancelled: true);
+            if (string.IsNullOrWhiteSpace(elegida)) return null;
+            destino = elegida.Trim();
+            cambio = new CambioDeDestino(string.Empty, destino, PinearNoPropios: false);
         }
         else
         {
@@ -2898,20 +2903,17 @@ public sealed partial class MainForm : Form
             {
                 // Se elige la carpeta en un contenedor temporal: la lista conserva SU destino. Si la
                 // lista está copiando, lo elegido va a cada elemento nuevo (ver HandleExternalFiles).
-                var eleccion = new TransferList { Name = target.Name };
-                if (!PromptDestinationForList(eleccion, sayNothingIfCancelled: true)
-                    || string.IsNullOrWhiteSpace(eleccion.Destination)) return null;
-                destino = eleccion.Destination.Trim();
+                var elegida = ElegirCarpetaParaLista(target, sayNothingIfCancelled: true);
+                if (string.IsNullOrWhiteSpace(elegida)) return null;
+                destino = elegida.Trim();
                 porElemento = IsListRunning(target);
-                if (!porElemento)
-                {
-                    // Lista parada o sin empezar: cambia el destino de la lista, como siempre, pero lo que
-                    // YA estaba en ella conserva su carpeta (si no, se redirigía en silencio a la nueva).
-                    PinUnpinnedItems(target.Items, target.Destination);
-                    target.Destination = destino;
-                    if (target == _activeList) _destination.Text = destino;
-                    UpdateTargetTab();
-                }
+                // Lista parada o sin empezar: el destino de la lista cambia, y lo que ya estaba en ella
+                // conserva su carpeta (se fija al destino ANTERIOR). Solo se anota aquí; se aplica al confirmar.
+                if (!porElemento) cambio = new CambioDeDestino(actual, destino, PinearNoPropios: true);
+            }
+            else
+            {
+                destino = actual;
             }
         }
 
@@ -2920,7 +2922,33 @@ public sealed partial class MainForm : Form
             $"Destino: {destino}\n\n· Copiar: se quedan también donde estaban.\n· Cortar: se quitan del origen en cuanto estén copiados.",
             new[] { "Copiar", "Cortar", "Cancelar" });
         if (que is not (0 or 1)) return null;
+
+        // CONFIRMADO: ahora sí se aplica el cambio (una sola vez), con lo que antes hacía PromptDestinationForList.
+        if (cambio is not null && !porElemento)
+        {
+            AplicarCambioDeDestino(target, cambio);
+            if (target == _activeList) _destination.Text = destino;
+            _settings.Destination = destino;
+            SaveSettingsFile();
+            UpdateTargetTab();
+            SetStatus("Destino: " + destino);
+        }
         return (que == 1, destino, target, porElemento);
+    }
+
+    /// <summary>
+    /// Cambio de destino de una lista PARADA, decidido pero no aplicado. Pura: construirla no toca la lista.
+    /// </summary>
+    internal sealed record CambioDeDestino(string Anterior, string Nuevo, bool PinearNoPropios);
+
+    /// <summary>
+    /// Aplica un cambio de destino ya confirmado. Los elementos sin carpeta propia se fijan al destino ANTERIOR
+    /// (así no se redirigen en silencio) y después cambia el destino de la lista.
+    /// </summary>
+    internal static void AplicarCambioDeDestino(TransferList target, CambioDeDestino cambio)
+    {
+        if (cambio.PinearNoPropios) PinUnpinnedItems(target.Items, cambio.Anterior);
+        target.Destination = cambio.Nuevo;
     }
 
     /// <summary>
@@ -3155,14 +3183,14 @@ public sealed partial class MainForm : Form
     /// arrastrar archivos a la pestaña). Ofrece añadir a la lista actual, a otra lista activa
     /// o crear una lista nueva, y usa el destino detectado sin mostrar un selector de carpeta.
     /// </summary>
-    private string _ultimaPeticionExterna = string.Empty;
+    /// <summary>Gestos ya atendidos (anti-eco por clave de gesto, no por tiempo). Ver ExternalGestureGate.</summary>
+    private readonly ExternalGestureGate _gestos = new();
     /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
     private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
     private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
 
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
-    private long _ultimaPeticionExternaTick;
 
     /// <summary>
     /// Entrada de los archivos que llegan de fuera. Con el cuadro «¿A qué lista?» ABIERTO, las peticiones
@@ -3170,8 +3198,16 @@ public sealed partial class MainForm : Form
     /// se resuelven con LA MISMA respuesta. Si el usuario cancela, no se añade nada de lo aparcado.
     /// </summary>
     private async Task HandleExternalFiles(
-        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false)
+        IReadOnlyList<string> files, string? detectedDestination, bool move, bool isPaste = false, bool fromDrop = false,
+        string? gestureKey = null)
     {
+        // ANTI-ECO (3.1.3, P2 10): se decide por la clave del GESTO, no por parecido en el tiempo. Un eco del mismo
+        // gesto se descarta aquí, también mientras el cuadro de listas está abierto (no llega a aparcarse).
+        if (!_gestos.TryClaim(gestureKey))
+        {
+            FileLog.Write("Eco de un gesto ya atendido: se ignora.");
+            return;
+        }
         if (_listDecisionOpen)
         {
             if (files is { Count: > 0 }) _peticionesDiferidas.Add((files.ToList(), detectedDestination, move, isPaste, fromDrop));
@@ -3192,21 +3228,6 @@ public sealed partial class MainForm : Form
     {
         if (files == null || files.Count == 0) return;
         if (IsDisposed) return;
-
-        // UNA SOLA PETICIÓN POR PEGADO. Un mismo Ctrl+V llega dos veces (el gancho del teclado y la
-        // copia predeterminada del Explorador) y cada llegada abría su cuadro: dos cuadros idénticos,
-        // uno detrás de otro. Si llega la misma selección, al mismo destino y con la misma operación
-        // en menos de tres segundos, es el eco del mismo gesto y se descarta.
-        var firma = string.Join("|", files.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
-                    + "#" + (detectedDestination ?? string.Empty) + "#" + move;
-        var ahora = Environment.TickCount64;
-        if (firma == _ultimaPeticionExterna && ahora - _ultimaPeticionExternaTick < 3000)
-        {
-            FileLog.Write("Petición repetida (mismo pegado en menos de 3 s): se ignora el eco.");
-            return;
-        }
-        _ultimaPeticionExterna = firma;
-        _ultimaPeticionExternaTick = ahora;
 
         EnsureDefaultList();
         var target = _activeList;
@@ -3427,6 +3448,7 @@ public sealed partial class MainForm : Form
         // Todos los pegados usan la misma ruta de decisión que la integración del Explorador,
         // pero conservan su preferencia específica (AskWhenPasting, separada de AskWhenBusy).
         // La ruta espera a que se añadan los archivos antes de arrancar.
-        await HandleExternalFiles(files, destination, move, isPaste: true);
+        // Cada pegado propio es un gesto nuevo (clave propia): dos Ctrl+V seguidos con el mismo contenido son dos pegados.
+        await HandleExternalFiles(files, destination, move, isPaste: true, gestureKey: "xopy:" + Guid.NewGuid().ToString("N"));
     }
 }

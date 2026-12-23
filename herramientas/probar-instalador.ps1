@@ -97,6 +97,47 @@ Remove-Item -LiteralPath $ajustes -Force -ErrorAction SilentlyContinue
 Ejecutar-Caso 'A (arranque marcado)' 'autostart,replacecopier' $true
 Ejecutar-Caso 'B (arranque desmarcado)' 'replacecopier' $false
 
+# AUDITORÍA 3.1.3 (punto 2): en una instalación SILENCIOSA no se ejecuta NextButtonClick. La validación de la
+# carpeta corre en PrepareToInstall, que sí se ejecuta en silencio: debe abortar con una carpeta que usuarios sin
+# privilegios pueden modificar, y no dejar nada dentro.
+function Probar-CarpetaInsegura {
+    Write-Host '== Caso C (/DIR en carpeta escribible por usuarios; debe abortar)'
+    $inseguro = Join-Path $env:SystemDrive 'XoPy-prueba-escribible'
+    if (Test-Path $inseguro) { Remove-Item $inseguro -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Path $inseguro -Force | Out-Null
+    # Usuarios (S-1-5-32-545) con permiso de Modificar: CarpetaSegura debe rechazarla.
+    & icacls.exe $inseguro /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    try {
+        # Con límite de tiempo: en la primera ejecución el instalador NO terminó con una carpeta insegura (se quedó
+        # esperando). Se registra el estado para diagnosticarlo: registro de Inno, ventana principal y archivos creados.
+        $registro = Join-Path $env:TEMP 'xopy-caso-c-inno.log'
+        $argumentos = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$inseguro", "/LOG=$registro")
+        $p = Start-Process -FilePath $Instalador -ArgumentList $argumentos -PassThru
+        $termino = $p.WaitForExit(300000)
+        if (-not $termino) {
+            $titulo = $p.MainWindowTitle
+            Write-Host "::error::Caso C: el instalador sigue en marcha 5 min después de rechazar la carpeta (ventana: '$titulo')"
+            $p.Kill()
+            $p.WaitForExit()
+        }
+        # Las líneas van como anotaciones (::notice) para que se vean en CI sin abrir el registro completo.
+        # Una sola anotación compacta: las anotaciones de CI se truncan y no se pueden descargar artefactos desde fuera.
+        $cola = if (Test-Path $registro) { (Get-Content $registro -Tail 12 | ForEach-Object { $_.Trim() }) -join ' | ' } else { 'sin registro de Inno' }
+        if ($cola.Length -gt 1200) { $cola = $cola.Substring($cola.Length - 1200) }
+        Write-Host "::notice title=Caso C diagnostico::termino=$termino; codigo=$(if ($termino) { $p.ExitCode } else { 'colgado' }); archivos=$((Get-ChildItem $inseguro -Force -ErrorAction SilentlyContinue | Measure-Object).Count); registro: $cola"
+
+        Comprobar $termino 'el instalador termina solo (sin quedarse esperando) con una carpeta escribible por usuarios'
+        if ($termino) { Comprobar ($p.ExitCode -ne 0) "el instalador aborta en silencio con una carpeta escribible por usuarios (código $($p.ExitCode))" }
+        Comprobar (-not (Test-Path (Join-Path $inseguro 'XoPy.exe'))) 'no se copia XoPy.exe en la carpeta insegura'
+        Comprobar (-not (Test-Path (Join-Path $inseguro 'unins000.exe'))) 'no queda desinstalador en la carpeta insegura'
+    }
+    finally {
+        Remove-Item $inseguro -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Probar-CarpetaInsegura
+
 if ($fallos.Count -gt 0) {
     Write-Host "`n$($fallos.Count) comprobación(es) fallida(s)."
     exit 1

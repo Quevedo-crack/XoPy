@@ -24,7 +24,8 @@ public class RondaRevision312Listas
         var leido = JsonSerializer.Deserialize<QueueSnapshot>(json);
 
         var montados = new List<TransferItem>();
-        HistoryRestore.RestoreItemsExactly(montados, leido!.Elementos);
+        // Prueba de fidelidad del estado: los orígenes de ejemplo no existen, se dan por existentes (ver RondaRevision313Historial).
+        HistoryRestore.RestoreItemsExactly(montados, leido!.Elementos, _ => true);
 
         Assert.Equal(4, montados.Count);
         var carpetaM = montados.Single(i => i.Kind == ItemKind.Folder);

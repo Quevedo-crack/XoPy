@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Security.AccessControl;
 using System.Threading.Tasks;
 using XoPy;
 using Xunit;
@@ -38,13 +39,44 @@ public class Endurecimiento
     [Fact]
     public void BorradoSeguro_CarpetaIlegibleSeReportaNoSeOculta()
     {
-        // Una carpeta que no se puede leer NO puede desaparecer en silencio del recorrido de
-        // borrado: se reporta para que el origen se conserve (antes se saltaba y luego se borraba).
-        var ruta = Path.Combine(Path.GetTempPath(), "xopy-no-existe-" + Guid.NewGuid().ToString("N"));
-        var avisos = new List<string>();
-        var archivos = CopyEngine.EnumerateFiles(ruta, avisos.Add).ToList();
-        Assert.Empty(archivos);
-        Assert.Contains(ruta, avisos);
+        // AUDITORÍA 3.1.3: la versión anterior usaba una ruta INEXISTENTE y no probaba nada.
+        // Ahora: carpeta REAL con una ACL que deniega listarla y leerla. Si la ACL no aplica en el entorno,
+        // la prueba falla (no pasa en falso).
+        var carpeta = Path.Combine(Path.GetTempPath(), "xopy-ilegible-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(carpeta);
+        var archivo = Path.Combine(carpeta, "dentro.txt");
+        File.WriteAllText(archivo, "CONTENIDO PROTEGIDO");
+        var todos = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+        try
+        {
+            var acl = new DirectoryInfo(carpeta).GetAccessControl();
+            acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
+                System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
+                System.Security.AccessControl.AccessControlType.Deny));
+            new DirectoryInfo(carpeta).SetAccessControl(acl);
+
+            var legible = true;
+            try { Directory.GetFiles(carpeta); } catch { legible = false; }
+            Assert.False(legible, "La ACL no bloquea la lectura en este entorno: la prueba no es válida.");
+
+            var avisos = new List<string>();
+            Assert.Empty(CopyEngine.EnumerateFiles(carpeta, avisos.Add).ToList());
+            Assert.Contains(carpeta, avisos);
+            Assert.True(File.Exists(archivo), "El archivo protegido no debe borrarse.");
+        }
+        finally
+        {
+            try
+            {
+                var acl = new DirectoryInfo(carpeta).GetAccessControl();
+                acl.RemoveAccessRule(new System.Security.AccessControl.FileSystemAccessRule(todos,
+                    System.Security.AccessControl.FileSystemRights.ListDirectory | System.Security.AccessControl.FileSystemRights.ReadData,
+                    System.Security.AccessControl.AccessControlType.Deny));
+                new DirectoryInfo(carpeta).SetAccessControl(acl);
+            }
+            catch { }
+            try { Directory.Delete(carpeta, true); } catch { }
+        }
     }
 
     [Fact]
@@ -93,7 +125,9 @@ public class Endurecimiento
         var json = System.Text.Json.JsonSerializer.Serialize(new HistoryEntry { Items = original.Select(HistoryRestore.ToHistoryItem).ToList() });
         var entrada = System.Text.Json.JsonSerializer.Deserialize<HistoryEntry>(json)!;
         var restaurada = new List<TransferItem>();
-        HistoryRestore.RestoreItemsExactly(restaurada, entrada.Items);
+        // Esta prueba mide la FIDELIDAD DEL ESTADO (rutas de ejemplo que no existen): el origen se da por existente.
+        // La regla «pendiente sin origen = no disponible» tiene sus pruebas en RondaRevision313Historial.
+        HistoryRestore.RestoreItemsExactly(restaurada, entrada.Items, _ => true);
 
         // Mismo número de elementos, y las dos carpetas «Fotos» siguen separadas.
         Assert.Equal(original.Count, restaurada.Count);
@@ -134,18 +168,18 @@ public class Endurecimiento
     }
 
     [Fact]
-    public void Tuberia_LeeUnaLineaCompleta()
+    public async Task Tuberia_LeeUnaLineaCompleta()
     {
         using var reader = new StringReader("{\"a\":1}\r\nresto");
-        var linea = IpcServer.LeerLineaAcotada(reader, 1024).GetAwaiter().GetResult();
+        var linea = await IpcServer.LeerLineaAcotada(reader, 1024);
         Assert.Equal("{\"a\":1}", linea);
     }
 
     [Fact]
-    public void Tuberia_MensajeIncompletoDevuelveNull()
+    public async Task Tuberia_MensajeIncompletoDevuelveNull()
     {
         using var reader = new StringReader("sin salto de linea");
-        Assert.Null(IpcServer.LeerLineaAcotada(reader, 1024).GetAwaiter().GetResult());
+        Assert.Null(await IpcServer.LeerLineaAcotada(reader, 1024));
     }
 
     [Fact]

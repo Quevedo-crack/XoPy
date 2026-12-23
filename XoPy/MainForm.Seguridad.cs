@@ -34,18 +34,32 @@ internal static class ArrastreUipi
     /// <summary>Aplica el permiso a la ventana OLE del hilo actual (el de la interfaz). Nunca lanza.</summary>
     internal static void PermitirEnHiloActual()
     {
+        // DIAGNÓSTICO (arrastre elevado, pendiente de prueba física): se registra si la ventana OLE existe y si
+        // Windows acepta cada filtro. Antes el resultado se ignoraba y no había forma de saber si el permiso surtió efecto.
+        var ventanasOle = 0;
+        var fallos = new List<string>();
         try
         {
             EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
             {
                 var clase = new StringBuilder(256);
                 if (GetClassName(hwnd, clase, clase.Capacity) > 0 && clase.ToString() == ClaseVentanaOle)
+                {
+                    ventanasOle++;
                     foreach (var mensaje in Mensajes)
-                        ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero);
+                        if (!ChangeWindowMessageFilterEx(hwnd, mensaje, MSGFLT_ALLOW, IntPtr.Zero))
+                            fallos.Add($"msg 0x{mensaje:X4} error {Marshal.GetLastWin32Error()}");
+                }
                 return true;
             }, IntPtr.Zero);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            FileLog.Anotar("filtro UIPI de la ventana OLE", ex);
+            return;
+        }
+        FileLog.Write($"Arrastre UIPI: ventana OLE del hilo={ventanasOle}; " +
+                      (fallos.Count == 0 ? "filtros aceptados" : "fallos: " + string.Join(", ", fallos)));
     }
 
     /// <summary>¿El proceso actual corre elevado? Solo para el registro de diagnóstico.</summary>

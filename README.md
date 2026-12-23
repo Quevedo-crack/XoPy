@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.2** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.3** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,29 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.3
+
+Auditoría externa de 19 puntos sobre 3.1.2. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md). Lo que no se puede probar en CI (ventana, arrastre real, Papelera con elementos bloqueados en un equipo real, benchmarks de motores) queda indicado como pendiente de prueba manual.
+
+- **Borrado: los enlaces no se siguen.** Una unión (junction) o enlace simbólico como origen de un borrado no recorre ni borra su destino; un enlace de archivo se envía a la Papelera como enlace.
+- **Instalador: permisos de carpeta.** Las reglas que solo afectan a los hijos usan `InheritOnly` (valor 2) en lugar de un valor incorrecto.
+- **Arrastre con «Otro destino».** Elegir otro destino no cambia la lista hasta confirmar la operación.
+- **Comunicación entre instancias.** El servidor crea la primera instancia de la tubería y el cliente comprueba que el proceso que responde es el de esta copia. Un rechazo no provoca un segundo intento.
+- **Listas de la extensión de Windows.** Si no se puede escribir la lista de archivos, no se abre XoPy con una lista incompleta y se borra el temporal.
+- **Registro de la extensión.** Los errores de registro se devuelven y el desregistro borra primero las subclaves y el valor `Approved`.
+- **Mover conserva atributos.** Atributos de solo lectura, ocultos y de sistema del origen y del destino previo; si no se pueden restaurar, se avisa «movido, pero no restaurado».
+- **Carpetas de la cola.** «Volver a la cola» incluye los descendientes cancelados, saltados o fallidos, sin duplicar ni tocar los completados.
+- **«Tal como quedó» valida cada elemento.** Los finalizados conservan su estado; los pendientes que siguen en su origen vuelven a «En cola»; los que ya no existen quedan como no disponibles con su motivo.
+- **Pegados y arrastres sin eco.** El anti-eco se decide por la clave de cada gesto, no por un plazo de tres segundos. Dos pegados iguales seguidos son dos pegados.
+- **Arranque.** La ventana se marca como lista solo al terminar la interfaz completa; si falla un paso esencial, los pegados y arrastres lo dicen en vez de esperar.
+- **Ventana al arrancar.** La posición guardada se valida contra su monitor; un monitor desconectado vuelve al principal y el tamaño cabe en el área de trabajo.
+- **Diálogos con DPI.** Altura y mínimos de pestañas escalados por DPI; el mínimo del diálogo no supera el área de trabajo.
+- **Papelera.** Ruta completa y fallos registrados con su código. Los flags de `SHFileOperation` no cambian.
+- **Multihilo.** El rayo marca multihilo solo si hay más de un archivo a la vez. El modo automático mira todos los volúmenes y «mismo volumen» se comprueba por volumen real.
+- **Doble búfer.** Si falla la segunda reserva, los búferes se liberan siempre.
+- **Compilación de pruebas.** La suite incluye pruebas de borrado, ACL, destinos, IPC, mover, búferes, CI, cola, gestos, arranque, geometría, diálogos, Papelera, multihilo y registro de fallos.
+- **CI.** Permisos de escritura solo en el job de publicación; capturas como artefactos.
 
 ## Novedades de la versión 3.1.2
 

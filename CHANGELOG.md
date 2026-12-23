@@ -2,6 +2,30 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.3
+
+Auditoría externa de 19 puntos sobre 3.1.2. Cada punto tiene su prueba (ver `XoPy.Tests/RondaRevision313*.cs` y `ShellExtension/tests/`). Lo que no se puede probar en CI queda marcado como prueba manual pendiente.
+
+- P0-1 (`CopyEngine.cs`, `DeleteAsync`, `EnumerateFiles`, `EnumerateDirectories`): raíz junction o symlink no recorre su destino. Pruebas: `RondaRevision313Borrado.cs`, `Endurecimiento.cs`.
+- P1-2 (`installer/comprobar-carpeta.ps1`, `installer/reglas-acl.ps1`): `InheritOnly` (2) en lugar de 0x8. Pruebas: `RondaRevision313Acl.cs`.
+- P1-3 (`MainForm.cs`, `AskDropDestinationAndOperation`): decisión transaccional; «Otro destino» no modifica la lista hasta confirmar. Pruebas: `RondaRevision313Destino.cs`. Cancelar: prueba manual.
+- P1-4 (`Ipc.cs`): primera instancia de la tubería, comprobación del proceso servidor desde el cliente, ACL para instancia normal y elevada. Un rechazo no reintenta. Pruebas: `RondaRevision313Ipc.cs` (procesos falsos). No demostrado en Windows como vector de escalada.
+- P1-5 (`ShellExtension/XoPyShell.cpp`, `WriteListFile`): BOM, conversión, escritura byte a byte y cierre comprobados; ante fallo no se devuelve el temporal. Pruebas: `ShellExtension/tests/ListaArchivosPruebas.cpp`.
+- P1-6 (`ShellExtension/XoPyShell.cpp`, registro): HRESULT propagado (incluido `Approved`); desregistro con subclaves antes que el padre. Pruebas: `ShellExtension/tests/RegistroComPruebas.cpp`.
+- P1-7 (`CopyEngine.cs`, `TryFastMove`): atributos de origen y destino previo conservados y restaurados; «movido, pero no restaurado». Pruebas: `RondaRevision312.cs`, `RondaRevision313Mover.cs`.
+- P2-8 (`MainForm.Queue.cs`, `UncopiedWithDescendants`): descendientes cancelados, saltados o fallidos; sin completados ni duplicados. Pruebas: `RondaRevision313Cola.cs`.
+- P2-9 (`HistoryRestore.cs`): validación por elemento; origen no disponible con su motivo; carpetas homónimas no se funden. Pruebas: `RondaRevision313Historial.cs`.
+- P2-10 (`ExternalGestures.cs`, `MainForm.cs`, `ShellPasteHook.cs`): anti-eco por clave de gesto en lugar de firma de tres segundos. Pruebas: `RondaRevision313Gestos.cs`.
+- P2-11 (`MainForm.Arranque.cs`): `FinalizarArranque` como único punto que activa `_uiReady`; fallo esencial sin activar. Pruebas: `RondaRevision313Arranque.cs`. Arrastre real, barra y pestañas: prueba manual.
+- P2-12 (`GeometriaVentana.cs`, `MainForm.Ajustes.cs`): posición validada contra su monitor, monitor desconectado al principal, tamaño recortado, una sola llamada de posición y tamaño. Pruebas: `RondaRevision313Geometria.cs`. Sin salto visual: prueba manual.
+- P2-13 (`EscalaDialogos.cs`, `Dialogs.cs`): pestañas y mínimos escalados por DPI. Pruebas: `RondaRevision313Dialogos.cs`. 100/125/150/200 %: prueba manual.
+- P2-14 (`CopyEngine.cs`, `ShellFile.Recycle`): ruta completa y fallos registrados; flags sin cambios. Pruebas: `RondaRevision313Papelera.cs` (archivo, carpeta, bloqueado, acceso denegado, ruta relativa, borrado permanente de respaldo). Sin Papelera y operación abortada: prueba manual.
+- P2-15 (`CopyEngine.cs`): indicador de multihilo por hilos efectivos; automático sobre todos los volúmenes; identidad de volumen real. Pruebas: `RondaRevision313Multihilo.cs`. Benchmarks de Native, Managed y Robocopy (1, 2, 4 y máximo hilos): pendientes, requieren discos reales.
+- P2-16 (`CopyEngine.cs`, `WriteFileAsync`): búferes liberados si falla la segunda reserva. Pruebas: `RondaRevision313Buffers.cs`.
+- P3-17 (primera tanda): fallos de borrado, atributos y limpieza registrados; espera del limitador cancelable. Pruebas: `RondaRevision313Silencios.cs`. El resto de `catch` vacíos, `Application.DoEvents` y `Thread.Sleep` se revisa por módulos en rondas siguientes.
+- P3-18 (CI): `contents: write` solo en el job de publicación; capturas como artefactos; Authenticode documentado sin prometer SmartScreen. Pruebas: `RondaRevision313Ci.cs`.
+
+
 ## Novedades de la versión 3.1.1
 
 - **Multihilo aplica el número de Preferencias.** Con el multihilo encendido se usa siempre el número de «Archivos a la vez con multihilo», sin que el motor elija otro. El modo automático solo decide si se enciende, según lo que recomienda el disco. Se quitó la opción «Automático: XoPy decide cuántos».

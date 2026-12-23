@@ -60,6 +60,13 @@ public sealed class EngineOptions
 
 public static class FileLog
 {
+    /// <summary>3.1.3 (P3 17): un fallo que antes se tragaba en silencio queda registrado con su contexto.</summary>
+    internal static void Anotar(string contexto, Exception error)
+    {
+        try { Write($"{contexto}: {error.GetType().Name}: {error.Message}"); }
+        catch { }
+    }
+
     private static readonly object Gate = new();
     private static StreamWriter? _writer;
     private static DateTime _lastFlush = DateTime.MinValue;
@@ -214,7 +221,13 @@ public sealed class CopyEngine
     public bool MultiOn { get; private set; }
 
     /// <summary>Decisión de encendido: automático = la recomendación; manual = la elección.</summary>
-    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => auto ? recomendado > 1 : on;
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado) => MultiOnFor(auto, on, recomendado, int.MaxValue);
+
+    /// <summary>
+    /// 3.1.3 (P2 15): el indicador de multihilo es «encendido» solo si el número EFECTIVO de archivos a la vez es
+    /// mayor que uno. Antes, con tope 1 el rayo marcaba multihilo copiando de uno en uno.
+    /// </summary>
+    internal static bool MultiOnFor(bool auto, bool on, int recomendado, int tope) => ThreadsFor(auto, on, tope, recomendado) > 1;
 
     /// <summary>
     /// Número de archivos a la vez. SIEMPRE es el de Preferencias (el tope) cuando el multihilo está encendido.
@@ -235,7 +248,7 @@ public sealed class CopyEngine
     {
         var tope = Math.Max(1, Ceiling);
         var n = ThreadsFor(auto, on, tope, RecommendedThreads);
-        MultiOn = MultiOnFor(auto, on, RecommendedThreads);
+        MultiOn = MultiOnFor(auto, on, RecommendedThreads, tope);
         AutoOn = true;
         AutoLimit = n;
         SetParallelism(n);
@@ -787,7 +800,7 @@ public sealed class CopyEngine
         var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado);
         Ceiling = tope;
         RecommendedThreads = recomendado;
-        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado);
+        MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado, tope);
         AutoLimit = decidido;
         AutoOn = true;
         FileLog.Write($"Archivos a la vez: {decidido} (preferencias {tope}, automático={options.MultiThreadAuto}, recomendado {recomendado}, multihilo {(MultiOn ? "encendido" : "apagado")}).");
@@ -1170,20 +1183,32 @@ public sealed class CopyEngine
     {
         try
         {
-            var destination = destinations.FirstOrDefault();
-            var destinationSpinning = Storage.IsSpinningDisk(destination);
-            // USB / memoria extraíble como DESTINO: de uno en uno. Con cuatro escrituras a la vez
-            // el USB iba mucho más lento que copiando secuencialmente (el usuario lo vio al activar
-            // el multihilo). Nunca sube por encima de lo que pidió el usuario: solo baja.
-            if (Storage.IsRemovable(destination) || Storage.IsUsbBus(destination)) return Math.Min(requested, 1);
-            if (SameVolume(list, destinations)) return destinationSpinning ? Math.Min(requested, 1) : requested;
-
-            var source = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.SourcePath))?.SourcePath;
-            var sourceSpinning = Storage.IsSpinningDisk(source);
-            if (destinationSpinning || sourceSpinning || Storage.IsRemovable(source) || Storage.IsUsbBus(source)) return Math.Min(requested, 2);
-            return requested;
+            var destinos = destinations.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
+            var fuentes = list.Select(item => item.SourcePath).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+            return RecomendarHilos(destinos, fuentes, requested,
+                ruta => Storage.IsSpinningDisk(ruta),
+                ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
+                SameVolume(list, destinations));
         }
         catch { return 2; }
+    }
+
+    /// <summary>
+    /// 3.1.3 (P2 15): decisión del modo automático, pura. Mira TODOS los volúmenes (cada destino y cada origen),
+    /// no solo el primero. USB/extraíble en cualquier destino: uno. Mismo volumen: uno si el destino es mecánico;
+    /// si no, el pedido. Otros volúmenes con un mecánico o un extraíble (origen o destino): dos. Nunca sube del pedido.
+    /// </summary>
+    internal static int RecomendarHilos(IReadOnlyList<string> destinos, IReadOnlyList<string> fuentes, int pedido,
+        Func<string, bool> giratorio, Func<string, bool> extraible, bool mismoVolumen)
+    {
+        var pedidoSeguro = Math.Max(1, pedido);
+        if (destinos.Any(extraible)) return 1;
+        var destinoGiratorio = destinos.Any(giratorio);
+        if (mismoVolumen) return destinoGiratorio ? 1 : pedidoSeguro;
+        var algunGiratorio = destinoGiratorio || fuentes.Any(giratorio);
+        var algunExtraible = fuentes.Any(extraible);
+        if (algunGiratorio || algunExtraible) return Math.Min(pedidoSeguro, 2);
+        return pedidoSeguro;
     }
 
     private async Task RunAsync(List<TransferItem> items, EngineOptions options, CancellationToken token)
@@ -1307,7 +1332,7 @@ public sealed class CopyEngine
             // Al terminar una copia el registro se guarda entero: si luego cierran XoPy a
             // lo bruto (o lo cierra el sistema), el resumen ya está en el disco.
             FileLog.Flush();
-            try { Finished?.Invoke(this, EventArgs.Empty); } catch { }
+            try { Finished?.Invoke(this, EventArgs.Empty); } catch (Exception errorAnotado) { FileLog.Anotar("manejador del evento Finished", errorAnotado); }
         }
     }
 
@@ -1454,7 +1479,7 @@ public sealed class CopyEngine
                     {
                         if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory, false);
                     }
-                    catch { }
+                    catch (Exception errorAnotado) { FileLog.Anotar("limpieza de carpeta vacía tras mover", errorAnotado); }
                 }
                 if (!Directory.EnumerateFileSystemEntries(root).Any())
                 {
@@ -1501,9 +1526,11 @@ public sealed class CopyEngine
 
         static string? Root(string path)
         {
+            // 3.1.3 (P2 15): identidad de VOLUMEN real (GUID), no la letra: un punto de montaje o una unión
+            // dentro de otra unidad no es el mismo volumen.
             if (string.IsNullOrWhiteSpace(path)) return null;
-            var root = Path.GetPathRoot(Path.GetFullPath(path));
-            return string.IsNullOrEmpty(root) ? null : root.TrimEnd('\\');
+            var identidad = Storage.IdentidadDeVolumen(path);
+            return identidad == "?" ? null : identidad;
         }
     }
 
@@ -1599,12 +1626,14 @@ public sealed class CopyEngine
                     }
                     try
                     {
-                        if (TryFastMove(source, resolvedFast))
+                        if (TryFastMove(source, resolvedFast, out var avisoAtributos))
                         {
                             item.DestinationPath = resolvedFast;
                             item.TransferredBytes = item.SizeBytes;
                             Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
                             if (item.State is ItemState.Failed) item.State = ItemState.Completed;
+                            // «Movido pero no restaurado»: el archivo ESTÁ en el destino; solo fallaron sus atributos.
+                            if (avisoAtributos is not null) item.Error = avisoAtributos;
                             FileLog.Write($"Movido en el mismo disco (renombrado): {source} -> {resolvedFast}");
                             return;
                         }
@@ -2002,7 +2031,7 @@ public sealed class CopyEngine
         // solo en el reintento); ahora se quitan ANTES, que es cuando no cuesta nada.
         if (File.Exists(target))
         {
-            try { ClearReadOnly(target); } catch { }
+            try { ClearReadOnly(target); } catch (Exception errorAnotado) { FileLog.Anotar("quitar atributo de solo lectura del destino previo", errorAnotado); }
         }
 
         long existing = 0;
@@ -2359,7 +2388,7 @@ public sealed class CopyEngine
             var attributes = File.GetAttributes(source) & ~(FileAttributes.ReparsePoint | FileAttributes.Directory);
             File.SetAttributes(target, attributes);
         }
-        catch { }
+        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos del destino copiado", errorAnotado); }
     }
 
     private async Task WriteFileAsync(string source, string destination, TransferItem item, EngineOptions options,
@@ -2402,12 +2431,16 @@ public sealed class CopyEngine
         // destino, el siguiente ya se está leyendo del origen al otro búfer. Los dos discos
         // trabajan a la vez y, en archivos grandes, el tiempo total se acerca al del más
         // lento de los dos en lugar de ser la suma de ambos.
-        var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
-        var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
+        // AUDITORÍA 3.1.3 (P2 16): si el SEGUNDO alquiler falla, el primero se devuelve igualmente (antes el fallo
+        // ocurría fuera del try y el búfer ya alquilado se perdía). Los alquileres pasan por RentBuffer/ReturnBuffer
+        // (costura para las pruebas).
+        var bufferA = RentBuffer(size);
+        byte[]? bufferB = null;
         // REVISIÓN 3.1.2 (P2-7): declarada FUERA del try para que el finally la vea.
         Task<int>? lecturaEnVuelo = null;
         try
         {
+            bufferB = RentBuffer(size);
             var throttle = Stopwatch.StartNew();
             long copied = offset;
 
@@ -2417,7 +2450,7 @@ public sealed class CopyEngine
             var paused = false;
 
             var current = bufferA;
-            var spare = bufferB;
+            var spare = bufferB!;
             var read = await input.ReadAsync(current.AsMemory(0, size), token).ConfigureAwait(false);
             // REVISIÓN 3.1.2 (P2-7): la lectura en vuelo se guarda aquí para que el finally la espere
             // ANTES de devolver los búferes al pool. Si no, una cancelación o un fallo entre el inicio de
@@ -2481,10 +2514,18 @@ public sealed class CopyEngine
             {
                 try { await lecturaEnVuelo.ConfigureAwait(false); } catch { }
             }
-            System.Buffers.ArrayPool<byte>.Shared.Return(bufferA);
-            System.Buffers.ArrayPool<byte>.Shared.Return(bufferB);
+            ReturnBuffer(bufferA);
+            if (bufferB is not null) ReturnBuffer(bufferB);
         }
     }
+
+    /// <summary>
+    /// Alquiler de búferes de copia. Costura para las pruebas: permite contar alquileres y devoluciones y forzar el
+    /// fallo del segundo alquiler. En producción es el almacén compartido de ArrayPool.
+    /// </summary>
+    internal static Func<int, byte[]> RentBuffer { get; set; } = n => System.Buffers.ArrayPool<byte>.Shared.Rent(n);
+
+    internal static Action<byte[]> ReturnBuffer { get; set; } = b => System.Buffers.ArrayPool<byte>.Shared.Return(b);
 
     /// <summary>Abre el origen permitiendo que otro programa lo tenga abierto; si está bloqueado, usa la API de copia de seguridad.</summary>
     /// <summary>Copia un archivo con Robocopy (rápido con muchos archivos, redes y rutas largas).</summary>
@@ -2511,7 +2552,7 @@ public sealed class CopyEngine
         }
         finally
         {
-            try { if (Directory.Exists(stageDirectory)) Directory.Delete(stageDirectory, true); } catch { }
+            try { if (Directory.Exists(stageDirectory)) Directory.Delete(stageDirectory, true); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta de preparación", errorAnotado); }
         }
     }
 
@@ -2596,7 +2637,7 @@ public sealed class CopyEngine
         }
         finally
         {
-            if (suspended) { try { NtResumeProcess(process.Handle); } catch { } }
+            if (suspended) { try { NtResumeProcess(process.Handle); } catch (Exception errorAnotado) { FileLog.Anotar("reanudar proceso suspendido (Robocopy)", errorAnotado); } }
             if (token.IsCancellationRequested) { try { process.Kill(true); } catch { } }
         }
 
@@ -2661,7 +2702,9 @@ public sealed class CopyEngine
                     {
                         // Mismo presupuesto compartido que el camino administrado (ver ThrottleDelayMs).
                         var wait = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
-                        if (wait > 0) Thread.Sleep(wait);
+                        // 3.1.3 (P3 17): la espera del limitador se corta al cancelar (antes era un Sleep ciego).
+                        // Sigue dentro del callback síncrono: no se convierte a async.
+                        if (wait > 0) { token.WaitHandle.WaitOne(wait); token.ThrowIfCancellationRequested(); }
                     }
                     return NativeMethods.CopyProgressResult.Continue;
                 }
@@ -2794,6 +2837,34 @@ public sealed class CopyEngine
             throw new FileNotFoundException("No se encontró el elemento: " + source, source);
 
         // El borrado seguro manda sobre la Papelera: enviar a la Papelera dejaría el contenido intacto.
+        // AUDITORÍA 3.1.3 (P0 1): la RAÍZ puede ser un enlace (junction, enlace simbólico). Sobrescribir un
+        // enlace de archivo escribe en su DESTINO, enumerar una junction recorre la carpeta real y enviar una
+        // unión a la Papelera puede recorrer su contenido. Por eso se trata ANTES de la Papelera y del borrado.
+        // Fail-closed: si los atributos no se pueden leer, EsPuntoDeReanalisis devuelve true y se conserva.
+        if (EsPuntoDeReanalisis(source))
+        {
+            if (!isDirectory && options.SecureDeletePasses <= 0)
+            {
+                // Un enlace de ARCHIVO se borra (o se envía a la Papelera) como enlace: el destino no se toca.
+                if (options.UseRecycleBin)
+                {
+                    if (!ShellFile.Recycle(source))
+                        throw new IOException("Windows no pudo enviar el enlace a la Papelera de reciclaje.");
+                }
+                else
+                {
+                    DeleteFileForcibly(source);
+                }
+                item.TransferredBytes = item.SizeBytes;
+                item.State = ItemState.Completed;
+                Interlocked.Add(ref _doneBytes, Math.Max(0, item.SizeBytes));
+                return;
+            }
+            FileLog.Write("Borrado omitido por seguridad (raíz con punto de reanálisis): " + source);
+            throw new IOException("Omitido por seguridad: el origen es un enlace o unión (junction). No se ha borrado nada " +
+                                  "y no se recorre el destino al que apunta. Borra el elemento real desde su carpeta.");
+        }
+
         if (options.UseRecycleBin && options.SecureDeletePasses <= 0)
         {
             if (!ShellFile.Recycle(source))
@@ -2838,7 +2909,7 @@ public sealed class CopyEngine
         }
         foreach (var directory in EnumerateDirectories(source, skippedLinks.Add).Reverse())
         {
-            try { Directory.Delete(directory, false); } catch { }
+            try { Directory.Delete(directory, false); } catch (Exception errorAnotado) { FileLog.Anotar("borrar carpeta del origen tras mover", errorAnotado); }
         }
         if (skippedLinks.Count > 0)
         {
@@ -3053,8 +3124,20 @@ public sealed class CopyEngine
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
+    /// <summary>
+    /// ¿Es un punto de reanálisis (junction, enlace simbólico…)? Fail-closed: si no se pueden leer los
+    /// atributos, se responde que SÍ para no tocar nada a ciegas.
+    /// </summary>
+    internal static bool EsPuntoDeReanalisis(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch { return true; }
+    }
+
     internal static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
     {
+        // La raíz NUNCA se recorre si es un punto de reanálisis: su destino no es parte del elemento.
+        if (EsPuntoDeReanalisis(root)) { skipped?.Invoke(root); yield break; }
         var stack = new Stack<string>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -3094,6 +3177,7 @@ public sealed class CopyEngine
 
     private static IEnumerable<string> EnumerateDirectories(string root, Action<string>? skipped = null)
     {
+        if (EsPuntoDeReanalisis(root)) { skipped?.Invoke(root); yield break; }
         var stack = new Stack<string>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -3147,7 +3231,8 @@ public sealed class CopyEngine
         {
             if (previos is { } original)
             {
-                try { File.SetAttributes(path, original); } catch { }
+                // No se oculta: si no se pueden devolver los atributos, queda constancia en el registro.
+                RestoreAttributes(path, original);
             }
         }
     }
@@ -3257,14 +3342,14 @@ public sealed class CopyEngine
                 }
                 var folder = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
-                if (!TryFastMove(item.SourcePath, target))
+                if (!TryFastMove(item.SourcePath, target, out var avisoAtributos))
                 {
                     resto.Add(item);
                     continue;
                 }
                 item.DestinationPath = target;
                 item.TransferredBytes = Math.Max(0, item.SizeBytes);
-                item.Error = null;
+                item.Error = avisoAtributos;
                 item.State = ItemState.Completed;
                 renombrados++;
             }
@@ -3281,9 +3366,9 @@ public sealed class CopyEngine
     {
         try
         {
-            var a = Path.GetPathRoot(Path.GetFullPath(source));
-            var b = Path.GetPathRoot(Path.GetFullPath(target));
-            return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            var a = Storage.IdentidadDeVolumen(source);
+            var b = Storage.IdentidadDeVolumen(target);
+            return a != "?" && b != "?" && !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
     }
@@ -3293,8 +3378,21 @@ public sealed class CopyEngine
     /// destino ya existe se le quitan los atributos que lo protegen y se sustituye. Si no
     /// se puede, devuelve false y se usa el camino normal de copiar y borrar.
     /// </summary>
-    private static bool TryFastMove(string source, string target)
+    /// <summary>
+    /// AUDITORÍA 3.1.3 (P1 7). Atributos (solo lectura, oculto, sistema) en los tres sitios que pueden verse afectados:
+    ///  - ORIGEN: se quitan lo justo para renombrar. Si el renombrado falla, se devuelven (si no, el origen queda alterado).
+    ///  - DESTINO PREVIO: se quitan lo justo para poder reemplazarlo. Si el renombrado falla, el destino sigue
+    ///    existiendo y se le DEVUELVEN sus atributos (antes quedaba sin ellos).
+    ///  - DESTINO NUEVO: recibe los atributos del origen. Si esto falla después de mover, el archivo SÍ está en el
+    ///    destino: es el caso «movido pero no restaurado». Se devuelve true con un aviso (<paramref name="aviso"/>) y
+    ///    el elemento queda Completado con ese texto; NO se revierte el movimiento ni se oculta el fallo.
+    /// Devuelve false si no se movió nada (entonces el llamador usa el camino normal de copiar y borrar).
+    /// </summary>
+    internal static bool TryFastMove(string source, string target, out string? aviso)
     {
+        aviso = null;
+        FileAttributes? atributosDestinoPrevio = null;
+        FileAttributes? atributosOrigenGuardados = null;
         try
         {
             // Si el destino ES el mismo archivo que el origen, no se toca nada: antes se borraba
@@ -3302,20 +3400,34 @@ public sealed class CopyEngine
             if (SameFilePath(source, target)) return false;
             // El renombrado con reemplazo es atómico: el destino anterior sigue intacto hasta que el
             // nuevo está en su sitio. Solo se quitan los atributos que lo bloquean.
-            if (File.Exists(target)) ClearReadOnly(target);
+            if (File.Exists(target))
+            {
+                atributosDestinoPrevio = File.GetAttributes(target);
+                ClearReadOnly(target);
+            }
             // P0 (1b): los atributos del origen (solo lectura, oculto…) se quitan para poder renombrar y
             // DEBEN volver al destino tras el renombrado. Antes se perdían en silencio.
             var atributosOrigen = File.Exists(source) ? File.GetAttributes(source) : (FileAttributes)0;
+            atributosOrigenGuardados = atributosOrigen;
             ClearReadOnly(source);
             const int replaceExisting = 0x1;
             const int writeThrough = 0x8;
             if (NativeMethods.MoveFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), replaceExisting | writeThrough))
             {
-                RestoreAttributes(target, atributosOrigen);
+                if (!RestoreAttributes(target, atributosOrigen))
+                {
+                    aviso = "Movido, pero no se pudieron restaurar sus atributos (solo lectura/oculto/sistema). " +
+                            "El archivo está en el destino; revisa sus atributos.";
+                    FileLog.Write($"Movido pero no restaurado (atributos {atributosOrigen}): {target}");
+                }
                 return true;
             }
-            if (atributosOrigen != 0) { try { File.SetAttributes(source, atributosOrigen); } catch { } }
             var error = Marshal.GetLastWin32Error();
+            // NO movido: el origen vuelve a sus atributos y el destino previo a los suyos.
+            if (atributosOrigenGuardados is { } o && o != 0 && !RestoreAttributes(source, o))
+                FileLog.Write($"No se pudieron devolver los atributos al origen tras un renombrado fallido: {source}");
+            if (atributosDestinoPrevio is { } d && File.Exists(target) && !RestoreAttributes(target, d))
+                FileLog.Write($"No se pudieron devolver los atributos al destino previo: {target}");
             FileLog.Write($"El renombrado rápido no se pudo hacer (win32={error}); se copia y se borra: {source}");
             return false;
         }
@@ -3333,14 +3445,20 @@ public sealed class CopyEngine
     /// carpeta de juego fallaban uno detrás de otro en la segunda copia.
     /// </summary>
     /// <summary>Devuelve al destino los atributos del origen (sin los que no se copian: carpeta, enlace).</summary>
-    internal static void RestoreAttributes(string path, FileAttributes attributes)
+    /// <summary>Devuelve true si los atributos quedaron aplicados (o no había nada que aplicar). false = fallo real, registrado.</summary>
+    internal static bool RestoreAttributes(string path, FileAttributes attributes)
     {
         try
         {
-            if (attributes == 0 || !File.Exists(path)) return;
+            if (attributes == 0 || !File.Exists(path)) return true;
             File.SetAttributes(path, attributes & ~(FileAttributes.ReparsePoint | FileAttributes.Directory));
+            return true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            FileLog.Write($"No se pudieron restaurar los atributos ({attributes}) en {path}: {ex.Message}");
+            return false;
+        }
     }
 
     private static void ClearReadOnly(string path)
@@ -3353,7 +3471,7 @@ public sealed class CopyEngine
             if ((attributes & blocking) != 0)
                 File.SetAttributes(path, attributes & ~blocking);
         }
-        catch { }
+        catch (Exception errorAnotado) { FileLog.Anotar("restaurar atributos tras mover", errorAnotado); }
     }
 
     private static long SafeLength(string path)
@@ -3726,12 +3844,12 @@ public sealed class CopyEngine
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { if (File.Exists(path)) File.Delete(path); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal", errorAnotado); }
         // Un trozo «.xopy-part» que se borra se lleva consigo su «.xopy-part.id»: antes, al borrar el
         // trozo por cualquier otra ruta (verificación fallida, copia sin reanudar, restos), el id quedaba suelto.
         if (path.EndsWith(".xopy-part", StringComparison.OrdinalIgnoreCase))
         {
-            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch { }
+            try { if (File.Exists(path + ".id")) File.Delete(path + ".id"); } catch (Exception errorAnotado) { FileLog.Anotar("borrar archivo temporal de identidad", errorAnotado); }
         }
     }
 
@@ -3787,6 +3905,61 @@ public static class Storage
     /// una memoria flash no acelera: se pelean por el mismo controlador y cada escritura
     /// pequeña cuesta más. Por eso el reparto de hilos la trata como a un mecánico.
     /// </summary>
+    /// <summary>
+    /// Identidad del VOLUMEN donde está la ruta (3.1.3, P2 15). Resuelve la ruta final (junciones y uniones
+    /// incluidas), busca el punto de montaje y devuelve el GUID del volumen. Si algo falla, devuelve la letra o
+    /// el recurso de red: nunca «mismo volumen» por error (dos textos distintos no coinciden).
+    /// </summary>
+    public static string IdentidadDeVolumen(string path)
+    {
+        var raiz = RaizTextual(path);
+        try
+        {
+            var completa = Path.GetFullPath(path);
+            if (raiz.StartsWith("\\\\", StringComparison.Ordinal)) return raiz;
+            var dir = Directory.Exists(completa) ? completa : (Path.GetDirectoryName(completa) ?? raiz);
+            while (!Directory.Exists(dir) && Path.GetDirectoryName(dir) is { Length: > 0 } padre) dir = padre;
+            return VolumenCache.GetOrAdd(dir, d => ResolverVolumen(d, raiz));
+        }
+        catch { return raiz; }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> VolumenCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static string RaizTextual(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            return string.IsNullOrEmpty(root) ? "?" : root.TrimEnd('\\');
+        }
+        catch { return "?"; }
+    }
+
+    private static string ResolverVolumen(string dir, string respaldo)
+    {
+        try
+        {
+            using var handle = NativeMethods.CreateFileW(dir, 0x80, NativeMethods.FileShareAll, IntPtr.Zero,
+                NativeMethods.OpenExisting, NativeMethods.FileFlagBackupSemantics, IntPtr.Zero);
+            if (handle.IsInvalid) return respaldo;
+            var final = new System.Text.StringBuilder(1024);
+            var n = NativeMethods.GetFinalPathNameByHandleW(handle, final, 1024, 0);
+            if (n == 0 || n >= 1024) return respaldo;
+            var ruta = final.ToString();
+            if (ruta.StartsWith("\\\\?\\", StringComparison.Ordinal)) ruta = ruta.Substring(4);
+            if (ruta.StartsWith("UNC\\", StringComparison.OrdinalIgnoreCase)) return respaldo;
+            var montaje = new System.Text.StringBuilder(1024);
+            if (!NativeMethods.GetVolumePathNameW(ruta, montaje, 1024)) return respaldo;
+            var volumen = new System.Text.StringBuilder(100);
+            if (!NativeMethods.GetVolumeNameForVolumeMountPointW(montaje.ToString(), volumen, 100)) return respaldo;
+            var guid = volumen.ToString();
+            return string.IsNullOrEmpty(guid) ? respaldo : guid.ToUpperInvariant();
+        }
+        catch { return respaldo; }
+    }
+
     public static bool IsRemovable(string? path)
     {
         try
@@ -3925,6 +4098,18 @@ internal static class NativeMethods
         out ulong total, out ulong libreTotal);
 
     public const uint GenericRead = 0x80000000;
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle hFile,
+        System.Text.StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool GetVolumePathNameW(string lpszFileName, System.Text.StringBuilder lpszVolumePathName,
+        uint cchBufferLength);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern bool GetVolumeNameForVolumeMountPointW(string lpszVolumeMountPoint,
+        System.Text.StringBuilder lpszVolumeName, uint cchBufferLength);
     public const uint FileShareAll = 0x00000007;
     public const uint OpenExisting = 3;
     public const uint FileFlagBackupSemantics = 0x02000000;
@@ -4136,23 +4321,34 @@ public static class ShellFile
     internal static bool ResultadoPapelera(int codigo, int operacionAbortada, bool origenSigueExistiendo)
         => codigo == 0 && operacionAbortada == 0 && !origenSigueExistiendo;
 
+    /// <summary>
+    /// Envía un elemento a la Papelera. Devuelve true SOLO si Windows lo confirma y el origen ya no existe.
+    /// AUDITORÍA 3.1.3 (P2 14): los FLAGS NO CAMBIAN (no verificados en Windows; ver SECURITY/CHANGELOG). Lo que sí
+    /// se corrige: la ruta se normaliza a completa (SHFileOperation no acepta relativas), y cada fallo queda
+    /// registrado con su código y si la operación se abortó, en vez de un «false» mudo.
+    /// </summary>
     public static bool Recycle(string path)
     {
         try
         {
+            var completa = Path.GetFullPath(path);
             var operation = new SHFILEOPSTRUCT
             {
                 wFunc = FO_DELETE,
                 // pFrom exige DOBLE terminador nulo (un solo «\0» puede leer basura tras la ruta).
-                pFrom = path + "\0\0",
+                pFrom = completa + "\0\0",
                 fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
             };
             var codigo = SHFileOperation(ref operation);
-            var sigue = File.Exists(path) || Directory.Exists(path);
-            return ResultadoPapelera(codigo, operation.fAnyOperationsAborted, sigue);
+            var sigue = File.Exists(completa) || Directory.Exists(completa);
+            var ok = ResultadoPapelera(codigo, operation.fAnyOperationsAborted, sigue);
+            if (!ok)
+                FileLog.Write($"Papelera: no enviado ({completa}): código {codigo}, abortada {operation.fAnyOperationsAborted}, sigue en su origen {sigue}.");
+            return ok;
         }
-        catch
+        catch (Exception ex)
         {
+            FileLog.Write("Papelera: error al enviar «" + path + "»: " + ex.Message);
             return false;
         }
     }

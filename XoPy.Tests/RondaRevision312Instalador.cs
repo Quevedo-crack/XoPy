@@ -43,10 +43,18 @@ public class RondaRevision312Instalador
     }
 
     [Fact]
-    public void Versiones_Estan_En_3_1_2()
+    public void Versiones_Coinciden_Con_El_Proyecto()
     {
+        // 3.1.3: la versión esperada se lee del csproj (ya no se fija un número a mano en cada ronda).
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (raiz is not null && !File.Exists(Path.Combine(raiz.FullName, "XoPy", "XoPy.csproj"))) raiz = raiz.Parent;
+        Assert.NotNull(raiz);
+        var csproj = File.ReadAllText(Path.Combine(raiz!.FullName, "XoPy", "XoPy.csproj"));
+        var version = System.Text.RegularExpressions.Regex.Match(csproj, @"<Version>([0-9.]+)</Version>").Groups[1].Value;
+        Assert.False(string.IsNullOrEmpty(version), "El csproj debe declarar Version.");
+
         var texto = LeerInstalador();
-        Assert.Contains("AppVersion=3.1.2\n", texto);
-        Assert.Contains("VersionInfoVersion=3.1.2.0", texto);
+        Assert.Contains("AppVersion=" + version + "\n", texto);
+        Assert.Contains("VersionInfoVersion=" + version + ".0", texto);
     }
 }
