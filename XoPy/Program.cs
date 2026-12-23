@@ -160,6 +160,12 @@ internal static class Program
                     MostrarAviso("Esta orden solo se acepta desde la ventana de XoPy. Ábrela desde el menú Inicio y repítela allí.");
                     return;
                 }
+                // EL MUTEX SE SUELTA ANTES DE ESPERAR (3.1.4). Esta instancia no elevada reintenta la entrega
+                // durante decenas de segundos. Si siguiera teniendo el mutex único, la instancia elevada que
+                // arranca a continuación (la tarea de inicio, con --tray) se creería «no primera»: esperaba 14 s
+                // a una tubería que nadie servía y abría su ventana tarde y oculta. Registro: 23:09:29 y 23:09:37.
+                try { mutex?.Dispose(); } catch { }
+                mutex = null;
                 var envio = DeliverOrStartServer(request);
                 if (envio == ResultadoEnvio.Entregado)
                 {
