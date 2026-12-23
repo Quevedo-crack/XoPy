@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -51,6 +52,13 @@ public enum CopyEngineKind
 
 public sealed class TransferItem
 {
+    // ORDEN INICIAL (3.1.4): número de llegada del elemento a la lista, en el orden en que se creó.
+    // Es el orden en que se añadieron los archivos y NO cambia al ordenar: sirve de desempate
+    // estable y para volver al orden original («Orden inicial de la lista»). No se guarda en las
+    // listas: al cargarlas, el orden del fichero se vuelve a numerar en el orden de lectura.
+    private static long _ultimaLlegada;
+    [JsonIgnore]
+    public long Llegada { get; } = Interlocked.Increment(ref _ultimaLlegada);
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid? ParentId { get; set; }
     public int Depth { get; set; }

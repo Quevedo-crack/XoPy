@@ -445,7 +445,8 @@ public sealed partial class MainForm
                 2 => traeTrabajo,
                 _ => false
             };
-            if (quiereReducida && traeTrabajo && !_compactView) ApplyCompactView(true, persist: false);
+            // Primero el tamaño mínimo y después mostrar: así no aparece un instante con el tamaño guardado (3.1.4).
+            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch { } }
             RestoreWindow();
         }
 

@@ -1872,6 +1872,8 @@ public sealed partial class MainForm : Form
         Add("Carpeta de destino", () => SortQueue(QueueSortField.Destination));
         Add("Carpeta de origen", () => SortQueue(QueueSortField.Source));
         Add("Estado de la copia", () => SortQueue(QueueSortField.State));
+        // Vuelve al orden en que se añadieron los archivos (tras ordenar por destino u origen, por ejemplo).
+        Add("Orden inicial de la lista", () => SortQueue(QueueSortField.Arrival));
         Separator();
         Add("Invertir el orden actual", InvertCurrentSort);
     }

@@ -5128,19 +5128,21 @@ public sealed partial class MainForm
         // Si estaba escondida (bandeja o minimizada), aparece en la ventana de trabajo:
         // progreso, velocidad y botones, sin el muro de nombres.
         var estabaALaVista = Visible && WindowState != FormWindowState.Minimized;
-        if (!estabaALaVista)
-        {
-            try { RestoreWindow(); } catch { }
-        }
         // La ventana de copia SIEMPRE arranca en su tamaño mínimo (el que deja ver todos los
         // botones), también si ya estaba delante: antes conservaba el ancho que tuviera.
         // NO se guarda en Preferencias (persist: false): es cómo arranca la copia, no un gusto.
         // Cada copia nueva vuelve a seguir la ventana: arranca en el mínimo aunque antes el
         // usuario hubiera estirado la ventana (el seguimiento se apagaba con esas acciones).
+        // ORDEN (3.1.4): primero se reduce y DESPUÉS se muestra. Antes se mostraba con el tamaño
+        // de la última vez que se cerró y luego saltaba al mínimo: el parpadeo que reportó el usuario.
         if (!_startupRequest.Screenshot)
         {
             _windowFollowsCopies = true;
             try { ShrinkToCopyMinimum(); } catch { }
+        }
+        if (!estabaALaVista)
+        {
+            try { RestoreWindow(); } catch { }
         }
 
         // LA COPIA EMPIEZA CON LA LISTA CONTRAÍDA. Con una carpeta de tres mil archivos
@@ -5529,6 +5531,31 @@ public sealed partial class MainForm
         if (engine.IsPaused) AlignToNextPending();
     }
 
+    /// <summary>
+    /// Fila a la que se desplaza la lista tras «Saltar» en pausa. El archivo que estaba abierto (Pausado,
+    /// Verificando o En curso) sigue siendo el que el usuario mira: si existe, se queda a la vista. Solo si
+    /// no hay ninguno, se va al siguiente pendiente. Antes se saltaba siempre al pendiente y el archivo en
+    /// curso dejaba de verse. Devuelve -1 si no hay fila que mostrar.
+    /// </summary>
+    internal static int PrimeraFilaAVer((ItemKind Kind, ItemState State)?[] filas)
+    {
+        for (var i = 0; i < filas.Length; i++)
+        {
+            if (!filas[i].HasValue) continue;
+            var fila = filas[i]!.Value;
+            if (fila.Kind == ItemKind.File && (fila.State == ItemState.Paused || fila.State == ItemState.Verifying || fila.State == ItemState.Running))
+                return i;
+        }
+        for (var i = 0; i < filas.Length; i++)
+        {
+            if (!filas[i].HasValue) continue;
+            var fila = filas[i]!.Value;
+            if (fila.Kind == ItemKind.File && fila.State == ItemState.Pending)
+                return i;
+        }
+        return -1;
+    }
+
     /// <summary>Refresca la lista y la desplaza hasta el primer archivo pendiente (el siguiente en copiarse).</summary>
     private void AlignToNextPending()
     {
@@ -5537,14 +5564,13 @@ public sealed partial class MainForm
             SyncRows();
             UpdateJobs();
             UpdateFooter();
+            var estados = new (ItemKind Kind, ItemState State)?[_list.Items.Count];
             for (var i = 0; i < _list.Items.Count; i++)
             {
-                if (_list.Items[i].Tag is TransferItem row && row.Kind == ItemKind.File && row.State == ItemState.Pending)
-                {
-                    _list.EnsureVisible(i);
-                    break;
-                }
+                if (_list.Items[i].Tag is TransferItem row) estados[i] = (row.Kind, row.State);
             }
+            var indice = PrimeraFilaAVer(estados);
+            if (indice >= 0) _list.EnsureVisible(indice);
         }
         catch (Exception ex) { FileLog.Write("Alinear tras Saltar: " + ex.Message); }
     }
@@ -5585,7 +5611,9 @@ public sealed partial class MainForm
             _activeList.Detenida = true;
         }
         engine.Cancel();
-        if (!_compactView) ApplyCompactView(true, persist: false);
+        // Al detener, la ventana vuelve a su tamaño mínimo de copia (no solo a la vista reducida con el
+        // alto y ancho que tuviera): ShrinkToCopyMinimum fija también el tamaño (3.1.4).
+        try { ShrinkToCopyMinimum(); } catch { }
         SetStatus("Copia detenida. La lista queda parada en Trabajos: «Reanudar» sigue donde se quedó (lo copiado no se repite).");
         UpdateJobs();
         UpdateButtons();
@@ -8245,7 +8273,7 @@ public sealed partial class MainForm
         LoadQueueSnapshot(_store.LastQueueFile, startAfterLoad: true);
     }
 
-    private enum QueueSortField { Name, Size, FolderSize, Type, Destination, Source, State, AllSize, Modified }
+    private enum QueueSortField { Name, Size, FolderSize, Type, Destination, Source, State, AllSize, Modified, Arrival }
 
     /// <summary>
     /// Fecha de modificación del origen, en caché. Se lee del disco una vez por elemento:
@@ -8317,16 +8345,18 @@ public sealed partial class MainForm
             QueueSortField.Source => (left, right) => string.Compare(SourceKey(left), SourceKey(right), StringComparison.OrdinalIgnoreCase),
             QueueSortField.State => (left, right) => left.State.CompareTo(right.State),
             QueueSortField.Modified => (left, right) => ModifiedOf(left).CompareTo(ModifiedOf(right)),
+            QueueSortField.Arrival => (left, right) => left.Llegada.CompareTo(right.Llegada),
             _ => (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name)
         };
-        var originalPosition = new Dictionary<Guid, int>(_items.Count);
-        for (var index = 0; index < _items.Count; index++) originalPosition[_items[index].Id] = index;
         int Order(TransferItem left, TransferItem right)
         {
             var byKey = invert ? comparison(right, left) : comparison(left, right);
             if (byKey != 0) return byKey;
-            // Orden estable: los empates no cambian de sitio al ordenar ni al invertir.
-            return originalPosition[left.Id].CompareTo(originalPosition[right.Id]);
+            // Orden estable: los empates vuelven al ORDEN INICIAL de la lista (número de llegada), no a
+            // la posición que tuvieran tras una ordenación anterior. Antes se usaba la posición en _items,
+            // que ya había cambiado con el orden previo, y el orden inicial se perdía al ordenar por
+            // destino u origen.
+            return left.Llegada.CompareTo(right.Llegada);
         }
 
         var roots = RootItems();
@@ -8378,6 +8408,7 @@ public sealed partial class MainForm
             QueueSortField.Source => "carpeta de origen",
             QueueSortField.State => "estado",
             QueueSortField.Modified => "fecha de modificación",
+            QueueSortField.Arrival => "orden inicial de la lista",
             _ => "nombre"
         };
         SetStatus($"Cola ordenada por {label}{(invert ? " (descendente)" : string.Empty)}. Las carpetas conservan sus archivos."
@@ -8401,17 +8432,16 @@ public sealed partial class MainForm
         // Se añade la posición original como desempate para mantener un orden estable tanto
         // en ascendente como en descendente.
         var currentOrder = VisualItems();
-        var files = new List<(TransferItem Item, long Size, int Position)>(currentOrder.Count);
-        for (var position = 0; position < currentOrder.Count; position++)
+        var files = new List<(TransferItem Item, long Size, long Llegada)>(currentOrder.Count);
+        foreach (var item in currentOrder)
         {
-            var item = currentOrder[position];
             if (item.Kind is ItemKind.File or ItemKind.DirectoryEntry)
-                files.Add((item, Math.Max(0, item.SizeBytes), position));
+                files.Add((item, Math.Max(0, item.SizeBytes), item.Llegada));
         }
         files.Sort((left, right) =>
         {
             var bySize = invert ? right.Size.CompareTo(left.Size) : left.Size.CompareTo(right.Size);
-            return bySize != 0 ? bySize : left.Position.CompareTo(right.Position);
+            return bySize != 0 ? bySize : left.Llegada.CompareTo(right.Llegada);
         });
         if (files.Count == 0) { SetStatus("No hay archivos que ordenar."); return; }
 
