@@ -2,6 +2,20 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.4
+
+Correcciones de la ronda 3.1.4 sobre 3.1.3. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
+
+- **Lista en pausa:** al saltar un elemento, el archivo en curso sigue visible (`MainForm.Queue.cs`, `PrimeraFilaAVer`). Pruebas: `RondaRevision314Lista.cs`.
+- **Orden inicial:** volver al orden original tras ordenar por destino u origen (`SortQueue`, desempate por `Llegada`). Las listas guardadas y el historial conservan ese orden (`HistoryItem.Llegada`, `HistoryRestore`). Pruebas: `RondaRevision314Lista.cs`.
+- **Ventana:** `RestoreWindow` ya no vuelve a la vista completa salvo desde la bandeja («Abrir XoPy», icono de un trabajo). Antes, `StartTransfer` reducía la ventana y luego se expandía. Pruebas: `RondaRevision314Ventana.cs`. Prueba manual: abrir y copiar con la ventana en tamaño pequeño.
+- **Arrastre desde el Explorador hacia XoPy elevado:** los filtros UIPI se aplican en `OnHandleCreated` (antes en `HandleCreated` dentro de `BuildUi`, que no llegaba a dispararse para el formulario). Diagnóstico con volcado inmediato (`FileLog.Ahora`). Pruebas: `RondaRevision314Uipi.cs`. **Prueba manual obligatoria en Windows:** no está demostrado que este sea el único bloqueo.
+- **Tubería:** el mutex de instancia única se suelta antes de esperar a la instancia elevada (`Program.cs`), y el servidor registra por qué no atiende (`Ipc.cs`). Pruebas: `RondaRevision314Tuberia.cs`.
+- **Tubería, permisos del cliente (3.1.3 P1):** una petición no se ejecuta si el cliente no puede leer el origen o escribir un destino no protegido (o la carpeta del origen al mover). Comprobación real con `RunAsClient`; ante fallo, se deniega. Las rutas protegidas siguen con su confirmación. Pruebas: `RondaRevision314Permisos.cs`. **Prueba manual pendiente:** con un segundo usuario de Windows sin permiso sobre la carpeta de destino.
+- **3.1.3 4a y 4b:** pruebas que fijan el aviso de respaldo de `AvisoSeguro` y la espera de la lectura en vuelo al cancelar con límite de velocidad activo. Pruebas: `RondaRevision314Fallos.cs`.
+
+Pendiente, sin cambios en esta versión: columnas a 860 px (3.1.3, punto 5; requiere captura), revisión de los `catch` vacíos y de `DoEvents` (3.1.3, punto 17), flags de `SHFileOperation` (sin verificar en Windows). El benchmark de 3.1.3 (punto 3) se ejecutó sobre `main`, sin resultados descargables desde el entorno de desarrollo.
+
 ## Novedades de la versión 3.1.3
 
 Auditoría externa de 19 puntos sobre 3.1.2. Cada punto tiene su prueba (ver `XoPy.Tests/RondaRevision313*.cs` y `ShellExtension/tests/`). Lo que no se puede probar en CI queda marcado como prueba manual pendiente.
