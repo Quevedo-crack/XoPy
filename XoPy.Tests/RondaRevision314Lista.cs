@@ -132,4 +132,32 @@ public sealed class RondaRevision314Lista
         var menu = Codigo("MainForm.cs");
         Assert.Contains("SortQueue(QueueSortField.Arrival)", menu);
     }
+
+    [Fact]
+    public void OrdenInicial_SobreviveAGuardarYCargarLaLista()
+    {
+        // 3.1.4: el orden inicial se guardaba como el orden VISUAL (ya ordenado) y al cargar se renumeraba:
+        // «Orden inicial» dejaba de devolver el orden original en listas guardadas.
+        var primero = new TransferItem { Name = "1", SourcePath = @"C:\o\1", DestinationPath = @"D:\z" };
+        var segundo = new TransferItem { Name = "2", SourcePath = @"C:\o\2", DestinationPath = @"D:\a" };
+        var tercero = new TransferItem { Name = "3", SourcePath = @"C:\o\3", DestinationPath = @"D:\m" };
+        var original = new[] { primero, segundo, tercero };
+
+        // Lista guardada en el orden VISUAL (por destino), como hace SaveQueueFile.
+        var visual = original.OrderBy(item => item.DestinationPath, StringComparer.OrdinalIgnoreCase).ToList();
+        var guardados = visual.Select(HistoryRestore.ToHistoryItem).ToList();
+        var json = System.Text.Json.JsonSerializer.Serialize(guardados);
+        var leidos = System.Text.Json.JsonSerializer.Deserialize<List<HistoryItem>>(json)!;
+
+        var montados = new List<TransferItem>();
+        HistoryRestore.RestoreItemsExactly(montados, leidos, _ => true);
+        Assert.Equal(3, montados.Count);
+
+        var restaurada = montados.OrderBy(item => item.Llegada).Select(item => item.Name).ToList();
+        Assert.Equal(new[] { "1", "2", "3" }, restaurada);
+
+        // Los elementos nuevos quedan detrás de los restaurados (el contador global se ha subido).
+        var nuevo = new TransferItem { Name = "nuevo" };
+        Assert.True(nuevo.Llegada > montados.Max(item => item.Llegada));
+    }
 }

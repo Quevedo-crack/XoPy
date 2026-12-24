@@ -218,6 +218,107 @@ internal static class IpcServer
     /// <summary>Último error del servidor de la tubería (para no repetir el mismo en el registro).</summary>
     private static string? _ultimoErrorServidor;
 
+    // ─── PERMISOS DEL CLIENTE (3.1.3 P1 / 3.1.4) ───────────────────────────────────────────────────
+    // La instancia elevada copia con privilegios de administrador. Una petición por tubería puede venir de otro
+    // proceso del mismo usuario (la comprobación de la ruta del .exe no basta: quien la envía podría no tener
+    // permiso sobre la carpeta de destino ni sobre el origen). Para las rutas NO protegidas, la ventana elevada
+    // solo acepta lo que el CLIENTE podría hacer por sí mismo: se comprueba con su identidad (RunAsClient).
+    // Las rutas protegidas no se tocan aquí: ya piden confirmación en la ventana (ConfirmarDestinoProtegido).
+
+    /// <summary>
+    /// Primera ruta no protegida que el cliente no puede usar, o null si todas están permitidas.
+    /// Función pura (las comprobaciones de acceso se pasan como delegados) para poder probarla.
+    /// Un origen debe poder leerse; en «mover», además, poder escribirse su carpeta (para borrarlo);
+    /// un destino debe poder escribirse.
+    /// </summary>
+    internal static string? DenegarRutasNoPermitidas(StartupRequest request, Func<string, bool> puedeLeer,
+        Func<string, bool> puedeEscribir, Func<string, bool> protegida)
+    {
+        foreach (var origen in request.Paths ?? new List<string>())
+        {
+            if (string.IsNullOrWhiteSpace(origen) || protegida(origen)) continue;
+            if (!puedeLeer(origen)) return origen;
+            if (request.Operation == OperationType.Move)
+            {
+                var carpeta = Path.GetDirectoryName(origen);
+                if (string.IsNullOrEmpty(carpeta) || !puedeEscribir(carpeta)) return origen;
+            }
+        }
+        var destinos = new List<string>();
+        if (!string.IsNullOrWhiteSpace(request.Destination)) destinos.Add(request.Destination!);
+        destinos.AddRange(request.ExtraDestinations ?? new List<string>());
+        foreach (var destino in destinos)
+        {
+            if (string.IsNullOrWhiteSpace(destino) || protegida(destino)) continue;
+            if (!puedeEscribir(destino)) return destino;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Comprobación real, con la identidad del cliente de la tubería. Cualquier fallo al comprobar cuenta como
+    /// denegado (se cierra por defecto). Devuelve la primera ruta denegada, o null.
+    /// </summary>
+    internal static string? ComprobarComoCliente(NamedPipeServerStream servidor, StartupRequest request)
+    {
+        string? denegada = null;
+        try
+        {
+            servidor.RunAsClient(() => denegada = DenegarRutasNoPermitidas(request, PuedeLeerComoCliente,
+                PuedeEscribirComoCliente, RutasProtegidas.EsProtegida));
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Tubería: no se pudieron comprobar los permisos del cliente: " + ex.Message);
+            return request.Destination ?? string.Empty;
+        }
+        return denegada;
+    }
+
+    /// <summary>Lee la ruta con la identidad actual (la del cliente, dentro de RunAsClient). Inexistente = no es un fallo de permisos.</summary>
+    internal static bool PuedeLeerComoCliente(string ruta)
+    {
+        try
+        {
+            if (File.Exists(ruta))
+            {
+                using var flujo = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                return true;
+            }
+            if (Directory.Exists(ruta))
+            {
+                using var entradas = Directory.EnumerateFileSystemEntries(ruta).GetEnumerator();
+                entradas.MoveNext();
+                return true;
+            }
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return true; }
+    }
+
+    /// <summary>
+    /// Escribe en la carpeta con la identidad actual: crea y borra (al cerrar) un fichero temporal. Si la carpeta
+    /// no existe todavía, se comprueba la más cercana que sí existe (la que habría que crear dentro).
+    /// </summary>
+    internal static bool PuedeEscribirComoCliente(string carpeta)
+    {
+        try
+        {
+            var existente = carpeta;
+            while (!string.IsNullOrEmpty(existente) && !Directory.Exists(existente))
+                existente = Path.GetDirectoryName(existente);
+            if (string.IsNullOrEmpty(existente)) return false;
+            var prueba = Path.Combine(existente, "." + Guid.NewGuid().ToString("N") + ".xopy-permiso");
+            using (new FileStream(prueba, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return false; }
+    }
+
     public static void Start(MainForm form)
     {
         if (_started) return;
@@ -266,6 +367,16 @@ internal static class IpcServer
                     if (Ipc.EsPeticionPeligrosa(request))
                     {
                         FileLog.Write("Tubería: petición rechazada (orden que solo se acepta desde la ventana)");
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        continue;
+                    }
+
+                    // PERMISOS DEL CLIENTE (3.1.3 P1): las rutas no protegidas solo se usan si el cliente podría usarlas.
+                    // Se comprueba con su identidad, antes de registrar la petición y de tocar nada.
+                    var sinPermiso = ComprobarComoCliente(server, request);
+                    if (sinPermiso is not null)
+                    {
+                        FileLog.Write("Tubería: petición rechazada: el cliente no tiene permiso sobre una ruta no protegida (" + sinPermiso + ").");
                         try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
                         continue;
                     }

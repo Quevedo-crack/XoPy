@@ -11,6 +11,7 @@ internal static class HistoryRestore
     public static HistoryItem ToHistoryItem(TransferItem item) => new()
     {
         Id = item.Id,
+        Llegada = item.Llegada,
         ParentId = item.ParentId,
         Depth = item.Depth,
         Kind = item.Kind,
@@ -73,6 +74,8 @@ internal static class HistoryRestore
                 TransferredBytes = estado is ItemState.Completed or ItemState.Skipped ? Math.Max(0, registro.SizeBytes) : 0,
             };
             item.Name = registro.Name;
+            // 3.1.4: el orden inicial se recupera tal como se guardó (0 = lista antigua: se numera al leerla).
+            item.RestaurarLlegada(registro.Llegada);
             items.Add(item);
         }
     }

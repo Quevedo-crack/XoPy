@@ -7219,12 +7219,12 @@ public sealed partial class MainForm
                 icon.MouseClick += (_, e) =>
                 {
                     if (e.Button != MouseButtons.Left) return;
-                    RestoreWindow();
+                    RestoreWindow(expandirSinCopias: true);
                     if (_lists.Contains(target)) SwitchToList(target);
                 };
                 icon.DoubleClick += (_, _) =>
                 {
-                    RestoreWindow();
+                    RestoreWindow(expandirSinCopias: true);
                     if (_lists.Contains(target)) SwitchToList(target);
                 };
                 _jobTrays[list.Id] = icon;
@@ -8745,7 +8745,14 @@ public sealed partial class MainForm
 
     // ---------------------------------------------------------------- ventana y bandeja
 
-    private void RestoreWindow()
+    /// <param name="expandirSinCopias">
+    /// Solo true cuando el usuario pide la ventana desde la bandeja («Abrir XoPy», icono de un trabajo):
+    /// entonces, sin copias en marcha, vuelve la vista completa. En cualquier otro caso (arrancar una copia,
+    /// pedir el destino, pegar, un cuadro) la ventana SE QUEDA COMPACTA. Antes, cualquier llamada hacía la
+    /// expansión: StartTransfer reducía la ventana y después RestoreWindow la volvía a la vista completa
+    /// (el salto al tamaño de la última copia que reportó el usuario, 3.1.4).
+    /// </param>
+    private void RestoreWindow(bool expandirSinCopias = false)
     {
         try
         {
@@ -8758,7 +8765,7 @@ public sealed partial class MainForm
             // LA VENTANA PEQUEÑA ES COSA DE LAS COPIAS. Mientras se copia, XoPy la encoge
             // solo; cuando ya no queda ninguna copia, al volver a abrirla se recupera la
             // vista que el usuario tenía elegida (que es la que está guardada).
-            if (_windowFollowsCopies && !AnyEngineRunning && _compactView && _settings.ShowList)
+            if (expandirSinCopias && _windowFollowsCopies && !AnyEngineRunning && _compactView && _settings.ShowList)
             {
                 try { ApplyCompactView(false, persist: false); } catch { }
             }

@@ -6463,16 +6463,16 @@ public sealed partial class MainForm
         // NotifyIcon.Text admite como mucho 63 caracteres.
         _tray.Text = TrayBaseText;
         _tray.Visible = true;
-        _tray.DoubleClick += (_, _) => RestoreWindow();
+        _tray.DoubleClick += (_, _) => RestoreWindow(expandirSinCopias: true);
         _tray.MouseClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) RestoreWindow();
+            if (e.Button == MouseButtons.Left) RestoreWindow(expandirSinCopias: true);
         };
         Ui.StyleMenu(_trayMenu, _palette);
         var pauseItem = new ToolStripMenuItem("Pausar");
         pauseItem.Click += (_, _) => TogglePause();
         _trayPauseItem = pauseItem;
-        _trayMenu.Items.Add("Abrir XoPy", null, (_, _) => RestoreWindow());
+        _trayMenu.Items.Add("Abrir XoPy", null, (_, _) => RestoreWindow(expandirSinCopias: true));
         _trayMenu.Items.Add(pauseItem);
         _traySkipItem = new ToolStripMenuItem("Saltar el archivo actual", null, (_, _) => SkipCurrent());
         _trayStopItem = new ToolStripMenuItem("Detener", null, (_, _) => StopTransfer());

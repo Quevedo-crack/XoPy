@@ -56,9 +56,28 @@ public sealed class TransferItem
     // Es el orden en que se añadieron los archivos y NO cambia al ordenar: sirve de desempate
     // estable y para volver al orden original («Orden inicial de la lista»). No se guarda en las
     // listas: al cargarlas, el orden del fichero se vuelve a numerar en el orden de lectura.
+    // 3.1.4: ahora SÍ se guarda (HistoryItem.Llegada) y al cargar se recupera con RestaurarLlegada, para que
+    // «Orden inicial» vuelva al orden original también en listas guardadas y en el historial.
     private static long _ultimaLlegada;
     [JsonIgnore]
-    public long Llegada { get; } = Interlocked.Increment(ref _ultimaLlegada);
+    public long Llegada { get; private set; } = Interlocked.Increment(ref _ultimaLlegada);
+
+    /// <summary>
+    /// Devuelve al elemento su número de llegada guardado. El contador global se sube por encima, para que los
+    /// elementos creados después no queden por debajo de los restaurados.
+    /// </summary>
+    internal void RestaurarLlegada(long valor)
+    {
+        if (valor <= 0) return;
+        Llegada = valor;
+        long actual;
+        do
+        {
+            actual = Interlocked.Read(ref _ultimaLlegada);
+            if (actual >= valor) break;
+        }
+        while (Interlocked.CompareExchange(ref _ultimaLlegada, valor, actual) != actual);
+    }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid? ParentId { get; set; }
     public int Depth { get; set; }
@@ -1019,6 +1038,8 @@ public enum ListStage
 public sealed class HistoryItem
 {
     public Guid Id { get; set; }
+    /// <summary>Orden inicial del elemento en su lista (3.1.4). 0 en listas guardadas antes de esta versión.</summary>
+    public long Llegada { get; set; }
     public Guid? ParentId { get; set; }
     public int Depth { get; set; }
     public ItemKind Kind { get; set; } = ItemKind.File;

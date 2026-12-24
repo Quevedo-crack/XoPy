@@ -55,4 +55,29 @@ public sealed class RondaRevision314Ventana
         var detener = Bloque(Codigo("MainForm.Queue.cs"), "private void StopTransfer()", "    private ");
         Assert.Contains("ShrinkToCopyMinimum()", detener);
     }
+
+    [Fact]
+    public void RestaurarVentana_NoExpandeSalvoPeticionDeLaBandeja()
+    {
+        // 3.1.4: RestoreWindow hacía la expansión a la vista completa en CUALQUIER llamada. StartTransfer reducía la
+        // ventana y luego RestoreWindow la volvía a la vista completa: el salto que reportó el usuario.
+        var queue = Codigo("MainForm.Queue.cs");
+        var cabecera = Bloque(queue, "private void RestoreWindow(", "if (!ShowInTaskbar) ShowInTaskbar = true;");
+        Assert.Contains("bool expandirSinCopias = false", cabecera);
+        Assert.Contains("if (expandirSinCopias && _windowFollowsCopies && !AnyEngineRunning", queue);
+    }
+
+    [Fact]
+    public void BandejaPideLaVistaCompleta_ElResto_NoLaPide()
+    {
+        var ajustes = Codigo("MainForm.Ajustes.cs");
+        Assert.Contains("_tray.DoubleClick += (_, _) => RestoreWindow(expandirSinCopias: true);", ajustes);
+        Assert.Contains("if (e.Button == MouseButtons.Left) RestoreWindow(expandirSinCopias: true);", ajustes);
+        Assert.Contains("(_, _) => RestoreWindow(expandirSinCopias: true));", ajustes);
+
+        var queue = Codigo("MainForm.Queue.cs");
+        var iconosDeTrabajo = Bloque(queue, "icon.MouseClick += (_, e) =>", "_jobTrays[list.Id] = icon;");
+        Assert.Contains("RestoreWindow(expandirSinCopias: true);", iconosDeTrabajo);
+        Assert.DoesNotContain("                    RestoreWindow();", iconosDeTrabajo);
+    }
 }
