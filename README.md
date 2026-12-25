@@ -212,6 +212,8 @@ Correcciones de la ronda 3.1.7 sobre 3.1.6. Detalle por cambio en [CHANGELOG.md]
 - **Detener:** la ventana va a la bandeja junto al reloj, sin reducir antes su tamaño. Una copia detenida ya no vuelve a ponerse en marcha sola.
 - **Lista de copia:** al desplegar o plegar carpetas (flechas, «Expandir todo», menú) la vista se queda en su sitio.
 
+- **Mover o copiar con elementos sin carpeta:** lo que ya estaba en la lista sin carpeta propia no hereda la carpeta ni la acción de lo añadido después. Si la lista no tenía destino, lo nuevo lleva su carpeta y lo anterior la pedirá al copiar.
+
 ## Novedades de la versión 3.1.6
 
 Correcciones de la ronda 3.1.6 sobre 3.1.5. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).

@@ -13,6 +13,8 @@ Correcciones de la ronda 3.1.7 sobre 3.1.6. Lo que CI no puede comprobar queda m
 - **Detener vuelve a iniciar la copia (`MainForm.Queue.cs`, fin de copia):** el seguimiento («lo añadido durante la copia») solo se miraba si no había fallos ni cancelados. Una parada que no dejó ningún archivo cancelado arrancaba otra tanda sola. Ahora una parada del usuario nunca relanza la lista; lo pendiente se copia con «Reanudar».
 - **Lista de copia (`MainForm.Queue.cs`):** desplegar o plegar (flecha, tecla, selección, «Expandir todo» y «Contraer todo») reconstruye la lista anclada a la fila visible. Antes, la reconstrucción completa usaba el número de fila y la vista podía saltar.
 
+- **Mover o copiar con elementos sin carpeta (`MainForm.Queue.cs`, `MainForm.cs`, `FijarDestinoTrasAnadir`):** lo que ya estaba en la lista sin carpeta propia no hereda ni la carpeta ni la acción (cortar o copiar) de un elemento añadido después. Si la lista no tenía destino, lo nuevo lleva su carpeta y lo anterior la pedirá al copiar. La tanda arranca con la operación de la lista, no con la del último cortado. «Esta lista, otro destino» ya no cambia la carpeta de lo que ya estaba. Pruebas: `RondaRevision317Destino.cs`.
+
 ## Novedades de la versión 3.1.6
 
 Correcciones de la ronda 3.1.6 sobre 3.1.5. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
