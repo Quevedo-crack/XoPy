@@ -7,8 +7,10 @@ using Xunit;
 namespace XoPy.Tests;
 
 /// <summary>
-/// 3.1.5: mover dentro del mismo disco lo hace el sistema de Windows (SHFileOperation), no XoPy.
-/// Son pruebas FUNCIONALES reales: mueven archivos de verdad en una carpeta temporal del mismo volumen.
+/// 3.1.5 / 3.1.6: mover dentro del mismo disco lo hace el sistema de Windows (SHFileOperation), no XoPy.
+/// Las pruebas que MUEVEN de verdad usan solo casos sin conflicto: con un nombre ocupado Windows abre su
+/// cuadro de confirmación y una prueba automática se quedaría esperando. Los conflictos se comprueban con
+/// la clasificación (<see cref="MoverConWindows.EsCandidato"/>), sin llamar al shell.
 /// </summary>
 public sealed class RondaRevision315Mover
 {
@@ -25,10 +27,23 @@ public sealed class RondaRevision315Mover
         SizeBytes = new FileInfo(origen).Length
     };
 
+    private static TransferItem Carpeta(string origen, string destino) => new()
+    {
+        Kind = ItemKind.DirectoryEntry,
+        SourcePath = origen,
+        DestinationPath = destino,
+        RelativePath = Path.GetFileName(origen),
+        Operation = OperationType.Move,
+        RequestedOperation = OperationType.Move,
+        State = ItemState.Pending,
+    };
+
+    private static string Raiz() => Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+
     [Fact]
     public void MismoDisco_LoMueveWindowsYNoQuedaParaElMotor()
     {
-        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        var raiz = Raiz();
         try
         {
             var origen = Path.Combine(raiz, "origen");
@@ -53,9 +68,11 @@ public sealed class RondaRevision315Mover
     }
 
     [Fact]
-    public void NombreOcupado_NoSeDelegaYSigueElFlujoDeXoPy()
+    public void NombreOcupado_SeDelegaAWindowsQueDecideElConflicto()
     {
-        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        // 3.1.6: el nombre ocupado NO es motivo para quedarse en XoPy: Windows pregunta. Solo se comprueba la
+        // clasificación; no se llama al shell (no debe abrir el cuadro en una prueba automática).
+        var raiz = Raiz();
         try
         {
             var origen = Path.Combine(raiz, "origen");
@@ -63,18 +80,62 @@ public sealed class RondaRevision315Mover
             Directory.CreateDirectory(origen);
             Directory.CreateDirectory(destino);
             var fuente = Path.Combine(origen, "a.bin");
-            File.WriteAllText(fuente, "nuevo");
-            File.WriteAllText(Path.Combine(destino, "a.bin"), "viejo");
+            File.WriteAllBytes(fuente, new byte[10]);
+            File.WriteAllBytes(Path.Combine(destino, "a.bin"), new byte[20]);
             var item = Elemento(fuente, Path.Combine(destino, "a.bin"));
+
+            Assert.True(MoverConWindows.EsCandidato(item, out var carpeta));
+            Assert.Equal(destino, carpeta);
+            Assert.True(File.Exists(fuente), "clasificar no debe tocar el origen");
+        }
+        finally
+        {
+            try { Directory.Delete(raiz, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void DestinoEsCarpetaExistente_NoSeDelegaYLoDecideXoPy()
+    {
+        // La fusión carpeta a carpeta la decide XoPy: si el destino ya es una carpeta, no va al shell.
+        var raiz = Raiz();
+        try
+        {
+            var origen = Path.Combine(raiz, "origen");
+            Directory.CreateDirectory(origen);
+            Directory.CreateDirectory(Path.Combine(raiz, "destino", "a.bin"));
+            var fuente = Path.Combine(origen, "a.bin");
+            File.WriteAllBytes(fuente, new byte[10]);
+            var item = Elemento(fuente, Path.Combine(raiz, "destino", "a.bin"));
+
+            Assert.False(MoverConWindows.EsCandidato(item, out _));
+        }
+        finally
+        {
+            try { Directory.Delete(raiz, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void CarpetaVaciaEnElMismoDisco_LaMueveWindows()
+    {
+        // 3.1.6: las carpetas vacías también las mueve Windows (antes pasaban al motor).
+        var raiz = Raiz();
+        try
+        {
+            var origen = Path.Combine(raiz, "origen", "Vacia");
+            var destino = Path.Combine(raiz, "destino", "Vacia");
+            Directory.CreateDirectory(origen);
+            Directory.CreateDirectory(Path.Combine(raiz, "destino"));
+            var item = Carpeta(origen, destino);
 
             var resto = MoverConWindows.MoverEnElMismoDisco(new[] { item }, IntPtr.Zero, out var movidos);
 
-            // Un choque de nombres lo decide la política de conflictos de XoPy: aquí no se toca nada.
-            Assert.Equal(0, movidos);
-            Assert.Single(resto);
-            Assert.True(File.Exists(fuente), "el origen no debe moverse");
-            Assert.Equal("viejo", File.ReadAllText(Path.Combine(destino, "a.bin")));
-            Assert.Equal(ItemState.Pending, item.State);
+            Assert.Equal(1, movidos);
+            Assert.Empty(resto);
+            Assert.False(Directory.Exists(origen), "la carpeta vacía de origen debe haber desaparecido");
+            Assert.True(Directory.Exists(destino), "la carpeta vacía debe existir en el destino");
+            Assert.Equal(ItemState.Completed, item.State);
         }
         finally
         {
@@ -85,7 +146,7 @@ public sealed class RondaRevision315Mover
     [Fact]
     public void MismoDisco_CarpetaOrigenVaciaSeBorraTrasMoverConWindows()
     {
-        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        var raiz = Raiz();
         try
         {
             var origen = Path.Combine(raiz, "origen", "Carpeta");
@@ -122,7 +183,7 @@ public sealed class RondaRevision315Mover
     [Fact]
     public void MismoDisco_CarpetaConUnArchivoNoMovidoNoSeTocaTrasLimpiar()
     {
-        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        var raiz = Raiz();
         try
         {
             var origen = Path.Combine(raiz, "origen", "Carpeta");

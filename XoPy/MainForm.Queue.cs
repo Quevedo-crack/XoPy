@@ -5662,17 +5662,15 @@ public sealed partial class MainForm
         var engine = ViewEngine;
         if (!engine.IsRunning) return;
         // DETENER DEJA LA LISTA EN TRABAJOS, PARADA. Antes se archivaba al Historial y ya no se
-        // podía reanudar desde la lista. Ahora la lista se queda apagada en Trabajos, el botón
-        // pasa a «Reanudar» y la ventana vuelve a la vista compacta.
+        // podía reanudar desde la lista. Ahora la lista se queda apagada en Trabajos y el botón
+        // pasa a «Reanudar». 3.1.6: DETENER NO CAMBIA NI EL TAMAÑO NI LA VISTA DE LA VENTANA. Antes
+        // llamaba a ShrinkToCopyMinimum y la ventana se encogía al detener (reportado de nuevo).
         if (_activeList is not null)
         {
             _stoppedByUser.Add(_activeList.Id);
             _activeList.Detenida = true;
         }
         engine.Cancel();
-        // Al detener, la ventana vuelve a su tamaño mínimo de copia (no solo a la vista reducida con el
-        // alto y ancho que tuviera): ShrinkToCopyMinimum fija también el tamaño (3.1.4).
-        try { ShrinkToCopyMinimum(); } catch { }
         SetStatus("Copia detenida. La lista queda parada en Trabajos: «Reanudar» sigue donde se quedó (lo copiado no se repite).");
         UpdateJobs();
         UpdateButtons();
@@ -6762,7 +6760,8 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus("Copia terminada y guardada en el Historial. La lista está lista para la siguiente.");
-        ParkWindowAfterCopy();
+        // 3.1.6: si la paró el USUARIO («Detener») la ventana no se va a la bandeja: ni tamaño ni vista.
+        if (!force) ParkWindowAfterCopy();
     }
 
     /// <summary>

@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.5** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.6** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.6
+
+Correcciones de la ronda 3.1.6 sobre 3.1.5. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).
+
+- **Portable:** vuelve a ser un único `XoPy.exe`. La versión en carpeta (zip) ya no se publica en la release.
+- **Detener:** no cambia el tamaño ni la vista de la ventana, y ya no la manda a la bandeja.
+- **Mover en el mismo disco:** lo hace Windows también con nombres ya ocupados (Windows pregunta) y con carpetas vacías. Sigue por XoPy: otro disco, destinos adicionales, enlaces y rutas muy largas.
 
 ## Novedades de la versión 3.1.5
 
