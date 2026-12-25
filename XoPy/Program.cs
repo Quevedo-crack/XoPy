@@ -40,6 +40,10 @@ internal static class Program
     {
         Log("1. Inicio Main");
 
+        // 3.1.5 (a): antes de crear ninguna ventana, el proceso admite el arrastre y la copia del Explorador
+        // (WM_DROPFILES, WM_COPYDATA, WM_COPYGLOBALDATA). Sin esto, XoPy elevado no recibe lo soltado.
+        ArrastreClasico.PermitirMensajesEnProceso();
+
         // Prueba de seguridad de datos del motor de copia (--self-test-motor <informe>): sin ventana
         // ni instancia única, para que CI la ejecute en una sola línea.
         if (args.Length >= 1 && args[0] == "--self-test-motor")

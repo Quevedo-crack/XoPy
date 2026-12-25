@@ -16,6 +16,11 @@ public enum ErrorChoice { Retry, Skip, SkipAll, Abort }
 
 public sealed class EngineOptions
 {
+    /// <summary>
+    /// 3.1.5: TODOS los elementos de la lista (también los ya copiados, que están en Finalizados). El progreso
+    /// inicial se calcula sobre ellos; si es null, sobre los elementos que se pasan a Start.
+    /// </summary>
+    public IReadOnlyList<TransferItem>? ContextoDelProgreso { get; set; }
     public string Destination { get; set; } = string.Empty;
     public List<string> Destinations { get; set; } = new();
     public bool CopyLockedFiles { get; set; }
@@ -306,6 +311,38 @@ public sealed class CopyEngine
     private int _running;
     private long _doneBytes;
     private long _totalBytes;
+    private int _destinationCount = 1;
+
+    /// <summary>
+    /// 3.1.5: progreso inicial de una copia. Cuenta los archivos de TODA la lista que ya están copiados o saltados
+    /// (Finalizados) y, de los que van a copiarse, lo que llevan a medias. Se multiplica por los destinos igual
+    /// que el resto del motor. Función pura: la comprueban las pruebas.
+    /// </summary>
+    internal static void CalcularProgresoInicial(IEnumerable<TransferItem> contexto, IEnumerable<TransferItem> aCopiar,
+        int destinos, out long total, out long hecho)
+    {
+        var multiplicador = Math.Max(1, destinos);
+        var aCopiarIds = new HashSet<Guid>(aCopiar.Select(item => item.Id));
+        long sumaTotal = 0;
+        long sumaHecho = 0;
+        foreach (var item in contexto)
+        {
+            if (item.Kind != ItemKind.File) continue;
+            var tamano = Math.Max(0, item.SizeBytes);
+            if (item.State is ItemState.Completed or ItemState.Skipped)
+            {
+                sumaTotal += tamano;
+                sumaHecho += tamano;
+            }
+            else if (aCopiarIds.Contains(item.Id))
+            {
+                sumaTotal += tamano;
+                sumaHecho += Math.Clamp(item.TransferredBytes, 0, tamano);
+            }
+        }
+        total = sumaTotal * multiplicador;
+        hecho = sumaHecho * multiplicador;
+    }
     private long _pausedTicks;
     private long _pauseStarted;
     private long _errors;
@@ -832,12 +869,15 @@ public sealed class CopyEngine
         var destinations = Math.Max(1, options.Destinations.Count);
         // REVISIÓN 3.1.2 (3): al REANUDAR, lo ya copiado (o saltado) cuenta como hecho desde el principio.
         // Antes el progreso volvía a 0 % aunque la lista estuviera al 60 %.
-        var hechosBytes = requested.Where(item => item.Kind == ItemKind.File && item.State is ItemState.Completed or ItemState.Skipped)
-            .Sum(item => Math.Max(0, item.SizeBytes));
-        Interlocked.Exchange(ref _doneBytes, hechosBytes * destinations);
+        // 3.1.5: el progreso inicial cuenta TODA la lista (lo ya copiado en Finalizados y lo que estaba a medias),
+        // no solo lo que se pasa a esta ejecución. Antes «Devolver» y reanudar mostraba 0,0 % aunque la lista
+        // estuviera copiada en su mayor parte. Lo que cuenta como «a medias» se deshace al empezar ese archivo.
+        CalcularProgresoInicial(options.ContextoDelProgreso ?? requested, list, destinations,
+            out var totalInicial, out var hechosInicial);
+        _destinationCount = destinations;
+        Interlocked.Exchange(ref _doneBytes, hechosInicial);
         Interlocked.Exchange(ref _errors, 0);
-        // El total incluye lo ya hecho: así el porcentaje sigue donde se quedó y no vuelve a 0.
-        Interlocked.Exchange(ref _totalBytes, (list.Sum(item => Math.Max(0, item.SizeBytes)) + hechosBytes) * destinations);
+        Interlocked.Exchange(ref _totalBytes, totalInicial);
         _clock.Restart();
         _sourceHashes.Clear();
         FileLog.Write($"Inicio: {list.Count} elementos, destinos={string.Join(" | ", options.Destinations)}, verificar={options.VerifyAfterCopy} ({options.Verify}), reanudar={options.ResumePartials}");
@@ -1373,6 +1413,9 @@ public sealed class CopyEngine
             empezado = true;
             item.State = ItemState.Running;
             item.Error = null;
+            // 3.1.5: lo que este archivo aportó al progreso inicial (a medias) se deshace antes de reiniciarlo;
+            // al reanudarse, WriteFileAsync lo vuelve a sumar con su tamaño real en disco.
+            if (item.TransferredBytes > 0) Interlocked.Add(ref _doneBytes, -item.TransferredBytes * Math.Max(1, _destinationCount));
             item.TransferredBytes = 0;
             item.CurrentFile = null;
             item.HashSource = null;

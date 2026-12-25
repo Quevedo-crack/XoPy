@@ -4620,9 +4620,12 @@ public sealed partial class MainForm
         var sinArrastre = new List<string>();
         void RevisarArrastre(Control control)
         {
-            // Solo los visibles: los ocultos no reciben nada del Explorador.
-            if (control.Visible && control is not ListView && !control.AllowDrop)
-                sinArrastre.Add($"{control.GetType().Name}:{control.Name}");
+            // 3.1.5: el contrato es el canal clásico. Ningún control con destino OLE (taparía a WM_DROPFILES) y
+            // todo control con handle debe aceptar archivos. Solo los visibles: los ocultos no reciben nada.
+            if (control.Visible && control.AllowDrop)
+                sinArrastre.Add($"{control.GetType().Name}:{control.Name}(OLE activo)");
+            else if (control.Visible && control.IsHandleCreated && !ArrastreClasico.Acepta(control.Handle))
+                sinArrastre.Add($"{control.GetType().Name}:{control.Name}(no acepta archivos)");
             foreach (Control hijo in control.Controls) RevisarArrastre(hijo);
         }
         WireFileDropEverywhere(this);

@@ -320,7 +320,8 @@ public sealed partial class MainForm : Form
         MinimumSize = new Size(860, 520);
         DoubleBuffered = true;
         KeyPreview = true;
-        AllowDrop = true;
+        // 3.1.5 (c): sin destino OLE en el formulario. El canal clásico (WM_DROPFILES) entrega los archivos.
+        AllowDrop = false;
 
         var root = new TableLayoutPanel
         {
@@ -465,6 +466,12 @@ public sealed partial class MainForm : Form
     /// </summary>
     protected override void WndProc(ref Message m)
     {
+        // 3.1.5 (b): WM_DROPFILES llegado directamente a la ventana (el filtro de mensajes lo intercepta antes si es posteado).
+        if (m.Msg == ArrastreClasico.WM_DROPFILES)
+        {
+            RecibirArrastreClasico(m.WParam);
+            return;
+        }
         if (m.Msg == WmSysCommand && (m.WParam.ToInt64() & 0xFFF0) == ScMaximize)
         {
             if (_compactView) return;
@@ -2117,7 +2124,8 @@ public sealed partial class MainForm : Form
             HeaderStyle = ColumnHeaderStyle.Clickable,
             UseCompatibleStateImageBehavior = false,
             SmallImageList = BuildRowImageList(),
-            AllowDrop = true,
+            // 3.1.5 (c): AllowDrop solo durante un arrastre interno (ListItemDrag).
+            AllowDrop = false,
             ShowItemToolTips = true,
             Font = new Font("Segoe UI", 8.5f),
             Margin = new Padding(0),
@@ -2519,6 +2527,7 @@ public sealed partial class MainForm : Form
     }
 
     private WheelRouter? _wheelRouter;
+    private ArrastreClasico.Filtro? _dropFilter;
 
     /// <summary>Enciende el reparto de la rueda del ratón (una sola vez).</summary>
     private void EnableWheelRouting()
@@ -2537,6 +2546,14 @@ public sealed partial class MainForm : Form
         // formulario nunca lo recibía. Va antes del retorno por tema claro.
         PermitDropsFromLowerIntegrity(Handle);
         ArrastreUipi.PermitirEnHiloActual();
+        // 3.1.5 (b): la ventana acepta archivos por el canal clásico, cada vez que se crea su handle.
+        ArrastreClasico.Aceptar(Handle);
+        Program.Log($"Arrastre clásico: ventana aceptando archivos={ArrastreClasico.Acepta(Handle)}");
+        if (_dropFilter is null)
+        {
+            _dropFilter = new ArrastreClasico.Filtro(hwnd => ArrastreClasico.EsDeEsta(Handle, hwnd), RecibirArrastreClasico);
+            try { Application.AddMessageFilter(_dropFilter); } catch { _dropFilter = null; }
+        }
         if (!_settings.DarkTheme) return;
         try
         {

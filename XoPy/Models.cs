@@ -1063,6 +1063,8 @@ public sealed class HistoryItem
     public OperationType Operation { get; set; }
     public OperationType? RequestedOperation { get; set; }
     public long SizeBytes { get; set; }
+    /// <summary>3.1.5: bytes ya copiados de un archivo a medias (sobreviven a «Devolver» desde el historial). 0 en historiales antiguos.</summary>
+    public long TransferredBytes { get; set; }
     public ItemState State { get; set; }
     public string? Error { get; set; }
 }
