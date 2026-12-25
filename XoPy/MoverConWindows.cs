@@ -125,6 +125,13 @@ internal static class MoverConWindows
         return true;
     }
 
+    /// <summary>
+    /// Tras mover con Windows, borra las carpetas de origen que han quedado VACÍAS. Las carpetas no son hojas
+    /// de la cola, así que el motor (que es quien las limpiaba) no corre cuando todo lo ha movido Windows.
+    /// Solo borra carpetas vacías; si queda algo dentro, no toca nada.
+    /// </summary>
+    internal static void LimpiarCarpetasOrigen(IEnumerable<TransferItem> items) => CopyEngine.CleanupMovedFolders(items);
+
     private static void MoverLote(List<(TransferItem Item, string Carpeta)> lote, IntPtr owner, List<TransferItem> resto, ref int movidos)
     {
         foreach (var grupo in lote.GroupBy(entrada => entrada.Carpeta, StringComparer.OrdinalIgnoreCase))
