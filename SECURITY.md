@@ -1,6 +1,6 @@
 # Seguridad de XoPy
 
-Este documento describe qué protege XoPy y qué no. Versión de referencia: 3.1.6.
+Este documento describe qué protege XoPy y qué no. Versión de referencia: 3.1.7.
 
 ## Modelo de ejecución
 

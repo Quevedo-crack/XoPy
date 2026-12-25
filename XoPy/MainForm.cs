@@ -487,7 +487,7 @@ public sealed partial class MainForm : Form
         base.WndProc(ref m);
     }
 
-    private void ApplyCompactView(bool compact, bool persist)
+    private void ApplyCompactView(bool compact, bool persist, Rectangle? bandaFinal = null)
     {
         _compactView = compact;
         if (_rootLayout is not null)
@@ -606,11 +606,18 @@ public sealed partial class MainForm : Form
             var ancho = Math.Clamp(Width, minCompactWidth, Math.Max(minCompactWidth, pantalla.Width));
             bandaDesdeMaximizada = new Rectangle(
                 pantalla.X + Math.Max(0, (pantalla.Width - ancho) / 2), pantalla.Y, ancho, CompactWindowHeight());
+            // 3.1.7: quien ya conoce la banda final (la copia, con el ancho mínimo) la pasa aquí para que
+            // Windows la coloque de una vez, sin pasar por el ancho de la pantalla.
+            if (bandaFinal is { } fija) bandaDesdeMaximizada = fija;
             // Sin topes puestos: con un MaximumSize ya aplicado, salir de maximizado deja
             // la ventana en un rectángulo cualquiera y después no hay quien la recoloque.
             if (MaximumSize != Size.Empty) MaximumSize = Size.Empty;
-            if (MinimumSize.Height > 200) MinimumSize = new Size(MinimumSize.Width, 200);
-            WindowState = FormWindowState.Normal;
+            // El mínimo también baja al ancho compacto: si se queda el de la vista completa (820), Windows
+            // no deja colocar la banda con su ancho y la ventana se ve más ancha antes de encoger.
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, minCompactWidth), Math.Min(MinimumSize.Height, 200));
+            // 3.1.7: estado normal Y rectángulo de la banda en UNA sola llamada. Con WindowState = Normal
+            // primero, Windows mostraba un instante el tamaño grande antes de encoger la ventana.
+            if (!VentanaNativa.PasarANormalEn(Handle, bandaDesdeMaximizada)) WindowState = FormWindowState.Normal;
         }
 
         MinimumSize = compact ? new Size(barraMinima, CompactWindowHeight()) : new Size(barraMinima, 560);

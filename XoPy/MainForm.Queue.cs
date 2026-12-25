@@ -2377,7 +2377,10 @@ public sealed partial class MainForm
     private void RebuildRowsInPlace()
     {
         if (_list is null) return;
-        if (!TryPatchRows()) RebuildRows();
+        // 3.1.7: si no se puede hacer en su sitio, la reconstrucción completa también conserva la fila
+        // visible (ancla). Antes usaba la posición por número y, al abrir una carpeta por encima de la
+        // vista, la lista saltaba.
+        if (!TryPatchRows()) RebuildRowsPreservingTopItem();
     }
 
     /// <summary>Cuántas veces se ha desplegado o plegado SIN reconstruir la lista (lo mira la prueba).</summary>
@@ -3060,9 +3063,21 @@ public sealed partial class MainForm
     /// </summary>
     private void ShrinkToCopyMinimum()
     {
-        if (!_compactView) ApplyCompactView(true, persist: false);
+        var ancho = CompactMinimumWidth();
+        var alto = CompactWindowHeight();
+        // 3.1.7: si está MAXIMIZADA, la banda final (ancho mínimo, centrada arriba) se calcula AQUÍ y se
+        // pasa a ApplyCompactView, que la coloca en una sola operación. Antes la banda salía con el ancho
+        // de la pantalla y después esta función la estrechaba: la ventana se veía grande y luego encogía.
+        Rectangle? destino = null;
+        if (WindowState == FormWindowState.Maximized)
+        {
+            var pantalla = Screen.FromControl(this).WorkingArea;
+            destino = ClampToWorkArea(new Rectangle(
+                pantalla.X + Math.Max(0, (pantalla.Width - ancho) / 2), pantalla.Y, ancho, alto));
+        }
+        if (!_compactView || destino is not null) ApplyCompactView(true, persist: false, destino);
         if (WindowState != FormWindowState.Normal) return;
-        Bounds = new Rectangle(Left, Top, CompactMinimumWidth(), CompactWindowHeight());
+        if (Width != ancho || Height != alto) Bounds = new Rectangle(Left, Top, ancho, alto);
     }
 
     /// <summary>
@@ -3273,13 +3288,16 @@ public sealed partial class MainForm
         if (folders.Count == 0) { SetStatus("Selecciona una carpeta para expandirla o contraerla."); return; }
         var expand = folders.Any(folder => !folder.IsExpanded);
         foreach (var folder in folders) SetFolderExpanded(folder, expand);
-        RebuildRows();
+        // 3.1.7: plegar o desplegar NO salta al inicio: se conserva la fila visible (como al pulsar la flecha).
+        RebuildRowsPreservingTopItem();
     }
 
     private void ExpandAll(bool expand)
     {
         foreach (var folder in _items.Where(item => item.Kind == ItemKind.Folder)) SetFolderExpanded(folder, expand);
-        RebuildRows();
+        // 3.1.7: igual que las flechas: la vista se queda en su sitio. Con «Contraer todo» ya no hay
+        // filas que anclar y la lista queda donde estaba, sin saltar al principio por error.
+        RebuildRowsPreservingTopItem();
     }
 
     private void MoveSelected(int delta)
@@ -6608,9 +6626,13 @@ public sealed partial class MainForm
         // apunte es de la lista que ha terminado, no de la que se esté mirando: con
         // varias copias a la vez, relanzar «la de delante» arrancaba la equivocada.
         var followUpLaunched = false;
+        // 3.1.7: si la parada la pidió EL USUARIO, nunca se relanza la lista. Antes solo se miraban
+        // «failed» y «cancelled»: una parada que no dejó ningún archivo como cancelado (p. ej. la
+        // copia paró entre dos archivos) arrancaba otra tanda sola, y la copia detenida volvía a
+        // ponerse en marcha. Lo que quedó pendiente sigue en la lista y se copia con «Reanudar».
         if (TakeFollowUp(finishedList) is { } followUp)
         {
-            if (failed == 0 && cancelled == 0 && finishedItems.Any(item => item.Kind != ItemKind.Folder && item.State != ItemState.Completed))
+            if (!laParoElUsuario && failed == 0 && cancelled == 0 && finishedItems.Any(item => item.Kind != ItemKind.Folder && item.State != ItemState.Completed))
             {
                 followUpLaunched = true;
                 var relanzar = finishedList;
@@ -6760,8 +6782,9 @@ public sealed partial class MainForm
         UpdateFooter();
         UpdateButtons();
         SetStatus("Copia terminada y guardada en el Historial. La lista está lista para la siguiente.");
-        // 3.1.6: si la paró el USUARIO («Detener») la ventana no se va a la bandeja: ni tamaño ni vista.
-        if (!force) ParkWindowAfterCopy();
+        // 3.1.7: también al DETENER la ventana se va a la bandeja, junto al reloj, como antes.
+        // Va SIN reducir el tamaño antes (ParkWindowAfterCopy solo esconde la ventana).
+        ParkWindowAfterCopy();
     }
 
     /// <summary>
@@ -7157,12 +7180,9 @@ public sealed partial class MainForm
             // antes de pausarse, no el de su posición en la lista).
             ReplaceTrayIcon(Icons.ProgressIcon(first.Percent, _settings.DarkTheme, first.Paused, first.Error,
                 first.Percent >= 100, jobs.Count > 1 ? JobNumberOf(first.List) : 0));
-            // Cada copia por su nombre: «copia 1: 2 % · copia 2: 21 % (en pausa)».
-            // Cada icono dice SOLO lo suyo: este es el de la copia 1. El de cada una de las demás
-            // lo pone ShowJobTray con su propio número y porcentaje.
-            SetTrayText(jobs.Count > 1
-                ? $"XoPy — copia {JobNumberOf(first.List)}: {first.Percent} %" + (first.Paused ? " (en pausa)" : string.Empty)
-                : $"XoPy — {first.Percent} %" + (first.Paused ? " · en pausa" : string.Empty));
+            // Cada icono dice SOLO lo suyo: este es el de la primera copia. El de cada una de las
+            // demás lo pone ShowJobTray con su propio número. Mismo formato en todos (TextosBandeja).
+            SetTrayText(TextosBandeja.Copia(JobNumberOf(first.List), first.Percent, first.Paused));
         }
 
         // Un icono propio por cada copia a partir de la segunda.
@@ -7287,7 +7307,7 @@ public sealed partial class MainForm
                 icon.Icon = TrayIcons.Disabled(progreso);
                 try { progreso.Dispose(); } catch { }
             }
-            icon.Text = Trim63($"XoPy — copia {number}: {percent} %" + (paused ? " · en pausa" : string.Empty));
+            icon.Text = TextosBandeja.Copia(number, percent, paused);
             icon.Visible = true;
             try { previous?.Dispose(); } catch { }
         }
@@ -7317,7 +7337,6 @@ public sealed partial class MainForm
         foreach (var id in _jobTrays.Keys.ToList()) RemoveJobTray(id);
     }
 
-    private static string Trim63(string text) => text.Length > 62 ? text[..59] + "…" : text;
 
     /// <summary>
     /// El texto del icono de la bandeja no admite más de 63 caracteres: pasarse de ahí
@@ -7327,8 +7346,7 @@ public sealed partial class MainForm
     {
         try
         {
-            if (text.Length > 62) text = text[..59] + "…";
-            _tray.Text = text;
+            _tray.Text = TextosBandeja.Recortar(text);
         }
         catch { }
     }

@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.6** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.7** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,15 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.7
+
+Correcciones de la ronda 3.1.7 sobre 3.1.6. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).
+
+- **Textos de la bandeja:** un único formato para todas las copias: «XoPy — copia N: P %», y «· en pausa» al final cuando está parada.
+- **Ventana:** al pasar de maximizada a la vista reducida, Windows la coloca en una sola operación (sin el tamaño grande intermedio). Al iniciar una copia sale ya pequeña.
+- **Detener:** la ventana va a la bandeja junto al reloj, sin reducir antes su tamaño. Una copia detenida ya no vuelve a ponerse en marcha sola.
+- **Lista de copia:** al desplegar o plegar carpetas (flechas, «Expandir todo», menú) la vista se queda en su sitio.
 
 ## Novedades de la versión 3.1.6
 

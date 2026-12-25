@@ -2,6 +2,17 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.7
+
+Correcciones de la ronda 3.1.7 sobre 3.1.6. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
+
+- **Textos de la bandeja (`TextosBandeja.cs`, `MainForm.Queue.cs`):** tres generadores con formatos distintos pasan a una sola función. Formato: «XoPy — copia N: P %» y «XoPy — copia N: P % · en pausa». Pruebas: `RondaRevision317.cs`.
+- **Ventana al pasar de maximizada a reducida (`VentanaNativa.cs`, `MainForm.cs`, `ApplyCompactView`):** el cambio de estado y de tamaño se hace con una sola llamada a `SetWindowPlacement`. Antes, `WindowState = Normal` mostraba el tamaño grande un instante y luego Bounds lo encogía.
+- **Iniciar copia (`MainForm.Queue.cs`, `ShrinkToCopyMinimum`):** con la ventana maximizada, la banda final (ancho mínimo, centrada) se calcula antes y se coloca de una vez. Antes salía con el ancho de la pantalla y se estrechaba después. Prueba real de ventana: `VentanaMaximizadaPasaAEstadoNormalConLaBanda_Real`.
+- **Detener (`ArchiveFinishedList`):** la ventana va a la bandeja junto al reloj, sin reducir antes su tamaño. Esto sustituye a la decisión de 3.1.6.
+- **Detener vuelve a iniciar la copia (`MainForm.Queue.cs`, fin de copia):** el seguimiento («lo añadido durante la copia») solo se miraba si no había fallos ni cancelados. Una parada que no dejó ningún archivo cancelado arrancaba otra tanda sola. Ahora una parada del usuario nunca relanza la lista; lo pendiente se copia con «Reanudar».
+- **Lista de copia (`MainForm.Queue.cs`):** desplegar o plegar (flecha, tecla, selección, «Expandir todo» y «Contraer todo») reconstruye la lista anclada a la fila visible. Antes, la reconstrucción completa usaba el número de fila y la vista podía saltar.
+
 ## Novedades de la versión 3.1.6
 
 Correcciones de la ronda 3.1.6 sobre 3.1.5. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.

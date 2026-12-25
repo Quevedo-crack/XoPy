@@ -60,12 +60,13 @@ public sealed class RondaRevision314Ventana
     }
 
     [Fact]
-    public void AlDetenerLaCopia_NoSeAparcaLaVentanaEnLaBandeja()
+    public void AlDetenerLaCopia_LaVentanaVaALaBandeja()
     {
-        // 3.1.6: la parada del usuario no manda la ventana a la bandeja (ParkWindowAfterCopy solo tras una copia
-        // que termina sola).
+        // 3.1.7 (sustituye a la prueba de 3.1.6, que pedía lo contrario): al DETENER, la ventana se va a la
+        // bandeja junto al reloj, como antes, y ParkWindowAfterCopy solo esconde la ventana (no reduce nada).
         var archivar = Bloque(Codigo("MainForm.Queue.cs"), "private void ArchiveFinishedList(", "    private ");
-        Assert.Contains("if (!force) ParkWindowAfterCopy();", archivar);
+        Assert.Contains("        ParkWindowAfterCopy();", archivar);
+        Assert.DoesNotContain("if (!force) ParkWindowAfterCopy();", archivar);
     }
 
     [Fact]
