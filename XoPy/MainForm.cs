@@ -1384,7 +1384,13 @@ public sealed partial class MainForm : Form
         closeListButton.Margin = new Padding(2, 2, 0, 0);
         // Mayús = «ya sé lo que hago»: cierra la lista sin el cuadro de confirmación. Es
         // para limpiar varias listas seguidas sin tener que contestar una y otra vez.
-        closeListButton.Click += (_, _) => DeleteList(_activeList, ask: ModifierKeys != Keys.Shift);
+        // 3.1.5: con varias listas marcadas en TRABAJOS se cierran TODAS (antes solo la activa).
+        closeListButton.Click += (_, _) =>
+        {
+            var marcadas = SelectedJobLists();
+            if (marcadas.Count > 1) DeleteLists(marcadas, ask: ModifierKeys != Keys.Shift);
+            else DeleteList(_activeList, ask: ModifierKeys != Keys.Shift);
+        };
 
         // ═══ GUARDAR Y ABRIR LISTAS, DONDE SE VEN LAS LISTAS ═══
         // Las dos cosas existían desde hace versiones, pero vivían en el menú «Archivo» y
@@ -1465,9 +1471,7 @@ public sealed partial class MainForm : Form
             }
             if (e.KeyCode != Keys.Delete) return;
             e.Handled = true;
-            var marcadas = SelectedJobLists();
-            if (marcadas.Count > 1) DeleteLists(marcadas, ask: !e.Shift);
-            else DeleteList(SelectedJobList(), ask: !e.Shift);
+            CloseMarkedJobLists(ask: !e.Shift);
         };
         // Menú del botón derecho sobre el panel: lo que se puede hacer con una lista, dicho
         // con todas las letras y con el atajo al lado.
@@ -1487,8 +1491,8 @@ public sealed partial class MainForm : Form
         }));
         jobsMenu.Items.Add(new ToolStripSeparator());
         jobsMenu.Items.Add(MenuItem("Nueva lista de copia", (_, _) => AddNewList(_destination.Text.Trim())));
-        jobsMenu.Items.Add(MenuItem("Cerrar esta lista…  (Supr)", (_, _) => DeleteList(SelectedJobList(), ask: true)));
-        jobsMenu.Items.Add(MenuItem("Cerrar sin preguntar  (Mayús+Supr)", (_, _) => DeleteList(SelectedJobList(), ask: false)));
+        jobsMenu.Items.Add(MenuItem("Cerrar esta lista…  (Supr)", (_, _) => CloseMarkedJobLists(ask: true)));
+        jobsMenu.Items.Add(MenuItem("Cerrar sin preguntar  (Mayús+Supr)", (_, _) => CloseMarkedJobLists(ask: false)));
         jobsMenu.Items.Add(new ToolStripSeparator());
         // CERRAR VARIAS DE GOLPE. El texto dice cuántas hay marcadas y cuántas se pueden
         // cerrar de verdad: las que están copiando no se tocan.
@@ -1691,6 +1695,17 @@ public sealed partial class MainForm : Form
         => _jobsList?.SelectedItem is JobLine line ? line.List : null;
 
     /// <summary>
+    /// Cierra lo marcado en TRABAJOS: varias listas → todas (DeleteLists); una → esa. Lo usan Supr,
+    /// Mayús+Supr y el menú del panel, para que todas las vías hagan lo mismo (3.1.5).
+    /// </summary>
+    private void CloseMarkedJobLists(bool ask)
+    {
+        var marcadas = SelectedJobLists();
+        if (marcadas.Count > 1) DeleteLists(marcadas, ask);
+        else DeleteList(SelectedJobList(), ask);
+    }
+
+    /// <summary>
     /// TODAS las listas marcadas en el panel TRABAJOS (una, varias o ninguna). Es lo que
     /// usan «cerrar las marcadas» y la tecla Supr cuando hay más de una señalada.
     /// </summary>
@@ -1873,7 +1888,7 @@ public sealed partial class MainForm : Form
         Add("Carpeta de origen", () => SortQueue(QueueSortField.Source));
         Add("Estado de la copia", () => SortQueue(QueueSortField.State));
         // Vuelve al orden en que se añadieron los archivos (tras ordenar por destino u origen, por ejemplo).
-        Add("Orden inicial de la lista", () => SortQueue(QueueSortField.Arrival));
+        Add("Orden inicial", () => SortQueue(QueueSortField.Arrival));
         Separator();
         Add("Invertir el orden actual", InvertCurrentSort);
     }

@@ -145,8 +145,20 @@ public sealed class TransferItem
         }
     }
 
+    /// <summary>
+    /// 3.1.5: el usuario ha pedido «Saltar» sobre el archivo abierto. Mientras el motor lo suelta
+    /// (también en pausa), la fila dice «Saltando…» en vez de «En pausa» o «Copiando». No se guarda.
+    /// </summary>
     [JsonIgnore]
-    public string StateText => State switch
+    public bool SaltoPedido { get; set; }
+
+    [JsonIgnore]
+    public string StateText => (SaltoPedido && (State is ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring))
+        ? "Saltando…"
+        : TextoDeEstado;
+
+    [JsonIgnore]
+    private string TextoDeEstado => State switch
     {
         // UN SOLO NOMBRE PARA UN SOLO ESTADO. Las carpetas ponían «En cola» y los archivos
         // «Pendiente» para decir exactamente lo mismo —esperando turno—, y el usuario

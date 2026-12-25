@@ -8378,7 +8378,8 @@ public sealed partial class MainForm
             // la posición que tuvieran tras una ordenación anterior. Antes se usaba la posición en _items,
             // que ya había cambiado con el orden previo, y el orden inicial se perdía al ordenar por
             // destino u origen.
-            return left.Llegada.CompareTo(right.Llegada);
+            var porLlegada = left.Llegada.CompareTo(right.Llegada);
+            return porLlegada != 0 ? porLlegada : left.Id.CompareTo(right.Id); // 3.1.5: desempate final, determinista.
         }
 
         var roots = RootItems();
@@ -8463,7 +8464,9 @@ public sealed partial class MainForm
         files.Sort((left, right) =>
         {
             var bySize = invert ? right.Size.CompareTo(left.Size) : left.Size.CompareTo(right.Size);
-            return bySize != 0 ? bySize : left.Llegada.CompareTo(right.Llegada);
+            if (bySize != 0) return bySize;
+            var porLlegada = left.Llegada.CompareTo(right.Llegada);
+            return porLlegada != 0 ? porLlegada : left.Item.Id.CompareTo(right.Item.Id); // 3.1.5: desempate final
         });
         if (files.Count == 0) { SetStatus("No hay archivos que ordenar."); return; }
 
@@ -8566,8 +8569,14 @@ public sealed partial class MainForm
             _ => QueueSortField.Name
         };
 
-        // Un clic ordena, el siguiente invierte. Y PUNTO.
-        var invert = _lastSortField == field && !_lastSortInverted;
+        // TRES ESTADOS POR CABECERA (3.1.5): ascendente → descendente → orden inicial (el de llegada).
+        // El tercer clic devuelve la lista al orden en que se añadieron los archivos.
+        if (_lastSortField == field && _lastSortInverted)
+        {
+            SortQueue(QueueSortField.Arrival);
+            return;
+        }
+        var invert = _lastSortField == field;
 
         // POR TAMAÑO SE ORDENAN LOS ARCHIVOS, TODOS. Es lo que espera cualquiera al pulsar
         // «Tamaño»: los más grandes (o los más pequeños) primero, vengan de la carpeta que

@@ -1145,6 +1145,8 @@ public sealed class CopyEngine
             if (item.Kind == ItemKind.Folder) continue;
             if (item.State is not (ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring)) continue;
             _skipIds[item.Id] = 1;
+            // 3.1.5: el archivo abierto se queda a la vista con «Saltando…» hasta que el motor lo suelta.
+            item.SaltoPedido = true;
             marked++;
         }
         if (marked > 0) return true;
@@ -1376,6 +1378,7 @@ public sealed class CopyEngine
             item.HashSource = null;
             item.HashTarget = null;
             await ProcessAsync(item, options, token).ConfigureAwait(false);
+            item.SaltoPedido = false;
             if (token.IsCancellationRequested) item.State = ItemState.Cancelled;
             else if (item.State is ItemState.Running or ItemState.Paused or ItemState.Verifying)
             {
@@ -1384,9 +1387,10 @@ public sealed class CopyEngine
             }
         }
         catch (OperationCanceledException) { item.State = empezado ? ItemState.Cancelled : ItemState.Pending; }
-        catch (SkipRequestedException) { item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
+        catch (SkipRequestedException) { item.SaltoPedido = false; item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
         catch (Exception ex)
         {
+            item.SaltoPedido = false;
             item.State = ItemState.Failed;
             item.Error = Describe(ex, item.SourcePath, item.DestinationPath);
             // Error fuera de la copia en sí (por ejemplo, no se puede crear la carpeta de destino): también
