@@ -5094,14 +5094,15 @@ public sealed partial class MainForm
         _runSources[list?.Id ?? Guid.Empty] = (list is null ? _items : list.Items)
             .Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
             .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        // REVISIÓN 3.1.2 (4): MOVER DENTRO DEL MISMO DISCO = copiador de Windows (renombrado instantáneo).
-        // Solo con un destino. Lo que no se puede renombrar sigue por el motor de siempre.
+        // 3.1.5: MOVER DENTRO DEL MISMO DISCO LO HACE WINDOWS, NO XOPY. Los archivos del mismo volumen se
+        // entregan al sistema (SHFileOperation, el copiador del Explorador) y XoPy no los mueve ni los cuenta.
+        // Solo con un destino. Lo que no encaja (otro disco, nombres ocupados, rutas largas) sigue por el motor.
         if (operation == OperationType.Move && additionalDestinations.Count == 0)
         {
-            targets = CopyEngine.RenombrarDentroDelVolumen(targets, destination, out var renombrados);
+            targets = MoverConWindows.MoverEnElMismoDisco(targets, Handle, out var renombrados);
             if (renombrados > 0)
             {
-                FileLog.Write($"Mover: {renombrados} archivo(s) renombrados en el mismo volumen (copiador de Windows, sin motor).");
+                FileLog.Write($"Mover: {renombrados} archivo(s) movidos en el mismo disco por Windows (sin motor de XoPy).");
                 SyncRows();
                 UpdateJobs();
                 UpdateFooter();

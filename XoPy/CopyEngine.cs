@@ -3271,7 +3271,7 @@ public sealed class CopyEngine
         }
     }
 
-    private static bool SameFilePath(string first, string second)
+    internal static bool SameFilePath(string first, string second)
     {
         try
         {
@@ -3387,7 +3387,7 @@ public sealed class CopyEngine
         return resto;
     }
 
-    private static bool SameVolume(string source, string target)
+    internal static bool SameVolume(string source, string target)
     {
         try
         {
