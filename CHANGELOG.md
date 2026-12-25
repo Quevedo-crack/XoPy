@@ -2,6 +2,18 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.6
+
+Correcciones de la ronda 3.1.6 sobre 3.1.5. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
+
+- **Portable (`build-windows-x64.yml`):** la release publica solo `XoPy.exe` (archivo único, como antes). El zip en carpeta sale de la release y de `SHA256.txt`; queda como artefacto de CI.
+- **Detener (`MainForm.Queue.cs`, `StopTransfer`, `ArchiveFinishedList`):** ya no se llama a `ShrinkToCopyMinimum`, y la parada del usuario no aparca la ventana en la bandeja (`ParkWindowAfterCopy` solo tras una copia que termina sola). Antes la ventana se encogía al detener. Prueba: manual pendiente (requiere ver la ventana).
+- **Mover en el mismo disco (`MoverConWindows.cs`):**
+  - Los nombres que ya existen en el destino también los decide Windows (cuadro de reemplazo; sin confirmación no se sobrescribe). Antes se quedaban en XoPy.
+  - Las carpetas vacías las mueve Windows (`DirectoryEntry`). Antes pasaban al motor.
+  - Se quedan en XoPy: otro volumen, destino que es una carpeta existente (fusión), enlaces o uniones, rutas de más de 240 caracteres, y los movimientos con destinos adicionales (varias copias).
+  - Pruebas: `RondaRevision315Mover.cs`. Las pruebas con conflicto solo clasifican (no llaman al shell, para que CI no espere un cuadro).
+
 ## Novedades de la versión 3.1.5
 
 Correcciones de la ronda 3.1.5 sobre 3.1.4. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.

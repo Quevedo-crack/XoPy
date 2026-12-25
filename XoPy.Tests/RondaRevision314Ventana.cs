@@ -50,10 +50,22 @@ public sealed class RondaRevision314Ventana
     }
 
     [Fact]
-    public void AlDetenerLaCopia_LaVentanaVuelveAlTamanoMinimo()
+    public void AlDetenerLaCopia_LaVentanaNoCambiaDeTamano()
     {
+        // 3.1.6: «Detener» NO cambia el tamaño ni la vista de la ventana. Esta prueba fijaba lo contrario (3.1.4),
+        // que es justo lo que el usuario reportó: al detener, la ventana se encogía.
         var detener = Bloque(Codigo("MainForm.Queue.cs"), "private void StopTransfer()", "    private ");
-        Assert.Contains("ShrinkToCopyMinimum()", detener);
+        Assert.DoesNotContain("ShrinkToCopyMinimum()", detener);
+        Assert.DoesNotContain("ApplyCompactView(", detener);
+    }
+
+    [Fact]
+    public void AlDetenerLaCopia_NoSeAparcaLaVentanaEnLaBandeja()
+    {
+        // 3.1.6: la parada del usuario no manda la ventana a la bandeja (ParkWindowAfterCopy solo tras una copia
+        // que termina sola).
+        var archivar = Bloque(Codigo("MainForm.Queue.cs"), "private void ArchiveFinishedList(", "    private ");
+        Assert.Contains("if (!force) ParkWindowAfterCopy();", archivar);
     }
 
     [Fact]
