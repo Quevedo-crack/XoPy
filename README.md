@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.4** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.5** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,17 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.5
+
+Correcciones de la ronda 3.1.5 sobre 3.1.4. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md). Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
+
+- **Arrastre desde el Explorador hacia XoPy elevado:** la entrega usa el canal clásico de Windows (WM_DROPFILES). Se permite al proceso al arrancar, la ventana y sus controles aceptan archivos, y ningún control tiene destino OLE. Prueba manual en Windows pendiente.
+- **Mover dentro del mismo disco:** lo hace Windows (SHFileOperation, el copiador del Explorador), no XoPy. El resto de operaciones sigue por XoPy.
+- **Reanudar desde el historial:** el porcentaje cuenta lo que ya está en Finalizados y lo que estaba a medias, y no vuelve a 0,0 %.
+- **Orden:** la cabecera tiene tres estados (ascendente, descendente, orden inicial). El menú incluye «Orden inicial».
+- **Cerrar con Mayús / Supr:** con varias listas marcadas, se cierran todas.
+- **Lista en pausa:** el archivo que se salta se muestra con «Saltando…».
 
 ## Novedades de la versión 3.1.4
 

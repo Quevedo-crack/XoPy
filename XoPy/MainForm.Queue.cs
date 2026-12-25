@@ -294,25 +294,27 @@ public sealed partial class MainForm
     {
         void Wire(Control control)
         {
-            if (control is not ListView)
+            // 3.1.5 (c): ningún control tiene destino OLE (taparía al canal clásico). Todos aceptan archivos por
+            // WM_DROPFILES (b). La lista activa AllowDrop solo durante su arrastre interno (ListItemDrag).
+            if (control is not ListView) control.AllowDrop = false;
+            if (_dropWired.Add(control))
             {
-                control.AllowDrop = true;
-                if (_dropWired.Add(control))
+                control.HandleCreated += (_, _) =>
                 {
-                    control.DragEnter += FileDragEnter;
-                    control.DragOver += FileDragOver;
-                    control.DragDrop += FileDropOnControl;
-                    control.HandleCreated += (_, _) => { PermitDropsFromLowerIntegrity(control.Handle); ArrastreUipi.PermitirEnHiloActual(); };
-                    control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
-                }
-                if (control.IsHandleCreated) PermitDropsFromLowerIntegrity(control.Handle);
+                    ArrastreClasico.Aceptar(control.Handle);
+                    if (control is not ListView) { PermitDropsFromLowerIntegrity(control.Handle); ArrastreUipi.PermitirEnHiloActual(); }
+                };
+                control.ControlAdded += (_, e) => { if (e.Control is not null) Wire(e.Control); };
+            }
+            if (control.IsHandleCreated)
+            {
+                ArrastreClasico.Aceptar(control.Handle);
+                if (control is not ListView) PermitDropsFromLowerIntegrity(control.Handle);
             }
             foreach (Control child in control.Controls) Wire(child);
         }
         Wire(raiz);
     }
-
-    private void FileDropOnControl(object? sender, DragEventArgs e) => DropPaths(e);
 
     private void DropPaths(DragEventArgs e)
     {
@@ -324,24 +326,50 @@ public sealed partial class MainForm
                 return;
             }
             FileLog.Ahora($"Arrastre: {paths.Length} elemento(s) soltados, efecto {e.Effect}, listo={_uiReady}.");
-            // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
-            paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
-            if (!_uiReady)
-            {
-                // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
-                SetStatus(_arranqueFallido
-                    ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
-                    : "La ventana aún se está preparando. Suelta los archivos en un segundo.");
-                return;
-            }
-            // Fire-and-forget con red de seguridad: un error aquí NO puede quedarse en silencio.
-            _ = DropIntoCopierSeguro(paths, e.Effect == DragDropEffects.Move);
+            DropCore(paths, e.Effect == DragDropEffects.Move);
         }
         catch (Exception ex)
         {
             FileLog.Write("Arrastre: error al procesar lo soltado: " + ex);
             SetStatus("No se pudo añadir lo que soltaste: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// 3.1.5 (b): WM_DROPFILES del canal clásico (Explorador → XoPy elevado). Lee las rutas y las manda por la
+    /// misma lógica que el arrastre OLE. Mayús pulsada = mover (como en el resto de la ventana).
+    /// </summary>
+    private void RecibirArrastreClasico(IntPtr hDrop)
+    {
+        try
+        {
+            var rutas = ArrastreClasico.LeerYCerrar(hDrop);
+            if (rutas.Count == 0) return;
+            var mover = (ModifierKeys & Keys.Shift) != 0;
+            DropCore(rutas.ToArray(), mover);
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Arrastre clásico: error al procesar lo soltado: " + ex);
+            SetStatus("No se pudo añadir lo que soltaste: " + ex.Message);
+        }
+    }
+
+    /// <summary>Lo común a los dos canales de arrastre: rutas de red, estado de arranque y cola.</summary>
+    private void DropCore(string[] paths, bool move)
+    {
+        // Unidades asignadas (Z:…) → su ruta de red: el proceso elevado no siempre las ve.
+        paths = paths.Select(RutasDeRed.ParaElevado).ToArray();
+        if (!_uiReady)
+        {
+            // Soltar archivos durante el arranque hacía fallar la UI a medio construir.
+            SetStatus(_arranqueFallido
+                ? "XoPy no pudo preparar la ventana. Ciérrala y ábrela de nuevo."
+                : "La ventana aún se está preparando. Suelta los archivos en un segundo.");
+            return;
+        }
+        // Fire-and-forget con red de seguridad: un error aquí NO puede quedarse en silencio.
+        _ = DropIntoCopierSeguro(paths, move);
     }
 
     private async Task DropIntoCopierSeguro(IReadOnlyList<string> paths, bool move)
@@ -5094,19 +5122,23 @@ public sealed partial class MainForm
         _runSources[list?.Id ?? Guid.Empty] = (list is null ? _items : list.Items)
             .Where(item => item.ParentId is null && !string.IsNullOrWhiteSpace(item.SourcePath))
             .Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        // REVISIÓN 3.1.2 (4): MOVER DENTRO DEL MISMO DISCO = copiador de Windows (renombrado instantáneo).
-        // Solo con un destino. Lo que no se puede renombrar sigue por el motor de siempre.
+        // 3.1.5: MOVER DENTRO DEL MISMO DISCO LO HACE WINDOWS, NO XOPY. Los archivos del mismo volumen se
+        // entregan al sistema (SHFileOperation, el copiador del Explorador) y XoPy no los mueve ni los cuenta.
+        // Solo con un destino. Lo que no encaja (otro disco, nombres ocupados, rutas largas) sigue por el motor.
         if (operation == OperationType.Move && additionalDestinations.Count == 0)
         {
-            targets = CopyEngine.RenombrarDentroDelVolumen(targets, destination, out var renombrados);
+            targets = MoverConWindows.MoverEnElMismoDisco(targets, Handle, out var renombrados);
             if (renombrados > 0)
             {
-                FileLog.Write($"Mover: {renombrados} archivo(s) renombrados en el mismo volumen (copiador de Windows, sin motor).");
+                FileLog.Write($"Mover: {renombrados} archivo(s) movidos en el mismo disco por Windows (sin motor de XoPy).");
                 SyncRows();
                 UpdateJobs();
                 UpdateFooter();
                 UpdateButtons();
             }
+            // 3.1.5: si Windows lo ha movido TODO, el motor no arranca y nadie limpiaría las carpetas de origen.
+            if (targets.Count == 0 && renombrados > 0)
+                MoverConWindows.LimpiarCarpetasOrigen(list is null ? _items : list.Items);
             if (targets.Count == 0)
             {
                 SetStatus(renombrados == 1
@@ -5116,6 +5148,8 @@ public sealed partial class MainForm
                 return;
             }
         }
+        // 3.1.5: el progreso inicial cuenta TODA la lista (también lo ya copiado en Finalizados).
+        options.ContextoDelProgreso = (list is null ? _items : list.Items).Where(item => item.Kind == ItemKind.File).ToList();
         if (!engine.Start(targets, options))
         {
             var missing = targets.Count(item => item.State == ItemState.Failed && item.Error?.Contains("ya no existe") == true);
@@ -5374,7 +5408,10 @@ public sealed partial class MainForm
 
         var payload = new DataObject();
         payload.SetData("XoPy.QueueItem", string.Join(";", InVisualOrder(dragging).Select(entry => entry.Id.ToString("D"))));
-        _list.DoDragDrop(payload, DragDropEffects.Move);
+        // 3.1.5 (c): la lista solo es destino OLE durante su propio arrastre interno.
+        _list.AllowDrop = true;
+        try { _list.DoDragDrop(payload, DragDropEffects.Move); }
+        finally { _list.AllowDrop = false; }
     }
 
     private void ListDragEnter(object? sender, DragEventArgs e)
@@ -8378,7 +8415,8 @@ public sealed partial class MainForm
             // la posición que tuvieran tras una ordenación anterior. Antes se usaba la posición en _items,
             // que ya había cambiado con el orden previo, y el orden inicial se perdía al ordenar por
             // destino u origen.
-            return left.Llegada.CompareTo(right.Llegada);
+            var porLlegada = left.Llegada.CompareTo(right.Llegada);
+            return porLlegada != 0 ? porLlegada : left.Id.CompareTo(right.Id); // 3.1.5: desempate final, determinista.
         }
 
         var roots = RootItems();
@@ -8463,7 +8501,9 @@ public sealed partial class MainForm
         files.Sort((left, right) =>
         {
             var bySize = invert ? right.Size.CompareTo(left.Size) : left.Size.CompareTo(right.Size);
-            return bySize != 0 ? bySize : left.Llegada.CompareTo(right.Llegada);
+            if (bySize != 0) return bySize;
+            var porLlegada = left.Llegada.CompareTo(right.Llegada);
+            return porLlegada != 0 ? porLlegada : left.Item.Id.CompareTo(right.Item.Id); // 3.1.5: desempate final
         });
         if (files.Count == 0) { SetStatus("No hay archivos que ordenar."); return; }
 
@@ -8566,8 +8606,14 @@ public sealed partial class MainForm
             _ => QueueSortField.Name
         };
 
-        // Un clic ordena, el siguiente invierte. Y PUNTO.
-        var invert = _lastSortField == field && !_lastSortInverted;
+        // TRES ESTADOS POR CABECERA (3.1.5): ascendente → descendente → orden inicial (el de llegada).
+        // El tercer clic devuelve la lista al orden en que se añadieron los archivos.
+        if (_lastSortField == field && _lastSortInverted)
+        {
+            SortQueue(QueueSortField.Arrival);
+            return;
+        }
+        var invert = _lastSortField == field;
 
         // POR TAMAÑO SE ORDENAN LOS ARCHIVOS, TODOS. Es lo que espera cualquiera al pulsar
         // «Tamaño»: los más grandes (o los más pequeños) primero, vengan de la carpeta que
@@ -9070,6 +9116,11 @@ public sealed partial class MainForm
             {
                 try { Application.RemoveMessageFilter(_wheelRouter); } catch { }
                 _wheelRouter = null;
+            }
+            if (_dropFilter is not null)
+            {
+                try { Application.RemoveMessageFilter(_dropFilter); } catch { }
+                _dropFilter = null;
             }
             _jobsBoldFont?.Dispose();
             _jobsSmallFont?.Dispose();

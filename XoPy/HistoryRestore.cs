@@ -23,6 +23,7 @@ internal static class HistoryRestore
         Operation = item.Operation,
         RequestedOperation = item.RequestedOperation,
         SizeBytes = item.SizeBytes,
+        TransferredBytes = item.TransferredBytes,
         State = item.State,
         Error = item.Error,
     };
@@ -71,7 +72,9 @@ internal static class HistoryRestore
                 SizeBytes = registro.SizeBytes,
                 State = estado,
                 Error = error,
-                TransferredBytes = estado is ItemState.Completed or ItemState.Skipped ? Math.Max(0, registro.SizeBytes) : 0,
+                // 3.1.5: un archivo a medias conserva sus bytes; al reanudar, el progreso sigue desde ahí.
+                TransferredBytes = estado is ItemState.Completed or ItemState.Skipped ? Math.Max(0, registro.SizeBytes)
+                    : Math.Clamp(registro.TransferredBytes, 0, Math.Max(0, registro.SizeBytes)),
             };
             item.Name = registro.Name;
             // 3.1.4: el orden inicial se recupera tal como se guardó (0 = lista antigua: se numera al leerla).

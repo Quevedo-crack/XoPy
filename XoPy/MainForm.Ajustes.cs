@@ -1177,6 +1177,8 @@ public sealed partial class MainForm
             ClearList();
             WaitForQueueTask(AddPathsAsync(new[] { grandes }, askDestination: false));
             ExpandAll(true);
+            // 3.1.5: el orden de llegada, para comprobar que el tercer estado de la cabecera lo devuelve.
+            var ordenLlegada = _items.Select(item => item.Id).ToList();
             SortAllFilesBySize(invert: true);
             var porTamano = _vrows
                 .Select(fila => fila.Tag as TransferItem)
@@ -1185,15 +1187,19 @@ public sealed partial class MainForm
             var bienOrdenado = porTamano.Count >= 3 && porTamano.SequenceEqual(porTamano.OrderByDescending(x => x));
             report.Add("orden_tamano_mayor_primero=" + string.Join(",", porTamano));
             Check(bienOrdenado, "ordenar por tamaño (los más grandes primero) no ordena la lista");
-            // Y el clic en la cabecera «Tamaño» hace lo mismo, invirtiendo al segundo clic.
+            // Y la cabecera «Tamaño» recorre TRES estados (3.1.5): descendente ya puesto → ORDEN INICIAL
+            // (el de llegada) → ascendente. Con el descendente puesto, el primer clic devuelve el orden inicial.
+            ListColumnClick(null, new ColumnClickEventArgs(2));
+            Check(_items.Select(item => item.Id).SequenceEqual(ordenLlegada),
+                "el tercer estado de la cabecera «Tamaño» no devolvió el orden inicial");
+            // Y el siguiente clic ordena por tamaño de menor a mayor.
             ListColumnClick(null, new ColumnClickEventArgs(2));
             var trasClic = _vrows
                 .Select(fila => fila.Tag as TransferItem)
                 .Where(dato => dato is not null && dato.Kind != ItemKind.Folder)
                 .Select(dato => dato!.SizeBytes).ToList();
             report.Add("orden_tamano_clic=" + string.Join(",", trasClic));
-            Check(trasClic.Count >= 3 && (trasClic.SequenceEqual(trasClic.OrderBy(x => x))
-                    || trasClic.SequenceEqual(trasClic.OrderByDescending(x => x))),
+            Check(trasClic.Count >= 3 && trasClic.SequenceEqual(trasClic.OrderBy(x => x)),
                 "el clic en la cabecera «Tamaño» no ordena por tamaño");
 
             // ══════════ LOTE 2.7.2 nº 7: el rayo no dice «multihilo» ══════════════════
@@ -4614,9 +4620,12 @@ public sealed partial class MainForm
         var sinArrastre = new List<string>();
         void RevisarArrastre(Control control)
         {
-            // Solo los visibles: los ocultos no reciben nada del Explorador.
-            if (control.Visible && control is not ListView && !control.AllowDrop)
-                sinArrastre.Add($"{control.GetType().Name}:{control.Name}");
+            // 3.1.5: el contrato es el canal clásico. Ningún control con destino OLE (taparía a WM_DROPFILES) y
+            // todo control con handle debe aceptar archivos. Solo los visibles: los ocultos no reciben nada.
+            if (control.Visible && control.AllowDrop)
+                sinArrastre.Add($"{control.GetType().Name}:{control.Name}(OLE activo)");
+            else if (control.Visible && control.IsHandleCreated && !ArrastreClasico.Acepta(control.Handle))
+                sinArrastre.Add($"{control.GetType().Name}:{control.Name}(no acepta archivos)");
             foreach (Control hijo in control.Controls) RevisarArrastre(hijo);
         }
         WireFileDropEverywhere(this);

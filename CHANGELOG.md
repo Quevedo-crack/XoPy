@@ -2,6 +2,17 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.5
+
+Correcciones de la ronda 3.1.5 sobre 3.1.4. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
+
+- **Arrastre desde el Explorador (`ArrastreClasico.cs`, `MainForm.cs`, `MainForm.Queue.cs`, `Program.cs`):** canal clásico WM_DROPFILES. `ChangeWindowMessageFilter` para WM_DROPFILES, WM_COPYDATA y WM_COPYGLOBALDATA al arrancar, con el resultado de cada uno en el registro. `DragAcceptFiles` en la ventana y en todos sus controles, al crear cada handle. Lectura de rutas con búfer de 32768 y `DragFinish` siempre. Ningún control tiene `AllowDrop`; la lista lo activa solo durante su arrastre interno. Pruebas: `RondaRevision315Arrastre.cs` (ventanas reales, hilo STA). Prueba manual pendiente: 1 archivo, 1 carpeta con subcarpetas y selección mixta, sobre la cabecera, la lista y la vista compacta.
+- **Mover dentro del mismo disco (`MoverConWindows.cs`):** los archivos del mismo volumen se entregan a `SHFileOperationW` con `FO_MOVE`. XoPy no los mueve ni los cuenta en la cola. Los nombres ya ocupados se quedan en el flujo de XoPy, que aplica su política de conflictos. Pruebas funcionales: `RondaRevision315Mover.cs`.
+- **Reanudar desde el historial (`CopyEngine.cs`, `HistoryRestore.cs`, `Models.cs`):** el progreso inicial (`CalcularProgresoInicial`) cuenta toda la lista, también lo ya copiado en Finalizados (`EngineOptions.ContextoDelProgreso`). `HistoryItem.TransferredBytes` guarda los bytes de un archivo a medias. Pruebas: `RondaRevision315Progreso.cs`.
+- **Orden:** la cabecera pasa a tres estados (ascendente, descendente, orden inicial por `Llegada`). Desempate final por `Id`. El menú dice «Orden inicial».
+- **Cerrar con Mayús / Supr:** botón, tecla y menú usan `CloseMarkedJobLists`; con varias listas marcadas, cierran todas.
+- **Lista en pausa:** el archivo que se salta se muestra con «Saltando…» (`TransferItem.SaltoPedido`, no se guarda). Pruebas: `RondaRevision315.cs`.
+
 ## Novedades de la versión 3.1.4
 
 Correcciones de la ronda 3.1.4 sobre 3.1.3. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.
