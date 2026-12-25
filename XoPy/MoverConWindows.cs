@@ -128,6 +128,13 @@ internal static class MoverConWindows
         return true;
     }
 
+    /// <summary>
+    /// 3.1.5: tras mover con Windows, borra las carpetas de origen que han quedado VACÍAS. Las carpetas no son
+    /// hojas de la cola, así que el motor (que es quien las limpiaba) no corre cuando todo lo ha movido Windows.
+    /// Solo borra carpetas vacías; si queda algo dentro, no toca nada.
+    /// </summary>
+    internal static void LimpiarCarpetasOrigen(IEnumerable<TransferItem> items) => CopyEngine.CleanupMovedFolders(items);
+
     /// <summary>Llama a SHFileOperationW (FO_MOVE). Devuelve el código del shell (0 = bien).</summary>
     private static int LlamarAlShell(IEnumerable<string> origenes, string carpetaDestino, IntPtr owner, out bool cancelado)
     {

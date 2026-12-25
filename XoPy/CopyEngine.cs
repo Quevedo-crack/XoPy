@@ -1526,7 +1526,7 @@ public sealed class CopyEngine
         }
     }
 
-    private static void CleanupMovedFolders(IEnumerable<TransferItem> items)
+    internal static void CleanupMovedFolders(IEnumerable<TransferItem> items)
     {
         // Solo se eliminan carpetas que quedaron VACÍAS: si algo se quedó dentro, no se toca.
         // Antes, con un destino equivocado, la carpeta de origen acababa borrada aunque la

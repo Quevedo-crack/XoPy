@@ -5136,6 +5136,9 @@ public sealed partial class MainForm
                 UpdateFooter();
                 UpdateButtons();
             }
+            // 3.1.5: si Windows lo ha movido TODO, el motor no arranca y nadie limpiaría las carpetas de origen.
+            if (targets.Count == 0 && renombrados > 0)
+                MoverConWindows.LimpiarCarpetasOrigen(list is null ? _items : list.Items);
             if (targets.Count == 0)
             {
                 SetStatus(renombrados == 1

@@ -81,4 +81,76 @@ public sealed class RondaRevision315Mover
             try { Directory.Delete(raiz, true); } catch { }
         }
     }
+
+    [Fact]
+    public void MismoDisco_CarpetaOrigenVaciaSeBorraTrasMoverConWindows()
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var origen = Path.Combine(raiz, "origen", "Carpeta");
+            var destino = Path.Combine(raiz, "destino", "Carpeta");
+            Directory.CreateDirectory(Path.Combine(origen, "sub"));
+            var fuente = Path.Combine(origen, "sub", "a.bin");
+            File.WriteAllText(fuente, "contenido");
+            var archivo = Elemento(fuente, Path.Combine(destino, "sub", "a.bin"));
+            var carpeta = new TransferItem
+            {
+                Kind = ItemKind.Folder,
+                SourcePath = origen,
+                DestinationPath = string.Empty,
+                Operation = OperationType.Move,
+                RequestedOperation = OperationType.Move,
+            };
+
+            var resto = MoverConWindows.MoverEnElMismoDisco(new[] { archivo }, IntPtr.Zero, out var movidos);
+            Assert.Equal(1, movidos);
+            Assert.Empty(resto);
+            Assert.True(Directory.Exists(origen), "antes de limpiar, la carpeta origen sigue (vacía)");
+
+            MoverConWindows.LimpiarCarpetasOrigen(new[] { carpeta });
+
+            Assert.False(Directory.Exists(origen), "la carpeta origen vacía debe borrarse");
+            Assert.Equal("contenido", File.ReadAllText(Path.Combine(destino, "sub", "a.bin")));
+        }
+        finally
+        {
+            try { Directory.Delete(raiz, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void MismoDisco_CarpetaConUnArchivoNoMovidoNoSeTocaTrasLimpiar()
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "xopy-315-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var origen = Path.Combine(raiz, "origen", "Carpeta");
+            var destino = Path.Combine(raiz, "destino", "Carpeta");
+            Directory.CreateDirectory(origen);
+            var movido = Path.Combine(origen, "a.bin");
+            var pendiente = Path.Combine(origen, "b.bin");
+            File.WriteAllText(movido, "uno");
+            File.WriteAllText(pendiente, "dos");
+            var archivo = Elemento(movido, Path.Combine(destino, "a.bin"));
+            var carpeta = new TransferItem
+            {
+                Kind = ItemKind.Folder,
+                SourcePath = origen,
+                DestinationPath = string.Empty,
+                Operation = OperationType.Move,
+                RequestedOperation = OperationType.Move,
+            };
+
+            MoverConWindows.MoverEnElMismoDisco(new[] { archivo }, IntPtr.Zero, out _);
+            MoverConWindows.LimpiarCarpetasOrigen(new[] { carpeta });
+
+            Assert.True(File.Exists(pendiente), "lo que no se movió debe seguir en su origen");
+            Assert.True(Directory.Exists(origen), "la carpeta con contenido no se borra");
+        }
+        finally
+        {
+            try { Directory.Delete(raiz, true); } catch { }
+        }
+    }
 }
