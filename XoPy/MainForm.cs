@@ -278,6 +278,26 @@ public sealed partial class MainForm : Form
         Opacity = 0;
     }
 
+    /// <summary>Primera aparición de la ventana (ver SetVisibleCore).</summary>
+    private bool _primeraAparicion;
+
+    /// <summary>
+    /// La primera aparición NUNCA sale maximizada: ni por el estado que traiga el proceso (acceso directo
+    /// «Maximizada» o STARTUPINFO), ni por un estado anterior. La vista (compacta o completa) se aplica en
+    /// OnShown, con la ventana todavía invisible; así la primera imagen que ve el usuario es la definitiva.
+    /// </summary>
+    protected override void SetVisibleCore(bool value)
+    {
+        var primeraVez = value && !_primeraAparicion;
+        if (primeraVez)
+        {
+            _primeraAparicion = true;
+            WindowState = FormWindowState.Normal;
+        }
+        base.SetVisibleCore(value);
+        if (primeraVez && WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+    }
+
     /// <summary>
     /// Avisa de un fallo interno SIN abrir un cuadro modal: lo anota en el registro y lo
     /// enseña en la barra de estado. Un modal aquí deja la ventana sin atender y la copia

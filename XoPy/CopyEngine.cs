@@ -285,6 +285,11 @@ public sealed class CopyEngine
     // lo hubiera pedido. Ahora se apunta el identificador de cada archivo que se manda
     // saltar y solo ese lo mira.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _skipIds = new();
+    /// <summary>
+    /// Archivos que un hilo ya ha cogido y todavía no ha abierto (esperan a la pausa, o a su turno). Siguen en
+    /// «En cola», pero son los siguientes que se copiarían: «Saltar» en pausa debe marcar ESTOS primero.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TransferItem> _retenidos = new();
     private List<TransferItem> _current = new();
     /// <summary>
     /// Cerrojo de la cola del motor. Lo comparten el bucle que va sacando archivos y
@@ -817,6 +822,7 @@ public sealed class CopyEngine
         Interlocked.Exchange(ref _pausedTicks, 0);
         Interlocked.Exchange(ref _pauseStarted, 0);
         _skipIds.Clear();
+        _retenidos.Clear();
         foreach (var item in list) item.CopiedTargets = null;
         lock (_queueLock)
         {
@@ -1200,6 +1206,15 @@ public sealed class CopyEngine
         // botón no hacía nada. Lo que el usuario quiere saltarse es el que viene ahora:
         // se marca ese y, al reanudar, se cae solo sin llegar a abrirse.
         if (!IsRunning) return false;
+        // Primero el que un hilo ya tiene cogido (el siguiente de verdad), en orden de la lista.
+        foreach (var item in _current)
+        {
+            if (item.Kind == ItemKind.Folder || item.State != ItemState.Pending) continue;
+            if (!_retenidos.ContainsKey(item.Id) || ShouldSkip(item)) continue;
+            _skipIds[item.Id] = 1;
+            item.SaltoPedido = true;
+            return true;
+        }
         foreach (var item in _current)
         {
             if (item.Kind == ItemKind.Folder) continue;
@@ -1409,11 +1424,13 @@ public sealed class CopyEngine
         var empezado = false;
         try
         {
+            _retenidos[item.Id] = item;
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
             // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
             // abre ni el archivo.
             if (TakeSkip(item)) throw new SkipRequestedException();
             empezado = true;
+            _retenidos.TryRemove(item.Id, out _);
             item.State = ItemState.Running;
             item.Error = null;
             // 3.1.5: lo que este archivo aportó al progreso inicial (a medias) se deshace antes de reiniciarlo;
@@ -1432,10 +1449,11 @@ public sealed class CopyEngine
                 if (item.State == ItemState.Completed) item.TransferredBytes = Math.Max(item.TransferredBytes, item.SizeBytes);
             }
         }
-        catch (OperationCanceledException) { item.State = empezado ? ItemState.Cancelled : ItemState.Pending; }
-        catch (SkipRequestedException) { item.SaltoPedido = false; item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
+        catch (OperationCanceledException) { _retenidos.TryRemove(item.Id, out _); item.State = empezado ? ItemState.Cancelled : ItemState.Pending; }
+        catch (SkipRequestedException) { _retenidos.TryRemove(item.Id, out _); item.SaltoPedido = false; item.State = ItemState.Skipped; item.Error ??= "Omitido a petición del usuario (Saltar)."; }
         catch (Exception ex)
         {
+            _retenidos.TryRemove(item.Id, out _);
             item.SaltoPedido = false;
             item.State = ItemState.Failed;
             item.Error = Describe(ex, item.SourcePath, item.DestinationPath);
