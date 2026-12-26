@@ -46,7 +46,7 @@ jobs:
       - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
         shell: pwsh
         run: |
-          dotnet test XoPy.Tests/XoPy.Tests.csproj -c Release -p:XopyAutopruebas=true --no-incremental --logger "trx;LogFileName=unitarias.trx" --results-directory test-results 2>&1 | Tee-Object -FilePath unitarias.log
+          dotnet test XoPy.Tests/XoPy.Tests.csproj -c Release -p:XopyAutopruebas=true --logger "trx;LogFileName=unitarias.trx" --results-directory test-results 2>&1 | Tee-Object -FilePath unitarias.log
           $pruebasExit = $LASTEXITCODE
           if ($pruebasExit -ne 0) {
             # Las líneas con el error real salen como anotaciones: el log completo no se puede leer después.
