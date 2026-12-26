@@ -5458,6 +5458,47 @@ public sealed partial class MainForm
             var parches = _inPlaceUpdates - inPlaceAntes;
             report.Add("parches_parciales=" + parches + ",ultimo_motivo=" + (_patchNote.Length == 0 ? "-" : _patchNote));
             Check(parches >= 2, "el camino parcial no se usó (se reconstruyó todo)");
+
+            // FASE 2 (3.1.8): orden por tamaño. Con los archivos ordenados por tamaño, los tramos de cada
+            // carpeta quedan repartidos entre las demás. Desplegar o plegar una carpeta de la parte visible
+            // NO debe llevar la vista al inicio: la fila de arriba tiene que seguir siendo la misma.
+            string IdentidadArriba()
+            {
+                var arriba = CurrentTopIndex();
+                return arriba >= 0 && arriba < _plan.Count ? PlanIdentity(_plan[arriba]) : "-";
+            }
+
+            var azar = new Random(42);
+            foreach (var archivo in lista.Items.Where(item => item.Kind == ItemKind.File))
+                archivo.SizeBytes = azar.Next(1, 400) * 1024L;
+            foreach (var abierta in lista.Items.Where(item => item.Kind == ItemKind.Folder).Take(40))
+                SetFolderExpanded(abierta, true);
+            SortAllFilesBySize(invert: false);
+            RebuildRows();
+            ScrollToRow(_list.Items.Count / 2);
+            var topAntes = Math.Clamp(CurrentTopIndex(), 0, Math.Max(0, _plan.Count - 1));
+            var cabeceraVisible = Enumerable.Range(topAntes, Math.Min(120, Math.Max(0, _plan.Count - topAntes)))
+                .Select(indice => _plan[indice])
+                .FirstOrDefault(entry => entry.Header && entry.Index != topAntes
+                                         && _plan[topAntes].Item.ParentId != entry.Item.Id);
+            report.Add("ordenTamano_filas=" + _plan.Count + ",arriba=" + topAntes + ",cabecera=" + (cabeceraVisible is null ? "-" : cabeceraVisible.Item.Name));
+            if (cabeceraVisible is null)
+            {
+                Check(false, "con orden por tamaño no hay una carpeta visible para desplegar");
+            }
+            else
+            {
+                for (var vueltaOrden = 1; vueltaOrden <= 2; vueltaOrden++)
+                {
+                    var arribaAntes = IdentidadArriba();
+                    ToggleExpand(cabeceraVisible.Item);
+                    var arribaDespues = IdentidadArriba();
+                    report.Add($"ordenTamano_vuelta{vueltaOrden}_arriba_antes={arribaAntes},despues={arribaDespues},filas={_plan.Count}");
+                    Check(arribaDespues == arribaAntes,
+                        "con orden por tamaño, desplegar o plegar una carpeta visible cambió la fila de arriba (vuelta " + vueltaOrden + ")");
+                    Check(_list.Items.Count == _plan.Count, "con orden por tamaño, lista y plan no coinciden (vuelta " + vueltaOrden + ")");
+                }
+            }
         }
         catch (Exception ex)
         {
