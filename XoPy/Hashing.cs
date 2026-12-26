@@ -4,19 +4,47 @@ namespace XoPy;
 
 public static class Hashing
 {
-    private static readonly uint[] CrcTable = BuildCrcTable();
+    // CRC-32 (IEEE, reflejado) con «slicing-by-8»: 8 tablas de 256 entradas, y 8 bytes por iteración en
+    // vez de uno. Es el mismo resultado que la versión byte a byte (la prueba lo compara), más rápido.
+    private static readonly uint[][] CrcTables = BuildCrcTables();
 
-    private static uint[] BuildCrcTable()
+    private static uint[][] BuildCrcTables()
     {
-        var table = new uint[256];
+        var tables = new uint[8][];
+        tables[0] = new uint[256];
         for (uint i = 0; i < 256; i++)
         {
             var value = i;
             for (var bit = 0; bit < 8; bit++)
                 value = (value & 1) != 0 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
-            table[i] = value;
+            tables[0][i] = value;
         }
-        return table;
+        for (var k = 1; k < 8; k++)
+        {
+            tables[k] = new uint[256];
+            for (var i = 0; i < 256; i++)
+            {
+                var previo = tables[k - 1][i];
+                tables[k][i] = (previo >> 8) ^ tables[0][previo & 0xFF];
+            }
+        }
+        return tables;
+    }
+
+    /// <summary>Actualiza un CRC-32 en curso con un bloque de datos (el valor inicial es 0xFFFFFFFF y el final se invierte).</summary>
+    internal static uint Crc32Update(uint crc, ReadOnlySpan<byte> data)
+    {
+        var t = CrcTables;
+        var i = 0;
+        for (; i + 8 <= data.Length; i += 8)
+        {
+            var lo = crc ^ ((uint)data[i] | ((uint)data[i + 1] << 8) | ((uint)data[i + 2] << 16) | ((uint)data[i + 3] << 24));
+            crc = t[7][lo & 0xFF] ^ t[6][(lo >> 8) & 0xFF] ^ t[5][(lo >> 16) & 0xFF] ^ t[4][lo >> 24]
+                ^ t[3][data[i + 4]] ^ t[2][data[i + 5]] ^ t[1][data[i + 6]] ^ t[0][data[i + 7]];
+        }
+        for (; i < data.Length; i++)
+            crc = t[0][(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+        return crc;
     }
 
     /// <summary>
@@ -59,8 +87,7 @@ public static class Hashing
             var crc = 0xFFFFFFFFu;
             int read;
             while ((read = await stream.ReadAsync(buffer.AsMemory(0, size), token).ConfigureAwait(false)) > 0)
-                for (var i = 0; i < read; i++)
-                    crc = CrcTable[(crc ^ buffer[i]) & 0xFF] ^ (crc >> 8);
+                crc = Crc32Update(crc, buffer.AsSpan(0, read));
             crc ^= 0xFFFFFFFFu;
             return new[] { (byte)(crc >> 24), (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc };
         }

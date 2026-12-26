@@ -121,7 +121,6 @@ public sealed class ShellPasteHook : IDisposable
     private IntPtr _hook;
     private volatile bool _clipboardHasFiles;
     private volatile bool _disposed;
-    private IntPtr _explorerWindow;
 
     public bool Enabled { get; set; }
     /// <summary>Pegado pedido: archivos, destino, cortar y CLAVE DE GESTO (una por pulsación; ver ExternalGestureGate).</summary>
@@ -254,8 +253,8 @@ public sealed class ShellPasteHook : IDisposable
             // Con el foco en un cuadro de texto, Ctrl+V pega texto: no se intercepta.
             if (FocusIsTextInput(window)) return CallNextHookEx(_hook, code, wParam, lParam);
 
-            _explorerWindow = window;
-
+            // La ventana de ESTA pulsación se guarda en una variable local: el trabajo se ejecuta después, en el
+            // hilo STA, y una segunda pulsación rápida no debe cambiar la ventana de la primera.
             // ──────────────────────────────────────────────────────────────────────────
             // AQUÍ DENTRO NO SE PUEDE HACER NADA LENTO. Este método es la rutina de un
             // gancho global de teclado: Windows la ejecuta DENTRO de la cola de entrada
@@ -272,7 +271,8 @@ public sealed class ShellPasteHook : IDisposable
             // ──────────────────────────────────────────────────────────────────────────
             var gesto = "kbd:" + Interlocked.Increment(ref _gestoSeq).ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!_work.IsAddingCompleted)
-                _work.Add(() => ProcessPaste(_explorerWindow, gesto));
+                var ventana = window;
+                _work.Add(() => ProcessPaste(ventana, gesto));
 
             return (IntPtr)1;
         }

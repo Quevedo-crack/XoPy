@@ -17,8 +17,12 @@ Correcciones sobre 3.1.7 (en curso: esta sección recoge solo lo ya corregido en
 - **Mover o copiar en la misma lista (`MainForm.Queue.cs`, `MainForm.cs`, `CopyEngine.cs`):** un elemento sin destino elegido que ya estaba en la lista queda **en espera** cuando la lista recibe destino con otra acción. No hereda ni la carpeta ni la acción de lo añadido después, y no se copia hasta que se le elija carpeta (Enviar a → Elegir destino).
 - **Saltar en pausa (`CopyEngine.cs`):** con la copia en pausa, «Saltar» marca el archivo que se copiaría a continuación, incluido el que ya está cogido por un hilo y aún no se ha abierto.
 - **Primera aparición (`MainForm.cs`):** la ventana no se muestra maximizada aunque el proceso lo traiga; la vista compacta se aplica con la ventana oculta.
+- **Pegado con Ctrl+V (`ShellPasteHook.cs`):** la ventana del Explorador se guarda por pulsación. Antes, una segunda pulsación rápida podía cambiar la ventana de la primera antes de que el hilo STA la usara.
+- **Hash CRC-32 (`Hashing.cs`):** cálculo «slicing-by-8» (8 bytes por paso), con prueba que lo compara con la versión byte a byte (`Crc32Rapido.cs`).
+- **Producción sin ganchos de prueba (`MainForm.cs`, `MainForm.Queue.cs`):** los campos `*ForTest` (diálogos simulados) quedan dentro de `#if XOPY_AUTOPRUEBAS`.
+- **Integración (CI):** la versión del `csproj` se lee aunque haya varios `PropertyGroup`; los `dotnet publish` limpian antes de compilar (sin `--no-incremental`, que no admiten `dotnet publish` ni `dotnet test`).
 
-Pendiente antes de publicar 3.1.8 (no corregido todavía): salto al desplegar carpetas con orden por tamaño; causa de la prueba «Repetición»; resto de la auditoría (GDI+, handles, `ShellPasteHook`, instalador, esperas fijas de `ui-preview.yml`, `catch` vacíos).
+Pendiente antes de publicar 3.1.8 (no corregido todavía): salto al desplegar carpetas con orden por tamaño; causa de la prueba «Repetición»; resto de la auditoría (GDI+ y handles, esperas fijas de `ui-preview.yml`, `catch` vacíos).
 
 ## Novedades de la versión 3.1.7
 
