@@ -270,8 +270,8 @@ public sealed class ShellPasteHook : IDisposable
             // lectura del portapapeles (archivos y efecto cortar) la hace el hilo STA.
             // ──────────────────────────────────────────────────────────────────────────
             var gesto = "kbd:" + Interlocked.Increment(ref _gestoSeq).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var ventana = window;
             if (!_work.IsAddingCompleted)
-                var ventana = window;
                 _work.Add(() => ProcessPaste(ventana, gesto));
 
             return (IntPtr)1;
