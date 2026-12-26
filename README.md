@@ -207,7 +207,6 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 
 Correcciones sobre 3.1.7. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).
 
-- **Destino en la caja:** lo que se escribe ya no redirige lo pendiente que no tenía carpeta propia.
 - **Listas:** al devolver una lista del historial no aparece una lista vacía duplicada; el desplegable muestra las mismas listas que el panel Trabajos.
 - **Símbolos de depuración:** se publican como artefacto aparte (`XoPy-Simbolos-win-x64`), no en el instalador.
 - **Pendiente:** ventana maximizada al iniciar, salto al desplegar por tamaño, «Saltar» en pausa y autopruebas en el ejecutable (ver CHANGELOG).
