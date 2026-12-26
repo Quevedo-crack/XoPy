@@ -5499,6 +5499,36 @@ public sealed partial class MainForm
                     Check(_list.Items.Count == _plan.Count, "con orden por tamaño, lista y plan no coinciden (vuelta " + vueltaOrden + ")");
                 }
             }
+
+            // FASE 3 (3.1.8): la fila de arriba es la CABECERA de un SEGUNDO tramo de una carpeta (su primer tramo
+            // está más arriba). Al desplegar o plegar una carpeta que queda encima, la vista debe seguir en la misma
+            // fila; no puede llevarse al primer tramo de esa carpeta.
+            var segundoTramo = _plan.Where(entry => entry.Header && entry.Continuation
+                                                    && entry.Index > 300 && entry.Index < _plan.Count - 300)
+                .FirstOrDefault();
+            if (segundoTramo is null)
+            {
+                Check(false, "orden por tamaño: no hay un segundo tramo de carpeta para la prueba");
+            }
+            else
+            {
+                ScrollToRow(segundoTramo.Index);
+                var encima = _plan.Take(segundoTramo.Index).LastOrDefault(entry => entry.Header
+                                                                                   && entry.Item.Id != segundoTramo.Item.Id);
+                if (encima is null)
+                {
+                    Check(false, "orden por tamaño: no hay una carpeta encima del segundo tramo");
+                }
+                else
+                {
+                    var arribaAntes = IdentidadArriba();
+                    ToggleExpand(encima.Item);
+                    var arribaDespues = IdentidadArriba();
+                    report.Add($"tramo2_arriba_antes={arribaAntes},despues={arribaDespues},filas={_plan.Count}");
+                    Check(arribaDespues == arribaAntes,
+                        "con orden por tamaño, desplegar una carpeta de encima llevó la vista a otro tramo de la carpeta de arriba");
+                }
+            }
         }
         catch (Exception ex)
         {
