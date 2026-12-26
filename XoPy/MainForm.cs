@@ -2938,6 +2938,10 @@ public sealed partial class MainForm : Form
             if (string.IsNullOrWhiteSpace(elegida)) return null;
             destino = elegida.Trim();
             cambio = new CambioDeDestino(string.Empty, destino, PinearNoPropios: false);
+            // Lista sin destino con elementos pendientes sin carpeta: lo elegido es SOLO para lo nuevo.
+            // Si cambiara la lista, esos pendientes heredarían la carpeta de lo añadido después.
+            porElemento = target.Items.Any(PendienteSinCarpeta);
+            if (porElemento) cambio = null;
         }
         else
         {
@@ -3348,8 +3352,12 @@ public sealed partial class MainForm : Form
         SwitchToList(target);
         // DESTINO DISTINTO CON LA LISTA COPIANDO: no se cambia el destino de la lista (la copia en
         // marcha seguiría su carpeta). Lo que se añade lleva su propia carpeta, y el motor la usa.
+        // Lista sin destino y con pendientes sin carpeta: lo nuevo lleva SU carpeta y la lista no cambia
+        // (lo anterior no la hereda; ver FijarDestinoTrasAnadir).
+        var sinDestinoConPendientes = target is not null && string.IsNullOrWhiteSpace(target.Destination)
+                                      && target.Items.Any(PendienteSinCarpeta);
         var carpetaPropia = changeDestination && !string.IsNullOrEmpty(resolvedDestination)
-                            && target is not null && IsListRunning(target)
+                            && target is not null && (IsListRunning(target) || sinDestinoConPendientes)
                             && !string.Equals(target.Destination?.Trim(), resolvedDestination, StringComparison.OrdinalIgnoreCase)
             ? resolvedDestination : null;
         if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
@@ -3368,6 +3376,7 @@ public sealed partial class MainForm : Form
         var needsFolder = !validDetected
             && target is not null
             && string.IsNullOrWhiteSpace(target.Destination)
+            && carpetaPropia is null
             && !_startupRequest.Screenshot;
         var itemCountBeforeAdd = target?.Items.Count ?? 0;
         var idsAntesDeAnadir = IdsOf(target);
@@ -3381,10 +3390,11 @@ public sealed partial class MainForm : Form
         }
         if (needsFolder && target is not null && string.IsNullOrWhiteSpace(target.Destination))
         {
-            PromptDestinationForList(target, sayNothingIfCancelled: true);
+            var carpetaElegida = PromptDestinationForList(target, sayNothingIfCancelled: true, nuevos: NuevosDesde(target, idsAntesDeAnadir));
             if (string.IsNullOrWhiteSpace(target.Destination))
             {
-                SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
+                // Con carpeta elegida (lo nuevo ya lleva la suya) el estado lo dice PromptDestinationForList.
+                if (!carpetaElegida) SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
                 return;
             }
         }
@@ -3431,9 +3441,12 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        // Lo nuevo lleva SU acción (cortado = mover). La tanda arranca en COPIA, la operación por defecto de lo
+        // arrastrado: lo que ya estaba en la lista no se mueve por lo que se acaba de cortar.
+        MarkAddedItems(lista, idsAntesDeAnadir, operation);
         lista.Queued = false;
         var otras = RunningLists().Count;
-        StartTransfer(operation);
+        StartTransfer(OperationType.Copy);
         if (otras > 0)
             SetStatus($"Copiando «{lista.DisplayName}» a la vez que las otras {otras}.");
     }

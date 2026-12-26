@@ -762,7 +762,7 @@ public sealed partial class MainForm
             $"{Format.Files(paths.Count)} {Format.Plural(paths.Count, "listo", "listos")} para copiar. ¿Dónde van?",
             $"Lista de ahora: «{current!.DisplayName}»  ·  destino: {destinoActual}{estadoLista}\n\n" +
             "· Esta lista, mismo destino: se ponen al final de la lista que estás viendo y van a su misma carpeta.\n" +
-            "· Esta lista, otro destino: se añaden a la misma lista, pero TODA la lista pasa a copiarse a la carpeta que elijas.\n" +
+            "· Esta lista, otro destino: se añaden a la misma lista con la carpeta que elijas. Lo que ya estaba en la lista conserva su carpeta (o la pedirá al copiar si no tenía).\n" +
             "· Lista nueva, otro destino: se crea otra lista de copia y se elige a dónde va (puede copiarse A LA VEZ que la de ahora).\n" +
             "· Lista nueva, mismo destino: se crea otra lista que copia a la misma carpeta que la de ahora.",
             opciones);
@@ -782,7 +782,16 @@ public sealed partial class MainForm
             destinoLista = current;
         }
 
-        if (preguntarCarpeta && !PromptDestinationForList(destinoLista, sayNothingIfCancelled: true))
+        // «Esta lista, otro destino»: la carpeta se elige ANTES, pero se aplica DESPUÉS de añadir
+        // y solo a lo nuevo (ver FijarDestinoTrasAnadir). Así lo que ya estaba en la lista no la hereda.
+        string? carpetaDeLoNuevo = null;
+        if (preguntarCarpeta && !nuevaLista)
+        {
+            carpetaDeLoNuevo = ElegirCarpetaParaLista(destinoLista, sayNothingIfCancelled: true);
+            if (string.IsNullOrWhiteSpace(carpetaDeLoNuevo))
+                SetStatus("Archivos añadidos. Elige la carpeta de destino y pulsa Copiar.");
+        }
+        else if (preguntarCarpeta && !PromptDestinationForList(destinoLista, sayNothingIfCancelled: true))
         {
             // Sin carpeta no se copia a ninguna parte, pero los archivos SÍ se añaden: así
             // no se pierde el arrastre y basta con pulsar «Destino» cuando se decida.
@@ -790,7 +799,15 @@ public sealed partial class MainForm
         }
 
         var idsAntesDeSoltar = IdsOf(destinoLista);
-        await AddPathsAsync(paths, destinoLista, askDestination: false);
+        await AddPathsAsync(paths, destinoLista, askDestination: false,
+            destinoNuevo: string.IsNullOrWhiteSpace(carpetaDeLoNuevo) ? null : carpetaDeLoNuevo);
+        if (!string.IsNullOrWhiteSpace(carpetaDeLoNuevo))
+        {
+            var fijada = FijarDestinoTrasAnadir(destinoLista, carpetaDeLoNuevo!, NuevosDesde(destinoLista, idsAntesDeSoltar), IsListRunning(destinoLista));
+            if (fijada && destinoLista == _activeList) _destination.Text = carpetaDeLoNuevo;
+            if (fijada) { _settings.Destination = carpetaDeLoNuevo!; SaveSettingsFile(); }
+            UpdateTargetTab();
+        }
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();
@@ -1005,6 +1022,8 @@ public sealed partial class MainForm
         {
             if (targetList is not null && targetList != _activeList) SwitchToList(targetList);
             EnsureDefaultList();
+            // Lo que ya había en la lista de destino: la carpeta que se pregunte al final es SOLO para lo nuevo.
+            var idsAntesDeAnadir = IdsOf(targetList ?? _activeList);
 
             var scans = new List<Task>();
             var files = new List<TransferItem>();
@@ -1200,7 +1219,7 @@ public sealed partial class MainForm
             // conserve la última usada: el destino nunca viene prefijado (pedido explícito).
             if (askDestination && (targetList ?? _activeList) is { } list &&
                 _items.Count > 0 && !AnyEngineRunning)
-                PromptDestinationForList(list, sayNothingIfCancelled: true);
+                PromptDestinationForList(list, sayNothingIfCancelled: true, nuevos: NuevosDesde(list, idsAntesDeAnadir));
 
             // AÑADIR A UNA LISTA QUE ESTÁ COPIANDO (o en pausa) SIRVE DE ALGO. El motor
             // trabaja sobre la instantánea que cogió al arrancar, así que lo que entra
@@ -2995,6 +3014,40 @@ public sealed partial class MainForm
             if (item.State == ItemState.Completed || !string.IsNullOrWhiteSpace(item.DestinationRoot)) continue;
             item.DestinationRoot = limpio;
         }
+    }
+
+    /// <summary>Pendiente y sin carpeta propia: sigue al destino de la lista (lo que se copia a «donde diga la lista»).</summary>
+    internal static bool PendienteSinCarpeta(TransferItem item) =>
+        item.State != ItemState.Completed && string.IsNullOrWhiteSpace(item.DestinationRoot);
+
+    /// <summary>Ids de lo que hay en la lista ahora y no estaba en «antes».</summary>
+    internal static HashSet<Guid> NuevosDesde(TransferList list, HashSet<Guid> antes) =>
+        list.Items.Select(item => item.Id).Where(id => !antes.Contains(id)).ToHashSet();
+
+    /// <summary>
+    /// Fija la carpeta de una lista DESPUÉS de añadirle elementos («nuevos» = lo recién añadido).
+    /// REGLA (3.1.7, corrección): lo que ya estaba en la lista y no tenía carpeta propia no puede
+    /// heredar ni la carpeta ni la acción de lo añadido después.
+    /// · Lista en marcha, o lista SIN destino con pendientes sin carpeta: lo nuevo lleva SU carpeta
+    ///   y la lista no cambia. Lo anterior sigue sin carpeta y la pedirá al copiar.
+    /// · Lista con destino: lo anterior se fija a ese destino y la lista pasa a la carpeta nueva.
+    /// · Lista sin destino y sin pendientes sin carpeta: la lista toma la carpeta nueva.
+    /// Devuelve true si la carpeta pasó a la lista.
+    /// </summary>
+    internal static bool FijarDestinoTrasAnadir(TransferList list, string path, HashSet<Guid> nuevos, bool enMarcha)
+    {
+        var limpio = path.Trim();
+        var anterior = list.Destination?.Trim() ?? string.Empty;
+        var viejosSinCarpeta = list.Items.Any(item => !nuevos.Contains(item.Id) && PendienteSinCarpeta(item));
+        if (enMarcha || (anterior.Length == 0 && viejosSinCarpeta))
+        {
+            foreach (var item in list.Items.Where(item => nuevos.Contains(item.Id) && PendienteSinCarpeta(item)))
+                item.DestinationRoot = limpio;
+            return false;
+        }
+        PinUnpinnedItems(list.Items.Where(item => !nuevos.Contains(item.Id)), anterior);
+        list.Destination = limpio;
+        return true;
     }
 
     /// <summary>¿Dos carpetas de destino son la misma? (sin distinguir mayúsculas ni la barra final). Si una no se sabe, se considera la misma.</summary>
@@ -7624,17 +7677,23 @@ public sealed partial class MainForm
     /// Pregunta la carpeta de destino de una lista concreta. Nunca propone una ruta
     /// guardada antes: el usuario elige. Devuelve true si quedó un destino válido.
     /// </summary>
-    private bool PromptDestinationForList(TransferList list, bool sayNothingIfCancelled = false)
+    private bool PromptDestinationForList(TransferList list, bool sayNothingIfCancelled = false, HashSet<Guid>? nuevos = null)
     {
         var path = ElegirCarpetaParaLista(list, sayNothingIfCancelled);
         if (path is null) return false;
 
-        list.Destination = path;
-        if (list == _activeList) _destination.Text = path;
+        // Con «nuevos» (elementos recién añadidos), la carpeta elegida no pasa a lo que ya estaba
+        // en la lista sin carpeta propia (ver FijarDestinoTrasAnadir).
+        var fijada = true;
+        if (nuevos is null) list.Destination = path;
+        else fijada = FijarDestinoTrasAnadir(list, path, nuevos, IsListRunning(list));
+        if (fijada && list == _activeList) _destination.Text = path;
         _settings.Destination = path;
         SaveSettingsFile();
         UpdateTargetTab();
-        SetStatus("Destino: " + path);
+        SetStatus(fijada
+            ? "Destino: " + path
+            : "Lo añadido va a " + path + ". Lo que ya estaba en la lista sin carpeta propia pedirá su destino al copiar.");
         return true;
     }
 
@@ -7768,10 +7827,20 @@ public sealed partial class MainForm
             }
         }
 
+        // Todo lo afectado por el envío: lo seleccionado y, si era una carpeta, todo lo que cuelga de ella.
+        var afectados = new HashSet<Guid>(seenLeaves);
+        foreach (var root in roots)
+        {
+            afectados.Add(root.Id);
+            if (root.Kind == ItemKind.Folder)
+                foreach (var hijo in DescendantsWith(childIndex, root)) afectados.Add(hijo.Id);
+        }
+        var listaCambiada = true;
         if (!enMarcha && _activeList is not null)
         {
-            _activeList.Destination = destination;
-            if (_destination is not null) _destination.Text = destination;
+            // Lo que NO se seleccionó y no tenía carpeta propia conserva la de antes (o la pedirá al copiar).
+            listaCambiada = FijarDestinoTrasAnadir(_activeList, destination, afectados, enMarcha: false);
+            if (listaCambiada && _destination is not null) _destination.Text = destination;
         }
         _settings.Destination = destination;
         SaveSettingsFile();
@@ -7780,7 +7849,9 @@ public sealed partial class MainForm
         UpdateFooter();
         SetStatus(enMarcha
             ? $"Pendientes enviados a {destination}. {Format.Files(yaEnCurso)} ya se copiaban o se copiaron: siguen en su carpeta."
-            : $"Destino cambiado: {destination}");
+            : listaCambiada
+                ? $"Destino cambiado: {destination}"
+                : $"Enviados a {destination}. Lo demás de la lista, sin carpeta propia, pedirá su destino al copiar.");
     }
 
     private static string ShortPath(string path)

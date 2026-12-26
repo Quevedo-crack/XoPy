@@ -39,14 +39,4 @@ public sealed class RondaRevision313Destino
         Assert.Equal(@"F:\propio", lista.Items[0].DestinationRoot);
         Assert.Equal(@"D:\viejo", lista.Items[1].DestinationRoot);
     }
-
-    [Fact]
-    public void ListaSinDestino_ConfirmarFijaSoloElDestinoNuevo()
-    {
-        var lista = ListaConDos(string.Empty);
-        MainForm.AplicarCambioDeDestino(lista, new MainForm.CambioDeDestino(string.Empty, @"E:\nuevo", PinearNoPropios: false));
-
-        Assert.Equal(@"E:\nuevo", lista.Destination);
-        Assert.All(lista.Items, i => Assert.Null(i.DestinationRoot));
-    }
 }
