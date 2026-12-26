@@ -46,7 +46,7 @@ jobs:
       - name: Pruebas unitarias (argumentos, tubería y fallos del motor)
         shell: pwsh
         run: |
-          dotnet test XoPy.Tests/XoPy.Tests.csproj -c Release --logger "trx;LogFileName=unitarias.trx" --results-directory test-results 2>&1 | Tee-Object -FilePath unitarias.log
+          dotnet test XoPy.Tests/XoPy.Tests.csproj -c Release -p:XopyAutopruebas=true --no-incremental --logger "trx;LogFileName=unitarias.trx" --results-directory test-results 2>&1 | Tee-Object -FilePath unitarias.log
           $pruebasExit = $LASTEXITCODE
           if ($pruebasExit -ne 0) {
             # Las líneas con el error real salen como anotaciones: el log completo no se puede leer después.
@@ -76,7 +76,7 @@ jobs:
       - name: Publicar aplicación autocontenida
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
             -p:EnableCompressionInSingleFile=false `
             -o publish -v:d 2>&1 | Tee-Object -FilePath build.log
@@ -92,6 +92,16 @@ jobs:
           New-Item -ItemType Directory -Force -Path simbolos | Out-Null
           Get-ChildItem -Path publish -Filter '*.pdb' | Move-Item -Destination simbolos -Force
 
+      # Ejecutable de AUTOPRUEBAS (solo CI): la misma versión con las pruebas --self-test-* compiladas.
+      # NO se entrega: el portable, el instalador y los símbolos salen de publish/ (sin autopruebas).
+      - name: Publicar ejecutable de autopruebas (solo CI, no se entrega)
+        shell: pwsh
+        run: |
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `\
+            -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `\
+            -p:EnableCompressionInSingleFile=false -o publish-autopruebas
+          if (-not (Test-Path 'publish-autopruebas/XoPy.exe')) { throw 'No se pudo publicar el ejecutable de autopruebas' }
+
       # Segunda publicación, en carpeta normal (sin archivo único ni compresión). El
       # formato de archivo único se extrae en una carpeta temporal al arrancar y es el que
       # más problemas da con antivirus y SmartScreen: esta copia es la vía de escape si el
@@ -99,10 +109,38 @@ jobs:
       - name: Publicar versión en carpeta (alternativa sin archivo único)
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false `
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
+            -p:PublishSingleFile=false `
             -o publish-carpeta/XoPy
           if (-not (Test-Path 'publish-carpeta/XoPy/XoPy.exe')) { throw 'No se pudo publicar la versión en carpeta' }
+
+      # Guarda: el ejecutable que se entrega no lleva autopruebas. Se busca en el texto de los metadatos
+      # (UTF-8 y UTF-16). El control positivo exige que el ejecutable de CI sí las contenga; si no, la
+      # búsqueda no serviría de nada y el paso falla.
+      - name: Comprobar que el ejecutable entregable no contiene autopruebas
+        shell: pwsh
+        run: |
+          $marcas = @('RunQueueSelfTest', 'RunRepeatSelfTest', 'CopyEngineSelfTest', '--self-test-queue')
+          function Texto([string]$ruta) { [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($ruta)) }
+          function Contiene([string]$texto, [string]$marca) {
+            $utf8 = $texto.Contains($marca)
+            $utf16 = $texto.Contains((($marca.ToCharArray() | ForEach-Object { [string]$_ + [char]0 }) -join ''))
+            return ($utf8 -or $utf16)
+          }
+          $control = Texto 'publish-autopruebas/XoPy.exe'
+          foreach ($marca in $marcas) {
+            if (-not (Contiene $control $marca)) { throw "Control positivo: el ejecutable de CI no contiene '$marca'" }
+          }
+          $fallos = @()
+          foreach ($ruta in @('publish/XoPy.exe', 'publish-carpeta/XoPy/XoPy.dll')) {
+            if (-not (Test-Path $ruta)) { throw "Falta $ruta" }
+            $texto = Texto $ruta
+            foreach ($marca in $marcas) {
+              if (Contiene $texto $marca) { $fallos += "$ruta contiene '$marca'" }
+            }
+          }
+          if ($fallos.Count -gt 0) { $fallos | ForEach-Object { Write-Host "::error::$_" }; throw 'El ejecutable entregable contiene autopruebas' }
+          Write-Host 'Ejecutable entregable sin autopruebas (control positivo OK).'
 
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
@@ -424,7 +462,7 @@ jobs:
       - name: Pruebas de regresión (cola, repetición, arreglos 2.6.7, motor, lista grande, cancelación, arranque)
         shell: pwsh
         run: |
-          $exe = (Resolve-Path 'publish/XoPy.exe').Path
+          $exe = (Resolve-Path 'publish-autopruebas/XoPy.exe').Path
           $log = Join-Path $env:LOCALAPPDATA 'XoPy\startup.log'
           $fallos = @()
           $resumen = @()

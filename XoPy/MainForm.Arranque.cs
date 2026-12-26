@@ -53,8 +53,11 @@ public sealed partial class MainForm
         // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
         // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
         // esperan en línea para que su informe sea determinista.
+#if XOPY_AUTOPRUEBAS
         if (_startupRequest.EnAutopruebas) IntegrarConWindows();
-        else BeginInvoke(new Action(IntegrarConWindows));
+        else
+#endif
+        BeginInvoke(new Action(IntegrarConWindows));
     }
 
     protected override async void OnShown(EventArgs e)
@@ -179,6 +182,7 @@ public sealed partial class MainForm
             try { BuildTray(); Program.Log("MF13. BuildTray done"); }
             catch (Exception ex) { Program.Log("MF13. BuildTray FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
 
+#if XOPY_AUTOPRUEBAS
             // Prueba automática de la cola: reordenar, ordenar por tamaño y quitar.
             if (_startupRequest.SelfTestQueue)
             {
@@ -188,6 +192,7 @@ public sealed partial class MainForm
                 Environment.Exit(ok ? 0 : 1);
                 return;
             }
+#endif
 
         }
         catch (Exception ex)
@@ -209,6 +214,7 @@ public sealed partial class MainForm
         FinalizarArranque(!_arranqueFallido);
         if (_arranqueFallido) return;
 
+#if XOPY_AUTOPRUEBAS
         // Prueba de repetición (CI): necesita la UI ya lista, porque arranca transferencias
         // por la misma ruta que el botón Copiar. Antes se ejecutaba en OnShown temprano y
         // StartTransfer la rechazaba con «La ventana aún se está preparando».
@@ -292,6 +298,8 @@ public sealed partial class MainForm
             Environment.Exit(fixesOk ? 0 : 1);
             return;
         }
+
+#endif
 
         // Petición recibida al arrancar (--copy/--move/--to, archivos del Explorador…).
         // Sin esto, abrir XoPy con archivos solo mostraba la ventana vacía.

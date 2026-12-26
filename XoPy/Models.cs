@@ -604,6 +604,7 @@ public sealed class StartupRequest
     /// </summary>
     public bool SeparateWindow { get; set; }
 
+#if XOPY_AUTOPRUEBAS
     /// <summary>Prueba automática de la cola (--self-test-queue); no abre la ventana.</summary>
     public bool SelfTestQueue { get; set; }
 
@@ -646,6 +647,7 @@ public sealed class StartupRequest
     /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
     public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder || SelfTestContinuacion || SelfTestGrande
                                  || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
+#endif
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
     public bool VerifyAfterCopy { get; set; }
@@ -694,6 +696,7 @@ public sealed class StartupRequest
                     request.SeparateWindow = true;
                     break;
                 case "--exit": request.ExitWhenDone = true; break;
+#if XOPY_AUTOPRUEBAS
                 case "--self-test-repeat":
                     request.SelfTestRepeat = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
@@ -740,6 +743,7 @@ public sealed class StartupRequest
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;
+#endif
                 case "--ask-destination": request.AskDestination = true; break;
                 case "--locked": request.CopyLockedFiles = true; break;
                 case "--no-resume": request.ResumePartials = false; break;

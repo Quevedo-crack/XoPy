@@ -53,6 +53,7 @@ internal static class Program
         // (WM_DROPFILES, WM_COPYDATA, WM_COPYGLOBALDATA). Sin esto, XoPy elevado no recibe lo soltado.
         ArrastreClasico.PermitirMensajesEnProceso();
 
+#if XOPY_AUTOPRUEBAS
         // Prueba de seguridad de datos del motor de copia (--self-test-motor <informe>): sin ventana
         // ni instancia única, para que CI la ejecute en una sola línea.
         if (args.Length >= 1 && args[0] == "--self-test-motor")
@@ -69,6 +70,7 @@ internal static class Program
             Environment.Exit(ArranqueSelfTest.Run(arranqueReport));
             return;
         }
+#endif
 
         try
         {
@@ -156,8 +158,12 @@ internal static class Program
             // Las autopruebas («--self-test-*») se ejecutan SIEMPRE en este proceso: nunca se entregan a
             // otra instancia ni a la tarea, porque el proceso que las lanza espera un informe que solo
             // escribe quien las ejecuta.
+#if XOPY_AUTOPRUEBAS
             var autopruebas = request.EnAutopruebas;
             if (autopruebas) Log("10a. Autoprueba: se ejecuta en este proceso, sin entregar por IPC");
+#else
+            const bool autopruebas = false;
+#endif
 
             if (!autopruebas && !Ipc.IsElevated())
             {
@@ -211,11 +217,14 @@ internal static class Program
             Log("10. Verificar primera instancia");
             // --multi: ventana aparte a propósito. La instancia elevada la abre con un proceso hijo, que hereda
             // la elevación; no se mete en la lista principal.
+#if XOPY_AUTOPRUEBAS
             if (autopruebas)
             {
                 // Sin IPC: la prueba corre aquí aunque otra instancia tenga el mutex.
             }
-            else if (!isFirstInstance && request.SeparateWindow)
+            else
+#endif
+            if (!isFirstInstance && request.SeparateWindow)
             {
                 Log("10b. --multi: se abre una ventana aparte sin tocar la instancia abierta");
             }

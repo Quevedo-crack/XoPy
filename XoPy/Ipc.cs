@@ -64,7 +64,10 @@ internal static class Ipc
     public static bool EsPeticionPeligrosa(StartupRequest request)
     {
         if (request.Operation == OperationType.Delete) return true;
-        if (request.Screenshot || request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
+        if (request.Screenshot) return true;
+#if XOPY_AUTOPRUEBAS
+        if (request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
+#endif
         foreach (var raw in request.RawArgs ?? new List<string>())
         {
             var arg = (raw ?? string.Empty).Trim();

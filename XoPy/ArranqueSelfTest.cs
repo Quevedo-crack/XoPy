@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using System.IO;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -126,3 +127,4 @@ internal static class ArranqueSelfTest
         catch { }
     }
 }
+#endif // XOPY_AUTOPRUEBAS

@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -176,3 +177,4 @@ public sealed partial class MainForm
         return ok;
     }
 }
+#endif // XOPY_AUTOPRUEBAS

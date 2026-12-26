@@ -916,7 +916,10 @@ public sealed partial class MainForm
         if (texto == _ultimoAvisoEspacio) return;
         _ultimoAvisoEspacio = texto;
         // En las pruebas automáticas no se abre ningún cuadro (quedarían colgadas).
-        if (_startupRequest.EnAutopruebas || _startupRequest.Screenshot) return;
+#if XOPY_AUTOPRUEBAS
+        if (_startupRequest.EnAutopruebas) return;
+#endif
+        if (_startupRequest.Screenshot) return;
         // LAS MISMAS OPCIONES QUE AL EMPEZAR LA COPIA (antes solo había «Entendido», y el usuario se
         // quedaba sin saber qué hacer). El último botón es el de cerrar la ventana: no cambia nada.
         var eleccion = PromptDialog.Ask(this, _palette, "No cabe en el destino",
@@ -1153,7 +1156,9 @@ public sealed partial class MainForm
                 var rutas = repetidos.Select(r => r.Ruta).ToList();
                 bool? respuesta;
                 if (_repetidosDecisionForTest is { } decidir) respuesta = decidir(rutas);
+#if XOPY_AUTOPRUEBAS
                 else if (_startupRequest.EnAutopruebas) respuesta = null;
+#endif
                 else respuesta = PreguntarRepetidos(rutas, pinear ?? (targetList ?? _activeList)?.Destination);
                 foreach (var repetido in repetidos)
                 {
@@ -5152,8 +5157,12 @@ public sealed partial class MainForm
             // Solo las autopruebas (que necesitan copias lentas para pausar, cancelar o medir) pueden fijarlo.
             // EnAutopruebas cubre todas sus banderas (lo fija la prueba FrenoDeAutopruebas). El ajuste se fuerza a 0
             // al cargar (SettingsStore) y ya no tiene control en la interfaz: un usuario normal nunca llega aquí con límite.
+#if XOPY_AUTOPRUEBAS
             SpeedLimitBytesPerSecond = _startupRequest.EnAutopruebas
                 ? _settings.SpeedLimitMiB * 1024L * 1024L : 0,
+#else
+            SpeedLimitBytesPerSecond = 0,
+#endif
             PreserveTimestamps = _settings.PreserveTimestamps,
             UseRecycleBin = _settings.UseRecycleBin,
             CopyLockedFiles = _settings.CopyLockedFiles,
@@ -7955,6 +7964,7 @@ public sealed partial class MainForm
         }
     }
 
+#if XOPY_AUTOPRUEBAS
     /// <summary>Prueba automática de reordenar, ordenar y quitar de la lista sin tocar el disco.</summary>
     public string QueueSelfTest()
     {
@@ -8195,6 +8205,7 @@ public sealed partial class MainForm
             ? "OK: reordenar, ordenar y quitar de la lista funcionan y no borran archivos."
             : report.ToString();
     }
+#endif
 
     private void ShowHistory()
     {

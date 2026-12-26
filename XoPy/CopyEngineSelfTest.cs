@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using System.Diagnostics;
 using System.Security.Cryptography;
 
@@ -302,3 +303,4 @@ internal static class CopyEngineSelfTest
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 }
+#endif // XOPY_AUTOPRUEBAS

@@ -15,6 +15,12 @@
     <RootNamespace>XoPy.Tests</RootNamespace>
   </PropertyGroup>
 
+  <!-- AUTOPRUEBAS DE CI (banderas self-test): solo con -p:XopyAutopruebas=true (el workflow de CI la usa para la
+       copia de prueba y para las pruebas unitarias). El ejecutable de producción no las incluye. -->
+  <PropertyGroup Condition="'$(XopyAutopruebas)' == 'true'">
+    <DefineConstants>$(DefineConstants);XOPY_AUTOPRUEBAS</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
