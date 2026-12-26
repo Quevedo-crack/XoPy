@@ -5521,12 +5521,17 @@ public sealed partial class MainForm
                 }
                 else
                 {
+                    var indiceAntes = CurrentTopIndex();
                     var arribaAntes = IdentidadArriba();
                     ToggleExpand(encima.Item);
+                    var indiceDespues = CurrentTopIndex();
                     var arribaDespues = IdentidadArriba();
-                    report.Add($"tramo2_arriba_antes={arribaAntes},despues={arribaDespues},filas={_plan.Count}");
+                    var diagnostico = $"indice_previsto={segundoTramo.Index},top_antes={indiceAntes},top_despues={indiceDespues},"
+                        + $"filas={_plan.Count},motivo={(_patchNote.Length == 0 ? "-" : _patchNote)},"
+                        + $"antes={arribaAntes},despues={arribaDespues}";
+                    report.Add("tramo2_" + diagnostico);
                     Check(arribaDespues == arribaAntes,
-                        "con orden por tamaño, desplegar una carpeta de encima llevó la vista a otro tramo de la carpeta de arriba");
+                        "con orden por tamaño, desplegar una carpeta de encima llevó la vista a otro tramo de la carpeta de arriba (" + diagnostico + ")");
                 }
             }
         }
