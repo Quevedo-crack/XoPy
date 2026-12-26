@@ -206,8 +206,8 @@ jobs:
         shell: pwsh
         run: |
           $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
-          $version = [string]$project.Project.PropertyGroup.Version
-          if ([string]::IsNullOrWhiteSpace($version)) { throw 'XoPy.csproj no declara Version' }
+          $version = [string]((@($project.Project.PropertyGroup) | Where-Object { $_.Version } | Select-Object -First 1).Version)
+          if ([string]::IsNullOrWhiteSpace($version) -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "XoPy.csproj: Version no válida ('$version')" }
           $fileVersion = "$version.0"
           $exePath = (Resolve-Path 'publish/XoPy.exe').Path
           $setupPath = (Resolve-Path 'installer-output/XoPy-Setup-win-x64.exe').Path
@@ -1016,7 +1016,7 @@ jobs:
         run: |
           $tag = $env:RELEASE_TAG
           $project = [xml](Get-Content 'XoPy/XoPy.csproj' -Raw)
-          $version = [string]$project.Project.PropertyGroup.Version
+          $version = [string]((@($project.Project.PropertyGroup) | Where-Object { $_.Version } | Select-Object -First 1).Version)
           if ($tag -ne "v$version") { throw "La etiqueta '$tag' no coincide con la versión compilada v$version" }
           $assets = @('XoPy-Setup-win-x64.exe', 'XoPy.exe', 'SHA256.txt',
                       'BUILD-INFO.txt', 'RESCATAR-XoPy.bat', 'DIAGNOSTICO-XoPy.bat') | ForEach-Object { Join-Path 'release' $_ }
