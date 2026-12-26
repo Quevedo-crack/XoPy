@@ -25,16 +25,22 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Limpiar la compilación anterior
+        run: dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+
       - name: Publicar
         run: >
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false
           -o publish
 
+      - name: Limpiar antes de las autopruebas
+        run: dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+
       - name: Publicar ejecutable de autopruebas (solo CI)
         run: >
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true
           -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false
           -p:EnableCompressionInSingleFile=false -o publish-autopruebas
 

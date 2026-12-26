@@ -76,7 +76,8 @@ jobs:
       - name: Publicar aplicación autocontenida
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
+          dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
             -p:EnableCompressionInSingleFile=false `
             -o publish -v:d 2>&1 | Tee-Object -FilePath build.log
@@ -97,7 +98,8 @@ jobs:
       - name: Publicar ejecutable de autopruebas (solo CI, no se entrega)
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
+          dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
             -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
             -p:EnableCompressionInSingleFile=false -o publish-autopruebas
           if (-not (Test-Path 'publish-autopruebas/XoPy.exe')) { throw 'No se pudo publicar el ejecutable de autopruebas' }
@@ -109,7 +111,8 @@ jobs:
       - name: Publicar versión en carpeta (alternativa sin archivo único)
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
+          dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=false `
             -o publish-carpeta/XoPy
           if (-not (Test-Path 'publish-carpeta/XoPy/XoPy.exe')) { throw 'No se pudo publicar la versión en carpeta' }
