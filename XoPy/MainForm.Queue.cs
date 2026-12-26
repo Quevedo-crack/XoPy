@@ -2558,7 +2558,12 @@ public sealed partial class MainForm
         RefreshHighlightAfterRebuild();
     }
 
-    private readonly record struct ScrollAnchor(Guid ItemId, int Offset);
+    /// <summary>
+    /// Ancla de la vista. Un archivo se busca por su id. Una CABECERA de carpeta se busca por la clave de
+    /// su tramo (carpeta + número de tramo): con orden por tamaño una carpeta aparece en varios tramos, y
+    /// buscarla por id llevaba la vista al primer tramo, que suele estar arriba del todo.
+    /// </summary>
+    private readonly record struct ScrollAnchor(Guid ItemId, int Offset, string? HeaderKey = null);
     private sealed record ListScrollPosition(int TopIndex, int RowHeight, List<ScrollAnchor> Anchors);
 
     /// <summary>
@@ -2586,11 +2591,10 @@ public sealed partial class MainForm
         {
             var row = _list.Items[index];
             if (row.Tag is not TransferItem item || !seen.Add(item.Id)) continue;
-            var anchor = new ScrollAnchor(item.Id, index - top);
             if (_planOf.TryGetValue(row, out var plan) && plan.Header)
-                folderFallbacks.Add(anchor);
+                folderFallbacks.Add(new ScrollAnchor(item.Id, index - top, plan.Key));
             else
-                anchors.Add(anchor);
+                anchors.Add(new ScrollAnchor(item.Id, index - top));
         }
 
         // Los archivos/carpeta vacía no se duplican como filas; se prefieren sobre una
@@ -2612,6 +2616,13 @@ public sealed partial class MainForm
         {
             foreach (var anchor in position.Anchors)
             {
+                if (anchor.HeaderKey is { } headerKey)
+                {
+                    var cabecera = _plan.FirstOrDefault(entry => entry.Header && entry.Key == headerKey);
+                    if (cabecera is null || !IsInPlan(cabecera)) continue;
+                    wanted = cabecera.Index - anchor.Offset;
+                    break;
+                }
                 if (!TryRowFor(anchor.ItemId, out var anchoredRow)) continue;
                 wanted = RowPos(anchoredRow) - anchor.Offset;
                 break;
