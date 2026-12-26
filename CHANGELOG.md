@@ -13,7 +13,12 @@ Correcciones sobre 3.1.7 (en curso: esta sección recoge solo lo ya corregido en
 - **Solución (`XoPy.sln`):** incluye `XoPy.Tests`.
 - **Símbolos:** el ejecutable se compila con símbolos `portable`. Los `.pdb` se apartan de la publicación y se suben como artefacto `XoPy-Simbolos-win-x64`. No van en el instalador ni en el portable.
 
-Pendiente para una versión posterior (no corregido en 3.1.8): ventana que aparece maximizada antes de compactarse; salto al desplegar con orden por tamaño; «Saltar» en pausa; retirar las autopruebas del ejecutable de producción; `catch {}` vacíos; esperas fijas de `ui-preview.yml`.
+- **Autopruebas fuera del ejecutable (`XoPy.csproj`, `build-windows-x64.yml`, `ui-preview.yml`):** las pruebas `--self-test-*` solo se compilan con `-p:XopyAutopruebas=true`. El portable y el instalador no las llevan; CI comprueba que el ejecutable entregable no contiene sus marcas.
+- **Mover o copiar en la misma lista (`MainForm.Queue.cs`, `MainForm.cs`, `CopyEngine.cs`):** un elemento sin destino elegido que ya estaba en la lista queda **en espera** cuando la lista recibe destino con otra acción. No hereda ni la carpeta ni la acción de lo añadido después, y no se copia hasta que se le elija carpeta (Enviar a → Elegir destino).
+- **Saltar en pausa (`CopyEngine.cs`):** con la copia en pausa, «Saltar» marca el archivo que se copiaría a continuación, incluido el que ya está cogido por un hilo y aún no se ha abierto.
+- **Primera aparición (`MainForm.cs`):** la ventana no se muestra maximizada aunque el proceso lo traiga; la vista compacta se aplica con la ventana oculta.
+
+Pendiente antes de publicar 3.1.8 (no corregido todavía): salto al desplegar carpetas con orden por tamaño; causa de la prueba «Repetición»; resto de la auditoría (GDI+, handles, `ShellPasteHook`, instalador, esperas fijas de `ui-preview.yml`, `catch` vacíos).
 
 ## Novedades de la versión 3.1.7
 

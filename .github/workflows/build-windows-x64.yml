@@ -97,8 +97,8 @@ jobs:
       - name: Publicar ejecutable de autopruebas (solo CI, no se entrega)
         shell: pwsh
         run: |
-          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `\
-            -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `\
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true --no-incremental `
+            -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
             -p:EnableCompressionInSingleFile=false -o publish-autopruebas
           if (-not (Test-Path 'publish-autopruebas/XoPy.exe')) { throw 'No se pudo publicar el ejecutable de autopruebas' }
 
