@@ -1592,7 +1592,9 @@ public sealed partial class MainForm : Form
     /// SOLO PARA LAS PRUEBAS DE CI: responde al cuadro de lista sin enseñarlo (un cuadro modal
     /// no lo puede contestar nadie en CI). En uso normal es null y el cuadro sale.
     /// </summary>
+#if XOPY_AUTOPRUEBAS
     private Func<IReadOnlyList<string>, string?, bool, (TransferList List, bool ChangeDestination)?>? _listDecisionForTest;
+#endif
     /// <summary>Cuántas veces se ha ofrecido el cuadro de lista (lo mira la prueba).</summary>
     private int _listDecisionOffered;
 
@@ -2934,7 +2936,9 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
+#if XOPY_AUTOPRUEBAS
     private Func<TransferList, bool, (bool Move, string Destination, TransferList Target, bool PerItem)?>? _dropPlanForTest;
+#endif
 
     /// <summary>
     /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
@@ -2943,7 +2947,9 @@ public sealed partial class MainForm : Form
     /// </summary>
     private (bool Move, string Destination, TransferList Target, bool PerItem)? AskDropDestinationAndOperation(TransferList target, bool move)
     {
+#if XOPY_AUTOPRUEBAS
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
+#endif
 
         // AUDITORÍA 3.1.3 (P1 3): DECISIÓN TRANSACCIONAL. Nada de la lista cambia hasta la confirmación final
         // («¿Copiar o cortar?»). Antes, «Otro destino» fijaba los elementos y cambiaba el destino de la lista
@@ -3030,7 +3036,9 @@ public sealed partial class MainForm : Form
         IReadOnlyList<string> files, string? detectedDestination, bool move)
     {
         _listDecisionOffered++;
+#if XOPY_AUTOPRUEBAS
         if (_listDecisionForTest is not null) return _listDecisionForTest(files, detectedDestination, move);
+#endif
 
         // Si XoPy está en la bandeja o minimizado, el cuadro no tendría dónde colgar: se saca antes.
         if (!Visible || WindowState == FormWindowState.Minimized)

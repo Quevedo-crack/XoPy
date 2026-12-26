@@ -866,7 +866,9 @@ public sealed partial class MainForm
     /// (pegado desde el Explorador, --to, «Enviar a»), para no preguntar dos veces.
     /// </param>
     /// <summary>Gancho de prueba: responde a «ya está en la lista» (true = añadir otra vez, false = no añadir).</summary>
+#if XOPY_AUTOPRUEBAS
     private Func<IReadOnlyList<string>, bool?>? _repetidosDecisionForTest;
+#endif
 
     /// <summary>Avisa de que algo ya está en la lista y pregunta si se añade otra vez (con el destino nuevo).</summary>
     private bool PreguntarRepetidos(IReadOnlyList<string> rutas, string? destinoNuevo)
@@ -1155,11 +1157,12 @@ public sealed partial class MainForm
                 // cuadro: se añade lo que va a otro destino y se omite lo que va al mismo.
                 var rutas = repetidos.Select(r => r.Ruta).ToList();
                 bool? respuesta;
-                if (_repetidosDecisionForTest is { } decidir) respuesta = decidir(rutas);
 #if XOPY_AUTOPRUEBAS
+                if (_repetidosDecisionForTest is { } decidir) respuesta = decidir(rutas);
                 else if (_startupRequest.EnAutopruebas) respuesta = null;
+                else
 #endif
-                else respuesta = PreguntarRepetidos(rutas, pinear ?? (targetList ?? _activeList)?.Destination);
+                respuesta = PreguntarRepetidos(rutas, pinear ?? (targetList ?? _activeList)?.Destination);
                 foreach (var repetido in repetidos)
                 {
                     if (respuesta ?? repetido.OtroDestino) Crear(repetido.Ruta);
@@ -5819,7 +5822,9 @@ public sealed partial class MainForm
     /// detenida sigue por donde iba en vez de empezar de cero.
     /// </summary>
     /// <summary>SOLO PARA LAS PRUEBAS DE CI: responde al cuadro «Tal como quedó / La lista inicial» (0, 1 o 2 = cancelar).</summary>
+#if XOPY_AUTOPRUEBAS
     internal Func<HistoryEntry, int>? _restoreChoiceForTest;
+#endif
 
     private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
     {
@@ -5842,7 +5847,11 @@ public sealed partial class MainForm
             var estado = entry.Stopped ? "se detuvo"
                 : entry.Pending > 0 || entry.Errors > 0 ? "quedó a medias"
                 : "terminó";
+#if XOPY_AUTOPRUEBAS
             var eleccion = _restoreChoiceForTest is { } respuesta ? respuesta(entry) : PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+#else
+            var eleccion = PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+#endif
                 $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
                 $"{estado}.",
                 $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
@@ -6070,9 +6079,11 @@ public sealed partial class MainForm
     }
 
     /// <summary>Respuestas simuladas del aviso de espacio (solo pruebas): (raíz, necesario, libre) → 0 seguir, 1 solo lo que quepa, 2 cancelar.</summary>
+#if XOPY_AUTOPRUEBAS
     internal Func<string, long, long, int>? _freeSpaceDecisionForTest;
     /// <summary>Espacio libre simulado (solo pruebas).</summary>
     internal long? _freeSpaceAvailableForTest;
+#endif
     /// <summary>Cuántas veces se ha preguntado por falta de espacio (lo usan las pruebas).</summary>
     internal int _freeSpacePromptCount;
     /// <summary>
@@ -6105,7 +6116,10 @@ public sealed partial class MainForm
             // Espacio de la CARPETA (su volumen), no de la raíz de la unidad padre.
             var libre = CopyEngine.FreeBytesFor(destination);
             if (libre < 0) return true;
+            availableBytes = libre;
+#if XOPY_AUTOPRUEBAS
             availableBytes = _freeSpaceAvailableForTest ?? libre;
+#endif
         }
         catch
         {
@@ -6128,11 +6142,13 @@ public sealed partial class MainForm
         try
         {
             _freeSpacePromptCount++;
+#if XOPY_AUTOPRUEBAS
             if (_freeSpaceDecisionForTest is { } decidir)
             {
                 mode = FreeSpaceModeOf(decidir(root, requiredBytes, availableBytes));
             }
             else
+#endif
             {
                 var message = $"En el destino quedan {Format.Bytes(availableBytes)} libres y necesitas {Format.Bytes(requiredBytes)}.\n\n" +
                               "Elige cómo continuar:";

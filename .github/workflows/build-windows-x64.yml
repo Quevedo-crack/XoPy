@@ -218,11 +218,15 @@ jobs:
           $exeProductVersion = ([string]$exeInfo.ProductVersion).Trim()
           $setupProductVersion = ([string]$setupInfo.ProductVersion).Trim()
 
+          # Diagnóstico visible como anotación (el log del paso no es legible desde fuera).
+          Write-Host "::notice title=Versiones medidas::esperada=[$fileVersion] exe=[$exeFileVersion] instalador=[$setupFileVersion] exePV=[$exeProductVersion] setupPV=[$setupProductVersion] exeRuta=[$exePath]"
           if ($exeFileVersion -cne $fileVersion) {
-            throw "Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
+            Write-Host "::error title=Version portable::Versión del ejecutable portable incorrecta: '$exeFileVersion' (esperada $fileVersion)"
+            exit 1
           }
           if ($setupFileVersion -cne $fileVersion) {
-            throw "Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
+            Write-Host "::error title=Version instalador::Versión del instalador incorrecta: '$setupFileVersion' (esperada $fileVersion)"
+            exit 1
           }
           $sha = $env:GITHUB_SHA
           if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA de origen no válido: $sha" }
