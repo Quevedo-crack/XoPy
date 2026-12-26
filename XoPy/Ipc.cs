@@ -341,7 +341,7 @@ internal static class IpcServer
                     if (cliente is null || !MismaRuta(cliente, Ipc.RutaPropia()))
                     {
                         FileLog.Write("Tubería: petición de otro programa u otra copia de XoPy (no atendida)");
-                        try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); await DrenarAsync(server); } catch { }
                         continue;
                     }
 
@@ -353,7 +353,7 @@ internal static class IpcServer
                     var request = json is null ? null : StartupRequest.FromJson(json);
                     if (request is null)
                     {
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch { }
                         continue;
                     }
                     // P1 (2): opciones peligrosas que no vienen de la ventana elevada se quitan antes de nada.
@@ -367,7 +367,7 @@ internal static class IpcServer
                     if (Ipc.EsPeticionPeligrosa(request))
                     {
                         FileLog.Write("Tubería: petición rechazada (orden que solo se acepta desde la ventana)");
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch { }
                         continue;
                     }
 
@@ -377,7 +377,7 @@ internal static class IpcServer
                     if (sinPermiso is not null)
                     {
                         FileLog.Write("Tubería: petición rechazada: el cliente no tiene permiso sobre una ruta no protegida (" + sinPermiso + ").");
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch { }
                         continue;
                     }
 
@@ -407,7 +407,7 @@ internal static class IpcServer
                             // sin elevar muestra el aviso «no ha aceptado la orden» y no abre ninguna ventana.
                             estado = EstadoPeticion.Error;
                             if (id.Length > 0) Recordar(id, estado);
-                            try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                            try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch { }
                             await DrenarAsync(server);
                             continue;
                         }

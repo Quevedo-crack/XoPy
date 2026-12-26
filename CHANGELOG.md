@@ -2,6 +2,20 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.8
+
+Correcciones sobre 3.1.7 (en curso: esta sección recoge solo lo ya corregido en el código; lo pendiente, abajo).
+
+- **Destino escrito en la caja (`CambiarDestinoEscrito`, `MainForm.cs`):** cada cambio del destino de la lista fijaba antes a lo pendiente sin carpeta propia al destino nuevo. Ahora lo fija al destino anterior. Prueba: `RondaRevision318Destino.cs`.
+- **Listas duplicadas al devolver una lista del historial (`MainForm.Queue.cs`):** tras restaurar se retira la lista de relleno vacía, y el desplegable de listas oculta las de relleno vacías igual que el panel Trabajos.
+- **Tubería (`Ipc.cs`):** las respuestas «otra copia» y «rechazo» ya no bloquean un hilo esperando al cliente (usan `DrenarAsync`, acotado a 5 s).
+- **Registro de arranque (`Program.cs`):** escritura y rotación con cerrojo.
+- **Reinicio del Explorador (`MainForm.Queue.cs`):** espera a que el proceso termine (antes, 900 ms fijos).
+- **Solución (`XoPy.sln`):** incluye `XoPy.Tests`.
+- **Símbolos:** el ejecutable se compila con símbolos `portable`. Los `.pdb` se apartan de la publicación y se suben como artefacto `XoPy-Simbolos-win-x64`. No van en el instalador ni en el portable.
+
+Pendiente para una versión posterior (no corregido en 3.1.8): ventana que aparece maximizada antes de compactarse; salto al desplegar con orden por tamaño; «Saltar» en pausa; retirar las autopruebas del ejecutable de producción; `catch {}` vacíos; esperas fijas de `ui-preview.yml`.
+
 ## Novedades de la versión 3.1.7
 
 Correcciones de la ronda 3.1.7 sobre 3.1.6. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.

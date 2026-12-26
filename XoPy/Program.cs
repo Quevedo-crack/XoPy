@@ -22,15 +22,24 @@ internal static class Program
     /// <summary>Tamaño a partir del cual el registro de arranque rota (el anterior queda en startup.old.log).</summary>
     private const long MaxLogBytes = 512 * 1024;
 
+    /// <summary>
+    /// Cerrojo del registro: el arranque, el motor y los hilos de copia escriben a la vez. Sin él, dos
+    /// escrituras podían cruzarse con la rotación (un hilo movía el archivo mientras otro lo abría).
+    /// </summary>
+    private static readonly object _logLock = new();
+
     internal static void Log(string step)
     {
         try
         {
-            // Rotación: el registro no crece sin límite. Se conserva el anterior como startup.old.log.
-            var info = new FileInfo(_logPath);
-            if (info.Exists && info.Length > MaxLogBytes)
-                File.Move(_logPath, Path.ChangeExtension(_logPath, ".old.log"), overwrite: true);
-            File.AppendAllText(_logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {step}\n");
+            lock (_logLock)
+            {
+                // Rotación: el registro no crece sin límite. Se conserva el anterior como startup.old.log.
+                var info = new FileInfo(_logPath);
+                if (info.Exists && info.Length > MaxLogBytes)
+                    File.Move(_logPath, Path.ChangeExtension(_logPath, ".old.log"), overwrite: true);
+                File.AppendAllText(_logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {step}\n");
+            }
         }
         catch { }
     }

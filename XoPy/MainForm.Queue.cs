@@ -222,6 +222,8 @@ public sealed partial class MainForm
         {
             var engine = EngineOf(list);
             var running = engine.IsRunning;
+            // Igual que el panel TRABAJOS: una lista de relleno vacía no se enseña (salvo la que se mira).
+            if (list.Placeholder && list.Items.Count == 0 && !running && !ReferenceEquals(list, _activeList)) continue;
             var stage = TransferList.StageText(list.Stage(running, engine.IsPaused));
             var files = list.Items.Count(item => item.Kind != ItemKind.Folder);
             var percent = ListPercent(list);
@@ -4245,11 +4247,12 @@ public sealed partial class MainForm
             // Antes de reiniciar: asegurarse de que las claves apuntan a la DLL de ESTA
             // instalación (si se movió la carpeta, el Explorador cargaba la de antes).
             try { ShellIntegration.EnsurePasteExtension(); } catch { }
+            // Espera REAL a que el Explorador se cierre (antes, 900 ms fijos: en un equipo lento no bastaban y
+            // se lanzaba otro Explorador encima del que aún se cerraba).
             foreach (var process in Process.GetProcessesByName("explorer"))
             {
-                try { process.Kill(); } catch { }
+                try { process.Kill(); process.WaitForExit(5000); } catch { }
             }
-            System.Threading.Thread.Sleep(900);
             // Windows suele levantarlo solo; si no, se lanza a mano.
             if (Process.GetProcessesByName("explorer").Length == 0)
             {
@@ -5849,6 +5852,11 @@ public sealed partial class MainForm
         if (!start && yaCopiado && !string.IsNullOrWhiteSpace(lista.Destination)
             && lista.Items.Any(item => item.Kind == ItemKind.File && !IsFinished(item)))
             lista.Detenida = true;
+        // La lista de relleno vacía (la de arranque) ya no hace falta: sin esto quedaba una lista
+        // «Preparada · 0 archivos» al lado de la restaurada (dos listas en el desplegable, una
+        // fantasma). Solo después de montar la restaurada (si no, se quitaría la propia lista, que
+        // aún está vacía), y solo se quitan las vacías que no copian ni esperan turno.
+        if (lista.Items.Count > 0) DropEmptyLists();
         UpdateJobs();
         UpdateFooter();
         UpdateButtons();

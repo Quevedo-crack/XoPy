@@ -1226,7 +1226,8 @@ public sealed partial class MainForm : Form
             // MIENTRAS LA LISTA COPIA su destino es el de esa copia: lo que se escribe en el cuadro vale para lo que
             // se añada después («Otro destino») y para la próxima copia, pero no cambia a lo que ya va en la lista.
             // Antes el cambio se aplicaba a la lista entera y lo añadido salía en la carpeta de arranque.
-            if (_activeList is not null && !IsListRunning(_activeList)) _activeList.Destination = _destination.Text.Trim();
+            if (_activeList is not null && !IsListRunning(_activeList))
+                CambiarDestinoEscrito(_activeList, _destination.Text);
             UpdateFooter();
             UpdateTargetTab();
         };
@@ -2999,6 +3000,22 @@ public sealed partial class MainForm : Form
     {
         if (cambio.PinearNoPropios) PinUnpinnedItems(target.Items, cambio.Anterior);
         target.Destination = cambio.Nuevo;
+    }
+
+    /// <summary>
+    /// Lo que se escribe en la caja de destino cambia el destino de la lista al momento. Antes eso
+    /// redirigía en silencio a todo lo que ya estaba en la lista sin carpeta propia: lo añadido
+    /// después (o lo que se escribía) cambiaba la carpeta de lo anterior. Ahora, antes del cambio,
+    /// lo pendiente sin carpeta propia se fija al destino que la lista tenía. Si la lista no tenía
+    /// ninguno, no hay a qué fijarlo y sigue al destino de la lista como siempre.
+    /// Cada pulsación repite la llamada, pero tras la primera ya no queda nada sin carpeta que fijar.
+    /// </summary>
+    internal static void CambiarDestinoEscrito(TransferList list, string? texto)
+    {
+        var nuevo = texto?.Trim() ?? string.Empty;
+        if (string.Equals(list.Destination?.Trim() ?? string.Empty, nuevo, StringComparison.OrdinalIgnoreCase)) return;
+        PinUnpinnedItems(list.Items, list.Destination);
+        list.Destination = nuevo;
     }
 
     /// <summary>
