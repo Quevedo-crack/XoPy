@@ -2608,10 +2608,14 @@ public sealed partial class MainForm
     /// visible (y su altura en pantalla); en reordenamientos manuales conserva el índice para
     /// no perseguir al archivo que el usuario acaba de mover.
     /// </summary>
+    /// <summary>Último desplazamiento aplicado al reconstruir (lo leen las pruebas de la vista).</summary>
+    private string _ultimaRestauracion = string.Empty;
+
     private void RestoreScroll(ListScrollPosition position, Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null || _list.Items.Count == 0) return;
         var wanted = position.TopIndex;
+        var resuelta = "ninguna";
         if (preserveTopItem)
         {
             foreach (var anchor in position.Anchors)
@@ -2619,17 +2623,21 @@ public sealed partial class MainForm
                 if (anchor.HeaderKey is { } headerKey)
                 {
                     var cabecera = _plan.FirstOrDefault(entry => entry.Header && entry.Key == headerKey);
-                    if (cabecera is null || !IsInPlan(cabecera)) continue;
+                    if (cabecera is null || !IsInPlan(cabecera)) { resuelta = "cabecera-no"; continue; }
                     wanted = cabecera.Index - anchor.Offset;
+                    resuelta = "cabecera";
                     break;
                 }
-                if (!TryRowFor(anchor.ItemId, out var anchoredRow)) continue;
+                if (!TryRowFor(anchor.ItemId, out var anchoredRow)) { resuelta = "archivo-no"; continue; }
                 wanted = RowPos(anchoredRow) - anchor.Offset;
+                resuelta = "archivo";
                 break;
             }
         }
         wanted = Math.Clamp(wanted, 0, _list.Items.Count - 1);
+        _ultimaRestauracion = $"anclas={position.Anchors.Count},resuelta={resuelta},top_previo={position.TopIndex},wanted={wanted}";
         ScrollToRow(wanted, position.RowHeight);
+        _ultimaRestauracion += $",top_tras={CurrentTopIndex()}";
 
         if (keepVisible is null) return;
         if (!TryRowFor(keepVisible.Value, out var row)) return;
@@ -2678,8 +2686,12 @@ public sealed partial class MainForm
                 var pixels = (int)Math.Clamp(delta, int.MinValue, int.MaxValue);
                 SendMessage(_list.Handle, LVM_SCROLL, IntPtr.Zero, new IntPtr(pixels));
                 var after = Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1);
-                if (after == target || after == actual) return;
+                if (after == target || after == actual) break;
             }
+            // Si el mensaje no ha dejado la vista donde se pidió (el control aún no ha pintado o ha
+            // recortado el movimiento), se fija la primera fila directamente.
+            if (Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1) != target)
+                _list.TopItem = _list.Items[target];
         }
         catch
         {

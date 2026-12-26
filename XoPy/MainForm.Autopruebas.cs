@@ -5527,7 +5527,7 @@ public sealed partial class MainForm
                     var indiceDespues = CurrentTopIndex();
                     var arribaDespues = IdentidadArriba();
                     var diagnostico = $"indice_previsto={segundoTramo.Index},top_antes={indiceAntes},top_despues={indiceDespues},"
-                        + $"filas={_plan.Count},motivo={(_patchNote.Length == 0 ? "-" : _patchNote)},"
+                        + $"filas={_plan.Count},motivo={(_patchNote.Length == 0 ? "-" : _patchNote)},restauracion=[{_ultimaRestauracion}],"
                         + $"antes={arribaAntes},despues={arribaDespues}";
                     report.Add("tramo2_" + diagnostico);
                     Check(arribaDespues == arribaAntes,
