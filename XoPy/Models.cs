@@ -92,6 +92,13 @@ public sealed class TransferItem
     /// carpeta de su carpeta padre o, en último caso, la de la lista.
     /// </summary>
     public string? DestinationRoot { get; set; }
+
+    /// <summary>
+    /// EN ESPERA (3.1.8): el elemento estaba en la lista SIN destino cuando la lista recibió el suyo. No se
+    /// copia hasta que se le elija carpeta, y no hereda ni la carpeta ni la acción de lo añadido después.
+    /// Solo vive en la sesión (no se guarda en el historial).
+    /// </summary>
+    public bool EsperaDestino { get; set; }
     public OperationType Operation { get; set; }
 
     /// <summary>

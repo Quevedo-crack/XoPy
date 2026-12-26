@@ -3019,7 +3019,24 @@ public sealed partial class MainForm
         foreach (var item in items)
         {
             if (item.State == ItemState.Completed || !string.IsNullOrWhiteSpace(item.DestinationRoot)) continue;
+            // En espera: no hereda el destino de la lista (ver EsperaDestino).
+            if (item.EsperaDestino) continue;
             item.DestinationRoot = limpio;
+        }
+    }
+
+    /// <summary>
+    /// EN ESPERA (3.1.8): lo que está en la lista, sin carpeta propia y sin completar, queda sin destino hasta que
+    /// el usuario elija el suyo. Así no hereda la carpeta ni la acción de lo añadido después. «excepto» es lo
+    /// recién añadido: no se toca.
+    /// </summary>
+    internal static void EsperarPendientesSinCarpeta(IEnumerable<TransferItem> items, ICollection<Guid>? excepto = null)
+    {
+        foreach (var item in items)
+        {
+            if (item.State == ItemState.Completed || !string.IsNullOrWhiteSpace(item.DestinationRoot)) continue;
+            if (excepto is not null && excepto.Contains(item.Id)) continue;
+            item.EsperaDestino = true;
         }
     }
 
@@ -3048,6 +3065,8 @@ public sealed partial class MainForm
         var viejosSinCarpeta = list.Items.Any(item => !nuevos.Contains(item.Id) && PendienteSinCarpeta(item));
         if (enMarcha || (anterior.Length == 0 && viejosSinCarpeta))
         {
+            // La lista no tenía destino: lo que ya estaba sin carpeta queda EN ESPERA (no hereda lo nuevo).
+            if (anterior.Length == 0) EsperarPendientesSinCarpeta(list.Items, nuevos);
             foreach (var item in list.Items.Where(item => nuevos.Contains(item.Id) && PendienteSinCarpeta(item)))
                 item.DestinationRoot = limpio;
             return false;
@@ -4652,9 +4671,19 @@ public sealed partial class MainForm
             // el motor; ahora subir un archivo lo adelanta de verdad.
             leaves = InVisualOrder(leaves, list);
 
+            // EN ESPERA (3.1.8): lo que quedó sin destino cuando la lista recibió el suyo no se copia hasta
+            // que se le elija carpeta. Lo que se elija para lo nuevo no influye en ello.
+            var esperando = leaves.Count(item => item.EsperaDestino);
+            if (esperando > 0)
+            {
+                FileLog.Write($"Copia de «{list?.DisplayName}»: {esperando} elemento(s) en espera (sin destino elegido) no se copian.");
+                leaves = leaves.Where(item => !item.EsperaDestino).ToList();
+            }
             if (leaves.Count == 0)
             {
-                SetStatus("La carpeta está vacía o no se pudo leer. Revisa los permisos.");
+                SetStatus(esperando > 0
+                    ? $"{Format.Files(esperando)} en espera: elige su carpeta (Enviar a → Elegir destino) y pulsa Copiar."
+                    : "La carpeta está vacía o no se pudo leer. Revisa los permisos.");
                 return;
             }
         }
@@ -7852,6 +7881,9 @@ public sealed partial class MainForm
             if (root.Kind == ItemKind.Folder)
                 foreach (var hijo in DescendantsWith(childIndex, root)) afectados.Add(hijo.Id);
         }
+        // Lo elegido aquí SÍ es su destino: deja de estar en espera.
+        foreach (var item in _items)
+            if (afectados.Contains(item.Id)) item.EsperaDestino = false;
         var listaCambiada = true;
         if (!enMarcha && _activeList is not null)
         {

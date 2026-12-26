@@ -778,6 +778,8 @@ public sealed class CopyEngine
         {
             // REVISIÓN 3.1.2 (3): lo «Saltado» NO vuelve a copiarse al reanudar (antes sí). Lo completado tampoco.
             if (item.State is ItemState.Completed or ItemState.Skipped) continue;
+            // EN ESPERA (3.1.8): sin destino elegido no se copia (ver TransferItem.EsperaDestino).
+            if (item.EsperaDestino) continue;
             if (!HasSource(item))
             {
                 item.State = ItemState.Failed;
@@ -916,6 +918,7 @@ public sealed class CopyEngine
             foreach (var item in nuevos)
             {
                 if (item.State == ItemState.Completed) continue;
+                if (item.EsperaDestino) continue;   // en espera: sin destino elegido
                 if (!present.Add(item.Id)) continue;
                 if (!HasSource(item))
                 {

@@ -3363,7 +3363,10 @@ public sealed partial class MainForm : Form
         if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
             // Lo que ya estaba en la lista conserva SU carpeta: el cambio de destino solo vale para lo nuevo.
-            PinUnpinnedItems(target.Items, target.Destination);
+            // Lo que ya estaba en la lista sin carpeta: con destino previo se fija a él; sin destino previo
+            // queda EN ESPERA (no hereda el destino que llega con lo añadido ahora).
+            if (string.IsNullOrWhiteSpace(target.Destination)) EsperarPendientesSinCarpeta(target.Items);
+            else PinUnpinnedItems(target.Items, target.Destination);
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
             UpdateTargetTab();

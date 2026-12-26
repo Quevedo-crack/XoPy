@@ -898,6 +898,7 @@ public sealed partial class MainForm
     private string DestinationPathOf(TransferItem? leaf)
     {
         var root = _destination.Text.Trim();
+        if (leaf is not null && leaf.EsperaDestino) return "En espera: elige su carpeta (Enviar a → Elegir destino)";
         if (leaf is not null && !string.IsNullOrWhiteSpace(leaf.DestinationPath)) return leaf.DestinationPath;
         if (string.IsNullOrWhiteSpace(root)) return "Sin destino — se preguntará al copiar";
         if (leaf is null) return root;
