@@ -4,7 +4,7 @@ Las novedades de cada versión, trasladadas desde el README.
 
 ## Novedades de la versión 3.1.8
 
-Correcciones sobre 3.1.7 (en curso: esta sección recoge solo lo ya corregido en el código; lo pendiente, abajo).
+Correcciones sobre 3.1.7. Lo que CI no puede comprobar (ventana, saltar en pausa, desplegar en vista ordenada por tamaño) queda como prueba manual.
 
 - **Listas duplicadas al devolver una lista del historial (`MainForm.Queue.cs`):** tras restaurar se retira la lista de relleno vacía, y el desplegable de listas oculta las de relleno vacías igual que el panel Trabajos.
 - **Tubería (`Ipc.cs`):** las respuestas «otra copia» y «rechazo» ya no bloquean un hilo esperando al cliente (usan `DrenarAsync`, acotado a 5 s).
@@ -22,7 +22,23 @@ Correcciones sobre 3.1.7 (en curso: esta sección recoge solo lo ya corregido en
 - **Producción sin ganchos de prueba (`MainForm.cs`, `MainForm.Queue.cs`):** los campos `*ForTest` (diálogos simulados) quedan dentro de `#if XOPY_AUTOPRUEBAS`.
 - **Integración (CI):** la versión del `csproj` se lee aunque haya varios `PropertyGroup`; los `dotnet publish` limpian antes de compilar (sin `--no-incremental`, que no admiten `dotnet publish` ni `dotnet test`).
 
-Pendiente antes de publicar 3.1.8 (no corregido todavía): salto al desplegar carpetas con orden por tamaño; causa de la prueba «Repetición»; resto de la auditoría (GDI+ y handles, esperas fijas de `ui-preview.yml`, `catch` vacíos).
+- **Errores ignorados (`Ignorados.cs`, todo `XoPy/*.cs`):** los `catch` que daban el fallo por bueno ya no se tragan en silencio. La primera vez que falla cada sitio se anota en el registro con archivo y línea; las siguientes solo se descartan. Quedan sin escritura en disco solo en el gancho de teclado.
+- **Historial dañado (`SettingsStore.cs`):** si `history.json` no se puede leer, se conserva una copia (`history.json.roto-…`) antes de cualquier guardado, que antes lo sobrescribía, y la barra de estado lo avisa.
+- **Verificación con hash (`Hashing.cs`, C-12):** si el archivo cambia mientras se calcula su resumen, la verificación falla. Un movimiento no borra el origen en ese caso.
+- **Multihilo automático (`CopyEngine.cs`):** si la recomendación no se puede calcular, se respeta lo pedido en Preferencias (antes salía 2 sin mirarlo).
+- **Ctrl+V (`ShellPasteHook.cs`, C-10):** con el foco en un sitio que no se puede identificar, el pegado nativo no se intercepta.
+- **Primera aparición (`MainForm.cs`, `MainForm.Arranque.cs`):** la segunda pasada de la ventana (arrastre, columnas, pintado oscuro) se hace al final de `OnShown`. Antes dependía del evento `Shown`, que no se disparaba en la primera aparición.
+- **Extensión de Explorador (`XoPyShell.cpp`):** la ruta de XoPy se lee con un búfer propio por consulta; una ruta larga ya no falla en silencio.
+- **Código muerto:** se quita el último resultado de decisión externa, que ya no se reutilizaba.
+
+Revisado y ya corregido antes (verificado en el código): borrado seguro que falla cerrado (C-02); movimiento rápido que restaura atributos (C-11); volumen por GUID (C-14); CRC y pipe con respuesta honesta (C-08); escritura del registro COM con comprobación (C-09); ventana en el monitor guardado (C-16); permisos `InheritOnly` en `comprobar-carpeta.ps1` (C-17); columnas con el hueco de la ventana (C-05, decisión del usuario).
+
+Pendiente, sin corregir en esta versión:
+- **Copia por lotes con robocopy (C-13):** requiere medir en hardware real antes de cambiarla.
+- **Ctrl+V que se pierde si el portapapeles está vacío (C-10):** hace falta reenviar la pulsación original; no se hace en esta versión.
+- **Historial anterior a la instantánea (C-06):** las entradas antiguas sin lista de elementos siguen reescaneando las carpetas.
+- **Fuentes de los cuadros de diálogo (GDI+):** cada cuadro crea sus fuentes sin liberarlas al cerrarse; es poca memoria y queda pendiente.
+- **Pruebas manuales:** ventana compacta desde el inicio, «Saltar» en pausa y desplegar una carpeta con orden por tamaño, en el equipo del usuario.
 
 ## Novedades de la versión 3.1.7
 
