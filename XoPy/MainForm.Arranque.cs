@@ -49,6 +49,8 @@ public sealed partial class MainForm
         }
         _uiReady = true;
         Program.Log("MF-OnShown end (UI lista)");
+        if (SettingsStore.HistorialRoto)
+            SetStatus("El historial no se pudo leer. Se ha guardado una copia (history.json.roto-…) en la carpeta de datos de XoPy.");
 
         // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
         // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
@@ -209,6 +211,8 @@ public sealed partial class MainForm
             catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
+        // Pasada final de la interfaz ya montada: el evento Shown del primer show no la dispara (ver SegundaPasadaVisible).
+        try { SegundaPasadaVisible(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // Se muestra ya con la geometría y la interfaz definitivas (ver el constructor).
         try { Opacity = 1; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         FinalizarArranque(!_arranqueFallido);

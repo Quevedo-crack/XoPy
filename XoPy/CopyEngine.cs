@@ -1270,7 +1270,8 @@ public sealed class CopyEngine
                 ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
                 SameVolume(list, destinations));
         }
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 2; }
+        // Si la decisión no se puede tomar, se respeta lo pedido en Preferencias (antes devolvía 2 sin mirarlo).
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Math.Max(1, requested); }
     }
 
     /// <summary>

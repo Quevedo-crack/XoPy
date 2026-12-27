@@ -111,7 +111,9 @@ public sealed class ShellPasteHook : IDisposable
         }
         catch
         {
-            return false;
+            // Foco desconocido: NO se intercepta (se deja pasar el Ctrl+V nativo). Antes se interceptaba y
+            // un pegado de texto acababa convertido en una copia de archivos.
+            return true;
         }
     }
 
@@ -257,11 +259,12 @@ public sealed class ShellPasteHook : IDisposable
             // tiene tomado el portapapeles (justo después de un Ctrl+C). En ese hueco el
             // indicador valía «false», el gancho dejaba pasar la pulsación y pegaba Windows.
             var hasFiles = false;
-            try { hasFiles = IsClipboardFormatAvailable(CfHdrop); } catch (Exception)
-        {
-            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
-            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
-        }
+            try { hasFiles = IsClipboardFormatAvailable(CfHdrop); }
+            catch (Exception)
+            {
+                // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+                // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+            }
             if (!hasFiles && !_clipboardHasFiles) return CallNextHookEx(_hook, code, wParam, lParam);
 
             var window = GetForegroundWindow();

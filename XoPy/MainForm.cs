@@ -386,21 +386,28 @@ public sealed partial class MainForm : Form
         WireFileDropEverywhere(root);
         // Los filtros UIPI del formulario principal se aplican en OnHandleCreated (3.1.4). Aquí, dentro de
         // BuildUi, el identificador ya existía: el evento HandleCreated nunca se disparaba para el formulario.
-        Shown += (_, _) =>
-        {
-            // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
-            WireFileDropEverywhere(this);
-            LayoutRootRows();
-            ResizeColumns();
-            SelectTab(0);
-            ApplyDarkScrollbars();
-            // Último repaso: cualquier control que se haya quedado con los colores de
-            // Windows (ese gris casi blanco de fábrica) se pinta con la paleta, y las
-            // barras de desplazamiento nativas se oscurecen. Es lo que acaba con las
-            // «barras blancas» sueltas que veía el usuario.
-            Ui.PaintAll(this, _palette);
-            Ui.DarkScrollbars(this, _palette);
-        };
+        Shown += (_, _) => SegundaPasadaVisible();
+    }
+
+    /// <summary>
+    /// Segunda pasada de la ventana cuando ya está completa (cableado del arrastre, columnas, pintado oscuro).
+    /// Se llama al final de OnShown: el evento Shown del PRIMER show se dispara antes de BuildUi, así que
+    /// antes esta pasada no llegaba a ejecutarse nunca en la primera aparición.
+    /// </summary>
+    internal void SegundaPasadaVisible()
+    {
+        // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
+        WireFileDropEverywhere(this);
+        LayoutRootRows();
+        ResizeColumns();
+        SelectTab(0);
+        ApplyDarkScrollbars();
+        // Último repaso: cualquier control que se haya quedado con los colores de
+        // Windows (ese gris casi blanco de fábrica) se pinta con la paleta, y las
+        // barras de desplazamiento nativas se oscurecen. Es lo que acaba con las
+        // «barras blancas» sueltas que veía el usuario.
+        Ui.PaintAll(this, _palette);
+        Ui.DarkScrollbars(this, _palette);
     }
 
     private void ToggleCompactView() => ApplyCompactView(!_compactView, persist: true);
@@ -3264,8 +3271,6 @@ public sealed partial class MainForm : Form
     /// <summary>Gestos ya atendidos (anti-eco por clave de gesto, no por tiempo). Ver ExternalGestureGate.</summary>
     private readonly ExternalGestureGate _gestos = new();
     /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
-    private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
-    private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
 
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
@@ -3336,7 +3341,6 @@ public sealed partial class MainForm : Form
         // Cada petición pregunta por sí misma: no se reutiliza la respuesta de otra (C-07).
         if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
-            _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
@@ -3358,7 +3362,6 @@ public sealed partial class MainForm : Form
                 // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
                 changeDestination = plan.Value.PerItem;
             }
-            _ultimaDecisionExterna = new ExternalDecision(Environment.TickCount64, fromDrop, move, target, resolvedDestination, changeDestination);
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {

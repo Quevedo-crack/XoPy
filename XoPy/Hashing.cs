@@ -65,16 +65,37 @@ public static class Hashing
         // moverlo ni borrarlo: Windows contesta «lo está usando otro programa (error 32)».
         // Es exactamente lo que pasaba al copiar un archivo y cortarlo justo después: el
         // programa que lo tenía abierto era XoPy.
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete, buffer, mode);
-        return algorithm switch
+        // ESTABILIDAD (auditoría C-12): el archivo puede cambiar mientras se lee (otro programa lo escribe o
+        // lo sustituye). Se compara su huella (tamaño y fecha) antes y después: si cambió, el resumen no vale
+        // y se lanza un error. Quien llama lo trata como fallo de la copia; en un movimiento, el origen NO se borra.
+        var antes = Huella(path);
+        byte[] resumen;
+        await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, buffer, mode))
         {
-            VerifyAlgorithm.Crc32 => await Crc32Async(stream, token).ConfigureAwait(false),
-            VerifyAlgorithm.Md5 => await MD5.HashDataAsync(stream, token).ConfigureAwait(false),
-            VerifyAlgorithm.Sha1 => await SHA1.HashDataAsync(stream, token).ConfigureAwait(false),
-            VerifyAlgorithm.Sha512 => await SHA512.HashDataAsync(stream, token).ConfigureAwait(false),
-            _ => await SHA256.HashDataAsync(stream, token).ConfigureAwait(false)
-        };
+            resumen = algorithm switch
+            {
+                VerifyAlgorithm.Crc32 => await Crc32Async(stream, token).ConfigureAwait(false),
+                VerifyAlgorithm.Md5 => await MD5.HashDataAsync(stream, token).ConfigureAwait(false),
+                VerifyAlgorithm.Sha1 => await SHA1.HashDataAsync(stream, token).ConfigureAwait(false),
+                VerifyAlgorithm.Sha512 => await SHA512.HashDataAsync(stream, token).ConfigureAwait(false),
+                _ => await SHA256.HashDataAsync(stream, token).ConfigureAwait(false)
+            };
+        }
+        if (Huella(path) != antes)
+            throw new IOException("El archivo cambió mientras se verificaba; no se da por bueno: " + path);
+        return resumen;
+    }
+
+    /// <summary>Tamaño y última escritura de un archivo. Si no se puede leer, una huella que nunca coincide.</summary>
+    private static (long Tamano, long Escritura) Huella(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return (info.Length, info.LastWriteTimeUtc.Ticks);
+        }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return (-1, -1); }
     }
 
     private static async Task<byte[]> Crc32Async(Stream stream, CancellationToken token)

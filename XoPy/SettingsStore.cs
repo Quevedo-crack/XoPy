@@ -236,16 +236,42 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>
+    /// true si el último LoadHistory encontró un historial que no se puede leer. Antes se devolvía vacío sin
+    /// más y el siguiente guardado lo SOBRESCRIBÍA: el historial dañado se perdía. Ahora se conserva una copia
+    /// («history.json.roto-…») antes de cualquier escritura y la ventana lo avisa en la barra de estado.
+    /// </summary>
+    public static bool HistorialRoto { get; private set; }
+
     public List<HistoryEntry> LoadHistory()
     {
         try
         {
             if (!File.Exists(HistoryFile)) return new List<HistoryEntry>();
-            return JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(HistoryFile)) ?? new List<HistoryEntry>();
+            var lista = JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(HistoryFile)) ?? new List<HistoryEntry>();
+            HistorialRoto = false;
+            return lista;
         }
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+        catch (Exception errorIgnorado)
+        {
+            Ignorados.Registrar(errorIgnorado);
+            HistorialRoto = true;
+            CopiarHistorialRoto();
             return new List<HistoryEntry>();
         }
+    }
+
+    /// <summary>Copia el historial ilegible a un archivo aparte (una vez por segundo como mucho) para no perderlo.</summary>
+    private void CopiarHistorialRoto()
+    {
+        try
+        {
+            if (!File.Exists(HistoryFile)) return;
+            var copia = HistoryFile + ".roto-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            if (!File.Exists(copia)) File.Copy(HistoryFile, copia);
+            FileLog.Write("Historial ilegible: se conserva una copia en " + copia);
+        }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Número máximo de entradas del historial. Es la ÚNICA cifra: guardar y añadir usan la misma.</summary>
