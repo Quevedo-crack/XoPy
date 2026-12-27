@@ -4450,6 +4450,9 @@ public sealed partial class MainForm
         Pump(250);
         if (_list.Items.Count > 40)
         {
+            // El desplazamiento se mide con la lista a la vista (en la reducida está escondida).
+            var compactaSalto = _compactView;
+            if (compactaSalto) ApplyCompactView(false, persist: false);
             ScrollToRow(30);
             Pump(150);
             var arribaAntes = CurrentTopIndex();
@@ -4460,6 +4463,7 @@ public sealed partial class MainForm
             Pump(200);
             var arribaDespues = CurrentTopIndex();
             report.Add($"scroll_tras_mover={arribaAntes}->{arribaDespues}");
+            if (compactaSalto) ApplyCompactView(true, persist: false);
             Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
             Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
                 $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
@@ -5001,6 +5005,8 @@ public sealed partial class MainForm
         Pump(200);
         if (_list.Items.Count > 30)
         {
+            var compactaSalto = _compactView;
+            if (compactaSalto) ApplyCompactView(false, persist: false);
             ScrollToRow(25);
             Pump(120);
             var arribaAntes = CurrentTopIndex();
@@ -5012,6 +5018,7 @@ public sealed partial class MainForm
             Pump(200);
             var arribaDespues = CurrentTopIndex();
             report.Add($"scroll_al_mover={arribaAntes}->{arribaDespues}");
+            if (compactaSalto) ApplyCompactView(true, persist: false);
             Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
             Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
                 $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
@@ -5397,6 +5404,7 @@ public sealed partial class MainForm
         }
 
         var listaAntes = _activeList;
+        var compactaInicio = false;
         TransferList? lista = null;
         try
         {
@@ -5470,7 +5478,7 @@ public sealed partial class MainForm
 
             // La vista reducida oculta la lista, y el desplazamiento solo se mide con ella a la vista.
             // Esta fase reproduce lo que hace el usuario: ver la lista completa y desplegar carpetas.
-            if (_compactView) ApplyCompactView(false, persist: false);
+            if (_compactView) { compactaInicio = true; ApplyCompactView(false, persist: false); }
 
             var azar = new Random(42);
             foreach (var archivo in lista.Items.Where(item => item.Kind == ItemKind.File))
@@ -5555,6 +5563,7 @@ public sealed partial class MainForm
             {
                 if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
                 if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
+                if (compactaInicio) ApplyCompactView(true, persist: false);
             }
             catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }

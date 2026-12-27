@@ -24,6 +24,12 @@ public sealed class ShellPasteHook : IDisposable
     private const int WhKeyboardLl = 13;
     private const int WmKeyDown = 0x0100;
     private const int VkInsert = 0x2D;
+    private const int VkControl = 0x11;
+    private const int VkShift = 0x10;
+    private const int VkV = 0x56;
+    private const uint KeyeventfKeyup = 0x0002;
+    // KBDLLHOOKSTRUCT.flags: bit que marca las pulsaciones inyectadas por software (las del propio reenvío).
+    private const int LlkhfInjected = 0x10;
 
     private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
@@ -35,6 +41,9 @@ public sealed class ShellPasteHook : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandle(string? moduleName);
@@ -241,6 +250,9 @@ public sealed class ShellPasteHook : IDisposable
     {
         if (code < 0 || !Enabled || wParam != (IntPtr)WmKeyDown) return CallNextHookEx(_hook, code, wParam, lParam);
 
+        // Las pulsaciones que el propio XoPy reenvía al Explorador no se vuelven a interceptar.
+        if ((Marshal.ReadInt32(lParam, 8) & LlkhfInjected) != 0) return CallNextHookEx(_hook, code, wParam, lParam);
+
         var key = Marshal.ReadInt32(lParam);
         var control = (GetAsyncKeyState(0x11) & 0x8000) != 0;
         var shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
@@ -291,7 +303,7 @@ public sealed class ShellPasteHook : IDisposable
             var gesto = "kbd:" + Interlocked.Increment(ref _gestoSeq).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var ventana = window;
             if (!_work.IsAddingCompleted)
-                _work.Add(() => ProcessPaste(ventana, gesto));
+                _work.Add(() => ProcessPaste(ventana, gesto, shiftInsert));
 
             return (IntPtr)1;
         }
@@ -308,17 +320,20 @@ public sealed class ShellPasteHook : IDisposable
     /// Aquí sí se puede hablar con el portapapeles: cancelar la pulsación no borra su
     /// contenido, así que tanto los archivos como el efecto «cortar» siguen disponibles.
     /// </summary>
-    private void ProcessPaste(IntPtr explorerWindow, string gesto)
+    private void ProcessPaste(IntPtr explorerWindow, string gesto, bool shiftInsert)
     {
         try
         {
             var handler = PasteRequested;
-            if (handler is null) return;
+            // La pulsación ya se ha cancelado: si XoPy no puede tomar el pegado, se devuelve la tecla
+            // original al Explorador en vez de perderla (así Ctrl+V nunca se traga sin hacer nada).
+            if (handler is null) { ReenviarPegado(shiftInsert); return; }
 
             var files = ClipboardFilesWithRetry();
             if (files.Count == 0)
             {
-                FileLog.Write("Pegado interceptado pero el portapapeles no devolvió archivos.");
+                FileLog.Write("Pegado interceptado pero el portapapeles no devolvió archivos: se reenvía la tecla.");
+                ReenviarPegado(shiftInsert);
                 return;
             }
             var move = ClipboardIsCutCore();
@@ -337,6 +352,27 @@ public sealed class ShellPasteHook : IDisposable
         catch (Exception ex)
         {
             FileLog.Write("Error al procesar el pegado: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Vuelve a pulsar Ctrl+V (o Mayús+Insert) para que el Explorador haga su pegado normal. Las
+    /// pulsaciones salen marcadas como inyectadas, así que el propio gancho las deja pasar.
+    /// </summary>
+    private static void ReenviarPegado(bool shiftInsert)
+    {
+        try
+        {
+            var modificador = (byte)(shiftInsert ? VkShift : VkControl);
+            var tecla = (byte)(shiftInsert ? VkInsert : VkV);
+            keybd_event(modificador, 0, 0, UIntPtr.Zero);
+            keybd_event(tecla, 0, 0, UIntPtr.Zero);
+            keybd_event(tecla, 0, KeyeventfKeyup, UIntPtr.Zero);
+            keybd_event(modificador, 0, KeyeventfKeyup, UIntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("No se pudo reenviar el pegado: " + ex.Message);
         }
     }
 
