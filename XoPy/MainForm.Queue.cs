@@ -2687,7 +2687,9 @@ public sealed partial class MainForm
         // Con la lista escondida (vista reducida) no hay sobre qué desplazar: el control tiene
         // un cliente de 1 píxel y deja la vista donde no toca. Se guarda la fila pedida y se
         // aplica cuando la lista vuelve a verse (ApplyCompactView, tras SyncRows).
-        if (!_list.Visible) { _scrollPendiente = target; _ultimoScroll += ",oculta"; return; }
+        // Se mira el modo (vista reducida), no Visible: Visible también es falso si la ventana entera está
+        // oculta, y entonces el desplazamiento se aplazaría sin que nadie lo recuperara.
+        if (_compactView) { _scrollPendiente = target; _ultimoScroll += ",oculta"; return; }
         _scrollPendiente = -1;
         try
         {
