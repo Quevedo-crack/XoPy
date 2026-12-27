@@ -4453,6 +4453,7 @@ public sealed partial class MainForm
             // El desplazamiento se mide con la lista a la vista (en la reducida está escondida).
             var compactaSalto = _compactView;
             if (compactaSalto) ApplyCompactView(false, persist: false);
+            Pump(200);
             ScrollToRow(30);
             Pump(150);
             var arribaAntes = CurrentTopIndex();
@@ -5007,6 +5008,7 @@ public sealed partial class MainForm
         {
             var compactaSalto = _compactView;
             if (compactaSalto) ApplyCompactView(false, persist: false);
+            Pump(200);
             ScrollToRow(25);
             Pump(120);
             var arribaAntes = CurrentTopIndex();

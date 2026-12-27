@@ -224,15 +224,21 @@ public sealed class SettingsStore
         }
     }
 
+    /// <summary>Cerrojo de los archivos de datos (preferencias e historial): un guardado no se cruza con otro.</summary>
+    private static readonly object ArchivosGate = new();
+
     public void Save(AppSettings settings)
     {
-        try
+        lock (ArchivosGate)
         {
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
-        }
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
-            // Silencioso: guardar preferencias nunca debe bloquear la interfaz.
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // Silencioso: guardar preferencias nunca debe bloquear la interfaz.
+            }
         }
     }
 
@@ -279,27 +285,37 @@ public sealed class SettingsStore
 
     public void SaveHistory(IEnumerable<HistoryEntry> entries)
     {
-        try
+        lock (ArchivosGate)
         {
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
-        }
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
-            // El historial es opcional.
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // El historial es opcional.
+            }
         }
     }
 
+    /// <summary>
+    /// Añade una entrada. Es leer-modificar-escribir: dos listas que terminan a la vez no pueden
+    /// intercalarse (antes una de las dos entradas se perdía). El cerrojo cubre también el guardado.
+    /// </summary>
     public void AppendHistory(HistoryEntry entry)
     {
-        try
+        lock (ArchivosGate)
         {
-            var history = LoadHistory();
-            history.Insert(0, entry);
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
-        }
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
-            // El historial es opcional.
+            try
+            {
+                var history = LoadHistory();
+                history.Insert(0, entry);
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // El historial es opcional.
+            }
         }
     }
 }

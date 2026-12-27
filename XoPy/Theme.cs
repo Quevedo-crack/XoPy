@@ -143,7 +143,27 @@ public static class Icons
         return "Segoe MDL2 Assets";
     }
 
+    // CACHE DE IMÁGENES. Los botones reasignan su icono muy a menudo (cada vez que cambia el estado de la
+    // copia); antes se creaba un Bitmap nuevo en cada asignación y el anterior nunca se liberaba (fuga de GDI+).
+    // Las combinaciones glifo/color/tamaño son pocas, así que se guardan una vez y se reutilizan. Quien las
+    // usa NO debe liberarlas.
+    private static readonly Dictionary<(string Kind, string Glyph, int Argb, int Size, bool Top), Image> ImageCache = new();
+
+    private static Image Cached((string Kind, string Glyph, int Argb, int Size, bool Top) key, Func<Image> create)
+    {
+        lock (ImageCache)
+        {
+            if (ImageCache.TryGetValue(key, out var image)) return image;
+            image = create();
+            ImageCache[key] = image;
+            return image;
+        }
+    }
+
     public static Image Glyph(string glyph, Color color, int size = 20)
+        => Cached(("glyph", glyph, color.ToArgb(), size, false), () => DrawGlyph(glyph, color, size));
+
+    private static Image DrawGlyph(string glyph, Color color, int size)
     {
         var bitmap = new Bitmap(size, size);
         using var graphics = Graphics.FromImage(bitmap);
@@ -162,6 +182,9 @@ public static class Icons
     /// desconocido.
     /// </summary>
     public static Image EdgeArrow(bool top, Color color, int size = 16)
+        => Cached(("edge", string.Empty, color.ToArgb(), size, top), () => DrawEdgeArrow(top, color, size));
+
+    private static Image DrawEdgeArrow(bool top, Color color, int size)
     {
         var bitmap = new Bitmap(size, size);
         using var graphics = Graphics.FromImage(bitmap);

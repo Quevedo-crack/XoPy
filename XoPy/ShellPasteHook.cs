@@ -186,7 +186,9 @@ public sealed class ShellPasteHook : IDisposable
     /// </summary>
     private static bool? ProbeClipboard()
     {
-        try { return Clipboard.ContainsFileDropList(); }
+        // user32 puro (IsClipboardFormatAvailable), NO OLE: no abre el portapapeles y no compite con el
+        // Explorador justo cuando acaba de copiar. Antes se usaba Clipboard.ContainsFileDropList() cada 200 ms.
+        try { return IsClipboardFormatAvailable(CfHdrop); }
         catch { return null; }
     }
 

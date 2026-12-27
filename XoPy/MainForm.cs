@@ -386,7 +386,6 @@ public sealed partial class MainForm : Form
         WireFileDropEverywhere(root);
         // Los filtros UIPI del formulario principal se aplican en OnHandleCreated (3.1.4). Aquí, dentro de
         // BuildUi, el identificador ya existía: el evento HandleCreated nunca se disparaba para el formulario.
-        Shown += (_, _) => SegundaPasadaVisible();
     }
 
     /// <summary>
@@ -1676,8 +1675,8 @@ public sealed partial class MainForm : Form
                 ListStage.AMedias => Icons.Pause,
                 _ => Icons.Copy
             };
-        using (var image = Icons.Glyph(glyph, StageColor(line.Stage), 16))
-            graphics.DrawImage(image, left, card.Y + 7, 16, 16);
+        // El icono sale de la caché de Icons: no se libera aquí.
+        graphics.DrawImage(Icons.Glyph(glyph, StageColor(line.Stage), 16), left, card.Y + 7, 16, 16);
 
         // ═══ EL NOMBRE DE LA LISTA, PRIMERO ═══
         // El estado se llevaba todo el ancho que pedía y al nombre le quedaba un pellizco:
