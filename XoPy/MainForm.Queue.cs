@@ -2623,6 +2623,9 @@ public sealed partial class MainForm
     /// <summary>Último intento de desplazamiento (ScrollToRow): índices, alturas y resultado (lo lee la prueba).</summary>
     private string _ultimoScroll = string.Empty;
 
+    /// <summary>Fila a la que desplazar cuando la lista vuelva a verse (-1: nada pendiente).</summary>
+    private int _scrollPendiente = -1;
+
     private void RestoreScroll(ListScrollPosition position, Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null || _list.Items.Count == 0) return;
@@ -2681,6 +2684,11 @@ public sealed partial class MainForm
         if (_list is null || _list.Items.Count == 0) return;
         var target = Math.Clamp(index, 0, _list.Items.Count - 1);
         _ultimoScroll = $"pedido={target}";
+        // Con la lista escondida (vista reducida) no hay sobre qué desplazar: el control tiene
+        // un cliente de 1 píxel y deja la vista donde no toca. Se guarda la fila pedida y se
+        // aplica cuando la lista vuelve a verse (ApplyCompactView, tras SyncRows).
+        if (!_list.Visible) { _scrollPendiente = target; _ultimoScroll += ",oculta"; return; }
+        _scrollPendiente = -1;
         try
         {
             if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; _ultimoScroll += ",sinHandle"; return; }

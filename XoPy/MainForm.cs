@@ -572,6 +572,12 @@ public sealed partial class MainForm : Form
             // Mientras la lista está escondida no se repasa (sería trabajo invisible): al
             // volver a enseñarla hay que ponerla al día de una vez.
             if (!compact && _uiReady) { try { SyncRows(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
+            if (!compact && _scrollPendiente >= 0 && _list is not null && _list.Items.Count > 0)
+            {
+                var pendiente = _scrollPendiente;
+                _scrollPendiente = -1;
+                try { ScrollToRow(pendiente); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            }
             UpdateToolbarForCompact(compact);
             if (_compactButton is not null)
             {

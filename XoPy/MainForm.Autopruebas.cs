@@ -5468,6 +5468,10 @@ public sealed partial class MainForm
                 return arriba >= 0 && arriba < _plan.Count ? PlanIdentity(_plan[arriba]) : "-";
             }
 
+            // La vista reducida oculta la lista, y el desplazamiento solo se mide con ella a la vista.
+            // Esta fase reproduce lo que hace el usuario: ver la lista completa y desplegar carpetas.
+            if (_compactView) ApplyCompactView(false, persist: false);
+
             var azar = new Random(42);
             foreach (var archivo in lista.Items.Where(item => item.Kind == ItemKind.File))
                 archivo.SizeBytes = azar.Next(1, 400) * 1024L;
