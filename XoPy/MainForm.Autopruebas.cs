@@ -5499,7 +5499,7 @@ public sealed partial class MainForm
                     Check(arribaDespues == arribaAntes,
                         "con orden por tamaño, desplegar o plegar una carpeta visible cambió la fila de arriba (vuelta " + vueltaOrden + "): "
                         + "antes=" + arribaAntes + " despues=" + arribaDespues + " " + _ultimaRestauracion
-                        + " parche=" + (_patchNote.Length == 0 ? "-" : _patchNote) + " topPrevio=" + topAntes
+                        + " parche=" + (_patchNote.Length == 0 ? "-" : _patchNote) + " scroll=[" + _ultimoScroll + "] topPrevio=" + topAntes
                         + " filasPlan=" + _plan.Count + " cabecera=" + cabeceraVisible.Item.Name);
                     Check(_list.Items.Count == _plan.Count, "con orden por tamaño, lista y plan no coinciden (vuelta " + vueltaOrden + ")");
                 }

@@ -2620,6 +2620,9 @@ public sealed partial class MainForm
     /// <summary>Último desplazamiento aplicado al reconstruir (lo leen las pruebas de la vista).</summary>
     private string _ultimaRestauracion = string.Empty;
 
+    /// <summary>Último intento de desplazamiento (ScrollToRow): índices, alturas y resultado (lo lee la prueba).</summary>
+    private string _ultimoScroll = string.Empty;
+
     private void RestoreScroll(ListScrollPosition position, Guid? keepVisible, bool preserveTopItem)
     {
         if (_list is null || _list.Items.Count == 0) return;
@@ -2677,12 +2680,14 @@ public sealed partial class MainForm
     {
         if (_list is null || _list.Items.Count == 0) return;
         var target = Math.Clamp(index, 0, _list.Items.Count - 1);
+        _ultimoScroll = $"pedido={target}";
         try
         {
-            if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; return; }
+            if (!_list.IsHandleCreated) { _list.TopItem = _list.Items[target]; _ultimoScroll += ",sinHandle"; return; }
             var height = rowHeight > 0 ? rowHeight : _list.GetItemRect(0).Height;
             if (height <= 0) height = _list.Font.Height + 4;
             height = Math.Max(1, height);
+            _ultimoScroll += $",alto={height},visible={_list.Visible},cliente={_list.ClientSize.Height}";
 
             // Bounds puede valer cero mientras se rehace el ListView con el dibujo bloqueado.
             // Se usa la altura guardada antes del vaciado y se comprueba el resultado real del
@@ -2695,14 +2700,19 @@ public sealed partial class MainForm
                 var pixels = (int)Math.Clamp(delta, int.MinValue, int.MaxValue);
                 SendMessage(_list.Handle, LVM_SCROLL, IntPtr.Zero, new IntPtr(pixels));
                 var after = Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1);
+                _ultimoScroll += $",intento{attempt}:{actual}->{after}";
                 if (after == target || after == actual) break;
             }
             // Si el mensaje no ha dejado la vista donde se pidió (el control aún no ha pintado o ha
             // recortado el movimiento), se fija la primera fila directamente.
             if (Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1) != target)
+            {
                 _list.TopItem = _list.Items[target];
+                _ultimoScroll += $",topItem->{Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1)}";
+            }
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+            _ultimoScroll += ",error:" + errorIgnorado.GetType().Name;
             try { _list.TopItem = _list.Items[target]; } catch (Exception errorFijar) { Ignorados.Registrar(errorFijar); }
         }
     }
