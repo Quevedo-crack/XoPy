@@ -2594,6 +2594,18 @@ public sealed partial class MainForm
                 anchors.Add(new ScrollAnchor(item.Id, index - top));
         }
 
+        // LA FILA DE ARRIBA VA PRIMERA, con desplazamiento 0. Antes el ancla era la primera FILA de la ventana con su
+        // distancia a la fila de arriba: si al desplegar una carpeta se insertaban filas ENTRE la de arriba y esa, la
+        // distancia cambiaba y la vista saltaba (fallo de «orden por tamaño», vuelta al desplegar). Ahora lo que se
+        // inserte o quite debajo o encima de la fila de arriba no la mueve; el resto de anclas queda de respaldo.
+        if (_list.Items[top].Tag is TransferItem topItem)
+        {
+            if (_planOf.TryGetValue(_list.Items[top], out var topPlan) && topPlan.Header)
+                anchors.Insert(0, new ScrollAnchor(topItem.Id, 0, topPlan.Key));
+            else if (anchors.Count == 0 || anchors[0].ItemId != topItem.Id)
+                anchors.Insert(0, new ScrollAnchor(topItem.Id, 0));
+        }
+
         // Los archivos/carpeta vacía no se duplican como filas; se prefieren sobre una
         // cabecera de carpeta, que puede tener varios tramos y cambiar al filtrar la vista.
         if (anchors.Count == 0) anchors = folderFallbacks;
