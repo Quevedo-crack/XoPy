@@ -5494,8 +5494,13 @@ public sealed partial class MainForm
                     ToggleExpand(cabeceraVisible.Item);
                     var arribaDespues = IdentidadArriba();
                     report.Add($"ordenTamano_vuelta{vueltaOrden}_arriba_antes={arribaAntes},despues={arribaDespues},filas={_plan.Count}");
+                    // Diagnóstico completo en el propio mensaje (los registros del paso no son accesibles desde fuera):
+                    // identidades, la restauración aplicada, si el cambio fue parcial y la fila superior que se pidió.
                     Check(arribaDespues == arribaAntes,
-                        "con orden por tamaño, desplegar o plegar una carpeta visible cambió la fila de arriba (vuelta " + vueltaOrden + ")");
+                        "con orden por tamaño, desplegar o plegar una carpeta visible cambió la fila de arriba (vuelta " + vueltaOrden + "): "
+                        + "antes=" + arribaAntes + " despues=" + arribaDespues + " " + _ultimaRestauracion
+                        + " parche=" + (_patchNote.Length == 0 ? "-" : _patchNote) + " topPrevio=" + topAntes
+                        + " filasPlan=" + _plan.Count + " cabecera=" + cabeceraVisible.Item.Name);
                     Check(_list.Items.Count == _plan.Count, "con orden por tamaño, lista y plan no coinciden (vuelta " + vueltaOrden + ")");
                 }
             }
