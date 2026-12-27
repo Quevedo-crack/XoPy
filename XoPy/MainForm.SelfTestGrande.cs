@@ -144,13 +144,13 @@ public sealed partial class MainForm
         }
         finally
         {
-            try { latido?.Stop(); latido?.Dispose(); } catch { }
+            try { latido?.Stop(); latido?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             try
             {
                 if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
                 if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             try
             {
                 await Task.Run(() =>
@@ -159,11 +159,11 @@ public sealed partial class MainForm
                     if (Directory.Exists(destino)) Directory.Delete(destino, recursive: true);
                 });
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 }

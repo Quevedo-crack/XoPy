@@ -139,7 +139,7 @@ public static class Icons
                 if (string.Equals(family.Name, "Segoe Fluent Icons", StringComparison.OrdinalIgnoreCase))
                     return family.Name;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return "Segoe MDL2 Assets";
     }
 
@@ -197,7 +197,7 @@ public static class Icons
             var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             if (icon is not null) return icon;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return SystemIcons.Application;
     }
 
@@ -413,7 +413,7 @@ public static class Ui
             button.Size = new Size(width, height);
             button.AutoEllipsis = false;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return button;
     }
 
@@ -427,7 +427,7 @@ public static class Ui
     {
         if (root is null) return;
         try { FitButtonsCore(root, 0); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private static void FitButtonsCore(Control control, int depth)
@@ -644,7 +644,7 @@ public static class Ui
         // Nunca debe tumbar una ventana por un color: si algo falla, se deja como estaba.
         if (root is null || palette is null) return;
         try { Apply(root, palette, 0); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // De paso, los botones cuyo texto no cabe se ensanchan: es el último sitio por el
         // que pasan TODAS las ventanas, así que ninguna se queda con «Actualiz» a medias.
         FitButtons(root);
@@ -753,7 +753,7 @@ public static class Ui
             if (NativeTheme.DwmSetWindowAttribute(form.Handle, 20, ref enabled, sizeof(int)) != 0)
                 NativeTheme.DwmSetWindowAttribute(form.Handle, 19, ref enabled, sizeof(int));
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -783,7 +783,7 @@ public static class Ui
                     NativeTheme.NotifyThemeChanged(control.Handle);
                 }
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             foreach (Control child in control.Controls) Walk(child, depth + 1);
         }
     }
@@ -838,7 +838,7 @@ internal static class NativeTheme
             SetPreferredAppMode(2);   // 2 = ForceDark
             FlushMenuThemes();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
@@ -862,7 +862,7 @@ internal static class NativeTheme
             // SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
             SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
@@ -884,7 +884,7 @@ internal static class NativeTheme
     {
         if (control is null || !control.IsHandleCreated) return false;
         try { return (GetWindowLong(control.Handle, GWL_STYLE) & WS_VSCROLL) != 0; }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -896,7 +896,7 @@ internal static class NativeTheme
     {
         if (control is null || !control.IsHandleCreated) return false;
         try { return (GetWindowLong(control.Handle, GWL_STYLE) & WS_HSCROLL) != 0; }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -907,7 +907,7 @@ internal static class NativeTheme
     {
         if (control is null || !control.IsHandleCreated) return;
         try { SendMessage(control.Handle, WM_VSCROLL, new IntPtr(SB_TOP), IntPtr.Zero); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 }
 
@@ -1153,7 +1153,7 @@ internal sealed class JobsListBox : ListBox
         {
             // El fondo de cada tarjeta lo pinta su propio dibujo; aquí solo se tapa lo que
             // queda por debajo de la última tarjeta, que es lo único que nadie pinta.
-            try { PaintTail(m.WParam); } catch { }
+            try { PaintTail(m.WParam); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             m.Result = new IntPtr(1);
             return;
         }
@@ -1502,7 +1502,7 @@ internal sealed class DarkTabs : TabControl
         {
             Rectangle rect;
             try { rect = GetTabRect(index); }
-            catch { continue; }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); continue; }
             if (rect.Width <= 2 || rect.Height <= 2) continue;
 
             var selected = index == SelectedIndex;
@@ -1587,13 +1587,13 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
             var header = SendMessage(_list.Handle, LvmGetHeader, IntPtr.Zero, IntPtr.Zero);
             if (header != IntPtr.Zero) AssignHandle(header);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void Detach()
     {
         try { if (Handle != IntPtr.Zero) ReleaseHandle(); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     protected override void WndProc(ref Message m)
@@ -1629,7 +1629,7 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
             using var pen = new Pen(_border);
             graphics.DrawLine(pen, tail.Left, tail.Bottom - 1, tail.Right, tail.Bottom - 1);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Fuerza un repintado de la cabecera (tras mover un borde de columna a mano).</summary>
@@ -1640,7 +1640,7 @@ internal sealed class ListHeaderTail : NativeWindow, IDisposable
             if (Handle == IntPtr.Zero) return;
             InvalidateRect(Handle, IntPtr.Zero, true);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

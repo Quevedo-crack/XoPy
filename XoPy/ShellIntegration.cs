@@ -72,7 +72,7 @@ public static class ShellIntegration
             using var clsid = Registry.CurrentUser.OpenSubKey(LegacyPasteClsid);
             if (clsid is not null) return true;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return false;
     }
 
@@ -90,7 +90,7 @@ public static class ShellIntegration
         // Solo borra restos de versiones antiguas (Unregister solo toca las claves de menú antiguas).
         if (!EsCopiaInstalada())
         {
-            try { Unregister(); } catch { }
+            try { Unregister(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             FileLog.Write("Copia portable: no se crea la integración con el Explorador.");
             return;
         }
@@ -99,14 +99,14 @@ public static class ShellIntegration
             // Se limpian las entradas de menú de versiones antiguas (el workflow de CI las
             // crea a propósito y comprueba que desaparecen), pero Unregister ya NO borra el
             // CLSID de la extensión «Pegar»: esa clave es la que hace funcionar Ctrl+V.
-            try { RegisterAppPath(Application.ExecutablePath); } catch { }
-            try { SetDefaultCopierFlag(true); } catch { }
-            try { Unregister(); } catch { }
+            try { RegisterAppPath(Application.ExecutablePath); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { SetDefaultCopierFlag(true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { Unregister(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             // «Enviar a → XoPy»: se crea y se deja. Antes el arranque llamaba a Cleanup(),
             // que borraba el acceso, y por eso «Enviar a» no existía nunca.
             try { CreateSendToShortcut(); } catch (Exception ex) { FileLog.Write("No se pudo crear Enviar a: " + ex.Message); }
             try { EnsurePasteExtension(); } catch (Exception ex) { FileLog.Write("No se pudo registrar el Pegar: " + ex.Message); }
-            try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return;
         }
 
@@ -166,12 +166,12 @@ public static class ShellIntegration
             using var approved = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved");
             approved?.SetValue(clsid, "XoPy Pegar");
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         // Sin este aviso el Explorador sigue con la caché antigua y no muestra «Pegar»
         // hasta reiniciarlo a mano.
-        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
-        try { SHChangeNotify(0x00000004, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { SHChangeNotify(0x00000004, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Ejecuta DllRegisterServer de la extensión; devuelve si lo consiguió.</summary>
@@ -187,8 +187,7 @@ public static class ShellIntegration
             var register = Marshal.GetDelegateForFunctionPointer<RegisterDelegate>(address);
             return register() == 0;
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return false;
         }
         finally
@@ -201,10 +200,10 @@ public static class ShellIntegration
     public static void Cleanup()
     {
         var exe = Application.ExecutablePath;
-        try { RegisterAppPath(exe); } catch { }
-        try { SetDefaultCopierFlag(false); } catch { }
-        try { RemoveSendToShortcuts(); } catch { }
-        try { Unregister(); } catch { }
+        try { RegisterAppPath(exe); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { SetDefaultCopierFlag(false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { RemoveSendToShortcuts(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { Unregister(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // Sin integración, XoPy no se mete en los arrastres del Explorador.
         foreach (var target in new[] { "Directory", "Drive", "Folder" })
         {
@@ -213,9 +212,9 @@ public static class ShellIntegration
                 Registry.CurrentUser.DeleteSubKeyTree(
                     ClassesRoot + @"\" + target + @"\shellex\DragDropHandlers\XoPyCopier", false);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
-        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -245,8 +244,8 @@ public static class ShellIntegration
         shortcut.WorkingDirectory = Path.GetDirectoryName(Application.ExecutablePath) ?? string.Empty;
         shortcut.Description = "Copiar elementos con XoPy a una carpeta elegida";
         shortcut.Save();
-        try { Marshal.FinalReleaseComObject(shortcut); } catch { }
-        try { Marshal.FinalReleaseComObject(shell); } catch { }
+        try { Marshal.FinalReleaseComObject(shortcut); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { Marshal.FinalReleaseComObject(shell); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         NotifySendToFolder(folder);
     }
 
@@ -292,10 +291,10 @@ public static class ShellIntegration
                     var name = Path.GetFileNameWithoutExtension(file);
                     if (!name.Contains("XoPy", StringComparison.OrdinalIgnoreCase)) continue;
                     try { File.Delete(file); changed = true; }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
             if (changed) NotifySendToFolder(folder);
         }
@@ -305,8 +304,8 @@ public static class ShellIntegration
     {
         // Notificar solo asociaciones no refresca la lista «Enviar a» ya abierta; actualizar
         // el propio directorio hace que Explorer deje de mostrar el .lnk borrado.
-        try { SHChangeNotify(0x00001000, 0x0005, folder, IntPtr.Zero); } catch { }
-        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+        try { SHChangeNotify(0x00001000, 0x0005, folder, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Borra todas las claves de menú contextual de versiones anteriores.</summary>
@@ -315,7 +314,7 @@ public static class ShellIntegration
         foreach (var verb in LegacyVerbKeys)
         {
             try { Registry.CurrentUser.DeleteSubKeyTree(ClassesRoot + "\\" + verb, false); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         // La clave CLSID de la extensión «Pegar» NO se borra aquí: es la que registra el
         // instalador y la que hace que Ctrl+V abra XoPy.
@@ -377,7 +376,7 @@ public static class ShellIntegration
                    && !string.Equals(Path.GetFullPath(instalada), Path.GetFullPath(Application.ExecutablePath),
                        StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private const string ValorRun = "XoPy";
@@ -462,7 +461,7 @@ public static class ShellIntegration
             using var aprobados = Registry.CurrentUser.OpenSubKey(AprobadosRunKey, writable: true);
             aprobados?.DeleteValue(ValorRun, false);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Copia instalada: la tarea con el arranque activo (dispara al iniciar sesión).</summary>
@@ -489,7 +488,7 @@ public static class ShellIntegration
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             key?.DeleteValue(ValorRun, false);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         QuitarAprobacionInicio();
     }
 
@@ -505,7 +504,7 @@ public static class ShellIntegration
             using var key = Registry.CurrentUser.OpenSubKey(StampKey, writable: false);
             return key?.GetValue(nombre) as string ?? string.Empty;
         }
-        catch { return string.Empty; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return string.Empty; }
     }
 
     private static void GuardarSello(string stamp, string nombre = "AutoStartStamp")
@@ -515,7 +514,7 @@ public static class ShellIntegration
             using var key = Registry.CurrentUser.CreateSubKey(StampKey);
             key?.SetValue(nombre, stamp, RegistryValueKind.String);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -527,7 +526,7 @@ public static class ShellIntegration
     {
         var exe = Application.ExecutablePath;
         long mtime = 0;
-        try { mtime = File.GetLastWriteTimeUtc(exe).Ticks; } catch { }
+        try { mtime = File.GetLastWriteTimeUtc(exe).Ticks; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var stamp = Application.ProductVersion + "|" + (enabled ? "on" : "off") + "|" + exe + "|" + mtime;
         if (string.Equals(LeerSello("ShellStamp"), stamp, StringComparison.Ordinal)) return;
         Apply(enabled);
@@ -551,7 +550,7 @@ public static class ShellIntegration
             var carpeta = Path.GetDirectoryName(Application.ExecutablePath);
             return !string.IsNullOrEmpty(carpeta) && Directory.EnumerateFiles(carpeta, "unins*.exe").Any();
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>Pura: ¿el ejecutable está dentro de alguna de las carpetas de programas indicadas?</summary>
@@ -566,7 +565,7 @@ public static class ShellIntegration
                     return true;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return false;
     }
 

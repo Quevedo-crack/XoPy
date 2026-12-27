@@ -52,8 +52,7 @@ internal static class RutasProtegidas
             if (!EsRutaConLetra(real)) return true;                               // volumen sin letra: ante la duda
             return Protegida(Quitar(real));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return true;
         }
     }
@@ -75,8 +74,7 @@ internal static class RutasProtegidas
             if (realCarpeta.StartsWith(@"\\", StringComparison.Ordinal)) return false;
             return Dentro(Quitar(realCarpeta), Quitar(realRaiz));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return false;
         }
     }

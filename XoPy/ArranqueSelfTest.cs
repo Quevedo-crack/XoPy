@@ -82,7 +82,7 @@ internal static class ArranqueSelfTest
         }
 
         lineas.Add($"resultado={(fallos == 0 ? "OK" : "FALLO")}");
-        try { File.WriteAllLines(informe, lineas); } catch { }
+        try { File.WriteAllLines(informe, lineas); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return fallos == 0 ? 0 : 1;
     }
 
@@ -118,13 +118,13 @@ internal static class ArranqueSelfTest
             using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             run?.DeleteValue(Valor, false);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         try
         {
             using var aprobados = Registry.CurrentUser.OpenSubKey(AprobadosKey, writable: true);
             aprobados?.DeleteValue(Valor, false);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 }
 #endif // XOPY_AUTOPRUEBAS

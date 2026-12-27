@@ -74,7 +74,7 @@ public sealed partial class MainForm
         StartPosition = FormStartPosition.Manual;
         MinimumSize = new Size(Math.Min(minimo.Width, sitio.Width), Math.Min(minimo.Height, sitio.Height));
         try { SetBounds(sitio.X, sitio.Y, sitio.Width, sitio.Height); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public sealed partial class MainForm
         var target = string.IsNullOrWhiteSpace(path)
             ? Path.Combine(Path.GetTempPath(), "xopy.png")
             : path!;
-        try { Directory.CreateDirectory(Path.GetDirectoryName(target) ?? "."); } catch { }
+        try { Directory.CreateDirectory(Path.GetDirectoryName(target) ?? "."); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         var mode = _startupRequest.ScreenshotMode;
         try
@@ -141,7 +141,7 @@ public sealed partial class MainForm
                     // Y con su alto real: si la ventana se queda con el alto grande, la
                     // foto enseña el hueco negro que precisamente hay que vigilar.
                     try { Bounds = new Rectangle(Left, Top, Math.Max(Width, CompactMinimumWidth()), CompactWindowHeight()); }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     Application.DoEvents();
                     Update();
                     SaveWindowPng(target);
@@ -175,12 +175,12 @@ public sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            try { File.WriteAllText(target + ".error.txt", ex.ToString()); } catch { }
+            try { File.WriteAllText(target + ".error.txt", ex.ToString()); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             Program.Log("MF16. No se pudo capturar: " + ex.Message);
         }
 
         // La imagen ya está escrita: quien llama decide cuándo cerrar (OnShown).
-        try { _timer.Stop(); } catch { }
+        try { _timer.Stop(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void SaveWindowPng(string target)
@@ -227,11 +227,11 @@ public sealed partial class MainForm
             var button = FindButtonByText(dialog, "Opciones avanzadas");
             if (button is null)
             {
-                try { File.WriteAllText(target + ".error.txt", "No se encontró el botón"); } catch { }
+                try { File.WriteAllText(target + ".error.txt", "No se encontró el botón"); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 return;
             }
             try { button.PerformClick(); }
-            catch (Exception ex) { try { File.WriteAllText(target + ".error.txt", ex.ToString()); } catch { } }
+            catch (Exception ex) { try { File.WriteAllText(target + ".error.txt", ex.ToString()); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             for (var pass = 0; pass < 14; pass++) { Application.DoEvents(); dialog.Update(); Thread.Sleep(60); }
             var area = dialog.Bounds;
             using var bitmap = new Bitmap(Math.Max(1, area.Width), Math.Max(1, area.Height));
@@ -310,7 +310,7 @@ public sealed partial class MainForm
             _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
             SaveSettingsFile();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void LoadSettingsIntoUi()
@@ -324,7 +324,7 @@ public sealed partial class MainForm
 
         // Opciones de la pantalla de Preferencias.
         // «Siempre visible» se aplica en el acto.
-        try { TopMost = _settings.AlwaysOnTop; } catch { }
+        try { TopMost = _settings.AlwaysOnTop; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         // El selector de modo refleja lo guardado en Preferencias sin volver a guardar.
         UpdateMultiThreadButton();
@@ -367,7 +367,7 @@ public sealed partial class MainForm
             {
                 if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => OnEngineFinished(engine)));
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         };
     }
 
@@ -491,7 +491,7 @@ public sealed partial class MainForm
                         if (IsHandleCreated && !IsDisposed)
                             BeginInvoke(new Action(() => HandleExplorerPaste(files.Select(RutasDeRed.ParaElevado).ToList(), destination, move, gesto)));
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 };
                 // El hook de teclado se instala después de que la ventana se muestra (en OnShown)
                 // para evitar desbordamiento de pila durante el arranque.
@@ -540,8 +540,8 @@ public sealed partial class MainForm
                 SetStatus("El interceptor de Ctrl+V se ha desactivado solo porque la sesión anterior no cerró bien. " +
                           "Puedes volver a activarlo en Preferencias → Integración con el Explorador.");
                 _settings.ReplaceWindowsCopier = false;
-                try { SaveSettingsFile(); } catch { }
-                try { File.Delete(HookGuardPath); } catch { }
+                try { SaveSettingsFile(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                try { File.Delete(HookGuardPath); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 return;
             }
             Directory.CreateDirectory(_store.DataFolder);
@@ -559,7 +559,7 @@ public sealed partial class MainForm
     /// <summary>Cierre limpio: se borra la marca, así el fusible no salta sin motivo.</summary>
     private void ClearHookGuard()
     {
-        try { if (File.Exists(HookGuardPath)) File.Delete(HookGuardPath); } catch { }
+        try { if (File.Exists(HookGuardPath)) File.Delete(HookGuardPath); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -573,8 +573,8 @@ public sealed partial class MainForm
         if (InvokeRequired)
         {
             try { BeginInvoke(new Action(() => HandleExplorerPaste(files, destination, move, gestureKey))); }
-            catch (ObjectDisposedException) { }
-            catch (InvalidOperationException) { }
+            catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            catch (InvalidOperationException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return;
         }
         _ = HandleExplorerPasteAsync(files, destination, move, gestureKey);
@@ -609,7 +609,7 @@ public sealed partial class MainForm
                             else Retry();
                         }));
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
                 Retry();
                 return;

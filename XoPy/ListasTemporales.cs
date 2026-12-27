@@ -29,7 +29,7 @@ internal static class ListasTemporales
             // Un punto de reanálisis (enlace o unión) dentro de %TEMP% no es un archivo de lista.
             return (File.GetAttributes(completa) & FileAttributes.ReparsePoint) == 0;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>Lee las rutas de una lista propia. Si el archivo no es de XoPy, no devuelve nada.</summary>
@@ -41,7 +41,7 @@ internal static class ListasTemporales
             return Array.Empty<string>();
         }
         try { return File.ReadAllLines(ruta, Encoding.UTF8); }
-        catch { return Array.Empty<string>(); }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Array.Empty<string>(); }
     }
 
     /// <summary>Borra la lista SOLO si es propia. Devuelve true si se borró.</summary>
@@ -49,7 +49,7 @@ internal static class ListasTemporales
     {
         if (!EsListaPropia(ruta)) return false;
         try { File.Delete(ruta); return true; }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>Crea una lista propia con las rutas dadas y devuelve su ruta completa.</summary>

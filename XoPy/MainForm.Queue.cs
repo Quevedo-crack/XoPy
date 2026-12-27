@@ -189,7 +189,7 @@ public sealed partial class MainForm
                 var parent = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent)) result.Add(parent);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -460,7 +460,7 @@ public sealed partial class MainForm
         static string Key(string path)
         {
             try { return Path.GetFullPath(path).TrimEnd('\\', '/').ToLowerInvariant(); }
-            catch { return path.Trim().ToLowerInvariant(); }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return path.Trim().ToLowerInvariant(); }
         }
 
         var wanted = paths.Select(Key).ToHashSet(StringComparer.Ordinal);
@@ -641,7 +641,7 @@ public sealed partial class MainForm
                 StartTransfer(operation, automatica: true);
             }));
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -893,7 +893,7 @@ public sealed partial class MainForm
         await AddPathsCoreAsync(paths, targetList, askDestination, coexistWithCopies, destinoNuevo);
         // Las carpetas se analizan en segundo plano: hasta que acaben, sus archivos no están en la lista.
         try { if (_pendingScans.Count > 0) await Task.WhenAll(_pendingScans.ToArray()); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         AvisarSiNoCabe(antes);
     }
 
@@ -943,7 +943,7 @@ public sealed partial class MainForm
                 var raiz = Path.GetPathRoot(Path.GetFullPath(disco)) ?? disco;
                 _freeSpaceAnswers[raiz] = modo;
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         SetStatus(eleccion == 0
             ? "Espacio: al copiar se seguirá hasta que el disco se llene (decidido en el aviso)."
@@ -1017,7 +1017,7 @@ public sealed partial class MainForm
                 avisos.Add((pair.Key, $"En {pair.Key} hay {Format.Bytes(pair.Value)} por copiar ({string.Join(", ", listasPorDisco[pair.Key])}) " +
                            $"y solo quedan {Format.Bytes(libre)}: faltan {Format.Bytes(pair.Value - libre)}."));
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return avisos;
     }
@@ -1085,7 +1085,7 @@ public sealed partial class MainForm
                         _ = scan.ContinueWith(_ =>
                         {
                             try { if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => _pendingScans.Remove(scan))); }
-                            catch { }
+                            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         });
                     }
                 }
@@ -1346,7 +1346,7 @@ public sealed partial class MainForm
         if (InvokeRequired)
         {
             try { BeginInvoke(new Action(() => ApplyScan(folder, result))); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return;
         }
         ApplyScan(folder, result);
@@ -1382,8 +1382,7 @@ public sealed partial class MainForm
             var info = new DirectoryInfo(path);
             return (info.ResolveLinkTarget(true)?.FullName ?? info.FullName).TrimEnd('\\', '/');
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return path.TrimEnd('\\', '/');
         }
     }
@@ -1447,8 +1446,7 @@ public sealed partial class MainForm
                     result.Bytes += length;
                     result.Files++;
                 }
-                catch
-                {
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
                     result.Complete = false;
                 }
             }
@@ -1482,8 +1480,7 @@ public sealed partial class MainForm
                     node.Children.Add(childNode);
                     stack.Push((childNode, info.FullName));
                 }
-                catch
-                {
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
                     result.Complete = false;
                 }
             }
@@ -2041,7 +2038,7 @@ public sealed partial class MainForm
             Marshal.WriteInt32(buffer, 16, LVIS_SELECTED);
             SendMessage(_list.Handle, LVM_SETITEMSTATE, new IntPtr(-1), buffer);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         finally { Marshal.FreeHGlobal(buffer); }
         UpdateButtons();
         ShowSelectedError();
@@ -2073,15 +2070,15 @@ public sealed partial class MainForm
             Marshal.WriteInt32(buffer, 16, LVIS_FOCUSED);
             SendMessage(_list.Handle, LVM_SETITEMSTATE, new IntPtr(p), buffer);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         finally { Marshal.FreeHGlobal(buffer); }
-        try { _list.EnsureVisible(p); } catch { }
+        try { _list.EnsureVisible(p); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void RedrawRow(ListViewItem row)
     {
         var p = RowPos(row);
-        if (p >= 0) try { _list.RedrawItems(p, p, false); } catch { }
+        if (p >= 0) try { _list.RedrawItems(p, p, false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -2440,7 +2437,7 @@ public sealed partial class MainForm
         var scrollPosition = CaptureScrollPosition();
         var selected = SelectedRows();
         ListViewItem? focused = null;
-        try { focused = _list.FocusedItem; } catch { }
+        try { focused = _list.FocusedItem; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         foreach (var entry in ordered)
             entry.Row = oldRows.TryGetValue(PlanIdentity(entry), out var previous) ? previous : null;
@@ -2535,7 +2532,7 @@ public sealed partial class MainForm
         if (focusId is { } focus && TryRowFor(focus, out var focusedRow))
         {
             FocusRow(focusedRow);
-            try { _list.Focus(); } catch { }
+            try { _list.Focus(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         RefreshFolders(true);
@@ -2652,7 +2649,7 @@ public sealed partial class MainForm
             var destino = pos < first ? pos : pos - visible + 1;
             ScrollToRow(Math.Clamp(destino, 0, _list.Items.Count - 1), position.RowHeight);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Primera fila visible según el propio control (vale con el dibujo detenido).</summary>
@@ -2660,7 +2657,7 @@ public sealed partial class MainForm
     {
         if (_list is null || !_list.IsHandleCreated) return 0;
         try { return Math.Max(0, (int)SendMessage(_list.Handle, LVM_GETTOPINDEX, IntPtr.Zero, IntPtr.Zero)); }
-        catch { return 0; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 0; }
     }
 
     /// <summary>Desplaza la lista por píxeles sin dibujar, y corrige el índice tras el movimiento.</summary>
@@ -2693,9 +2690,8 @@ public sealed partial class MainForm
             if (Math.Clamp(CurrentTopIndex(), 0, _list.Items.Count - 1) != target)
                 _list.TopItem = _list.Items[target];
         }
-        catch
-        {
-            try { _list.TopItem = _list.Items[target]; } catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+            try { _list.TopItem = _list.Items[target]; } catch (Exception errorFijar) { Ignorados.Registrar(errorFijar); }
         }
     }
 
@@ -2911,7 +2907,7 @@ public sealed partial class MainForm
             {
                 if (_list.Items[indice].Tag is TransferItem running && running.State == ItemState.Running)
                 {
-                    try { _list.RedrawItems(indice, indice, false); } catch { }
+                    try { _list.RedrawItems(indice, indice, false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
             }
             return;
@@ -3482,7 +3478,7 @@ public sealed partial class MainForm
             if (at < first) ScrollToRow(at);
             else if (at >= first + visibles) ScrollToRow(at - visibles + 1);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -3996,7 +3992,7 @@ public sealed partial class MainForm
         // Se apaga la edición en cuanto acaba: solo F2 o el menú vuelven a encenderla.
         _renameRequested = false;
         try { BeginInvoke(new Action(() => { if (!IsDisposed && _list is not null) _list.LabelEdit = false; })); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         // e.Label a nulo = edición cancelada (Esc o clic fuera). No es un renombrado.
         if (e.Label is null || e.Item < 0 || e.Item >= _list.Items.Count) return;
@@ -4015,7 +4011,7 @@ public sealed partial class MainForm
         var previous = item.Name;
         item.Name = name;
         // El nombre de la fila se repone al repintar (la fila virtual no se actualiza sola).
-        try { BeginInvoke(new Action(() => { if (!IsDisposed) RebuildRowsPreservingTopItem(); })); } catch { }
+        try { BeginInvoke(new Action(() => { if (!IsDisposed) RebuildRowsPreservingTopItem(); })); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         FileLog.Write($"Elemento renombrado en la lista: {item.SourcePath} ({previous}) -> {name}");
         SetStatus($"«{previous}» se llamará «{name}» en el destino (el archivo del disco no se ha tocado).");
     }
@@ -4034,7 +4030,7 @@ public sealed partial class MainForm
         // En modo virtual no hay ListViewItem.BeginEdit (la fila no sabe su índice): se pide la
         // edición al control por el índice real de la fila seleccionada.
         var p = _list.SelectedIndices.Cast<int>().First();
-        try { _list.EnsureVisible(p); } catch { }
+        try { _list.EnsureVisible(p); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         SendMessage(_list.Handle, LVM_EDITLABEL, new IntPtr(p), IntPtr.Zero);
     }
 
@@ -4190,7 +4186,7 @@ public sealed partial class MainForm
             if (Directory.Exists(path))
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void OpenSelectedFolder()
@@ -4296,12 +4292,12 @@ public sealed partial class MainForm
         {
             // Antes de reiniciar: asegurarse de que las claves apuntan a la DLL de ESTA
             // instalación (si se movió la carpeta, el Explorador cargaba la de antes).
-            try { ShellIntegration.EnsurePasteExtension(); } catch { }
+            try { ShellIntegration.EnsurePasteExtension(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             // Espera REAL a que el Explorador se cierre (antes, 900 ms fijos: en un equipo lento no bastaban y
             // se lanzaba otro Explorador encima del que aún se cerraba).
             foreach (var process in Process.GetProcessesByName("explorer"))
             {
-                try { process.Kill(); process.WaitForExit(5000); } catch { }
+                try { process.Kill(); process.WaitForExit(5000); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             // Windows suele levantarlo solo; si no, se lanza a mano.
             if (Process.GetProcessesByName("explorer").Length == 0)
@@ -4505,7 +4501,7 @@ public sealed partial class MainForm
             }
             if (Directory.Exists(ruta)) return $"|dir|{new DirectoryInfo(ruta).LastWriteTimeUtc.Ticks}";
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return "|?";
     }
 
@@ -4609,7 +4605,7 @@ public sealed partial class MainForm
             SetStatus("Terminando de analizar las carpetas…");
             try { await Task.WhenAll(_pendingScans.ToArray()).WaitAsync(preparationToken); }
             catch (OperationCanceledException) when (preparationToken.IsCancellationRequested) { throw; }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         preparationToken.ThrowIfCancellationRequested();
 
@@ -4905,7 +4901,7 @@ public sealed partial class MainForm
                     if (choice == 1)
                     {
                         try { Directory.CreateDirectory(destination ?? string.Empty); }
-                        catch { /* se vuelve a preguntar */ }
+                        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); /* se vuelve a preguntar */ }
                         continue;
                     }
 
@@ -4913,7 +4909,7 @@ public sealed partial class MainForm
                     {
                         if (Directory.Exists(destination)) _pickDestination.SelectedPath = destination;
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     _pickDestination.Description = "Elige otra carpeta de destino";
                     if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
                     destination = _pickDestination.SelectedPath ?? string.Empty;
@@ -4962,7 +4958,7 @@ public sealed partial class MainForm
                     _pickDestination.Description = "Elige otra carpeta de destino";
                     if (_pickDestination.ShowDialog(this) != DialogResult.OK) return;
                     destination = PathTools.CleanFolder(_pickDestination.SelectedPath ?? string.Empty);
-                    try { Directory.CreateDirectory(destination); } catch { }
+                    try { Directory.CreateDirectory(destination); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     if (ReferenceEquals(list, _activeList)) _destination.Text = destination;
                     if (list is not null) list.Destination = destination;
                     _settings.Destination = destination;
@@ -5150,7 +5146,7 @@ public sealed partial class MainForm
                 lines.Insert(0, "# XoPy: archivos que se van a mover. Guárdalo para poder recuperarlos.");
                 File.WriteAllLines(listPath, lines);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // La carpeta propia se copia a cada elemento ANTES de arrancar: el motor no conoce a los
@@ -5318,11 +5314,11 @@ public sealed partial class MainForm
         if (!_startupRequest.Screenshot)
         {
             _windowFollowsCopies = true;
-            try { ShrinkToCopyMinimum(); } catch { }
+            try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         if (!estabaALaVista)
         {
-            try { RestoreWindow(); } catch { }
+            try { RestoreWindow(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // LA COPIA EMPIEZA CON LA LISTA CONTRAÍDA. Con una carpeta de tres mil archivos
@@ -5372,7 +5368,7 @@ public sealed partial class MainForm
                 var full = Path.GetFullPath(candidate);
                 if (!list.Contains(full, StringComparer.OrdinalIgnoreCase)) list.Add(full);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return list;
     }
@@ -5488,7 +5484,7 @@ public sealed partial class MainForm
         foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
         {
             try { engine.ApplyMultiThreadMode(false, nuevo); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         UpdateMultiThreadButton();
         SetStatus(nuevo
@@ -5672,7 +5668,7 @@ public sealed partial class MainForm
             SelectRow(row);
             if (index == 0) FocusRow(row);
         }
-        try { _list.Focus(); } catch { }
+        try { _list.Focus(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         ApplyOrderToEngine();
         UpdateFooter();
         var first = sources[0];
@@ -5849,6 +5845,18 @@ public sealed partial class MainForm
     internal Func<HistoryEntry, int>? _restoreChoiceForTest;
 #endif
 
+    /// <summary>Cuadro «Tal como quedó / La lista inicial / Cancelar» para devolver una lista del historial.</summary>
+    private int PreguntarRestaurar(HistoryEntry entry, string estado) =>
+        PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+            $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
+            $"{estado}.",
+            $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
+            $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}" +
+            (entry.Failed.Count > 0 ? $"\nCon error: {string.Join(", ", entry.Failed.Take(5).Select(ruta => Path.GetFileName(ruta)))}{(entry.Failed.Count > 5 ? "…" : string.Empty)}" : string.Empty) + "\n\n" +
+            "· Tal como quedó: lo copiado va a Finalizados y lo que faltaba, a Pendientes.\n" +
+            "· La lista inicial: todo el origen otra vez en la cola.",
+            new[] { "Tal como quedó", "La lista inicial", "Cancelar" });
+
     private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
     {
         var existentes = entry.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
@@ -5871,18 +5879,10 @@ public sealed partial class MainForm
                 : entry.Pending > 0 || entry.Errors > 0 ? "quedó a medias"
                 : "terminó";
 #if XOPY_AUTOPRUEBAS
-            var eleccion = _restoreChoiceForTest is { } respuesta ? respuesta(entry) : PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+            var eleccion = _restoreChoiceForTest is { } respuesta ? respuesta(entry) : PreguntarRestaurar(entry, estado);
 #else
-            var eleccion = PromptDialog.Ask(this, _palette, "Devolver a Trabajos",
+            var eleccion = PreguntarRestaurar(entry, estado);
 #endif
-                $"«{(string.IsNullOrWhiteSpace(entry.Name) ? "Lista de copia" : entry.Name)}» " +
-                $"{estado}.",
-                $"Finalizados: {entry.Finished.Count} de {entry.Sources.Count} origen(es)\n" +
-                $"Sin copiar: {entry.Pending}   ·   Con error: {entry.Errors}" +
-                (entry.Failed.Count > 0 ? $"\nCon error: {string.Join(", ", entry.Failed.Take(5).Select(ruta => Path.GetFileName(ruta)))}{(entry.Failed.Count > 5 ? "…" : string.Empty)}" : string.Empty) + "\n\n" +
-                "· Tal como quedó: lo copiado va a Finalizados y lo que faltaba, a Pendientes.\n" +
-                "· La lista inicial: todo el origen otra vez en la cola.",
-                new[] { "Tal como quedó", "La lista inicial", "Cancelar" });
             if (eleccion is not (0 or 1)) return;
             if (eleccion == 1) { finalizados = new List<string>(); talComoQuedo = false; }
         }
@@ -5987,7 +5987,7 @@ public sealed partial class MainForm
             return string.Equals(parent.TrimEnd('\\'), Path.GetFullPath(destination).TrimEnd('\\'),
                 StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool PathsEqual(string first, string second)
@@ -5998,14 +5998,14 @@ public sealed partial class MainForm
             var b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(second));
             return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool TargetIsSource(TransferItem item, string destination)
     {
         if (string.IsNullOrWhiteSpace(item.SourcePath) || string.IsNullOrWhiteSpace(destination)) return false;
         try { return PathsEqual(item.SourcePath, Path.Combine(destination, item.RelativePath)); }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static (List<TransferItem> Kept, List<TransferItem> Dropped) SelectItemsThatFit(
@@ -6054,7 +6054,7 @@ public sealed partial class MainForm
                 var existente = new FileInfo(leaf.DestinationPath);
                 if (existente.Exists) reemplazo += existente.Length;
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return Math.Max(0, required - reemplazo);
     }
@@ -6088,7 +6088,7 @@ public sealed partial class MainForm
             if (string.IsNullOrWhiteSpace(path)) return string.Empty;
             return Path.GetPathRoot(Path.GetFullPath(path)) ?? string.Empty;
         }
-        catch { return string.Empty; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return string.Empty; }
     }
 
     /// <summary>
@@ -6144,8 +6144,7 @@ public sealed partial class MainForm
             availableBytes = _freeSpaceAvailableForTest ?? libre;
 #endif
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return true;
         }
         if (availableBytes >= requiredBytes) return true;
@@ -6248,8 +6247,7 @@ public sealed partial class MainForm
                 return answer == DialogResult.Yes;
             }));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return false;
         }
     }
@@ -6278,8 +6276,7 @@ public sealed partial class MainForm
         {
             return (ConflictChoice)Invoke(new Func<ConflictChoice>(() => AskConflict(prompt)));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return ConflictChoice.Rename;
         }
     }
@@ -6317,8 +6314,7 @@ public sealed partial class MainForm
         {
             return (ErrorChoice)Invoke(new Func<ErrorChoice>(() => AskError(prompt)));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return ErrorChoice.Skip;
         }
     }
@@ -6338,9 +6334,9 @@ public sealed partial class MainForm
             if (!Visible || WindowState == FormWindowState.Minimized) RestoreWindow();
             Activate();
             // Un parpadeo en la barra de tareas por si la ventana está detrás de otra cosa.
-            try { FlashWindow(Handle, true); } catch { }
+            try { FlashWindow(Handle, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [DllImport("user32.dll")]
@@ -6405,7 +6401,7 @@ public sealed partial class MainForm
             if (--_listFrozen > 0) return;
             _list.EndUpdate();
         }
-        catch { _listFrozen = 0; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); _listFrozen = 0; }
     }
 
     /// <summary>Controles a los que se les ha quitado el repintado (para devolvérselo).</summary>
@@ -6441,7 +6437,7 @@ public sealed partial class MainForm
                             SendMessage(control.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
                         _frozenControls.Add(control);
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
                 return;
             }
@@ -6457,7 +6453,7 @@ public sealed partial class MainForm
                     else if (control.IsHandleCreated)
                         SendMessage(control.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             _frozenControls.Clear();
             try
@@ -6465,10 +6461,9 @@ public sealed partial class MainForm
                 _rootLayout?.Invalidate(true);
                 Update();
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             _contentFrozen = 0;
             _frozenControls.Clear();
         }
@@ -6515,7 +6510,7 @@ public sealed partial class MainForm
             if (conErrores) SystemSounds.Hand.Play();
             else SystemSounds.Asterisk.Play();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private ErrorChoice AskError(ErrorPrompt prompt)
@@ -6757,7 +6752,7 @@ public sealed partial class MainForm
             {
                 if (ShellPasteHook.ClipboardIsCut()) Clipboard.Clear();
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // ¿ESTA lista tenía algo apuntado para después? (añadido mientras copiaba). El
@@ -6785,7 +6780,7 @@ public sealed partial class MainForm
                         StartTransfer(followUp, automatica: true);
                     }));
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
         }
 
@@ -6815,7 +6810,7 @@ public sealed partial class MainForm
         if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
             // Ruta completa: sin ella, un «shutdown» de otra carpeta del PATH se ejecutaría con privilegios.
-            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // En modo captura el cierre lo controla CaptureScreenshot, justo después del PNG.
@@ -6840,12 +6835,12 @@ public sealed partial class MainForm
                 {
                     BeginInvoke(new Action(() =>
                     {
-                        try { _exitRequested = true; } catch { }
-                        try { Application.Exit(); } catch { }
+                        try { _exitRequested = true; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                        try { Application.Exit(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         Environment.Exit(0);
                     }));
                 }
-                catch { Environment.Exit(0); }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); Environment.Exit(0); }
             });
             return;
         }
@@ -7089,7 +7084,7 @@ public sealed partial class MainForm
                         {
                             if (!Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
                         }
-                        catch { }
+                        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     }
                     if (!Directory.EnumerateFileSystemEntries(folder.SourcePath).Any())
                     {
@@ -7098,7 +7093,7 @@ public sealed partial class MainForm
                         FileLog.Write("Carpeta de origen vacía eliminada tras mover: " + folder.SourcePath);
                     }
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             if (vaciadas.Count == 0 || IsDisposed || !IsHandleCreated) return;
             try
@@ -7114,7 +7109,7 @@ public sealed partial class MainForm
                     UpdateFooter();
                 }));
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         });
         SyncRows();
     }
@@ -7159,7 +7154,7 @@ public sealed partial class MainForm
                 _collapseButton.ForeColor = visible ? _palette.Text : _palette.Accent;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (persist)
         {
             _settings.ShowJobs = visible;
@@ -7250,7 +7245,7 @@ public sealed partial class MainForm
                 }
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         if (!AnyEngineRunning && _completedAt != DateTime.MinValue && (DateTime.Now - _completedAt).TotalSeconds > 6)
         {
@@ -7443,13 +7438,13 @@ public sealed partial class MainForm
             else
             {
                 icon.Icon = TrayIcons.Disabled(progreso);
-                try { progreso.Dispose(); } catch { }
+                try { progreso.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             icon.Text = TextosBandeja.Copia(number, percent, paused);
             icon.Visible = true;
-            try { previous?.Dispose(); } catch { }
+            try { previous?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void RemoveJobTray(Guid id)
@@ -7463,9 +7458,9 @@ public sealed partial class MainForm
             var previous = icon.Icon;
             icon.Icon = null;
             icon.Dispose();
-            try { previous?.Dispose(); } catch { }
+            try { previous?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Retira todos los iconos de copia (al terminar o al esconder la bandeja).</summary>
@@ -7486,7 +7481,7 @@ public sealed partial class MainForm
         {
             _tray.Text = TextosBandeja.Recortar(text);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void ReplaceTrayIcon(Icon icon)
@@ -7498,7 +7493,7 @@ public sealed partial class MainForm
             ApplyTrayCopierIcon();
             if (previous is not null && !ReferenceEquals(previous, icon)) previous.Dispose();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -7515,13 +7510,13 @@ public sealed partial class MainForm
             var progreso = _percentIcon;
             _percentIcon = null;
             ApplyTrayCopierIcon();
-            try { progreso?.Dispose(); } catch { }
+            try { progreso?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             _tray.Text = TrayBaseText;
             _trayPercent = -1;
             _trayJobs = 0;
             _traySignature = string.Empty;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void UpdateButtons()
@@ -7804,7 +7799,7 @@ public sealed partial class MainForm
 
         var path = dialog.SelectedPath?.Trim() ?? string.Empty;
         if (path.Length == 0) return null;
-        try { Directory.CreateDirectory(path); } catch { }
+        try { Directory.CreateDirectory(path); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return path;
     }
 
@@ -7880,7 +7875,7 @@ public sealed partial class MainForm
         }
 
         var destination = folder!;
-        try { Directory.CreateDirectory(destination); } catch { }
+        try { Directory.CreateDirectory(destination); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // Con la copia en marcha la carpeta de la lista NO cambia: lo que ya se copia o se copió
         // se queda donde estaba, y lo pendiente sale a la nueva carpeta con su propia carpeta.
         var enMarcha = IsListRunning(_activeList);
@@ -7975,7 +7970,7 @@ public sealed partial class MainForm
             if (!ShellIntegration.SetAutoStart(arranque) && arranque)
                 SetStatus("No se pudo activar «Iniciar XoPy al encender el equipo». Vuelve a guardar las opciones con XoPy abierto desde el menú Inicio.");
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         LoadSettingsIntoUi();
         ApplyMenuBarSetting();
@@ -8333,7 +8328,7 @@ public sealed partial class MainForm
             return;
         }
         try { XoMessage.Show(this, message, "XoPy", MessageBoxButtons.OK, MessageBoxIcon.Error); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void SaveQueueFile() => SaveQueueFile(null);
@@ -8494,7 +8489,7 @@ public sealed partial class MainForm
     {
         if (_pendingScans.Count > 0)
         {
-            try { await Task.WhenAll(_pendingScans.ToArray()); } catch { }
+            try { await Task.WhenAll(_pendingScans.ToArray()); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         await StartTransferAsync(operation);
     }
@@ -8530,7 +8525,7 @@ public sealed partial class MainForm
             if (File.Exists(path)) stamp = File.GetLastWriteTimeUtc(path);
             else if (Directory.Exists(path)) stamp = Directory.GetLastWriteTimeUtc(path);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         _modifiedCache[path] = stamp;
         return stamp;
     }
@@ -8991,11 +8986,11 @@ public sealed partial class MainForm
             // vista que el usuario tenía elegida (que es la que está guardada).
             if (expandirSinCopias && _windowFollowsCopies && !AnyEngineRunning && _compactView && _settings.ShowList)
             {
-                try { ApplyCompactView(false, persist: false); } catch { }
+                try { ApplyCompactView(false, persist: false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             // Con la ventana delante sobra el icono junto al reloj: se retira en cuanto
             // la ventana termina de aparecer (un icono por programa, no dos).
-            try { BeginInvoke(new Action(UpdateTrayPresence)); } catch { }
+            try { BeginInvoke(new Action(UpdateTrayPresence)); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             // Solo se toca si de verdad hace falta: asignarla recrea la ventana y da un
             // parpadeo (y con la ventana maximizada, saltos raros).
             if (!ShowInTaskbar) ShowInTaskbar = true;
@@ -9034,7 +9029,7 @@ public sealed partial class MainForm
             UpdateFooter();
             UpdateButtons();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -9064,7 +9059,7 @@ public sealed partial class MainForm
                 _traySignature = string.Empty;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -9136,7 +9131,7 @@ public sealed partial class MainForm
                 area.Y + Math.Max(0, (area.Height - height) / 3), width, height);
             FileLog.Write("La ventana estaba fuera de la pantalla: se ha traído de vuelta.");
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -9165,7 +9160,7 @@ public sealed partial class MainForm
             _tray.ShowBalloonTip(1500, "XoPy", "XoPy sigue abierto en el área de notificación. " +
                 "Haz clic en el icono para volver.", ToolTipIcon.Info);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -9180,7 +9175,7 @@ public sealed partial class MainForm
                 "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
             { UseShellExecute = false, CreateNoWindow = true });
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         ExitApplication();
     }
 
@@ -9200,13 +9195,13 @@ public sealed partial class MainForm
         base.OnResize(e);
         // El reparto de franjas (barra, cabecera, pestañas, lista y pie) se recalcula aquí
         // mismo: esperar al temporizador dejaba el pie fuera de sitio durante el arrastre.
-        try { LayoutRootRows(); } catch { }
+        try { LayoutRootRows(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // Al maximizar o restaurar, todo el contenido cambia de sitio: sin repintado completo quedaban
         // restos de la posición anterior (un «Historial» fantasma bajo la lista).
         if (WindowState != _ventanaAnterior)
         {
             _ventanaAnterior = WindowState;
-            try { Invalidate(true); } catch { }
+            try { Invalidate(true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // MAXIMIZAR CON LA LISTA ESCONDIDA ENSEÑA LA LISTA. Si no, la pantalla se llena de
@@ -9223,7 +9218,7 @@ public sealed partial class MainForm
                 ApplyCompactView(false, persist: true);
                 LayoutRootRows();
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             finally { _leavingCompactView = false; }
             return;
         }
@@ -9232,7 +9227,7 @@ public sealed partial class MainForm
         // WindowState=Minimized) y luego no vuelve al pulsar el icono. Se aplaza al bucle
         // de mensajes para que el minimizado termine antes de ocultar.
         try { BeginInvoke(new Action(() => { if (!_exitRequested && WindowState == FormWindowState.Minimized) MinimizeToTray(); })); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -9263,7 +9258,7 @@ public sealed partial class MainForm
                         "No se ha cerrado: está junto al reloj. Pulsa su icono para volver a abrirlo. " +
                         "Para salir del todo: clic derecho en el icono → Salir.", ToolTipIcon.Info);
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             return;
         }
@@ -9292,12 +9287,12 @@ public sealed partial class MainForm
             _resizeDebounce.Dispose();
             if (_wheelRouter is not null)
             {
-                try { Application.RemoveMessageFilter(_wheelRouter); } catch { }
+                try { Application.RemoveMessageFilter(_wheelRouter); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 _wheelRouter = null;
             }
             if (_dropFilter is not null)
             {
-                try { Application.RemoveMessageFilter(_dropFilter); } catch { }
+                try { Application.RemoveMessageFilter(_dropFilter); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 _dropFilter = null;
             }
             _jobsBoldFont?.Dispose();

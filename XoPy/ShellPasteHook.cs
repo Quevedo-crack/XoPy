@@ -204,7 +204,11 @@ public sealed class ShellPasteHook : IDisposable
         if (_hook == IntPtr.Zero)
         {
             // Reintento con el módulo propio por si el sistema lo exigiera.
-            try { _hook = SetWindowsHookEx(WhKeyboardLl, _callback, GetModuleHandle(null), 0); } catch { }
+            try { _hook = SetWindowsHookEx(WhKeyboardLl, _callback, GetModuleHandle(null), 0); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
         }
         if (_hook == IntPtr.Zero)
             FileLog.Write("No se pudo instalar el interceptor del teclado: " + Marshal.GetLastWin32Error());
@@ -215,10 +219,18 @@ public sealed class ShellPasteHook : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        try { _work.CompleteAdding(); } catch { }
+        try { _work.CompleteAdding(); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
         if (_hook != IntPtr.Zero)
         {
-            try { UnhookWindowsHookEx(_hook); } catch { }
+            try { UnhookWindowsHookEx(_hook); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
             _hook = IntPtr.Zero;
         }
     }
@@ -245,7 +257,11 @@ public sealed class ShellPasteHook : IDisposable
             // tiene tomado el portapapeles (justo después de un Ctrl+C). En ese hueco el
             // indicador valía «false», el gancho dejaba pasar la pulsación y pegaba Windows.
             var hasFiles = false;
-            try { hasFiles = IsClipboardFormatAvailable(CfHdrop); } catch { }
+            try { hasFiles = IsClipboardFormatAvailable(CfHdrop); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
             if (!hasFiles && !_clipboardHasFiles) return CallNextHookEx(_hook, code, wParam, lParam);
 
             var window = GetForegroundWindow();
@@ -343,7 +359,11 @@ public sealed class ShellPasteHook : IDisposable
                 if (File.Exists(path) || Directory.Exists(path)) result.Add(path);
             }
         }
-        catch { }
+        catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
         return result;
     }
 
@@ -354,7 +374,11 @@ public sealed class ShellPasteHook : IDisposable
             if (Application.MessageLoop || Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
                 return ClipboardIsCutCore();
             var cut = false;
-            var thread = new Thread(() => { try { cut = ClipboardIsCutCore(); } catch { } });
+            var thread = new Thread(() => { try { cut = ClipboardIsCutCore(); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        } });
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
@@ -458,12 +482,20 @@ public sealed class ShellPasteHook : IDisposable
                         string? path = candidate.Document?.Folder?.Self?.Path;
                         if (!string.IsNullOrWhiteSpace(path)) return path;
                     }
-                    catch { }
+                    catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
                 }
             }
             finally
             {
-                try { Marshal.FinalReleaseComObject(shell); } catch { }
+                try { Marshal.FinalReleaseComObject(shell); } catch (Exception)
+        {
+            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
+            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
+        }
             }
         }
         catch (Exception ex)

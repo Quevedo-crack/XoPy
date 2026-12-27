@@ -43,7 +43,7 @@ public sealed partial class MainForm
                 partialReport.Add("resultado=FALLO");
                 File.WriteAllLines(reportPath, partialReport);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             Environment.Exit(1);
         })
         { IsBackground = true };
@@ -500,7 +500,7 @@ public sealed partial class MainForm
                         otherVolumeFolder = candidate;
                         break;
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
                 if (otherVolumeFolder is null)
                 {
@@ -545,14 +545,14 @@ public sealed partial class MainForm
                                    && File.ReadAllBytes(renamedTarget).AsSpan().SequenceEqual(payload);
                     report.Add($"mover_conflicto_resuelto=inició:{renameStarted},fin:{renameEnded},estado:{renameItem.State},ok:{renameOk}");
                     if (!renameOk) { report.Add("error=el movimiento no confirmó el destino renombrado correctamente"); ok = false; }
-                    try { Directory.Delete(otherVolumeFolder, true); } catch { }
+                    try { Directory.Delete(otherVolumeFolder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
             }
             finally
             {
-                try { Directory.Delete(transferEdgeRoot, true); } catch { }
+                try { Directory.Delete(transferEdgeRoot, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 if (otherVolumeFolder is not null)
-                    try { Directory.Delete(otherVolumeFolder, true); } catch { }
+                    try { Directory.Delete(otherVolumeFolder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
 
             // Caso de estrés basado en la captura: 137.399 archivos bajo una carpeta plegada.
@@ -700,7 +700,7 @@ public sealed partial class MainForm
 
         finished = true;
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 
@@ -746,7 +746,7 @@ public sealed partial class MainForm
             var resultado = texto.ToString().Replace('\r', ' ').Replace('\n', ' ');
             return resultado.Length > 200 ? resultado[..200] : resultado;
         }
-        catch { return "(no se pudo leer)"; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return "(no se pudo leer)"; }
     }
 
     private void CerrarModalesInesperados(List<string> report)
@@ -778,7 +778,7 @@ public sealed partial class MainForm
             }
             finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(pidBuffer); }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private bool RunFixesSelfTest(string reportPath)
@@ -801,7 +801,7 @@ public sealed partial class MainForm
                 partialReport.Add("resultado=FALLO");
                 File.WriteAllLines(reportPath, partialReport);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             Environment.Exit(1);
         })
         { IsBackground = true };
@@ -839,7 +839,7 @@ public sealed partial class MainForm
 
         try
         {
-            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             Directory.CreateDirectory(folder);
             ApplyCompactView(false, persist: false);
             EnsureDefaultList();
@@ -1949,7 +1949,7 @@ public sealed partial class MainForm
 
         finished = true;
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 
@@ -1982,7 +1982,7 @@ public sealed partial class MainForm
     private void RunColaVisible293(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "cola-visible293");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var dir = Path.Combine(raiz, "muchos293");
         Directory.CreateDirectory(dir);
         for (var n = 1; n <= 2000; n++) File.WriteAllBytes(Path.Combine(dir, $"f{n:D4}.bin"), new byte[1024]);
@@ -2015,7 +2015,7 @@ public sealed partial class MainForm
     private void RunDestinoListaCambiada294(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "destino-cambiado294");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "inicial");
         var dB = Path.Combine(raiz, "nueva");
@@ -2102,7 +2102,7 @@ public sealed partial class MainForm
     private void RunVarios296(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "varios296");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "destinoA");
         var dB = Path.Combine(raiz, "destinoB");
@@ -2262,7 +2262,7 @@ public sealed partial class MainForm
     private void RunOrdenSubido295(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "orden295");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "destino");
         Directory.CreateDirectory(origen);
@@ -2322,7 +2322,7 @@ public sealed partial class MainForm
     private void RunDestinoFisico292(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "destino-fisico292");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "listaDestino");
         var dB = Path.Combine(raiz, "otroDestino");
@@ -2455,7 +2455,7 @@ public sealed partial class MainForm
         Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
     {
         var raiz = Path.Combine(folder, "pegado-real291");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "destinoA");
         var dC = Path.Combine(raiz, "discoExterno");
@@ -2748,7 +2748,7 @@ public sealed partial class MainForm
                 StopTransfer();
                 WaitForEngineIdle(180000);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -2962,7 +2962,7 @@ public sealed partial class MainForm
         Action<int> Pump, Func<Func<bool>, int, bool> WaitUntil)
     {
         var raiz = Path.Combine(folder, "subcarpeta291");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "dA");
         var dN = Path.Combine(dA, "nueva");
@@ -3058,7 +3058,7 @@ public sealed partial class MainForm
     private void RunTandaSiguiente291(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "tanda291");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var dA = Path.Combine(raiz, "dA");
         var dN = Path.Combine(dA, "nueva");
         var cp = Path.Combine(raiz, "carpetaS");
@@ -3100,7 +3100,7 @@ public sealed partial class MainForm
     private void RunAddUi285(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "anadir-ui285");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dA = Path.Combine(raiz, "dA");
         var dB = Path.Combine(raiz, "dB");
@@ -3308,7 +3308,7 @@ public sealed partial class MainForm
     private void RunAppendRoots290(List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(Path.GetTempPath(), "xopy-anadir290");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var dirB = Path.Combine(origen, "carpB");
         var dX = Path.Combine(raiz, "dX");
@@ -3432,7 +3432,7 @@ public sealed partial class MainForm
     private void RunRestoreChoice285(List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(Path.GetTempPath(), "xopy-restaurar285");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         Directory.CreateDirectory(origen);
         var uno = Path.Combine(origen, "uno.bin");
@@ -3485,7 +3485,7 @@ public sealed partial class MainForm
         finally
         {
             _restoreChoiceForTest = null;
-            try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+            try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -5077,7 +5077,7 @@ public sealed partial class MainForm
 
         try
         {
-            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             var origen = Path.Combine(folder, "origen");
             var destino = Path.Combine(folder, "destino");
             Directory.CreateDirectory(origen);
@@ -5196,7 +5196,7 @@ public sealed partial class MainForm
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 
@@ -5244,7 +5244,7 @@ public sealed partial class MainForm
 
         try
         {
-            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             var origen = Path.Combine(folder, "lista");
             var nuevo = Path.Combine(folder, "nuevo");
             var destino = Path.Combine(folder, "destino");
@@ -5357,7 +5357,7 @@ public sealed partial class MainForm
             _settings.MultiThreadAuto = autoAntes;
             _settings.SpeedLimitMiB = limiteAntes;
             report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-            try { File.WriteAllLines(reportPath, report); } catch { }
+            try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return ok;
     }
@@ -5547,11 +5547,11 @@ public sealed partial class MainForm
                 if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
                 if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 
@@ -5588,7 +5588,7 @@ public sealed partial class MainForm
 
         try
         {
-            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch { } }
+            if (Directory.Exists(folder)) { try { Directory.Delete(folder, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             var origen = Path.Combine(folder, "copiar");
             var cortado = Path.Combine(folder, "cortar");
             var destino = Path.Combine(folder, "destino");
@@ -5666,7 +5666,7 @@ public sealed partial class MainForm
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 
@@ -5821,7 +5821,7 @@ public sealed partial class MainForm
         }
 
         report.Add(ok ? "resultado=OK" : "resultado=FALLO");
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 

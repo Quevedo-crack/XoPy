@@ -24,8 +24,7 @@ public sealed class SettingsStore
                 if (loaded is not null) settings = loaded;
             }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // Un archivo de configuración dañado no debe impedir que la aplicación arranque.
         }
 
@@ -221,7 +220,7 @@ public sealed class SettingsStore
         }
         finally
         {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -232,8 +231,7 @@ public sealed class SettingsStore
             Directory.CreateDirectory(DataFolder);
             WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // Silencioso: guardar preferencias nunca debe bloquear la interfaz.
         }
     }
@@ -245,8 +243,7 @@ public sealed class SettingsStore
             if (!File.Exists(HistoryFile)) return new List<HistoryEntry>();
             return JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(HistoryFile)) ?? new List<HistoryEntry>();
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return new List<HistoryEntry>();
         }
     }
@@ -261,8 +258,7 @@ public sealed class SettingsStore
             Directory.CreateDirectory(DataFolder);
             WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // El historial es opcional.
         }
     }
@@ -276,8 +272,7 @@ public sealed class SettingsStore
             Directory.CreateDirectory(DataFolder);
             WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // El historial es opcional.
         }
     }

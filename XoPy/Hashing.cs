@@ -57,7 +57,7 @@ public static class Hashing
     public static async Task<byte[]> ComputeAsync(VerifyAlgorithm algorithm, string path, CancellationToken token)
     {
         long length = 0;
-        try { length = new FileInfo(path).Length; } catch { }
+        try { length = new FileInfo(path).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var buffer = (int)Math.Clamp(length > 0 ? length : 64L * 1024, 4 * 1024, 1024 * 1024);
         var mode = FileOptions.SequentialScan;
         if (length > 1024 * 1024) mode |= FileOptions.Asynchronous;
@@ -80,7 +80,7 @@ public static class Hashing
     private static async Task<byte[]> Crc32Async(Stream stream, CancellationToken token)
     {
         var size = 1024 * 1024;
-        try { if (stream.CanSeek && stream.Length > 0) size = (int)Math.Clamp(stream.Length, 4 * 1024, 1024 * 1024); } catch { }
+        try { if (stream.CanSeek && stream.Length > 0) size = (int)Math.Clamp(stream.Length, 4 * 1024, 1024 * 1024); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(size);
         try
         {

@@ -206,11 +206,11 @@ public sealed partial class MainForm
                 XoMessage.Show("XoPy error en OnShown: " + ex.Message, "XoPy",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // Se muestra ya con la geometría y la interfaz definitivas (ver el constructor).
-        try { Opacity = 1; } catch { }
+        try { Opacity = 1; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         FinalizarArranque(!_arranqueFallido);
         if (_arranqueFallido) return;
 
@@ -368,8 +368,8 @@ public sealed partial class MainForm
             if (InvokeRequired)
             {
                 try { BeginInvoke(new Action(() => _ = HandleExternalAsync(request, false))); }
-                catch (ObjectDisposedException) { }
-                catch (InvalidOperationException) { }
+                catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                catch (InvalidOperationException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 return;
             }
             _ = HandleExternalAsync(request, false);
@@ -389,10 +389,10 @@ public sealed partial class MainForm
                 {
                     if (IsDisposed) return;
                     if (_uiReady) { _ = HandleExternalAsync(request, false); return; }
-                    Task.Delay(50).ContinueWith(_ => { try { ScheduleRetry(); } catch { } });
+                    Task.Delay(50).ContinueWith(_ => { try { ScheduleRetry(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } });
                 }));
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         ScheduleRetry();
     }
@@ -454,7 +454,7 @@ public sealed partial class MainForm
                 _ => false
             };
             // Primero el tamaño mínimo y después mostrar: así no aparece un instante con el tamaño guardado (3.1.4).
-            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch { } }
+            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             RestoreWindow();
         }
 

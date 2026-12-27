@@ -342,7 +342,7 @@ public sealed class HistoryEntry
                 var carpeta = Path.GetDirectoryName(Sources[0]);
                 if (!string.IsNullOrWhiteSpace(carpeta)) return carpeta;
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return Sources[0];
         }
     }
@@ -355,7 +355,7 @@ public sealed class HistoryEntry
             var nombre = Path.GetFileName(limpio);
             return string.IsNullOrWhiteSpace(nombre) ? limpio : nombre;
         }
-        catch { return path; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return path; }
     }
 
     /// <summary>Todo lo que no cabe en las columnas, para el globo de ayuda de la fila.</summary>
@@ -913,7 +913,7 @@ public sealed class StartupRequest
     public static StartupRequest? FromJson(string json)
     {
         try { return System.Text.Json.JsonSerializer.Deserialize<StartupRequest>(json); }
-        catch { return null; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return null; }
     }
 }
 
@@ -944,7 +944,7 @@ public static class PathTools
         text = text.Trim('\u200b', '\u202a', '\u202c', '\ufeff');
 
         try { if (text.Contains('%')) text = Environment.ExpandEnvironmentVariables(text); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         text = text.Replace('/', '\\');
 

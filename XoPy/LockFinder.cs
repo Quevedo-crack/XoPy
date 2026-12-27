@@ -108,18 +108,18 @@ internal static class LockFinder
                 if (string.IsNullOrWhiteSpace(name))
                 {
                     try { name = Process.GetProcessById(pid).ProcessName; }
-                    catch { name = "proceso " + pid; }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); name = "proceso " + pid; }
                 }
                 var line = $"{name.Trim()} ({pid})";
                 if (!holders.Contains(line, StringComparer.OrdinalIgnoreCase)) holders.Add(line);
             }
         }
-        catch { /* si Windows no contesta, el mensaje se queda como estaba */ }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); /* si Windows no contesta, el mensaje se queda como estaba */ }
         finally
         {
             if (started)
             {
-                try { RmEndSession(session); } catch { }
+                try { RmEndSession(session); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
         }
         return holders;

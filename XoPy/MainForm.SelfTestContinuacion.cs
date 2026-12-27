@@ -169,11 +169,11 @@ public sealed partial class MainForm
                 if (lista is not null && _lists.Contains(lista)) DeleteList(lista, ask: false);
                 if (listaAntes is not null && _lists.Contains(listaAntes)) SwitchToList(listaAntes);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok;
     }
 }

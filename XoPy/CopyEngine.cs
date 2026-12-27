@@ -69,7 +69,7 @@ public static class FileLog
     internal static void Anotar(string contexto, Exception error)
     {
         try { Write($"{contexto}: {error.GetType().Name}: {error.Message}"); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private static readonly object Gate = new();
@@ -103,7 +103,7 @@ public static class FileLog
                 }
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public static class FileLog
                 _lastFlush = DateTime.UtcNow;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Vuelca al disco lo que quede en el búfer (antes de leer el registro).</summary>
@@ -132,7 +132,7 @@ public static class FileLog
     {
         lock (Gate)
         {
-            try { _writer?.Flush(); } catch { }
+            try { _writer?.Flush(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             _lastFlush = DateTime.UtcNow;
         }
     }
@@ -150,11 +150,11 @@ public static class FileLog
                     _writer.Flush();
                     _writer.Dispose();
                     _writer = null;
-                    try { File.Copy(LogPath, LogPath + ".1", true); } catch { }
-                    try { File.Delete(LogPath); } catch { }
+                    try { File.Copy(LogPath, LogPath + ".1", true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                    try { File.Delete(LogPath); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         if (_writer is not null) return;
 
@@ -166,7 +166,7 @@ public static class FileLog
         if (!_exitHooked)
         {
             _exitHooked = true;
-            try { AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush(); } catch { }
+            try { AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -179,9 +179,9 @@ public static class FileLog
     {
         var code = CopyEngine.Win32CodeOf(ex);
         var attributes = "—";
-        try { if (File.Exists(target)) attributes = File.GetAttributes(target).ToString(); } catch { }
+        try { if (File.Exists(target)) attributes = File.GetAttributes(target).ToString(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var size = "—";
-        try { if (File.Exists(source)) size = new FileInfo(source).Length.ToString(); } catch { }
+        try { if (File.Exists(source)) size = new FileInfo(source).Length.ToString(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         Write($"ERROR {operation} win32={code} ({ex.GetType().Name}) «{ex.Message}»"
               + $" | origen={source} ({size} B) | destino={target} | atributos destino={attributes}");
         // Un fallo se guarda al momento: si XoPy se cierra justo después, ese renglón es
@@ -376,7 +376,7 @@ public sealed class CopyEngine
     private SemaphoreSlim StripeFor(string target)
     {
         var key = target;
-        try { key = Path.GetFullPath(target); } catch { }
+        try { key = Path.GetFullPath(target); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var hash = StringComparer.OrdinalIgnoreCase.GetHashCode(key) & 0x7FFFFFFF;
         return _targetStripes[hash % _targetStripes.Length];
     }
@@ -395,7 +395,7 @@ public sealed class CopyEngine
             var path = PartialIdentityPath(temp);
             return File.Exists(path) && File.ReadAllText(path).Trim() == sourceLength + "|" + sourceTicks;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static void RecordPartialIdentity(string temp, long sourceLength, long sourceTicks)
@@ -406,7 +406,7 @@ public sealed class CopyEngine
             File.WriteAllText(path, sourceLength + "|" + sourceTicks);
             File.SetAttributes(path, FileAttributes.Hidden);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private static void ForgetPartialIdentity(string temp) => TryDeleteFile(PartialIdentityPath(temp));
@@ -474,7 +474,7 @@ public sealed class CopyEngine
             var info = new FileInfo(path);
             return info.Exists ? info.Length + "|" + info.LastWriteTimeUtc.Ticks : string.Empty;
         }
-        catch { return string.Empty; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return string.Empty; }
     }
     public Func<ErrorPrompt, ErrorChoice>? ErrorResolver { get; set; }
 
@@ -539,7 +539,7 @@ public sealed class CopyEngine
     public void ResumeItem(TransferItem item)
     {
         try { if (_itemPauseEvents.TryGetValue(item.Id, out var gate)) gate.Set(); }
-        catch (ObjectDisposedException) { }
+        catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (item.State == ItemState.Paused) item.State = ItemState.Running;
     }
 
@@ -761,8 +761,7 @@ public sealed class CopyEngine
         {
             return StartLocked(items, options);
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // Una excepción antes de lanzar RunAsync dejaría el motor «ocupado» para siempre.
             Volatile.Write(ref _running, 0);
             throw;
@@ -812,11 +811,11 @@ public sealed class CopyEngine
         if (hold)
         {
             _resumeSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            try { _resumeGate.Reset(); } catch (ObjectDisposedException) { }
+            try { _resumeGate.Reset(); } catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         else
         {
-            try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
+            try { _resumeGate.Set(); } catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             _resumeSignal = CompletedSignal();
         }
         Interlocked.Exchange(ref _pausedTicks, 0);
@@ -1147,13 +1146,13 @@ public sealed class CopyEngine
         {
             Interlocked.Exchange(ref _pauseStarted, _clock.Elapsed.Ticks);
             _resumeSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            try { _resumeGate.Reset(); } catch (ObjectDisposedException) { }
+            try { _resumeGate.Reset(); } catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         else
         {
             // Primero se abre el cerrojo y después se recalculan los tiempos: así los hilos
             // ya están copiando mientras se ajusta la muestra de velocidad.
-            try { _resumeGate.Set(); } catch (ObjectDisposedException) { }
+            try { _resumeGate.Set(); } catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             _resumeSignal.TrySetResult(true);
             var started = Interlocked.Exchange(ref _pauseStarted, 0);
             if (started > 0) Interlocked.Add(ref _pausedTicks, _clock.Elapsed.Ticks - started);
@@ -1164,7 +1163,7 @@ public sealed class CopyEngine
             foreach (var pair in _itemPauseEvents.ToArray())
             {
                 try { pair.Value.Set(); }
-                catch (ObjectDisposedException) { }
+                catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             lock (_parallelismLock)
             {
@@ -1253,7 +1252,7 @@ public sealed class CopyEngine
 
     public void Cancel()
     {
-        try { _cts?.Cancel(); } catch { }
+        try { _cts?.Cancel(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -1271,7 +1270,7 @@ public sealed class CopyEngine
                 ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
                 SameVolume(list, destinations));
         }
-        catch { return 2; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 2; }
     }
 
     /// <summary>
@@ -1540,8 +1539,7 @@ public sealed class CopyEngine
                 if (!bufferA.AsSpan(0, readA).SequenceEqual(bufferB.AsSpan(0, readB))) return false;
             }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // Si no se puede leer, no se da por buena la copia: el original se queda.
             return false;
         }
@@ -1608,8 +1606,7 @@ public sealed class CopyEngine
             }
             return volume is not null;
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return false;
         }
 
@@ -1991,7 +1988,7 @@ public sealed class CopyEngine
                         // El destino que ya existe NO se borra aquí: la copia se escribe aparte y solo
                         // al final reemplaza al anterior. Así un fallo nunca deja el destino sin archivo.
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     continue;
                 }
 
@@ -2109,9 +2106,9 @@ public sealed class CopyEngine
         // la copia nueva está completa y verificada.
         var stage = Path.Combine(directory, TempName(name, "xopy-new"));
         long sourceLength;
-        try { sourceLength = new FileInfo(source).Length; } catch { sourceLength = 0; }
+        try { sourceLength = new FileInfo(source).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); sourceLength = 0; }
         long sourceTicks;
-        try { sourceTicks = new FileInfo(source).LastWriteTimeUtc.Ticks; } catch { sourceTicks = 0; }
+        try { sourceTicks = new FileInfo(source).LastWriteTimeUtc.Ticks; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); sourceTicks = 0; }
 
         // SEGUNDA COPIA SOBRE ARCHIVOS QUE YA ESTÁN. Si el destino existe y es de solo
         // lectura, oculto o de sistema, Windows contesta «Acceso denegado (5)» aunque
@@ -2137,7 +2134,7 @@ public sealed class CopyEngine
             // mezcla de dos contenidos que además pasaba la comprobación de tamaño.
             if (options.ResumePartials && PartialBelongsTo(temp, sourceLength, sourceTicks))
             {
-                try { existing = new FileInfo(temp).Length; } catch { existing = 0; }
+                try { existing = new FileInfo(temp).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); existing = 0; }
             }
             else
             {
@@ -2177,7 +2174,7 @@ public sealed class CopyEngine
             var libre = FreeBytesFor(directory);
             var falta = sourceLength - existing;
             long antiguo;
-            try { antiguo = new FileInfo(target).Length; } catch { antiguo = 0; }
+            try { antiguo = new FileInfo(target).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); antiguo = 0; }
             if (PuedeQuitarElAntiguo(libre, falta, antiguo))
             {
                 // Si el origen no se puede leer, el antiguo NO se toca: el error sale con el archivo intacto.
@@ -2397,8 +2394,7 @@ public sealed class CopyEngine
             FileLog.Write($"Verificación fallida para {target}: se descarta el temporal.");
             throw;
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             keepTemp = true;
             throw;
         }
@@ -2465,7 +2461,7 @@ public sealed class CopyEngine
                 File.SetLastWriteTimeUtc(writtenPath, info.LastWriteTimeUtc);
                 File.SetCreationTimeUtc(writtenPath, info.CreationTimeUtc);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -2575,11 +2571,10 @@ public sealed class CopyEngine
                 {
                     await writing.ConfigureAwait(false);
                 }
-                catch
-                {
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
                     // Que la lectura en vuelo termine antes de cerrar nada: si no, se
                     // cierra el archivo con una operación a medias encima.
-                    try { await reading.ConfigureAwait(false); } catch { }
+                    try { await reading.ConfigureAwait(false); } catch (Exception errorLectura) { Ignorados.Registrar(errorLectura); }
                     throw;
                 }
 
@@ -2601,7 +2596,7 @@ public sealed class CopyEngine
             // Nada de devolver búferes con una lectura todavía escribiendo en ellos.
             if (lecturaEnVuelo is not null)
             {
-                try { await lecturaEnVuelo.ConfigureAwait(false); } catch { }
+                try { await lecturaEnVuelo.ConfigureAwait(false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             ReturnBuffer(bufferA);
             if (bufferB is not null) ReturnBuffer(bufferB);
@@ -2703,7 +2698,7 @@ public sealed class CopyEngine
                 if (ShouldSkip(item))
                 {
                     TakeSkip(item);
-                    try { process.Kill(true); } catch { }
+                    try { process.Kill(true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     throw new SkipRequestedException();
                 }
 
@@ -2713,7 +2708,7 @@ public sealed class CopyEngine
                     var info = new FileInfo(target);
                     if (info.Exists) copied = Math.Min(info.Length, length);
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
                 if (copied > reported)
                 {
@@ -2727,7 +2722,7 @@ public sealed class CopyEngine
         finally
         {
             if (suspended) { try { NtResumeProcess(process.Handle); } catch (Exception errorAnotado) { FileLog.Anotar("reanudar proceso suspendido (Robocopy)", errorAnotado); } }
-            if (token.IsCancellationRequested) { try { process.Kill(true); } catch { } }
+            if (token.IsCancellationRequested) { try { process.Kill(true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
         }
 
         var code = process.ExitCode;
@@ -3220,7 +3215,7 @@ public sealed class CopyEngine
     internal static bool EsPuntoDeReanalisis(string path)
     {
         try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
-        catch { return true; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return true; }
     }
 
     internal static IEnumerable<string> EnumerateFiles(string root, Action<string>? skipped = null)
@@ -3239,8 +3234,7 @@ public sealed class CopyEngine
                 files = Directory.GetFiles(directory);
                 children = Directory.GetDirectories(directory);
             }
-            catch
-            {
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
                 // No se puede leer la carpeta: lo que contiene NO se ha visto, así que se reporta
                 // como no borrable (antes se saltaba en silencio y luego se borraba igual).
                 skipped?.Invoke(directory);
@@ -3250,14 +3244,14 @@ public sealed class CopyEngine
             foreach (var file in files)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(file); } catch { skipped?.Invoke(file); continue; }
+                try { attributes = File.GetAttributes(file); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); skipped?.Invoke(file); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) yield return file;
                 else skipped?.Invoke(file);
             }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
+                try { attributes = File.GetAttributes(child); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) == 0) stack.Push(child);
                 else skipped?.Invoke(child);
             }
@@ -3274,11 +3268,11 @@ public sealed class CopyEngine
             var directory = stack.Pop();
             string[] children;
             try { children = Directory.GetDirectories(directory); }
-            catch { skipped?.Invoke(directory); continue; }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); skipped?.Invoke(directory); continue; }
             foreach (var child in children)
             {
                 FileAttributes attributes;
-                try { attributes = File.GetAttributes(child); } catch { skipped?.Invoke(child); continue; }
+                try { attributes = File.GetAttributes(child); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); skipped?.Invoke(child); continue; }
                 if ((attributes & FileAttributes.ReparsePoint) != 0) { skipped?.Invoke(child); continue; }
                 yield return child;
                 stack.Push(child);
@@ -3346,7 +3340,7 @@ public sealed class CopyEngine
             // enlace duro, otro nombre de servidor). Entonces cuenta la identidad del archivo.
             return SameFileIdentity(a, b);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -3380,7 +3374,7 @@ public sealed class CopyEngine
                    && infoA.FileIndexHigh == infoB.FileIndexHigh
                    && infoA.FileIndexLow == infoB.FileIndexLow;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -3459,7 +3453,7 @@ public sealed class CopyEngine
             var b = Storage.IdentidadDeVolumen(target);
             return a != "?" && b != "?" && !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -3565,7 +3559,7 @@ public sealed class CopyEngine
 
     private static long SafeLength(string path)
     {
-        try { return new FileInfo(path).Length; } catch { return 0; }
+        try { return new FileInfo(path).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 0; }
     }
 
     private string GetUniquePath(string path)
@@ -3599,7 +3593,7 @@ public sealed class CopyEngine
             stream.WriteByte(0);
             return true;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -3622,7 +3616,7 @@ public sealed class CopyEngine
                 using var registry = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key);
                 if (registry?.GetValue("EnableControlledFolderAccess") is int value && value != 0) return true;
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return false;
     }
@@ -3641,7 +3635,7 @@ public sealed class CopyEngine
                    IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFiles) ||
                    IsInside(full.TrimEnd('\\'), Environment.SpecialFolder.ProgramFilesX86);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool IsInside(string folder, Environment.SpecialFolder special)
@@ -3654,7 +3648,7 @@ public sealed class CopyEngine
             return folder.Equals(root, StringComparison.OrdinalIgnoreCase) ||
                    folder.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -3696,7 +3690,7 @@ public sealed class CopyEngine
                        "Suele ser el antivirus o la protección contra ransomware; también puede ser que la " +
                        "carpeta esté sincronizada con OneDrive y sin conexión.";
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return null;
     }
 
@@ -3718,14 +3712,14 @@ public sealed class CopyEngine
                     using var probe = new FileStream(source, FileMode.Open, FileAccess.Read,
                         FileShare.ReadWrite | FileShare.Delete);
                 }
-                catch { sourceReadable = false; }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); sourceReadable = false; }
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         var folder = string.Empty;
         try { folder = Path.GetDirectoryName(target ?? string.Empty) ?? string.Empty; }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var folderWritable = string.IsNullOrEmpty(folder) || CanWriteInFolder(folder);
 
         if (!sourceReadable)
@@ -3801,7 +3795,7 @@ public sealed class CopyEngine
                     lines.Add("· El archivo de origen es de solo lectura, así que la copia nace también de solo lectura.");
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return lines.Count == 0 ? string.Empty : "Lo que ve XoPy:\n" + string.Join("\n", lines);
     }
 
@@ -3928,7 +3922,7 @@ public sealed class CopyEngine
             if (!NativeMethods.GetDiskFreeSpaceExW(carpeta, out var libre, out _, out _)) return -1;
             return libre > long.MaxValue ? long.MaxValue : (long)libre;
         }
-        catch { return -1; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return -1; }
     }
 
     private static void TryDeleteFile(string path)
@@ -4010,7 +4004,7 @@ public static class Storage
             while (!Directory.Exists(dir) && Path.GetDirectoryName(dir) is { Length: > 0 } padre) dir = padre;
             return VolumenCache.GetOrAdd(dir, d => ResolverVolumen(d, raiz));
         }
-        catch { return raiz; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return raiz; }
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> VolumenCache =
@@ -4023,7 +4017,7 @@ public static class Storage
             var root = Path.GetPathRoot(Path.GetFullPath(path));
             return string.IsNullOrEmpty(root) ? "?" : root.TrimEnd('\\');
         }
-        catch { return "?"; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return "?"; }
     }
 
     private static string ResolverVolumen(string dir, string respaldo)
@@ -4046,7 +4040,7 @@ public static class Storage
             var guid = volumen.ToString();
             return string.IsNullOrEmpty(guid) ? respaldo : guid.ToUpperInvariant();
         }
-        catch { return respaldo; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return respaldo; }
     }
 
     public static bool IsRemovable(string? path)
@@ -4058,7 +4052,7 @@ public static class Storage
             if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
             return new System.IO.DriveInfo(root).DriveType == System.IO.DriveType.Removable;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -4075,7 +4069,7 @@ public static class Storage
             if (root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
             return Cache.GetOrAdd(root, Probe);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> UsbCache = new(StringComparer.OrdinalIgnoreCase);
@@ -4094,7 +4088,7 @@ public static class Storage
             if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\", StringComparison.Ordinal)) return false;
             return UsbCache.GetOrAdd(root, ProbeUsb);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool ProbeUsb(string root)
@@ -4136,7 +4130,7 @@ public static class Storage
                 Marshal.FreeHGlobal(resultPtr);
             }
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool Probe(string root)
@@ -4175,7 +4169,7 @@ public static class Storage
                 Marshal.FreeHGlobal(resultPtr);
             }
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
 }
@@ -4368,7 +4362,7 @@ public static class Privileges
             };
             NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         finally
         {
             if (token != IntPtr.Zero) NativeMethods.CloseHandle(token);
