@@ -167,7 +167,7 @@ public sealed partial class MainForm
                 }
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         _targetFreeLabel.Text = free;
 
         if (_targetList is null) return;
@@ -404,7 +404,7 @@ public sealed partial class MainForm
     {
         using var dialog = new FolderBrowserDialog { Description = "Carpeta de destino adicional" };
         var current = _destination.Text.Trim();
-        try { if (Directory.Exists(current)) dialog.SelectedPath = current; } catch { }
+        try { if (Directory.Exists(current)) dialog.SelectedPath = current; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var path = dialog.SelectedPath;
         if (string.IsNullOrWhiteSpace(path)) return;
@@ -887,7 +887,7 @@ public sealed partial class MainForm
             if (leaf.Kind != ItemKind.File || string.IsNullOrWhiteSpace(nombre)) return carpeta;
             return Path.Combine(carpeta, nombre);
         }
-        catch { return carpeta; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return carpeta; }
     }
 
     /// <summary>
@@ -898,6 +898,7 @@ public sealed partial class MainForm
     private string DestinationPathOf(TransferItem? leaf)
     {
         var root = _destination.Text.Trim();
+        if (leaf is not null && leaf.EsperaDestino) return "En espera: elige su carpeta (Enviar a → Elegir destino)";
         if (leaf is not null && !string.IsNullOrWhiteSpace(leaf.DestinationPath)) return leaf.DestinationPath;
         if (string.IsNullOrWhiteSpace(root)) return "Sin destino — se preguntará al copiar";
         if (leaf is null) return root;
@@ -909,7 +910,7 @@ public sealed partial class MainForm
             if (string.IsNullOrWhiteSpace(relative)) return root;
             return Path.Combine(root, relative);
         }
-        catch { return root; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return root; }
     }
 
     private static string Unir(string head, string tail, string separator) =>
@@ -941,7 +942,7 @@ public sealed partial class MainForm
                 if (size.Width <= available) return option;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return options[^1];
     }
 
@@ -1096,7 +1097,7 @@ public sealed partial class MainForm
     private void RefreshLog()
     {
         if (_logBox is null) return;
-        try { SetWindowTheme(_logBox.Handle, "DarkMode_Explorer", null); } catch { }
+        try { SetWindowTheme(_logBox.Handle, "DarkMode_Explorer", null); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var builder = new StringBuilder();
         builder.AppendLine("=== Historial de transferencias ===");
         if (_history.Count == 0) builder.AppendLine("(todavía no hay transferencias)");
@@ -1196,7 +1197,7 @@ public sealed partial class MainForm
                     FileLog.Write("Informe guardado en " + target);
                     SetStatus("Informe guardado: " + target);
                     try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + target + "\"") { UseShellExecute = true }); }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     return;
                 }
 
@@ -1261,7 +1262,7 @@ public sealed partial class MainForm
         catch (Exception ex)
         {
             error = CopyEngine.Describe(ex);
-            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return false;
         }
     }
@@ -1327,7 +1328,7 @@ public sealed partial class MainForm
                 var path = Environment.GetFolderPath(special);
                 text.AppendLine($"  {(CopyEngine.CanWriteInFolder(path) ? "escribe  " : "DENEGADO ")}{path}");
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         try
         {
@@ -1335,7 +1336,7 @@ public sealed partial class MainForm
             if (current.Length > 0)
                 text.AppendLine($"  {(CopyEngine.CanWriteInFolder(current) ? "escribe  " : "DENEGADO ")}{current}  (destino actual)");
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         text.AppendLine();
 
         text.AppendLine("---------------- DISCOS ----------------");
@@ -1379,7 +1380,7 @@ public sealed partial class MainForm
             return new System.Security.Principal.WindowsPrincipal(identity)
                 .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private void OpenLogFile()
@@ -1559,7 +1560,7 @@ public sealed partial class MainForm
         widths[index] = width;
         // ColumnWidthChanged salta UNA vez, al soltar el ratón: se puede guardar aquí mismo
         // sin castigar el disco, y así el ancho sigue puesto en el próximo arranque.
-        try { SaveSettingsFile(); } catch { }
+        try { SaveSettingsFile(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         SetStatus($"Ancho de «{_list.Columns[index].Text}» fijado en {width} px. "
                   + "Para volver al reparto automático: menú de la lista → Restablecer anchos.");
         UpdateScrollCover();
@@ -1992,7 +1993,7 @@ public sealed partial class MainForm
     {
         if (_list is null || _list.IsDisposed) return;
         try { UpdateHighlightChain(); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     // ---------------------------------------------------------------- dibujado de la lista
@@ -2180,7 +2181,7 @@ public sealed partial class MainForm
                         var full = Path.GetFullPath(item.SourcePath);
                         folderPath = Path.GetDirectoryName(full) ?? string.Empty;
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     if (folderPath.Length > 0)
                     {
                         if (!folderPath.EndsWith(Path.DirectorySeparatorChar)) folderPath += Path.DirectorySeparatorChar;
@@ -2390,8 +2391,7 @@ public sealed partial class MainForm
                 _scrollCover.BringToFront();
             }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             _scrollCover.Visible = false;
         }
     }
@@ -2438,7 +2438,7 @@ public sealed partial class MainForm
             var nombre = item.Name;
             if (item.ParentId is null && _settings.ShowFullPath)
             {
-                try { nombre = Path.GetFullPath(item.SourcePath); } catch { nombre = item.SourcePath ?? nombre; }
+                try { nombre = Path.GetFullPath(item.SourcePath); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); nombre = item.SourcePath ?? nombre; }
             }
             var sangria = Math.Clamp(item.Depth, 0, 12) * 18;
             if (nombre.Length + sangria / 8 > nombreLargo.Length + sangriaLarga / 8)

@@ -2,6 +2,48 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.8
+
+Correcciones sobre 3.1.7. Lo que CI no puede comprobar (ventana, saltar en pausa, desplegar en vista ordenada por tamaño) queda como prueba manual.
+
+- **Listas duplicadas al devolver una lista del historial (`MainForm.Queue.cs`):** tras restaurar se retira la lista de relleno vacía, y el desplegable de listas oculta las de relleno vacías igual que el panel Trabajos.
+- **Tubería (`Ipc.cs`):** las respuestas «otra copia» y «rechazo» ya no bloquean un hilo esperando al cliente (usan `DrenarAsync`, acotado a 5 s).
+- **Registro de arranque (`Program.cs`):** escritura y rotación con cerrojo.
+- **Reinicio del Explorador (`MainForm.Queue.cs`):** espera a que el proceso termine (antes, 900 ms fijos).
+- **Solución (`XoPy.sln`):** incluye `XoPy.Tests`.
+- **Símbolos:** el ejecutable se compila con símbolos `portable`. Los `.pdb` se apartan de la publicación y se suben como artefacto `XoPy-Simbolos-win-x64`. No van en el instalador ni en el portable.
+
+- **Autopruebas fuera del ejecutable (`XoPy.csproj`, `build-windows-x64.yml`, `ui-preview.yml`):** las pruebas `--self-test-*` solo se compilan con `-p:XopyAutopruebas=true`. El portable y el instalador no las llevan; CI comprueba que el ejecutable entregable no contiene sus marcas.
+- **Mover o copiar en la misma lista (`MainForm.Queue.cs`, `MainForm.cs`, `CopyEngine.cs`):** un elemento sin destino elegido que ya estaba en la lista queda **en espera** cuando la lista recibe destino con otra acción. No hereda ni la carpeta ni la acción de lo añadido después, y no se copia hasta que se le elija carpeta (Enviar a → Elegir destino).
+- **Saltar en pausa (`CopyEngine.cs`):** con la copia en pausa, «Saltar» marca el archivo que se copiaría a continuación, incluido el que ya está cogido por un hilo y aún no se ha abierto.
+- **Primera aparición (`MainForm.cs`):** la ventana no se muestra maximizada aunque el proceso lo traiga; la vista compacta se aplica con la ventana oculta.
+- **Pegado con Ctrl+V (`ShellPasteHook.cs`):** la ventana del Explorador se guarda por pulsación. Antes, una segunda pulsación rápida podía cambiar la ventana de la primera antes de que el hilo STA la usara.
+- **Hash CRC-32 (`Hashing.cs`):** cálculo «slicing-by-8» (8 bytes por paso), con prueba que lo compara con la versión byte a byte (`Crc32Rapido.cs`).
+- **Producción sin ganchos de prueba (`MainForm.cs`, `MainForm.Queue.cs`):** los campos `*ForTest` (diálogos simulados) quedan dentro de `#if XOPY_AUTOPRUEBAS`.
+- **Integración (CI):** la versión del `csproj` se lee aunque haya varios `PropertyGroup`; los `dotnet publish` limpian antes de compilar (sin `--no-incremental`, que no admiten `dotnet publish` ni `dotnet test`).
+
+- **Errores ignorados (`Ignorados.cs`, todo `XoPy/*.cs`):** los `catch` que daban el fallo por bueno ya no se tragan en silencio. La primera vez que falla cada sitio se anota en el registro con archivo y línea; las siguientes solo se descartan. Quedan sin escritura en disco solo en el gancho de teclado.
+- **Historial dañado (`SettingsStore.cs`):** si `history.json` no se puede leer, se conserva una copia (`history.json.roto-…`) antes de cualquier guardado, que antes lo sobrescribía, y la barra de estado lo avisa.
+- **Verificación con hash (`Hashing.cs`, C-12):** si el archivo cambia mientras se calcula su resumen, la verificación falla. Un movimiento no borra el origen en ese caso.
+- **Multihilo automático (`CopyEngine.cs`):** si la recomendación no se puede calcular, se respeta lo pedido en Preferencias (antes salía 2 sin mirarlo).
+- **Ctrl+V (`ShellPasteHook.cs`, C-10):** con el foco en un sitio que no se puede identificar, el pegado nativo no se intercepta.
+- **Primera aparición (`MainForm.cs`, `MainForm.Arranque.cs`):** la segunda pasada de la ventana (arrastre, columnas, pintado oscuro) se hace al final de `OnShown`. Antes dependía del evento `Shown`, que no se disparaba en la primera aparición.
+- **Extensión de Explorador (`XoPyShell.cpp`):** la ruta de XoPy se lee con un búfer propio por consulta; una ruta larga ya no falla en silencio.
+- **Código muerto:** se quita el último resultado de decisión externa, que ya no se reutilizaba, y un manejador de `Shown` que nunca se ejecutaba.
+- **Ctrl+V que se perdía (`ShellPasteHook.cs`, C-10):** si el portapapeles no tiene archivos cuando XoPy toma el pegado, la tecla original se reenvía al Explorador (las pulsaciones reenviadas se marcan para que el propio gancho no las vuelva a interceptar). Antes la pulsación se cancelaba sin hacer nada.
+- **Sondeo del portapapeles sin OLE (`ShellPasteHook.cs`):** el hilo del gancho consulta el formato de archivos con user32 (`IsClipboardFormatAvailable`) en vez de `Clipboard.ContainsFileDropList()`, que abría el portapapeles cada 200 ms y podía competir con el Explorador al copiar.
+- **Fuga de imágenes (`Theme.cs`):** los iconos de los botones (parar, pausar, compacto, bordes de la lista) se guardan en caché. Antes se creaba un bitmap nuevo en cada actualización de la barra y el anterior nunca se liberaba.
+- **Historial y preferencias con cerrojo (`SettingsStore.cs`):** dos listas que terminan a la vez ya no pueden perder una entrada del historial al escribirlo a la vez.
+- **Orden por tamaño al desplegar (`MainForm.Queue.cs`, `MainForm.cs`):** si la lista está escondida (vista reducida) al restaurar la posición, la fila se guarda y se aplica al volver a mostrar la lista. Antes el desplazamiento se perdía y la vista volvía al inicio.
+
+Revisado y ya corregido antes (verificado en el código): borrado seguro que falla cerrado (C-02); movimiento rápido que restaura atributos (C-11); volumen por GUID (C-14); CRC y pipe con respuesta honesta (C-08); escritura del registro COM con comprobación (C-09); ventana en el monitor guardado (C-16); permisos `InheritOnly` en `comprobar-carpeta.ps1` (C-17); columnas con el hueco de la ventana (C-05, decisión del usuario).
+
+Pendiente, sin corregir en esta versión:
+- **Copia por lotes con robocopy (C-13):** requiere medir en hardware real antes de cambiarla.
+- **Historial anterior a la instantánea (C-06):** las entradas antiguas sin lista de elementos siguen reescaneando las carpetas.
+- **Fuentes de los cuadros de diálogo (GDI+):** cada cuadro crea sus fuentes sin liberarlas al cerrarse; es poca memoria y queda pendiente.
+- **Pruebas manuales:** ventana compacta desde el inicio, «Saltar» en pausa y desplegar una carpeta con orden por tamaño, en el equipo del usuario.
+
 ## Novedades de la versión 3.1.7
 
 Correcciones de la ronda 3.1.7 sobre 3.1.6. Lo que CI no puede comprobar queda marcado como prueba manual pendiente.

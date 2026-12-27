@@ -108,7 +108,7 @@ internal static class MoverConWindows
             var atributos = esArchivo ? File.GetAttributes(origen) : new DirectoryInfo(origen).Attributes;
             if ((atributos & FileAttributes.ReparsePoint) != 0) return false;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
 
         if (origen.Length >= LimiteRuta || destino.Length >= LimiteRuta) return false;
         // Si el destino es una carpeta que ya existe, la fusión la decide XoPy, no el shell.
@@ -183,7 +183,7 @@ internal static class MoverConWindows
     private static bool EstaVacia(string carpeta)
     {
         try { return !Directory.EnumerateFileSystemEntries(carpeta).Any(); }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static bool EstaDentro(string destino, string origen)

@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using XoPy;
 using Xunit;
 
@@ -35,3 +36,4 @@ public class FrenoDeAutopruebas
         Assert.True(request.EnAutopruebas, $"{bandera} debe contarse como autoprueba (freno de velocidad)");
     }
 }
+#endif // XOPY_AUTOPRUEBAS

@@ -278,6 +278,26 @@ public sealed partial class MainForm : Form
         Opacity = 0;
     }
 
+    /// <summary>Primera aparición de la ventana (ver SetVisibleCore).</summary>
+    private bool _primeraAparicion;
+
+    /// <summary>
+    /// La primera aparición NUNCA sale maximizada: ni por el estado que traiga el proceso (acceso directo
+    /// «Maximizada» o STARTUPINFO), ni por un estado anterior. La vista (compacta o completa) se aplica en
+    /// OnShown, con la ventana todavía invisible; así la primera imagen que ve el usuario es la definitiva.
+    /// </summary>
+    protected override void SetVisibleCore(bool value)
+    {
+        var primeraVez = value && !_primeraAparicion;
+        if (primeraVez)
+        {
+            _primeraAparicion = true;
+            WindowState = FormWindowState.Normal;
+        }
+        base.SetVisibleCore(value);
+        if (primeraVez && WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
+    }
+
     /// <summary>
     /// Avisa de un fallo interno SIN abrir un cuadro modal: lo anota en el registro y lo
     /// enseña en la barra de estado. Un modal aquí deja la ventana sin atender y la copia
@@ -295,12 +315,12 @@ public sealed partial class MainForm : Form
                     SetStatus("Ha fallado algo dentro de XoPy (" + error.GetType().Name + "). " +
                               "La copia sigue; el detalle está en el registro: Ayuda → Ver registro.");
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             if (InvokeRequired) BeginInvoke(new Action(Show));
             else Show();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     // ---------------------------------------------------------------- interfaz
@@ -366,21 +386,27 @@ public sealed partial class MainForm : Form
         WireFileDropEverywhere(root);
         // Los filtros UIPI del formulario principal se aplican en OnHandleCreated (3.1.4). Aquí, dentro de
         // BuildUi, el identificador ya existía: el evento HandleCreated nunca se disparaba para el formulario.
-        Shown += (_, _) =>
-        {
-            // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
-            WireFileDropEverywhere(this);
-            LayoutRootRows();
-            ResizeColumns();
-            SelectTab(0);
-            ApplyDarkScrollbars();
-            // Último repaso: cualquier control que se haya quedado con los colores de
-            // Windows (ese gris casi blanco de fábrica) se pinta con la paleta, y las
-            // barras de desplazamiento nativas se oscurecen. Es lo que acaba con las
-            // «barras blancas» sueltas que veía el usuario.
-            Ui.PaintAll(this, _palette);
-            Ui.DarkScrollbars(this, _palette);
-        };
+    }
+
+    /// <summary>
+    /// Segunda pasada de la ventana cuando ya está completa (cableado del arrastre, columnas, pintado oscuro).
+    /// Se llama al final de OnShown: el evento Shown del PRIMER show se dispara antes de BuildUi, así que
+    /// antes esta pasada no llegaba a ejecutarse nunca en la primera aparición.
+    /// </summary>
+    internal void SegundaPasadaVisible()
+    {
+        // Segunda pasada cuando la ventana ya está completa: cubre controles creados tarde.
+        WireFileDropEverywhere(this);
+        LayoutRootRows();
+        ResizeColumns();
+        SelectTab(0);
+        ApplyDarkScrollbars();
+        // Último repaso: cualquier control que se haya quedado con los colores de
+        // Windows (ese gris casi blanco de fábrica) se pinta con la paleta, y las
+        // barras de desplazamiento nativas se oscurecen. Es lo que acaba con las
+        // «barras blancas» sueltas que veía el usuario.
+        Ui.PaintAll(this, _palette);
+        Ui.DarkScrollbars(this, _palette);
     }
 
     private void ToggleCompactView() => ApplyCompactView(!_compactView, persist: true);
@@ -480,7 +506,7 @@ public sealed partial class MainForm : Form
             if (!_compactView && WindowState != FormWindowState.Maximized)
             {
                 try { WindowState = FormWindowState.Maximized; }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             return;
         }
@@ -544,7 +570,13 @@ public sealed partial class MainForm : Form
             if (_list is not null) _list.Visible = !compact;
             // Mientras la lista está escondida no se repasa (sería trabajo invisible): al
             // volver a enseñarla hay que ponerla al día de una vez.
-            if (!compact && _uiReady) { try { SyncRows(); } catch { } }
+            if (!compact && _uiReady) { try { SyncRows(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
+            if (!compact && _scrollPendiente >= 0 && _list is not null && _list.Items.Count > 0)
+            {
+                var pendiente = _scrollPendiente;
+                _scrollPendiente = -1;
+                try { ScrollToRow(pendiente); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            }
             UpdateToolbarForCompact(compact);
             if (_compactButton is not null)
             {
@@ -567,7 +599,7 @@ public sealed partial class MainForm : Form
             // Repintado completo: sin esto Windows deja a medias lo que había donde estaba
             // la lista (ese resto claro que se veía al reducir la ventana).
             try { _rootLayout.Invalidate(true); Invalidate(true); Update(); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // EL TAMAÑO DE ANTES SE APUNTA SIEMPRE, aunque el cambio no sea definitivo: al
@@ -651,7 +683,7 @@ public sealed partial class MainForm : Form
         if (veniaMaximizada)
         {
             try { Bounds = ClampToWorkArea(bandaDesdeMaximizada); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         if (persist)
         {
@@ -745,7 +777,7 @@ public sealed partial class MainForm : Form
     {
         var wide = 4096;
         try { wide = Math.Max(wide, SystemInformation.VirtualScreen.Width * 2); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return new Size(wide, CompactWindowHeight());
     }
 
@@ -765,7 +797,7 @@ public sealed partial class MainForm : Form
             var y = Math.Clamp(bounds.Y, area.Top, Math.Max(area.Top, area.Bottom - height));
             return new Rectangle(x, y, Math.Max(200, width), Math.Max(80, height));
         }
-        catch { return bounds; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return bounds; }
     }
 
     /// <summary>
@@ -1056,7 +1088,7 @@ public sealed partial class MainForm : Form
             if (minimo > MinimumSize.Width) MinimumSize = new Size(minimo, MinimumSize.Height);
             if (Width < minimo) Width = minimo;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return barra;
     }
 
@@ -1090,7 +1122,7 @@ public sealed partial class MainForm : Form
             // holgura para que el último botón no quede pegado al borde.
             if (needed > 0) needed += 52;
         }
-        catch { return 0; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 0; }
         return needed;
     }
 
@@ -1117,7 +1149,7 @@ public sealed partial class MainForm : Form
             // 18 px de rayo + 4 de separación + 4 de relleno real del botón.
             width = Math.Max(width, 18 + 4 + textWidth + 4);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return width;
     }
 
@@ -1142,7 +1174,7 @@ public sealed partial class MainForm : Form
             foreach (var label in labels)
                 width = Math.Max(width, TextRenderer.MeasureText(label, font).Width + padding);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return width;
     }
 
@@ -1572,7 +1604,9 @@ public sealed partial class MainForm : Form
     /// SOLO PARA LAS PRUEBAS DE CI: responde al cuadro de lista sin enseñarlo (un cuadro modal
     /// no lo puede contestar nadie en CI). En uso normal es null y el cuadro sale.
     /// </summary>
+#if XOPY_AUTOPRUEBAS
     private Func<IReadOnlyList<string>, string?, bool, (TransferList List, bool ChangeDestination)?>? _listDecisionForTest;
+#endif
     /// <summary>Cuántas veces se ha ofrecido el cuadro de lista (lo mira la prueba).</summary>
     private int _listDecisionOffered;
 
@@ -1641,8 +1675,8 @@ public sealed partial class MainForm : Form
                 ListStage.AMedias => Icons.Pause,
                 _ => Icons.Copy
             };
-        using (var image = Icons.Glyph(glyph, StageColor(line.Stage), 16))
-            graphics.DrawImage(image, left, card.Y + 7, 16, 16);
+        // El icono sale de la caché de Icons: no se libera aquí.
+        graphics.DrawImage(Icons.Glyph(glyph, StageColor(line.Stage), 16), left, card.Y + 7, 16, 16);
 
         // ═══ EL NOMBRE DE LA LISTA, PRIMERO ═══
         // El estado se llevaba todo el ancho que pedía y al nombre le quedaba un pellizco:
@@ -2246,7 +2280,7 @@ public sealed partial class MainForm : Form
             typeof(ListView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 ?.SetValue(_list, true);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         BuildListMenu();
         _list.ContextMenuStrip = _listMenu;
@@ -2436,7 +2470,7 @@ public sealed partial class MainForm : Form
                 if (attached) AttachThreadInput(thisThread, foregroundThread, false);
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
@@ -2455,7 +2489,7 @@ public sealed partial class MainForm : Form
                     NativeTheme.NotifyThemeChanged(control.Handle);
                 }
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // La lista y el cuadro de registro son controles nativos: sus barras de desplazamiento
@@ -2473,7 +2507,7 @@ public sealed partial class MainForm : Form
                         NativeTheme.NotifyThemeChanged(child.Handle);
                     }
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
         }
     }
@@ -2508,7 +2542,7 @@ public sealed partial class MainForm : Form
                 SendMessage(target.Handle, m.Msg, m.WParam, m.LParam);
                 return true;
             }
-            catch { return false; }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
         }
     }
 
@@ -2541,7 +2575,7 @@ public sealed partial class MainForm : Form
     {
         if (_wheelRouter is not null) return;
         _wheelRouter = new WheelRouter(this);
-        try { Application.AddMessageFilter(_wheelRouter); } catch { _wheelRouter = null; }
+        try { Application.AddMessageFilter(_wheelRouter); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); _wheelRouter = null; }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -2559,7 +2593,7 @@ public sealed partial class MainForm : Form
         if (_dropFilter is null)
         {
             _dropFilter = new ArrastreClasico.Filtro(hwnd => ArrastreClasico.EsDeEsta(Handle, hwnd), RecibirArrastreClasico);
-            try { Application.AddMessageFilter(_dropFilter); } catch { _dropFilter = null; }
+            try { Application.AddMessageFilter(_dropFilter); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); _dropFilter = null; }
         }
         if (!_settings.DarkTheme) return;
         try
@@ -2568,7 +2602,7 @@ public sealed partial class MainForm : Form
             if (DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int)) != 0)
                 DwmSetWindowAttribute(Handle, 19, ref enabled, sizeof(int));
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         ApplyDarkScrollbars();
     }
 
@@ -2650,7 +2684,7 @@ public sealed partial class MainForm : Form
         if (IsListRunning(list))
         {
             _stoppedByUser.Add(list.Id);
-            if (_engines.TryGetValue(list.Id, out var parada)) { try { parada.Cancel(); } catch { } }
+            if (_engines.TryGetValue(list.Id, out var parada)) { try { parada.Cancel(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             UpdateJobs();
             SetStatus($"«{name}» detenida: pasa al Historial. No se ha borrado ningún archivo.");
             return;
@@ -2661,7 +2695,7 @@ public sealed partial class MainForm : Form
         // lista cerrada (y AnyEngineRunning podría contar copias que ya no existen).
         if (_engines.TryGetValue(list.Id, out var engineGone))
         {
-            try { engineGone.Cancel(); } catch { }
+            try { engineGone.Cancel(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             _engines.Remove(list.Id);
         }
         if (_lists.Count == 0)
@@ -2914,7 +2948,9 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>SOLO CI: responde al destino y copiar/cortar del arrastre sin enseñar el cuadro.</summary>
+#if XOPY_AUTOPRUEBAS
     private Func<TransferList, bool, (bool Move, string Destination, TransferList Target, bool PerItem)?>? _dropPlanForTest;
+#endif
 
     /// <summary>
     /// ARRASTRE, DESPUÉS DE LA LISTA: destino (el mismo de la lista u otro) y copiar o cortar.
@@ -2923,7 +2959,9 @@ public sealed partial class MainForm : Form
     /// </summary>
     private (bool Move, string Destination, TransferList Target, bool PerItem)? AskDropDestinationAndOperation(TransferList target, bool move)
     {
+#if XOPY_AUTOPRUEBAS
         if (_dropPlanForTest is not null) return _dropPlanForTest(target, move);
+#endif
 
         // AUDITORÍA 3.1.3 (P1 3): DECISIÓN TRANSACCIONAL. Nada de la lista cambia hasta la confirmación final
         // («¿Copiar o cortar?»). Antes, «Otro destino» fijaba los elementos y cambiaba el destino de la lista
@@ -3010,12 +3048,14 @@ public sealed partial class MainForm : Form
         IReadOnlyList<string> files, string? detectedDestination, bool move)
     {
         _listDecisionOffered++;
+#if XOPY_AUTOPRUEBAS
         if (_listDecisionForTest is not null) return _listDecisionForTest(files, detectedDestination, move);
+#endif
 
         // Si XoPy está en la bandeja o minimizado, el cuadro no tendría dónde colgar: se saca antes.
         if (!Visible || WindowState == FormWindowState.Minimized)
         {
-            try { RestoreWindow(); } catch { }
+            try { RestoreWindow(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         var dlg = new Form
         {
@@ -3197,7 +3237,7 @@ public sealed partial class MainForm : Form
         // ventana oculta es justo lo que hace que parezca que el pegado «no hizo nada».
         if (!Visible || WindowState == FormWindowState.Minimized)
         {
-            try { RestoreWindow(); } catch { }
+            try { RestoreWindow(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // Este cuadro se construye a mano (no hereda de los de Dialogs.cs): hay que pedirle
@@ -3236,8 +3276,6 @@ public sealed partial class MainForm : Form
     /// <summary>Gestos ya atendidos (anti-eco por clave de gesto, no por tiempo). Ver ExternalGestureGate.</summary>
     private readonly ExternalGestureGate _gestos = new();
     /// <summary>Última respuesta del cuadro de listas: una misma acción (arrastre o pegado seguidos) no vuelve a preguntar.</summary>
-    private sealed record ExternalDecision(long Tick, bool FromDrop, bool Move, TransferList Target, string? Destination, bool ChangeDestination);
-    private ExternalDecision? _ultimaDecisionExterna;
     private bool _listDecisionOpen;
 
     private readonly List<(List<string> Files, string? Destination, bool Move, bool IsPaste, bool FromDrop)> _peticionesDiferidas = new();
@@ -3308,7 +3346,6 @@ public sealed partial class MainForm : Form
         // Cada petición pregunta por sí misma: no se reutiliza la respuesta de otra (C-07).
         if (askBecauseOpenList && askWhenBusy && !_startupRequest.Screenshot)
         {
-            _ultimaDecisionExterna = null;
             var decision = AskListDecision(files, resolvedDestination, move);
             if (decision is null) return;
             target = decision.Value.List;
@@ -3330,7 +3367,6 @@ public sealed partial class MainForm : Form
                 // Con la lista copiando, el destino elegido va a cada elemento nuevo (no a la lista).
                 changeDestination = plan.Value.PerItem;
             }
-            _ultimaDecisionExterna = new ExternalDecision(Environment.TickCount64, fromDrop, move, target, resolvedDestination, changeDestination);
         }
         else if (!activeListEmpty && !_startupRequest.Screenshot)
         {
@@ -3363,7 +3399,10 @@ public sealed partial class MainForm : Form
         if (changeDestination && carpetaPropia is null && !string.IsNullOrEmpty(resolvedDestination) && target is not null)
         {
             // Lo que ya estaba en la lista conserva SU carpeta: el cambio de destino solo vale para lo nuevo.
-            PinUnpinnedItems(target.Items, target.Destination);
+            // Lo que ya estaba en la lista sin carpeta: con destino previo se fija a él; sin destino previo
+            // queda EN ESPERA (no hereda el destino que llega con lo añadido ahora).
+            if (string.IsNullOrWhiteSpace(target.Destination)) EsperarPendientesSinCarpeta(target.Items);
+            else PinUnpinnedItems(target.Items, target.Destination);
             target.Destination = resolvedDestination;
             _destination.Text = resolvedDestination;
             UpdateTargetTab();
@@ -3456,7 +3495,7 @@ public sealed partial class MainForm : Form
         // Si la ventana está en la bandeja, se saca antes de preguntar la carpeta.
         if (!Visible || WindowState == FormWindowState.Minimized)
         {
-            try { RestoreWindow(); } catch { }
+            try { RestoreWindow(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // Siempre se abre el selector vacío: nunca se propone una carpeta guardada ni
@@ -3473,7 +3512,7 @@ public sealed partial class MainForm : Form
 
         var path = dialog.SelectedPath?.Trim() ?? string.Empty;
         if (path.Length == 0) return;
-        try { Directory.CreateDirectory(path); } catch { }
+        try { Directory.CreateDirectory(path); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         _destination.Text = path;
         _settings.Destination = path;
@@ -3496,8 +3535,7 @@ public sealed partial class MainForm : Form
             if (!Clipboard.ContainsFileDropList()) { SetStatus("El portapapeles no contiene archivos."); return; }
             files = Clipboard.GetFileDropList().Cast<string>().Select(RutasDeRed.ParaElevado).ToArray();
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             SetStatus("No se pudo leer el portapapeles.");
             return;
         }

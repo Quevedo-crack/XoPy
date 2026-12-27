@@ -106,7 +106,7 @@ internal static class ArrastreClasico
         }
         finally
         {
-            try { DragFinish(hDrop); } catch { }
+            try { DragFinish(hDrop); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         return rutas;
     }

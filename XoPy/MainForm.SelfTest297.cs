@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -15,7 +16,7 @@ public sealed partial class MainForm
     private void RunPrueba297(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "prueba297");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "origen");
         var destino = Path.Combine(raiz, "destino");
         Directory.CreateDirectory(origen);
@@ -137,7 +138,7 @@ public sealed partial class MainForm
         }
         finally
         {
-            try { if (_activeList is not null) EngineOf(_activeList).SetPaused(false); } catch { }
+            try { if (_activeList is not null) EngineOf(_activeList).SetPaused(false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -149,7 +150,7 @@ public sealed partial class MainForm
     private void RunScrollCarpeta297(string folder, List<string> report, Action<bool, string> Check)
     {
         var raiz = Path.Combine(folder, "scroll297");
-        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch { }
+        try { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var origen = Path.Combine(raiz, "carpeta");
         Directory.CreateDirectory(origen);
         for (var n = 1; n <= 80; n++) File.WriteAllBytes(Path.Combine(origen, $"s{n:00}.bin"), new byte[1024]);
@@ -211,3 +212,4 @@ public sealed partial class MainForm
         }
     }
 }
+#endif // XOPY_AUTOPRUEBAS

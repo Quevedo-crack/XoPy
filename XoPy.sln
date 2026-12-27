@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XoPy", "XoPy\XoPy.csproj", "{B931AB2B-91B1-4F5F-93D5-1B4B7DDFD6C5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XoPy.Tests", "XoPy.Tests\XoPy.Tests.csproj", "{D853B25F-9846-4C67-A153-84D9764A9745}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -14,6 +16,10 @@ Global
 		{B931AB2B-91B1-4F5F-93D5-1B4B7DDFD6C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B931AB2B-91B1-4F5F-93D5-1B4B7DDFD6C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B931AB2B-91B1-4F5F-93D5-1B4B7DDFD6C5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D853B25F-9846-4C67-A153-84D9764A9745}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D853B25F-9846-4C67-A153-84D9764A9745}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D853B25F-9846-4C67-A153-84D9764A9745}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D853B25F-9846-4C67-A153-84D9764A9745}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

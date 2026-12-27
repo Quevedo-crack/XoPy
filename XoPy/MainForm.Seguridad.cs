@@ -71,7 +71,7 @@ internal static class ArrastreUipi
             return new System.Security.Principal.WindowsPrincipal(identidad)
                 .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 }
 
@@ -112,7 +112,7 @@ public sealed partial class MainForm
         foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
         {
             try { engine.ApplyMultiThreadMode(auto, on); }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         UpdateMultiThreadButton();
         SetStatus(auto
@@ -129,7 +129,7 @@ public sealed partial class MainForm
     internal IReadOnlyList<string> DestinosExtraGuardados()
     {
         try { return _settings.ExtraDestinations.ToArray(); }
-        catch { return Array.Empty<string>(); }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Array.Empty<string>(); }
     }
 
     /// <summary>
@@ -149,7 +149,7 @@ public sealed partial class MainForm
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 respuesta.TrySetResult(eleccion == DialogResult.Yes);
             }
-            catch { respuesta.TrySetResult(false); }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); respuesta.TrySetResult(false); }
         }
         if (IsDisposed) respuesta.TrySetResult(false);
         else if (InvokeRequired)

@@ -49,12 +49,17 @@ public sealed partial class MainForm
         }
         _uiReady = true;
         Program.Log("MF-OnShown end (UI lista)");
+        if (SettingsStore.HistorialRoto)
+            SetStatus("El historial no se pudo leer. Se ha guardado una copia (history.json.roto-…) en la carpeta de datos de XoPy.");
 
         // ARRANQUE RÁPIDO: la ventana ya está montada y se pinta. La integración con Windows (registro,
         // «Enviar a», Ctrl+V) va DESPUÉS, en otro turno del bucle de mensajes. Las pruebas automáticas la
         // esperan en línea para que su informe sea determinista.
+#if XOPY_AUTOPRUEBAS
         if (_startupRequest.EnAutopruebas) IntegrarConWindows();
-        else BeginInvoke(new Action(IntegrarConWindows));
+        else
+#endif
+        BeginInvoke(new Action(IntegrarConWindows));
     }
 
     protected override async void OnShown(EventArgs e)
@@ -179,6 +184,7 @@ public sealed partial class MainForm
             try { BuildTray(); Program.Log("MF13. BuildTray done"); }
             catch (Exception ex) { Program.Log("MF13. BuildTray FATAL: " + ex.GetType().FullName + " - " + ex.Message); }
 
+#if XOPY_AUTOPRUEBAS
             // Prueba automática de la cola: reordenar, ordenar por tamaño y quitar.
             if (_startupRequest.SelfTestQueue)
             {
@@ -188,6 +194,7 @@ public sealed partial class MainForm
                 Environment.Exit(ok ? 0 : 1);
                 return;
             }
+#endif
 
         }
         catch (Exception ex)
@@ -201,14 +208,17 @@ public sealed partial class MainForm
                 XoMessage.Show("XoPy error en OnShown: " + ex.Message, "XoPy",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
+        // Pasada final de la interfaz ya montada: el evento Shown del primer show no la dispara (ver SegundaPasadaVisible).
+        try { SegundaPasadaVisible(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         // Se muestra ya con la geometría y la interfaz definitivas (ver el constructor).
-        try { Opacity = 1; } catch { }
+        try { Opacity = 1; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         FinalizarArranque(!_arranqueFallido);
         if (_arranqueFallido) return;
 
+#if XOPY_AUTOPRUEBAS
         // Prueba de repetición (CI): necesita la UI ya lista, porque arranca transferencias
         // por la misma ruta que el botón Copiar. Antes se ejecutaba en OnShown temprano y
         // StartTransfer la rechazaba con «La ventana aún se está preparando».
@@ -293,6 +303,8 @@ public sealed partial class MainForm
             return;
         }
 
+#endif
+
         // Petición recibida al arrancar (--copy/--move/--to, archivos del Explorador…).
         // Sin esto, abrir XoPy con archivos solo mostraba la ventana vacía.
         // En modo captura también se añaden los archivos: antes la lista salía siempre vacía
@@ -360,8 +372,8 @@ public sealed partial class MainForm
             if (InvokeRequired)
             {
                 try { BeginInvoke(new Action(() => _ = HandleExternalAsync(request, false))); }
-                catch (ObjectDisposedException) { }
-                catch (InvalidOperationException) { }
+                catch (ObjectDisposedException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                catch (InvalidOperationException errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 return;
             }
             _ = HandleExternalAsync(request, false);
@@ -381,10 +393,10 @@ public sealed partial class MainForm
                 {
                     if (IsDisposed) return;
                     if (_uiReady) { _ = HandleExternalAsync(request, false); return; }
-                    Task.Delay(50).ContinueWith(_ => { try { ScheduleRetry(); } catch { } });
+                    Task.Delay(50).ContinueWith(_ => { try { ScheduleRetry(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } });
                 }));
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         ScheduleRetry();
     }
@@ -446,7 +458,7 @@ public sealed partial class MainForm
                 _ => false
             };
             // Primero el tamaño mínimo y después mostrar: así no aparece un instante con el tamaño guardado (3.1.4).
-            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch { } }
+            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             RestoreWindow();
         }
 

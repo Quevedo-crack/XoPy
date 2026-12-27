@@ -15,24 +15,33 @@ internal static class Program
         // Usar LocalAppData que SIEMPRE es escribible, no C:\ que puede fallar por permisos
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var logDir = Path.Combine(appData, "XoPy");
-        try { Directory.CreateDirectory(logDir); } catch { }
+        try { Directory.CreateDirectory(logDir); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         _logPath = Path.Combine(logDir, "startup.log");
     }
 
     /// <summary>Tamaño a partir del cual el registro de arranque rota (el anterior queda en startup.old.log).</summary>
     private const long MaxLogBytes = 512 * 1024;
 
+    /// <summary>
+    /// Cerrojo del registro: el arranque, el motor y los hilos de copia escriben a la vez. Sin él, dos
+    /// escrituras podían cruzarse con la rotación (un hilo movía el archivo mientras otro lo abría).
+    /// </summary>
+    private static readonly object _logLock = new();
+
     internal static void Log(string step)
     {
         try
         {
-            // Rotación: el registro no crece sin límite. Se conserva el anterior como startup.old.log.
-            var info = new FileInfo(_logPath);
-            if (info.Exists && info.Length > MaxLogBytes)
-                File.Move(_logPath, Path.ChangeExtension(_logPath, ".old.log"), overwrite: true);
-            File.AppendAllText(_logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {step}\n");
+            lock (_logLock)
+            {
+                // Rotación: el registro no crece sin límite. Se conserva el anterior como startup.old.log.
+                var info = new FileInfo(_logPath);
+                if (info.Exists && info.Length > MaxLogBytes)
+                    File.Move(_logPath, Path.ChangeExtension(_logPath, ".old.log"), overwrite: true);
+                File.AppendAllText(_logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {step}\n");
+            }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     [STAThread]
@@ -44,6 +53,7 @@ internal static class Program
         // (WM_DROPFILES, WM_COPYDATA, WM_COPYGLOBALDATA). Sin esto, XoPy elevado no recibe lo soltado.
         ArrastreClasico.PermitirMensajesEnProceso();
 
+#if XOPY_AUTOPRUEBAS
         // Prueba de seguridad de datos del motor de copia (--self-test-motor <informe>): sin ventana
         // ni instancia única, para que CI la ejecute en una sola línea.
         if (args.Length >= 1 && args[0] == "--self-test-motor")
@@ -60,6 +70,7 @@ internal static class Program
             Environment.Exit(ArranqueSelfTest.Run(arranqueReport));
             return;
         }
+#endif
 
         try
         {
@@ -75,7 +86,7 @@ internal static class Program
                 if (CopyEngine.IsProtectedSystemFolder(actual))
                     Environment.CurrentDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
             // MODO OSCURO DE WINDOWS PARA LAS PARTES QUE PINTA EL SISTEMA. Las barras de
             // desplazamiento, los menús nativos y los bordes internos los dibuja Windows,
@@ -89,10 +100,10 @@ internal static class Program
             try
             {
                 var darkTheme = true;
-                try { darkTheme = new SettingsStore().Load().DarkTheme; } catch { }
+                try { darkTheme = new SettingsStore().Load().DarkTheme; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 if (darkTheme) NativeTheme.PreferDarkMode();
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
             Log("3. SetUnhandledExceptionMode");
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -101,8 +112,8 @@ internal static class Program
             Application.ThreadException += (_, e) =>
             {
                 Log("6. ThreadException: " + e.Exception.GetType().Name + " - " + e.Exception.Message);
-                try { File.AppendAllText(_logPath, e.Exception.ToString() + "\n"); } catch { }
-                try { FileLog.Write("FALLO en la ventana: " + e.Exception); } catch { }
+                try { File.AppendAllText(_logPath, e.Exception.ToString() + "\n"); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+                try { FileLog.Write("FALLO en la ventana: " + e.Exception); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 // NADA DE CUADROS MODALES AQUÍ. Un cuadro de error se queda esperando una
                 // respuesta y, mientras tanto, la ventana no atiende a nadie: el motor de
                 // copia, que necesita la ventana para preguntar y para pintar el avance, se
@@ -110,14 +121,14 @@ internal static class Program
                 // dos cuadros apilados detrás de la ventana). El fallo se anota en el
                 // registro y se avisa en la barra de estado, sin detener la copia.
                 try { MainForm.Current?.ReportBackgroundError(e.Exception); }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             };
 
             Log("5. UnhandledException handler");
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {
                 Log("7. UnhandledException: " + (e.ExceptionObject?.GetType().Name ?? "null"));
-                try { File.AppendAllText(_logPath, e.ExceptionObject?.ToString() ?? "null exception object\n"); } catch { }
+                try { File.AppendAllText(_logPath, e.ExceptionObject?.ToString() ?? "null exception object\n"); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             };
 
             // El instalador llama con --install-hooks: deja XoPy como copiador por defecto
@@ -147,8 +158,12 @@ internal static class Program
             // Las autopruebas («--self-test-*») se ejecutan SIEMPRE en este proceso: nunca se entregan a
             // otra instancia ni a la tarea, porque el proceso que las lanza espera un informe que solo
             // escribe quien las ejecuta.
+#if XOPY_AUTOPRUEBAS
             var autopruebas = request.EnAutopruebas;
             if (autopruebas) Log("10a. Autoprueba: se ejecuta en este proceso, sin entregar por IPC");
+#else
+            const bool autopruebas = false;
+#endif
 
             if (!autopruebas && !Ipc.IsElevated())
             {
@@ -168,12 +183,12 @@ internal static class Program
                 // durante decenas de segundos. Si siguiera teniendo el mutex único, la instancia elevada que
                 // arranca a continuación (la tarea de inicio, con --tray) se creería «no primera»: esperaba 14 s
                 // a una tubería que nadie servía y abría su ventana tarde y oculta. Registro: 23:09:29 y 23:09:37.
-                try { mutex?.Dispose(); } catch { }
+                try { mutex?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 mutex = null;
                 var envio = DeliverOrStartServer(request);
                 if (envio == ResultadoEnvio.Entregado)
                 {
-                    try { mutex?.Dispose(); } catch { }
+                    try { mutex?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     return;
                 }
                 if (envio is ResultadoEnvio.Rechazado or ResultadoEnvio.OtraCopia or ResultadoEnvio.Fallido)
@@ -185,7 +200,7 @@ internal static class Program
                         : envio == ResultadoEnvio.Fallido
                             ? "La instancia de XoPy en segundo plano recibió la orden pero no pudo procesarla. Revisa el registro de XoPy."
                             : "La instancia de XoPy en segundo plano no ha aceptado la orden.");
-                    try { mutex?.Dispose(); } catch { }
+                    try { mutex?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     return;
                 }
                 Log("10f. Sin instancia en segundo plano ni tarea: arranque elevado");
@@ -196,17 +211,20 @@ internal static class Program
             if (isFirstInstance)
             {
                 // Instancia elevada que se queda en segundo plano: la tarea se mantiene al día, sin UAC.
-                _ = Task.Run(() => { try { ShellIntegration.SetAutoStart(ShellIntegration.ArranqueSolicitado(new SettingsStore().Load())); } catch { } });
+                _ = Task.Run(() => { try { ShellIntegration.SetAutoStart(ShellIntegration.ArranqueSolicitado(new SettingsStore().Load())); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } });
             }
 
             Log("10. Verificar primera instancia");
             // --multi: ventana aparte a propósito. La instancia elevada la abre con un proceso hijo, que hereda
             // la elevación; no se mete en la lista principal.
+#if XOPY_AUTOPRUEBAS
             if (autopruebas)
             {
                 // Sin IPC: la prueba corre aquí aunque otra instancia tenga el mutex.
             }
-            else if (!isFirstInstance && request.SeparateWindow)
+            else
+#endif
+            if (!isFirstInstance && request.SeparateWindow)
             {
                 Log("10b. --multi: se abre una ventana aparte sin tocar la instancia abierta");
             }
@@ -224,7 +242,7 @@ internal static class Program
                 if (delivered)
                 {
                     Log("12. IPC confirmado por la instancia abierta, salir");
-                    try { mutex?.Dispose(); } catch { }
+                    try { mutex?.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     return;
                 }
                 Log("12b. La instancia anterior no responde: se abre esta ventana igualmente");
@@ -350,7 +368,7 @@ internal static class Program
             foreach (var arg in args) info.ArgumentList.Add(arg);
             System.Diagnostics.Process.Start(info);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -369,8 +387,8 @@ internal static class Program
             if (copiador) settings.MinimizeToTray = true;
             store.Save(settings);
 
-            try { ShellIntegration.Apply(copiador); } catch { }
-            try { ShellIntegration.SetAutoStart(arranque); } catch { }
+            try { ShellIntegration.Apply(copiador); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { ShellIntegration.SetAutoStart(arranque); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
             // Se registra en el log para poder diagnosticarlo desde el equipo del usuario.
             try
@@ -379,11 +397,11 @@ internal static class Program
                 File.AppendAllText(Path.Combine(store.DataFolder, "install-hooks.log"),
                     $"{DateTime.Now:O} opciones del instalador: copiador={copiador}, arranque={arranque}{Environment.NewLine}");
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         catch (Exception ex)
         {
-            try { File.AppendAllText(_logPath, "ConfigureDefaultCopier: " + ex + "\n"); } catch { }
+            try { File.AppendAllText(_logPath, "ConfigureDefaultCopier: " + ex + "\n"); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 }

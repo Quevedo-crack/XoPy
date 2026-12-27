@@ -70,7 +70,7 @@ internal sealed class PromptDialog : Form
             foreach (var caption in buttons)
                 buttonsWidth += Math.Max(112, TextRenderer.MeasureText(caption, probe).Width + 32) + 8;
         }
-        catch { buttonsWidth = 480; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); buttonsWidth = 480; }
         var width = Math.Clamp(buttonsWidth + 56, 640, 1100);
         var inner = width - 80;
         MinimumSize = new Size(width, 0);
@@ -124,7 +124,7 @@ internal sealed class PromptDialog : Form
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             detailHeight = Math.Clamp(measured.Height + 16, 48, 300);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         var detailBox = new TextBox
         {
             Text = detailText,
@@ -226,7 +226,7 @@ internal sealed class PromptDialog : Form
                 detailBox.SelectionLength = 0;
                 NativeTheme.ScrollToTop(detailBox);
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             ActiveControl = null;
         };
         // Intro pulsa el botón PREDETERMINADO; Esc, el último (la opción que no hace nada: «No» o «Cancelar»).
@@ -453,7 +453,7 @@ internal sealed class OptionsDialog : Form
         // Windows la pinta blanca mientras no se le pida el tema oscuro para ese control.
         _tabs.SelectedIndexChanged += (_, _) =>
         {
-            try { BeginInvoke(new Action(() => Ui.DarkScrollbars(this, _palette))); } catch { }
+            try { BeginInvoke(new Action(() => Ui.DarkScrollbars(this, _palette))); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         };
         // La vista principal es de una sola pantalla; las pestañas siguen
         // existiendo solo para las opciones avanzadas, que se abren desde un botón.
@@ -869,7 +869,7 @@ internal sealed class OptionsDialog : Form
         // se hace en OnShown no llegó a tocarlas y salía la franja blanca de la derecha.
         // Se repite ahora, y otra vez cada vez que se cambia de pestaña (cada página crea
         // su barra la primera vez que se muestra).
-        try { BeginInvoke(new Action(() => Ui.DarkScrollbars(this, _palette))); } catch { }
+        try { BeginInvoke(new Action(() => Ui.DarkScrollbars(this, _palette))); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void CloseAdvanced()
@@ -1215,7 +1215,7 @@ internal sealed class OptionsDialog : Form
             var factor = Math.Max(1.0, line / 15.0);
             return (int)Math.Round(height * factor);
         }
-        catch { return height; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return height; }
     }
 
     private TabPage Page(string title, int rows, params (string Label, Control Control, int Height)[] items)
@@ -1712,10 +1712,10 @@ internal sealed class HistoryDialog : Form
         // columna. SetWindowTheme oscurece la barra; la franja sobrante la tapa _scrollCover.
         _list.HandleCreated += (_, _) =>
         {
-            try { SetWindowTheme(_list.Handle, "DarkMode_Explorer", null); } catch { }
+            try { SetWindowTheme(_list.Handle, "DarkMode_Explorer", null); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             foreach (Control child in _list.Controls)
             {
-                try { if (child.IsHandleCreated) SetWindowTheme(child.Handle, "DarkMode_Explorer", null); } catch { }
+                try { if (child.IsHandleCreated) SetWindowTheme(child.Handle, "DarkMode_Explorer", null); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
         };
         _list.Paint += (_, e) =>
@@ -1733,7 +1733,7 @@ internal sealed class HistoryDialog : Form
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 ?.SetValue(_list, true);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         FillList();
         // Al aparecer o desaparecer la barra vertical cambia el ancho disponible: se vuelve
         // a repartir para que la última columna siga llegando al borde.
@@ -2307,7 +2307,7 @@ internal sealed class ConflictDialog : Form
         };
 
         var folder = string.Empty;
-        try { folder = Path.GetDirectoryName(path) ?? string.Empty; } catch { }
+        try { folder = Path.GetDirectoryName(path) ?? string.Empty; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         var sizeLine = Format.Bytes(size) + (isBigger ? "   ·   el más grande" : string.Empty);
         var dateLine = modified.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
@@ -2380,7 +2380,7 @@ internal static class XoMessage
     {
         if (_darkCache is { } cached) return cached;
         var dark = false;
-        try { dark = new SettingsStore().Load().DarkTheme; } catch { }
+        try { dark = new SettingsStore().Load().DarkTheme; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         _darkCache = dark;
         return dark;
     }

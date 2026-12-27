@@ -92,6 +92,13 @@ public sealed class TransferItem
     /// carpeta de su carpeta padre o, en último caso, la de la lista.
     /// </summary>
     public string? DestinationRoot { get; set; }
+
+    /// <summary>
+    /// EN ESPERA (3.1.8): el elemento estaba en la lista SIN destino cuando la lista recibió el suyo. No se
+    /// copia hasta que se le elija carpeta, y no hereda ni la carpeta ni la acción de lo añadido después.
+    /// Solo vive en la sesión (no se guarda en el historial).
+    /// </summary>
+    public bool EsperaDestino { get; set; }
     public OperationType Operation { get; set; }
 
     /// <summary>
@@ -335,7 +342,7 @@ public sealed class HistoryEntry
                 var carpeta = Path.GetDirectoryName(Sources[0]);
                 if (!string.IsNullOrWhiteSpace(carpeta)) return carpeta;
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             return Sources[0];
         }
     }
@@ -348,7 +355,7 @@ public sealed class HistoryEntry
             var nombre = Path.GetFileName(limpio);
             return string.IsNullOrWhiteSpace(nombre) ? limpio : nombre;
         }
-        catch { return path; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return path; }
     }
 
     /// <summary>Todo lo que no cabe en las columnas, para el globo de ayuda de la fila.</summary>
@@ -604,6 +611,7 @@ public sealed class StartupRequest
     /// </summary>
     public bool SeparateWindow { get; set; }
 
+#if XOPY_AUTOPRUEBAS
     /// <summary>Prueba automática de la cola (--self-test-queue); no abre la ventana.</summary>
     public bool SelfTestQueue { get; set; }
 
@@ -646,6 +654,7 @@ public sealed class StartupRequest
     /// <summary>¿Corre alguna autoprueba? Entonces no se abre ningún cuadro que bloquearía la prueba.</summary>
     public bool EnAutopruebas => SelfTestQueue || SelfTestMixed || SelfTestExpand || SelfTestQueueOrder || SelfTestContinuacion || SelfTestGrande
                                  || SelfTestCancel || SelfTestRepeat || SelfTestFixes;
+#endif
     public ConflictPolicy? Conflict { get; set; }
     public VerifyAlgorithm? VerifyAlgorithm { get; set; }
     public bool VerifyAfterCopy { get; set; }
@@ -694,6 +703,7 @@ public sealed class StartupRequest
                     request.SeparateWindow = true;
                     break;
                 case "--exit": request.ExitWhenDone = true; break;
+#if XOPY_AUTOPRUEBAS
                 case "--self-test-repeat":
                     request.SelfTestRepeat = true;
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
@@ -740,6 +750,7 @@ public sealed class StartupRequest
                     if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal))
                         request.ScreenshotPath = Normalize(args[++i]);
                     break;
+#endif
                 case "--ask-destination": request.AskDestination = true; break;
                 case "--locked": request.CopyLockedFiles = true; break;
                 case "--no-resume": request.ResumePartials = false; break;
@@ -902,7 +913,7 @@ public sealed class StartupRequest
     public static StartupRequest? FromJson(string json)
     {
         try { return System.Text.Json.JsonSerializer.Deserialize<StartupRequest>(json); }
-        catch { return null; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return null; }
     }
 }
 
@@ -933,7 +944,7 @@ public static class PathTools
         text = text.Trim('\u200b', '\u202a', '\u202c', '\ufeff');
 
         try { if (text.Contains('%')) text = Environment.ExpandEnvironmentVariables(text); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         text = text.Replace('/', '\\');
 

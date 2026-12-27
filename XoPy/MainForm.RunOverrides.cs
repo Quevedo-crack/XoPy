@@ -92,7 +92,7 @@ public sealed partial class MainForm
         _runChecksums = _settings.WriteChecksumFile;
         _runChecksumAlgorithm = _settings.Verify;
         ApplyRunOverrideSnapshot(saved);
-        try { RefreshExtraDestinations(); } catch { }
+        try { RefreshExtraDestinations(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Pone en _settings los valores de la foto (copiando la lista de destinos, sin compartirla).</summary>

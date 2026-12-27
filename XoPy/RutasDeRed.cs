@@ -38,8 +38,7 @@ internal static class RutasDeRed
             if (!unc.StartsWith(@"\\", StringComparison.Ordinal)) return ruta;
             return unc + ruta.Substring(2);
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return ruta;
         }
     }
@@ -59,8 +58,7 @@ internal static class RutasDeRed
             if (string.IsNullOrEmpty(remota) || !remota.StartsWith(@"\\", StringComparison.Ordinal)) return ruta;
             return remota.TrimEnd('\\') + ruta.Substring(2);
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return ruta;
         }
     }

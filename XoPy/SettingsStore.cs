@@ -24,8 +24,7 @@ public sealed class SettingsStore
                 if (loaded is not null) settings = loaded;
             }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             // Un archivo de configuración dañado no debe impedir que la aplicación arranque.
         }
 
@@ -221,34 +220,64 @@ public sealed class SettingsStore
         }
         finally
         {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
+    /// <summary>Cerrojo de los archivos de datos (preferencias e historial): un guardado no se cruza con otro.</summary>
+    private static readonly object ArchivosGate = new();
+
     public void Save(AppSettings settings)
     {
-        try
+        lock (ArchivosGate)
         {
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
-        }
-        catch
-        {
-            // Silencioso: guardar preferencias nunca debe bloquear la interfaz.
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // Silencioso: guardar preferencias nunca debe bloquear la interfaz.
+            }
         }
     }
+
+    /// <summary>
+    /// true si el último LoadHistory encontró un historial que no se puede leer. Antes se devolvía vacío sin
+    /// más y el siguiente guardado lo SOBRESCRIBÍA: el historial dañado se perdía. Ahora se conserva una copia
+    /// («history.json.roto-…») antes de cualquier escritura y la ventana lo avisa en la barra de estado.
+    /// </summary>
+    public static bool HistorialRoto { get; private set; }
 
     public List<HistoryEntry> LoadHistory()
     {
         try
         {
             if (!File.Exists(HistoryFile)) return new List<HistoryEntry>();
-            return JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(HistoryFile)) ?? new List<HistoryEntry>();
+            var lista = JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(HistoryFile)) ?? new List<HistoryEntry>();
+            HistorialRoto = false;
+            return lista;
         }
-        catch
+        catch (Exception errorIgnorado)
         {
+            Ignorados.Registrar(errorIgnorado);
+            HistorialRoto = true;
+            CopiarHistorialRoto();
             return new List<HistoryEntry>();
         }
+    }
+
+    /// <summary>Copia el historial ilegible a un archivo aparte (una vez por segundo como mucho) para no perderlo.</summary>
+    private void CopiarHistorialRoto()
+    {
+        try
+        {
+            if (!File.Exists(HistoryFile)) return;
+            var copia = HistoryFile + ".roto-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            if (!File.Exists(copia)) File.Copy(HistoryFile, copia);
+            FileLog.Write("Historial ilegible: se conserva una copia en " + copia);
+        }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Número máximo de entradas del historial. Es la ÚNICA cifra: guardar y añadir usan la misma.</summary>
@@ -256,29 +285,37 @@ public sealed class SettingsStore
 
     public void SaveHistory(IEnumerable<HistoryEntry> entries)
     {
-        try
+        lock (ArchivosGate)
         {
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
-        }
-        catch
-        {
-            // El historial es opcional.
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(HistoryFile, JsonSerializer.Serialize(entries.Take(HistoryLimit).ToList(), JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // El historial es opcional.
+            }
         }
     }
 
+    /// <summary>
+    /// Añade una entrada. Es leer-modificar-escribir: dos listas que terminan a la vez no pueden
+    /// intercalarse (antes una de las dos entradas se perdía). El cerrojo cubre también el guardado.
+    /// </summary>
     public void AppendHistory(HistoryEntry entry)
     {
-        try
+        lock (ArchivosGate)
         {
-            var history = LoadHistory();
-            history.Insert(0, entry);
-            Directory.CreateDirectory(DataFolder);
-            WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
-        }
-        catch
-        {
-            // El historial es opcional.
+            try
+            {
+                var history = LoadHistory();
+                history.Insert(0, entry);
+                Directory.CreateDirectory(DataFolder);
+                WriteAtomic(HistoryFile, JsonSerializer.Serialize(history.Take(HistoryLimit).ToList(), JsonOptions));
+            }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
+                // El historial es opcional.
+            }
         }
     }
 }

@@ -77,14 +77,25 @@ struct WinListaApi
     }
 };
 
+// Lee «App Paths\XoPy.exe» de un hive. Búfer propio por llamada: antes se usaba un MAX_PATH fijo (una ruta
+// más larga fallaba en silencio) y el tamaño de la primera lectura se reutilizaba en la segunda.
+static bool ReadAppPathFrom(HKEY hive, std::wstring& salida)
+{
+    std::vector<wchar_t> value(32768, L'\0');
+    DWORD bytes = static_cast<DWORD>(value.size() * sizeof(wchar_t));
+    const LSTATUS estado = RegGetValueW(hive,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\XoPy.exe",
+        nullptr, RRF_RT_REG_SZ, nullptr, value.data(), &bytes);
+    if (estado != ERROR_SUCCESS || value[0] == L'\0') return false;
+    salida.assign(value.data());
+    return true;
+}
+
 static std::wstring ReadAppPath()
 {
-    wchar_t value[MAX_PATH] = {};
-    DWORD bytes = sizeof(value);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\XoPy.exe",
-                     nullptr, RRF_RT_REG_SZ, nullptr, value, &bytes) == ERROR_SUCCESS && value[0]) return value;
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\XoPy.exe",
-                     nullptr, RRF_RT_REG_SZ, nullptr, value, &bytes) == ERROR_SUCCESS && value[0]) return value;
+    std::wstring ruta;
+    if (ReadAppPathFrom(HKEY_CURRENT_USER, ruta)) return ruta;
+    if (ReadAppPathFrom(HKEY_LOCAL_MACHINE, ruta)) return ruta;
     wchar_t programFiles[MAX_PATH] = {};
     if (GetEnvironmentVariableW(L"ProgramFiles", programFiles, MAX_PATH)) {
         std::wstring candidate = programFiles;

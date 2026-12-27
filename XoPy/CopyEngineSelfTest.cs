@@ -1,3 +1,4 @@
+#if XOPY_AUTOPRUEBAS
 using System.Diagnostics;
 using System.Security.Cryptography;
 
@@ -49,11 +50,11 @@ internal static class CopyEngineSelfTest
         }
         finally
         {
-            try { Directory.Delete(root, true); } catch { }
+            try { Directory.Delete(root, true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         report.Add("resultado=" + (ok ? "OK" : "FALLO"));
-        try { File.WriteAllLines(reportPath, report); } catch { }
+        try { File.WriteAllLines(reportPath, report); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return ok ? 0 : 1;
     }
 
@@ -302,3 +303,4 @@ internal static class CopyEngineSelfTest
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 }
+#endif // XOPY_AUTOPRUEBAS

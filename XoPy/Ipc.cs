@@ -47,13 +47,13 @@ internal static class Ipc
     public static string RutaPropia()
     {
         try { return Application.ExecutablePath; }
-        catch { return Environment.ProcessPath ?? string.Empty; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Environment.ProcessPath ?? string.Empty; }
     }
 
     public static bool IsElevated()
     {
         try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>
@@ -64,7 +64,10 @@ internal static class Ipc
     public static bool EsPeticionPeligrosa(StartupRequest request)
     {
         if (request.Operation == OperationType.Delete) return true;
-        if (request.Screenshot || request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
+        if (request.Screenshot) return true;
+#if XOPY_AUTOPRUEBAS
+        if (request.EnAutopruebas || request.SelfTestRepeat || request.SelfTestCancel) return true;
+#endif
         foreach (var raw in request.RawArgs ?? new List<string>())
         {
             var arg = (raw ?? string.Empty).Trim();
@@ -139,12 +142,12 @@ internal static class Ipc
             // se mata el proceso y se da por fallido, en vez de dar un resultado inventado.
             if (!proceso.WaitForExit(15000))
             {
-                try { proceso.Kill(true); } catch { }
+                try { proceso.Kill(true); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 return false;
             }
             return proceso.ExitCode == 0;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 }
 
@@ -341,7 +344,7 @@ internal static class IpcServer
                     if (cliente is null || !MismaRuta(cliente, Ipc.RutaPropia()))
                     {
                         FileLog.Write("Tubería: petición de otro programa u otra copia de XoPy (no atendida)");
-                        try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.OtraCopia).ConfigureAwait(false); await DrenarAsync(server); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         continue;
                     }
 
@@ -353,7 +356,7 @@ internal static class IpcServer
                     var request = json is null ? null : StartupRequest.FromJson(json);
                     if (request is null)
                     {
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         continue;
                     }
                     // P1 (2): opciones peligrosas que no vienen de la ventana elevada se quitan antes de nada.
@@ -367,7 +370,7 @@ internal static class IpcServer
                     if (Ipc.EsPeticionPeligrosa(request))
                     {
                         FileLog.Write("Tubería: petición rechazada (orden que solo se acepta desde la ventana)");
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         continue;
                     }
 
@@ -377,7 +380,7 @@ internal static class IpcServer
                     if (sinPermiso is not null)
                     {
                         FileLog.Write("Tubería: petición rechazada: el cliente no tiene permiso sobre una ruta no protegida (" + sinPermiso + ").");
-                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                        try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         continue;
                     }
 
@@ -386,7 +389,7 @@ internal static class IpcServer
                     if (id.Length > 0 && Recordadas.TryGetValue(id, out var conocida))
                     {
                         FileLog.Write("Tubería: reintento de una petición ya conocida (no se repite).");
-                        try { await writer.WriteLineAsync(RespuestaPara(conocida.Estado)).ConfigureAwait(false); } catch { }
+                        try { await writer.WriteLineAsync(RespuestaPara(conocida.Estado)).ConfigureAwait(false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                         await DrenarAsync(server);
                         continue;
                     }
@@ -407,7 +410,7 @@ internal static class IpcServer
                             // sin elevar muestra el aviso «no ha aceptado la orden» y no abre ninguna ventana.
                             estado = EstadoPeticion.Error;
                             if (id.Length > 0) Recordar(id, estado);
-                            try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); server.WaitForPipeDrain(); } catch { }
+                            try { await writer.WriteLineAsync(Ipc.Rechazo).ConfigureAwait(false); await DrenarAsync(server); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                             await DrenarAsync(server);
                             continue;
                         }
@@ -448,7 +451,7 @@ internal static class IpcServer
                     }
                     if (id.Length > 0 && estado != EstadoPeticion.EnCurso) Recordar(id, estado);
 
-                    try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch { }
+                    try { await writer.WriteLineAsync(RespuestaPara(estado)).ConfigureAwait(false); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                     await DrenarAsync(server);
                 }
                 catch (Exception ex)
@@ -500,7 +503,7 @@ internal static class IpcServer
     private static async Task DrenarAsync(NamedPipeServerStream servidor)
     {
         try { await Task.Run(() => servidor.WaitForPipeDrain()).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -555,8 +558,7 @@ internal static class IpcServer
                 CloseHandle(proceso);
             }
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return null;
         }
     }
@@ -572,8 +574,7 @@ internal static class IpcServer
             if (!GetNamedPipeServerProcessId(pipe, out var pid) || pid == 0) return null;
             return RutaDeProceso(pid);
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return null;
         }
     }
@@ -606,8 +607,7 @@ internal static class IpcServer
             var n = GetLongPathNameW(completa, sb, (uint)sb.Capacity);
             return n > 0 && n < sb.Capacity ? sb.ToString(0, (int)n) : completa;
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             return ruta;
         }
     }
@@ -640,7 +640,7 @@ internal static class IpcServer
             }
             return Process.Start(info) is not null;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 }
 

@@ -25,12 +25,24 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Limpiar la compilación anterior
+        run: dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+
       - name: Publicar
         run: >
           dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false
           -o publish
+
+      - name: Limpiar antes de las autopruebas
+        run: dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
+
+      - name: Publicar ejecutable de autopruebas (solo CI)
+        run: >
+          dotnet publish XoPy/XoPy.csproj -c Release -r win-x64 --self-contained true
+          -p:XopyAutopruebas=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false
+          -p:EnableCompressionInSingleFile=false -o publish-autopruebas
 
       - name: Preparar archivos de prueba
         shell: pwsh
@@ -137,7 +149,7 @@ jobs:
           $exe = (Resolve-Path .\publish\XoPy.exe).Path
           New-Item -ItemType Directory -Force C:\xopytest\destino | Out-Null
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--to', 'C:\xopytest\destino', 'C:\xopytest\informe.pdf', 'C:\xopytest\carpeta') -PassThru
-          Start-Sleep -Seconds 15
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           $report = @()
           $file = 'C:\xopytest\destino\informe.pdf'
           $folderFile = 'C:\xopytest\destino\carpeta\foto1.jpg'
@@ -160,7 +172,7 @@ jobs:
           [IO.File]::WriteAllBytes('C:\xopytest\destino\video.mp4', [byte[]]::new(100))
           (Get-Item 'C:\xopytest\destino\video.mp4').IsReadOnly = $true
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--overwrite', '--to', 'C:\xopytest\destino', 'C:\xopytest\video.mp4', '--verify', '--algo', 'sha256') -PassThru
-          Start-Sleep -Seconds 12
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           if (-not $process.HasExited) { $process.Kill() }
           $report = @()
           $report += "tamano=$((Get-Item 'C:\xopytest\destino\video.mp4').Length)"
@@ -172,7 +184,7 @@ jobs:
 
           [IO.File]::WriteAllBytes('C:\xopytest\destino\video.mp4', [byte[]]::new(50))
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--skip', '--to', 'C:\xopytest\destino', 'C:\xopytest\video.mp4') -PassThru
-          Start-Sleep -Seconds 10
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           $size = (Get-Item 'C:\xopytest\destino\video.mp4').Length
           if (-not $process.HasExited) { $process.Kill() }
           "omitido_tamano=$size" | Add-Content C:\xopytest\conflictotest.txt
@@ -194,7 +206,7 @@ jobs:
           New-Item -ItemType Directory -Force C:\xopytest\destino2 | Out-Null
           Set-Content C:\xopytest\mover.txt ("m" * 5000)
           $process = Start-Process -FilePath $exe -ArgumentList @('--move', '--exit', '--to', 'C:\xopytest\destino2', 'C:\xopytest\mover.txt') -PassThru
-          Start-Sleep -Seconds 12
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           $report = @()
           $report += "movido=$(Test-Path 'C:\xopytest\destino2\mover.txt')"
           $report += "origen_eliminado=$(-not (Test-Path 'C:\xopytest\mover.txt'))"
@@ -209,7 +221,7 @@ jobs:
           Set-Content 'C:\xopytest\movercarpeta\uno.txt' ('u' * 4096)
           Set-Content 'C:\xopytest\movercarpeta\sub\dos.txt' ('d' * 4096)
           $process = Start-Process -FilePath $exe -ArgumentList @('--move', '--exit', '--to', 'C:\xopytest\destino2', 'C:\xopytest\movercarpeta') -PassThru
-          Start-Sleep -Seconds 14
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           if (-not $process.HasExited) { $process.Kill() }
           "carpeta_movida=$(Test-Path 'C:\xopytest\destino2\movercarpeta\sub\dos.txt')" | Add-Content C:\xopytest\movetest.txt
           "carpeta_origen_eliminada=$(-not (Test-Path 'C:\xopytest\movercarpeta'))" | Add-Content C:\xopytest\movetest.txt
@@ -224,7 +236,7 @@ jobs:
           New-Item -ItemType Directory -Force C:\xopytest\dest-rbcopy | Out-Null
           Set-Content C:\xopytest\rbcopy.bin ('q' * 200000)
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--engine', 'robocopy', '--to', 'C:\xopytest\dest-rbcopy', 'C:\xopytest\rbcopy.bin') -PassThru
-          Start-Sleep -Seconds 14
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           if (-not $process.HasExited) { $process.Kill() }
           $source = (Get-FileHash C:\xopytest\rbcopy.bin -Algorithm SHA256).Hash
           $copy = if (Test-Path 'C:\xopytest\dest-rbcopy\rbcopy.bin') { (Get-FileHash 'C:\xopytest\dest-rbcopy\rbcopy.bin' -Algorithm SHA256).Hash } else { 'no-existe' }
@@ -286,7 +298,7 @@ jobs:
           [Array]::Copy($chico, $trozo, 150000)
           [IO.File]::WriteAllBytes('C:\xopytest\dest5\.pequeno.bin.xopy-part', $trozo)
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--to', 'C:\xopytest\dest5', 'C:\xopytest\grande.bin', 'C:\xopytest\pequeno.bin') -PassThru
-          Start-Sleep -Seconds 25
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           if (-not $process.HasExited) { $process.Kill() }
           $report = @()
           $report += "final=$(Test-Path 'C:\xopytest\dest5\grande.bin')"
@@ -385,7 +397,7 @@ jobs:
           Set-Content 'C:\xopytest\misma\original.txt' ('o' * 3000)
           $before = (Get-FileHash 'C:\xopytest\misma\original.txt').Hash
           $process = Start-Process -FilePath $exe -ArgumentList @('--copy', '--exit', '--to', 'C:\xopytest\misma', 'C:\xopytest\misma\original.txt') -PassThru
-          Start-Sleep -Seconds 14
+          if (-not $process.WaitForExit(180000)) { $process.Kill() }  # sale sola con --exit; la espera fija era una carrera
           if (-not $process.HasExited) { $process.Kill() }
           $report = @()
           $report += "original_intacto=$((Get-FileHash 'C:\xopytest\misma\original.txt').Hash -eq $before)"
@@ -401,7 +413,7 @@ jobs:
       - name: Probar reordenar, ordenar y quitar de la lista
         shell: pwsh
         run: |
-          $exe = (Resolve-Path .\publish\XoPy.exe).Path
+          $exe = (Resolve-Path .\publish-autopruebas\XoPy.exe).Path
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -422,7 +434,7 @@ jobs:
       - name: Copiar, recopiar y mover la misma lista (captura 15)
         shell: pwsh
         run: |
-          $exe = (Resolve-Path .\publish\XoPy.exe).Path
+          $exe = (Resolve-Path .\publish-autopruebas\XoPy.exe).Path
           $report = 'C:\xopytest\repeticion.txt'
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
@@ -443,7 +455,7 @@ jobs:
       - name: Comprobar los arreglos de la 2.7.8
         shell: pwsh
         run: |
-          $exe = (Resolve-Path .\publish\XoPy.exe).Path
+          $exe = (Resolve-Path .\publish-autopruebas\XoPy.exe).Path
           $report = 'C:\xopytest\arreglos.txt'
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.

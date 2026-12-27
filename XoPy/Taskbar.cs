@@ -27,7 +27,7 @@ public static class Taskbar
                 list.SetProgressValue(window, value, 100);
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     public static void SetOverlay(IntPtr window, int percent, bool paused, bool error, bool dark)
@@ -44,7 +44,7 @@ public static class Taskbar
         {
             list.SetOverlayIcon(window, _overlayIcon, $"{percent} %");
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (previous != IntPtr.Zero) DestroyIcon(previous);
     }
 
@@ -57,7 +57,7 @@ public static class Taskbar
             list.SetOverlayIcon(window, IntPtr.Zero, string.Empty);
             list.SetProgressState(window, Tbpflags.NoProgress);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (_overlayIcon != IntPtr.Zero)
         {
             DestroyIcon(_overlayIcon);
@@ -75,8 +75,7 @@ public static class Taskbar
             _list.HrInit();
             return _list;
         }
-        catch
-        {
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
             _failed = true;
             return null;
         }

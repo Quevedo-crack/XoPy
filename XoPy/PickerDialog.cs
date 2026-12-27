@@ -160,7 +160,7 @@ public sealed class PickerDialog : Form
         _list.Resize += (_, _) => FitNameColumn();
         _list.HandleCreated += (_, _) =>
         {
-            try { SetWindowTheme(_list.Handle, "DarkMode_Explorer", null); } catch { }
+            try { SetWindowTheme(_list.Handle, "DarkMode_Explorer", null); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         };
         try
         {
@@ -168,7 +168,7 @@ public sealed class PickerDialog : Form
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 ?.SetValue(_list, true);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
 
         // ── barra de abajo: cuántos van · añadir · cancelar ─────────────────────────
         var bottom = new TableLayoutPanel
@@ -240,13 +240,13 @@ public sealed class PickerDialog : Form
     private int RowHeight(int baseHeight)
     {
         try { return Math.Max(baseHeight, Font.Height * 2 + 18); }
-        catch { return baseHeight; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return baseHeight; }
     }
 
     private int PlacesWidth()
     {
         try { return Math.Max(170, TextRenderer.MeasureText("Descargas (C:)", Font).Width + 60); }
-        catch { return 170; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 170; }
     }
 
     private static string FirstFolder(string? wanted)
@@ -257,7 +257,7 @@ public sealed class PickerDialog : Form
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (Directory.Exists(desktop)) return desktop;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         return Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
     }
 
@@ -275,7 +275,7 @@ public sealed class PickerDialog : Form
                     if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
                         _places.Items.Add(new Place { Label = label, Path = path });
                 }
-                catch { }
+                catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
             Add("Escritorio", Environment.SpecialFolder.DesktopDirectory);
             Add("Documentos", Environment.SpecialFolder.MyDocuments);
@@ -289,7 +289,7 @@ public sealed class PickerDialog : Form
                 if (Directory.Exists(downloads))
                     _places.Items.Add(new Place { Label = "Descargas", Path = downloads });
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             try
             {
                 foreach (var drive in DriveInfo.GetDrives())
@@ -302,10 +302,10 @@ public sealed class PickerDialog : Form
                             : $"{drive.VolumeLabel} ({drive.Name.TrimEnd('\\')})";
                         _places.Items.Add(new Place { Label = label, Path = drive.RootDirectory.FullName });
                     }
-                    catch { }
+                    catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 }
             }
-            catch { }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         finally { _fillingPlaces = false; }
     }
@@ -316,7 +316,7 @@ public sealed class PickerDialog : Form
         if (string.IsNullOrWhiteSpace(folder)) return false;
         string full;
         try { full = Path.GetFullPath(folder); }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
         if (!Directory.Exists(full))
         {
             _summary.Text = "Esa carpeta no existe.";
@@ -336,9 +336,9 @@ public sealed class PickerDialog : Form
             string[] folders;
             string[] files;
             try { folders = Directory.GetDirectories(full); }
-            catch { folders = Array.Empty<string>(); }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); folders = Array.Empty<string>(); }
             try { files = Directory.GetFiles(full); }
-            catch { files = Array.Empty<string>(); }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); files = Array.Empty<string>(); }
 
             // Carpetas primero y en orden, igual que el Explorador.
             foreach (var entry in folders.OrderBy(ruta => Path.GetFileName(ruta), StringComparer.CurrentCultureIgnoreCase))
@@ -358,7 +358,7 @@ public sealed class PickerDialog : Form
                 if (string.IsNullOrEmpty(name)) continue;
                 if (Hidden(entry)) continue;
                 long size = 0;
-                try { size = new FileInfo(entry).Length; } catch { }
+                try { size = new FileInfo(entry).Length; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
                 var kind = Path.GetExtension(entry);
                 var row = new ListViewItem(new[]
                 {
@@ -385,13 +385,13 @@ public sealed class PickerDialog : Form
             var attributes = File.GetAttributes(path);
             return (attributes & FileAttributes.Hidden) != 0 || (attributes & FileAttributes.System) != 0;
         }
-        catch { return false; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     private static string Modified(string path)
     {
         try { return File.GetLastWriteTime(path).ToString("dd/MM/yyyy HH:mm"); }
-        catch { return string.Empty; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return string.Empty; }
     }
 
     private bool IsFolderRow(ListViewItem? row)
@@ -431,7 +431,7 @@ public sealed class PickerDialog : Form
             var available = _list.ClientSize.Width - rest - SystemInformation.VerticalScrollBarWidth - 4;
             if (available > 200) _list.Columns[0].Width = available;
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void ListKeys(object? sender, KeyEventArgs e)
@@ -471,7 +471,7 @@ public sealed class PickerDialog : Form
             var parent = Directory.GetParent(CurrentFolder);
             if (parent is not null) Navigate(parent.FullName);
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     private void GoBack()
@@ -501,7 +501,7 @@ public sealed class PickerDialog : Form
                 return;
             }
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         _summary.Text = "No se encuentra «" + typed + "».";
     }
 
@@ -541,7 +541,7 @@ public sealed class PickerDialog : Form
             _summary.Text = "Se añadirá: " + string.Join(" y ", partes) + ".";
             _addButton.Text = "Añadir";
         }
-        try { Ui.Fit(_addButton, 112, 32); } catch { }
+        try { Ui.Fit(_addButton, 112, 32); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>Lo que hace el botón «Añadir». Separado para poder probarlo sin abrir nada.</summary>
@@ -599,15 +599,15 @@ public sealed class PickerDialog : Form
             Ui.DarkFrame(this, _palette);
             _list.Focus();
         }
-        catch { }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            try { _headerFont.Dispose(); } catch { }
-            try { _glyphFont.Dispose(); } catch { }
+            try { _headerFont.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { _glyphFont.Dispose(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         base.Dispose(disposing);
     }
