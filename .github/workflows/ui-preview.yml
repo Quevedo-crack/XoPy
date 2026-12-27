@@ -417,7 +417,8 @@ jobs:
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
+          # Espera a que el proceso termine de verdad (no un tiempo fijo).
+          Get-Process XoPy -ErrorAction SilentlyContinue | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-queue', 'C:\xopytest\cola.txt') -PassThru
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'La prueba de la cola no terminó' }
           Get-Content C:\xopytest\cola.txt
@@ -439,7 +440,8 @@ jobs:
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
+          # Espera a que el proceso termine de verdad (no un tiempo fijo).
+          Get-Process XoPy -ErrorAction SilentlyContinue | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-repeat', $report) -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La prueba de repetición no terminó' }
           Get-Content $report
@@ -460,7 +462,8 @@ jobs:
           # Una instancia que ya esté abierta (p. ej. la de la bandeja) recibiría la orden por la tubería
           # y saldría sin ejecutar la prueba: se cierra antes para que la prueba corra de verdad.
           Get-Process XoPy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 2
+          # Espera a que el proceso termine de verdad (no un tiempo fijo).
+          Get-Process XoPy -ErrorAction SilentlyContinue | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $exe -ArgumentList @('--self-test-arreglos', $report) -PassThru
           # El watchdog de la propia prueba escribe el informe parcial a los 1800 s y sale con código 1.
           # Esta espera debe ser MAYOR que la del watchdog: antes era de 780 s, el paso matababa la
