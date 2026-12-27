@@ -4465,7 +4465,9 @@ public sealed partial class MainForm
             var arribaDespues = CurrentTopIndex();
             report.Add($"scroll_tras_mover={arribaAntes}->{arribaDespues}");
             if (compactaSalto) ApplyCompactView(true, persist: false);
-            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
+            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto: "
+                + $"vis={_list.Visible},cli={_list.ClientSize.Height},filas={_list.Items.Count},compacta={compactaSalto},"
+                + $"scroll=[{_ultimoScroll}],top={arribaAntes}");
             Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
                 $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
         }
@@ -5021,7 +5023,9 @@ public sealed partial class MainForm
             var arribaDespues = CurrentTopIndex();
             report.Add($"scroll_al_mover={arribaAntes}->{arribaDespues}");
             if (compactaSalto) ApplyCompactView(true, persist: false);
-            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto");
+            Check(arribaAntes > 0, "no se pudo desplazar la lista para la prueba del salto: "
+                + $"vis={_list.Visible},cli={_list.ClientSize.Height},filas={_list.Items.Count},compacta={compactaSalto},"
+                + $"scroll=[{_ultimoScroll}],top={arribaAntes}");
             Check(Math.Abs(arribaDespues - arribaAntes) <= 2,
                 $"mover un archivo mandó la lista de la fila {arribaAntes} a la {arribaDespues}");
         }
