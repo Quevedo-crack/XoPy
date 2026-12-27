@@ -29,13 +29,17 @@ Correcciones sobre 3.1.7. Lo que CI no puede comprobar (ventana, saltar en pausa
 - **Ctrl+V (`ShellPasteHook.cs`, C-10):** con el foco en un sitio que no se puede identificar, el pegado nativo no se intercepta.
 - **Primera aparición (`MainForm.cs`, `MainForm.Arranque.cs`):** la segunda pasada de la ventana (arrastre, columnas, pintado oscuro) se hace al final de `OnShown`. Antes dependía del evento `Shown`, que no se disparaba en la primera aparición.
 - **Extensión de Explorador (`XoPyShell.cpp`):** la ruta de XoPy se lee con un búfer propio por consulta; una ruta larga ya no falla en silencio.
-- **Código muerto:** se quita el último resultado de decisión externa, que ya no se reutilizaba.
+- **Código muerto:** se quita el último resultado de decisión externa, que ya no se reutilizaba, y un manejador de `Shown` que nunca se ejecutaba.
+- **Ctrl+V que se perdía (`ShellPasteHook.cs`, C-10):** si el portapapeles no tiene archivos cuando XoPy toma el pegado, la tecla original se reenvía al Explorador (las pulsaciones reenviadas se marcan para que el propio gancho no las vuelva a interceptar). Antes la pulsación se cancelaba sin hacer nada.
+- **Sondeo del portapapeles sin OLE (`ShellPasteHook.cs`):** el hilo del gancho consulta el formato de archivos con user32 (`IsClipboardFormatAvailable`) en vez de `Clipboard.ContainsFileDropList()`, que abría el portapapeles cada 200 ms y podía competir con el Explorador al copiar.
+- **Fuga de imágenes (`Theme.cs`):** los iconos de los botones (parar, pausar, compacto, bordes de la lista) se guardan en caché. Antes se creaba un bitmap nuevo en cada actualización de la barra y el anterior nunca se liberaba.
+- **Historial y preferencias con cerrojo (`SettingsStore.cs`):** dos listas que terminan a la vez ya no pueden perder una entrada del historial al escribirlo a la vez.
+- **Orden por tamaño al desplegar (`MainForm.Queue.cs`, `MainForm.cs`):** si la lista está escondida (vista reducida) al restaurar la posición, la fila se guarda y se aplica al volver a mostrar la lista. Antes el desplazamiento se perdía y la vista volvía al inicio.
 
 Revisado y ya corregido antes (verificado en el código): borrado seguro que falla cerrado (C-02); movimiento rápido que restaura atributos (C-11); volumen por GUID (C-14); CRC y pipe con respuesta honesta (C-08); escritura del registro COM con comprobación (C-09); ventana en el monitor guardado (C-16); permisos `InheritOnly` en `comprobar-carpeta.ps1` (C-17); columnas con el hueco de la ventana (C-05, decisión del usuario).
 
 Pendiente, sin corregir en esta versión:
 - **Copia por lotes con robocopy (C-13):** requiere medir en hardware real antes de cambiarla.
-- **Ctrl+V que se pierde si el portapapeles está vacío (C-10):** hace falta reenviar la pulsación original; no se hace en esta versión.
 - **Historial anterior a la instantánea (C-06):** las entradas antiguas sin lista de elementos siguen reescaneando las carpetas.
 - **Fuentes de los cuadros de diálogo (GDI+):** cada cuadro crea sus fuentes sin liberarlas al cerrarse; es poca memoria y queda pendiente.
 - **Pruebas manuales:** ventana compacta desde el inicio, «Saltar» en pausa y desplegar una carpeta con orden por tamaño, en el equipo del usuario.
