@@ -97,7 +97,6 @@ public sealed partial class MainForm
     {
         _settings.MultiThreadAuto = auto;
         _settings.MultiThreadCopy = on;
-        _autoMultiOn = on;
         SaveSettingsFile();
         foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
         {

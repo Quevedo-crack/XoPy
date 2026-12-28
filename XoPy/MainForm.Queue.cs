@@ -5447,6 +5447,9 @@ public sealed partial class MainForm
         return texto.ToString();
     }
 
+    /// <summary>Texto del rayo (lo mismo que MultiThreadStateNow).</summary>
+    private string MultiThreadLabel() => MultiThreadStateNow(true).Text;
+
     /// <summary>Hilos ocupados ahora mismo en todos los motores en marcha.</summary>
     private int FilesCopyingNow()
     {
