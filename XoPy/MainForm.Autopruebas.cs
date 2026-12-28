@@ -4911,8 +4911,10 @@ public sealed partial class MainForm
         var historialAntes = _history.Count;
         StartTransfer(OperationType.Copy);
         WaitUntil(() => ViewEngine.IsRunning, 15000);
+        report.Add($"parada_antes={ViewEngine.IsRunning},limite_mib={_settings.SpeedLimitMiB},motor={_settings.Engine},paralelos={ViewEngine.Parallelism},multi={ViewEngine.MultiOn},estados={string.Join("|", _items.Select(item => item.State))}");
         Pump(900);
         var seguiaCopiando = ViewEngine.IsRunning;
+        report.Add($"parada_900ms={seguiaCopiando},estados={string.Join("|", _items.Select(item => item.State))},hechos_bytes={_items.Sum(item => item.TransferredBytes)}");
         Check(seguiaCopiando, "la copia terminó antes de poder detenerla: la prueba no mide nada");
         StopTransfer();
         WaitForEngineIdle(60000);
