@@ -4188,7 +4188,7 @@ public sealed partial class MainForm
         try
         {
             if (File.Exists(item.SourcePath))
-                Process.Start(new ProcessStartInfo(item.SourcePath) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(item.SourcePath) { UseShellExecute = true });
             else if (Directory.Exists(item.SourcePath))
                 OpenFolder(item.SourcePath);
         }
@@ -4203,7 +4203,7 @@ public sealed partial class MainForm
         try
         {
             if (Directory.Exists(path))
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
@@ -4322,7 +4322,7 @@ public sealed partial class MainForm
             if (Process.GetProcessesByName("explorer").Length == 0)
             {
                 var shell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-                Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(shell) { UseShellExecute = true });
             }
             SetStatus("Explorador reiniciado: el menú del botón derecho ya es el de esta versión de XoPy.");
         }
@@ -6853,7 +6853,7 @@ public sealed partial class MainForm
         if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
             // Ruta completa: sin ella, un «shutdown» de otra carpeta del PATH se ejecutaría con privilegios.
-            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { ProcesoSeguro.Lanzar(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // En modo captura el cierre lo controla CaptureScreenshot, justo después del PNG.
@@ -9218,7 +9218,7 @@ public sealed partial class MainForm
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            ProcesoSeguro.Lanzar(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
             { UseShellExecute = false, CreateNoWindow = true });
         }
