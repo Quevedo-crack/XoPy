@@ -8394,6 +8394,10 @@ public sealed partial class MainForm
         {
             var snapshot = new QueueSnapshot
             {
+                Esquema = QueueSnapshot.EsquemaActual,
+                Conflict = _settings.Conflict,
+                OnError = _settings.OnError,
+                ResumePartials = _settings.ResumePartials,
                 Destination = _destination.Text.Trim(),
                 Operation = OperationType.Copy,
                 Name = _activeList?.DisplayName ?? string.Empty,
@@ -8412,7 +8416,8 @@ public sealed partial class MainForm
             };
             var directory = Path.GetDirectoryName(file);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(file, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
+            // ESCRITURA ATÓMICA: si se corta a mitad, la lista anterior queda intacta (temporal + sustitución).
+            SettingsStore.WriteAtomic(file, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
             if (!silent) SetStatus("Cola guardada en " + file);
         }
         catch (Exception ex)
@@ -8436,6 +8441,12 @@ public sealed partial class MainForm
         {
             if (!File.Exists(file)) { ShowError("No existe la lista guardada: " + file); return; }
             snapshot = JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(file));
+            // Una lista de una versión MÁS NUEVA no se interpreta: sería adivinar campos desconocidos.
+            if (snapshot is not null && snapshot.Esquema > QueueSnapshot.EsquemaActual)
+            {
+                ShowError($"Esta lista se guardó con una versión más nueva de XoPy (formato {snapshot.Esquema}). Actualiza XoPy para abrirla.");
+                return;
+            }
         }
         catch (Exception ex)
         {
@@ -8460,6 +8471,18 @@ public sealed partial class MainForm
             RefreshExtraDestinations();
         }
         _verifyCheck.Checked = snapshot.VerifyAfterCopy;
+        // Esquema 2: la política de conflicto, de error, la reanudación y el algoritmo viajan CON la lista
+        // (se aplican solo a esta lista, no cambian las preferencias globales).
+        if (snapshot.Esquema >= 2)
+        {
+            _overridesPorLista[lista.Id] = new StartupRequest
+            {
+                Conflict = snapshot.Conflict,
+                ResumePartials = snapshot.ResumePartials,
+                VerifyAfterCopy = snapshot.VerifyAfterCopy,
+                VerifyAlgorithm = snapshot.Verify,
+            };
+        }
         // REVISIÓN 3.1.2 (5): si la lista trae su estado exacto, se monta tal cual (sin copiar sigue sin copiar).
         if (!RestoreExactFromSnapshot(snapshot))
             await AddPathsAsync(existentes, lista, askDestination: false);
@@ -8501,6 +8524,11 @@ public sealed partial class MainForm
             if (!File.Exists(file)) { ShowError("No existe la cola guardada: " + file); return false; }
             var snapshot = JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(file));
             if (snapshot is null) { ShowError("El archivo no contiene una cola válida."); return false; }
+            if (snapshot.Esquema > QueueSnapshot.EsquemaActual)
+            {
+                ShowError($"Esta cola se guardó con una versión más nueva de XoPy (formato {snapshot.Esquema}). Actualiza XoPy para abrirla.");
+                return false;
+            }
 
             _items.Clear();
             _rows.Clear();

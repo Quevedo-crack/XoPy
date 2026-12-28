@@ -212,7 +212,7 @@ public sealed class SettingsStore
     /// Escribe en un archivo temporal y lo cambia por el bueno de una sola vez. Si la luz se va o el
     /// equipo se apaga a mitad, el archivo anterior sigue intacto (antes se truncaba y se perdía todo).
     /// </summary>
-    private static void WriteAtomic(string path, string content)
+    internal static void WriteAtomic(string path, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";

@@ -549,6 +549,15 @@ public sealed class AppSettings
 
 public sealed class QueueSnapshot
 {
+    /// <summary>
+    /// Versión del FORMATO de la lista guardada. Ausente (0) = listas anteriores a 3.1.9 (se abren por rutas o
+    /// con su estado exacto, como antes). 2 = 3.1.9: estado exacto de cada elemento, orden visual, progreso,
+    /// errores, verificación, política de conflicto y de error, y reanudación. Una versión MÁS NUEVA que la
+    /// de esta aplicación no se abre (no se adivina lo que no conoce).
+    /// </summary>
+    public const int EsquemaActual = 2;
+    public int Esquema { get; set; }
+
     public string Destination { get; set; } = string.Empty;
     public OperationType Operation { get; set; }
     public List<string> Sources { get; set; } = new();
@@ -564,6 +573,11 @@ public sealed class QueueSnapshot
     public List<string> ExtraDestinations { get; set; } = new();
     public bool VerifyAfterCopy { get; set; }
     public VerifyAlgorithm Verify { get; set; } = VerifyAlgorithm.Sha256;
+    /// <summary>Política de conflicto y de error con la que se guardó (esquema 2). Las listas antiguas: por defecto.</summary>
+    public ConflictPolicy Conflict { get; set; } = ConflictPolicy.Ask;
+    public ErrorPolicy OnError { get; set; } = ErrorPolicy.Retry;
+    /// <summary>Reanudar las copias a medias (esquema 2).</summary>
+    public bool ResumePartials { get; set; } = true;
     public DateTime SavedAt { get; set; } = DateTime.Now;
 
     /// <summary>
