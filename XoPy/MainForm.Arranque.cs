@@ -45,6 +45,7 @@ public sealed partial class MainForm
         if (!interfazLista)
         {
             Program.Log("MF-OnShown FALLIDO: la interfaz no está completa; _uiReady no se activa.");
+            RevelarVentana();
             return;
         }
         _uiReady = true;
@@ -142,6 +143,7 @@ public sealed partial class MainForm
             try { ApplyWindowGeometry(); } catch (Exception ex) { Program.Log("MF3a. ApplyWindowGeometry FATAL: " + ex.Message); }
             Program.Log("MF3. ApplyCompactView");
             ApplyCompactView(compactOnStart, persist: false);
+            RevelarVentana();
             Program.Log("MF3. ApplyCompactView done");
 
             Program.Log("MF4. ApplyJobsCollapsed");
@@ -201,6 +203,7 @@ public sealed partial class MainForm
         {
             // 3.1.3 (P2 11): un fallo en un paso esencial NO deja la ventana como «lista».
             _arranqueFallido = true;
+            RevelarVentana();
             Program.Log($"MF-OnShown-FATAL: {ex.GetType().FullName} - {ex.Message}");
             Program.Log($"MF-OnShown-FATAL Stack: {ex.StackTrace}");
             try

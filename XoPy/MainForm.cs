@@ -286,6 +286,13 @@ public sealed partial class MainForm : Form
     /// «Maximizada» o STARTUPINFO), ni por un estado anterior. La vista (compacta o completa) se aplica en
     /// OnShown, con la ventana todavía invisible; así la primera imagen que ve el usuario es la definitiva.
     /// </summary>
+    /// <summary>Hace visible la ventana tras aplicar su vista y tamaño definitivos (ver SetVisibleCore).</summary>
+    internal void RevelarVentana()
+    {
+        try { if (!IsDisposed && Opacity < 1) Opacity = 1; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+    }
+
     protected override void SetVisibleCore(bool value)
     {
         var primeraVez = value && !_primeraAparicion;
@@ -293,6 +300,10 @@ public sealed partial class MainForm : Form
         {
             _primeraAparicion = true;
             WindowState = FormWindowState.Normal;
+            // 3.1.9: la ventana se crea INVISIBLE hasta que la vista final (compacta o completa) y su tamaño
+            // están aplicados. Así el primer frame que ve el usuario ya es el definitivo: nunca aparece
+            // maximizada ni a tamaño grande antes de pasar a compacta. RevelarVentana() la vuelve visible.
+            try { Opacity = 0; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         base.SetVisibleCore(value);
         if (primeraVez && WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
