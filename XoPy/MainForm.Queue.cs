@@ -5903,7 +5903,10 @@ public sealed partial class MainForm
     private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
     {
         var existentes = entry.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
-        if (existentes.Count == 0)
+        // 3.1.9: NO se bloquea la lista entera por tener todos sus ORIGENES ausentes. «Tal como quedó» valida
+        // cada ELEMENTO (RestoreItemsExactly): lo ya copiado se conserva aunque su origen ya no exista. Solo se
+        // corta aquí si no hay ni elementos guardados ni origen que añadir.
+        if (existentes.Count == 0 && entry.Items.Count == 0)
         {
             ShowError("No queda nada de aquella lista: sus archivos ya no están donde estaban.");
             return;
@@ -5943,6 +5946,11 @@ public sealed partial class MainForm
         }
         else
         {
+            if (existentes.Count == 0)
+            {
+                ShowError("No queda nada de aquella lista: sus archivos ya no están donde estaban.");
+                return;
+            }
             await AddPathsAsync(existentes, lista, askDestination: false);
             // Cada origen vuelve a SU carpeta si la tuvo (se añadió con «otra carpeta»).
             if (entry.DestinationsBySource.Count > 0)
