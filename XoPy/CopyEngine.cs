@@ -289,6 +289,8 @@ public sealed class CopyEngine
     /// Archivos que un hilo ya ha cogido y todavía no ha abierto (esperan a la pausa, o a su turno). Siguen en
     /// «En cola», pero son los siguientes que se copiarían: «Saltar» en pausa debe marcar ESTOS primero.
     /// </summary>
+    /// <summary>Archivos retenidos que «Reordenar» ha devuelto a la cola: su hilo los suelta sin copiarlos.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _devolver = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TransferItem> _retenidos = new();
     private List<TransferItem> _current = new();
     /// <summary>
@@ -1074,28 +1076,47 @@ public sealed class CopyEngine
         lock (_queueLock)
         {
             var queue = _current;
-            var start = Math.Clamp(_dispatched, 0, queue.Count);
-            var pending = queue.Count - start;
-            if (pending <= 1) return 0;
+            var dispatched = Math.Clamp(_dispatched, 0, queue.Count);
+
+            // RETENIDOS: archivos que un hilo ya cogió pero que esperan a la pausa SIN abrir. Antes se quedaban
+            // delante de la cola y reordenar no los movía: la lista y la copia no coincidían. Ahora vuelven a la
+            // cola (se recolocan con el resto) y su hilo los suelta sin copiarlos (ver ProcessItemAsync).
+            var retenidos = new HashSet<TransferItem>(ReferenceEqualityComparer.Instance);
+            foreach (var item in _retenidos.Values.ToList())
+            {
+                if (item.State != ItemState.Pending) continue;
+                if (_retenidos.TryRemove(item.Id, out _))
+                {
+                    _devolver[item.Id] = 1;
+                    retenidos.Add(item);
+                }
+            }
+
+            // Lo que ya está cogido o empezado (sin los devueltos) se queda en su sitio, delante.
+            var head = queue.Take(dispatched).Where(item => !retenidos.Contains(item)).ToList();
+            var tail = queue.Skip(dispatched).Concat(retenidos).ToList();
+            if (tail.Count <= 1 && retenidos.Count == 0) return 0;
 
             // Puesto de cada archivo en el orden que pide la lista. Lo que no esté en la
             // lista (se quitó mientras tanto) se va al final sin perder su orden relativo.
             var rank = new Dictionary<Guid, int>(order.Count);
             for (var index = 0; index < order.Count; index++) rank[order[index].Id] = index;
-
-            var tail = queue.GetRange(start, pending);
             var sorted = tail
                 .OrderBy(item => rank.TryGetValue(item.Id, out var position) ? position : int.MaxValue)
                 .ToList();
-            var changed = false;
-            for (var index = 0; index < sorted.Count; index++)
-            {
-                if (!ReferenceEquals(queue[start + index], sorted[index])) changed = true;
-                queue[start + index] = sorted[index];
-            }
+
+            var nuevo = head.Concat(sorted).ToList();
+            var changed = nuevo.Count != queue.Count;
+            for (var index = 0; !changed && index < nuevo.Count; index++)
+                if (!ReferenceEquals(nuevo[index], queue[index])) changed = true;
             if (!changed) return 0;
-            FileLog.Write($"Orden nuevo: se recolocan {pending} archivo(s) pendientes.");
-            return pending;
+
+            queue.Clear();
+            queue.AddRange(nuevo);
+            _dispatched = head.Count;
+            FileLog.Write($"Orden nuevo: se recolocan {sorted.Count} archivo(s) pendientes" +
+                          (retenidos.Count > 0 ? $" ({retenidos.Count} devuelto(s) de la pausa)." : "."));
+            return sorted.Count;
         }
     }
 
@@ -1312,6 +1333,8 @@ public sealed class CopyEngine
             {
                 lock (_queueLock)
                 {
+                    // «Reordenar» puede haber movido el punto de despacho: se lee el real, no el contador local.
+                    next = _dispatched;
                     if (next >= items.Count && active.Count == 0)
                     {
                         _accepting = false;
@@ -1342,6 +1365,7 @@ public sealed class CopyEngine
                     {
                         // Si no hay nada en marcha y el corte lleva más de 10 s esperando, algo
                         // no terminó como debía: se ejecuta igualmente para no colgar la tanda.
+                        next = _dispatched;
                         item = TakeRunnableLocked(items, next, force: active.Count == 0 && idleWaits > 250);
                         if (item is not null)
                         {
@@ -1435,6 +1459,19 @@ public sealed class CopyEngine
         {
             _retenidos[item.Id] = item;
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
+            // DEVUELTO POR «REORDENAR» MIENTRAS ESPERABA: no se abre. Vuelve a la cola en su nuevo sitio y el
+            // despacho lo recoge. La comprobación y la salida de «retenidos» van bajo el mismo cerrojo que Reorder.
+            var devuelto = false;
+            lock (_queueLock)
+            {
+                devuelto = _devolver.TryRemove(item.Id, out _);
+                if (!devuelto) _retenidos.TryRemove(item.Id, out _);
+            }
+            if (devuelto)
+            {
+                item.SaltoPedido = false;
+                return;
+            }
             // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
             // abre ni el archivo.
             if (TakeSkip(item)) throw new SkipRequestedException();
@@ -3191,7 +3228,8 @@ public sealed class CopyEngine
 
         // SALTAR MANDA SOBRE LA PAUSA. La marca de «saltar» se mira DESPUÉS de esta espera,
         // así que con la copia parada el botón Saltar no hacía nada hasta darle a Reanudar.
-        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item))
+        // Y si «Reordenar» la ha devuelto a la cola, deja de esperar (no se abre).
+        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item) && !_devolver.ContainsKey(item.Id))
         {
             if (IsItemPaused(item)) item.State = ItemState.Paused;
             token.ThrowIfCancellationRequested();
