@@ -20,7 +20,15 @@ Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arranca
 - **Instalador (`installer/XoPy.iss`):** pasos compactos en español, sin página de bienvenida ni de final, con «Instalar» en el paso de tareas. Se conservan las comprobaciones de carpeta y de permisos.
 - **Contadores (`ContadoresDeCola.cs`):** En cola, Sin copiar, Finalizados, En curso y En pausa se calculan con una sola función en cada cambio. Pruebas en `RondaRevision319Contadores.cs`.
 
-**Pendiente (no completado en esta versión):** bandeja (un indicador por copia activa; verificación en Windows), vista compacta desde el primer frame (la geometría se aplica tras mostrar la ventana), histéresis del multihilo automático, pruebas de integración de la carga de listas con la interfaz, y el porcentaje de la bandeja.
+**Ventana al arrancar (`MainForm.cs`, `MainForm.Arranque.cs`):** la ventana se crea invisible y se revela cuando la vista compacta o completa y su tamaño ya están aplicados. El primer fotograma ya es el definitivo. Falta comprobarlo en Windows.
+**Bandeja:** cada copia activa tiene su propio indicador; la pausada se ve como tal; el indicador desaparece al terminar o al detenerla. Revisado en el código; falta comprobarlo en Windows.
+
+**Pendiente (no completado en esta versión):**
+- **Conservar `.xopy-new` al detener:** no se hace. El copiador nativo no garantiza que el parcial sea un prefijo del origen, así que no se puede reanudar con seguridad; se borra.
+- **Histéresis del multihilo automático:** no aplica por ahora. El automático decide una vez al empezar la copia y no se reajusta durante ella.
+- **Pruebas de integración de la carga de listas con la interfaz:** solo se prueban el modelo y la escritura atómica.
+- **Pruebas manuales en Windows:** instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco, ventana al arrancar, bandeja y rayo con clic izquierdo y derecho.
+
 **Decisión tomada (multihilo):** el automático no se limita al máximo de Preferencias, según indicó el usuario. Esto cambia lo acordado en 3.1.2; las pruebas antiguas se han actualizado. El límite de seguridad de 8 hilos lo fija XoPy, no el usuario; si se quiere otro, se cambia en `LimiteSeguroAutomatico`.
 
 ## Novedades de la versión 3.1.8
