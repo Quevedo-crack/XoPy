@@ -278,15 +278,14 @@ public sealed partial class MainForm : Form
         Opacity = 0;
     }
 
-    /// <summary>Primera aparición de la ventana (ver SetVisibleCore).</summary>
+    /// <summary>
+    /// Primera aparición de la ventana (ver SetVisibleCore). NUNCA sale maximizada: ni por el estado que traiga el
+    /// proceso (acceso directo o STARTUPINFO) ni por uno anterior. La vista se aplica en OnShown, con la ventana invisible.
+    /// </summary>
     private bool _primeraAparicion;
 
     /// <summary>
-    /// La primera aparición NUNCA sale maximizada: ni por el estado que traiga el proceso (acceso directo
-    /// «Maximizada» o STARTUPINFO), ni por un estado anterior. La vista (compacta o completa) se aplica en
-    /// OnShown, con la ventana todavía invisible; así la primera imagen que ve el usuario es la definitiva.
-    /// </summary>
-    /// <summary>Hace visible la ventana tras aplicar su vista y tamaño definitivos (ver SetVisibleCore).</summary>
+    /// Hace visible la ventana tras aplicar su vista y tamaño definitivos (ver SetVisibleCore).</summary>
     internal void RevelarVentana()
     {
         try { if (!IsDisposed && Opacity < 1) Opacity = 1; }

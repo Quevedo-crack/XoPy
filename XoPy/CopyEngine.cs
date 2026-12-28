@@ -1243,7 +1243,7 @@ public sealed class CopyEngine
         // cogido, y si no, el primero pendiente de la cola.
         var retenido = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
                                                        && _retenidos.ContainsKey(item.Id) && !ShouldSkip(item));
-        if (retenido is not null) return MarcarParaSaltar(retenido);
+        if (retenido is not null) return MarcarPendienteParaSaltar(retenido);
         var pendiente = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending && !ShouldSkip(item));
         return pendiente is not null && MarcarPendienteParaSaltar(pendiente);
     }
@@ -1257,13 +1257,20 @@ public sealed class CopyEngine
     }
 
     /// <summary>
-    /// Marca UN pendiente que aún no se ha abierto. No se toca su estado desde la interfaz (sería una carrera
-    /// con el hilo del motor): al empezar, ProcessItemAsync consume la marca (TakeSkip) y lo deja «Saltado».
+    /// Marca UN pendiente que aún no se ha abierto y lo pasa a «Saltado» EN EL ACTO (se ve en la lista). Solo si sigue
+    /// pendiente, bajo el cerrojo de la cola: si un hilo ya lo ha empezado, no se toca. Al despacharlo,
+    /// ProcessItemAsync consume la marca (TakeSkip) y no lo abre.
     /// </summary>
     private bool MarcarPendienteParaSaltar(TransferItem item)
     {
-        _skipIds[item.Id] = 1;
-        item.SaltoPedido = true;
+        lock (_queueLock)
+        {
+            if (item.State != ItemState.Pending) return false;
+            _skipIds[item.Id] = 1;
+            item.SaltoPedido = true;
+            item.State = ItemState.Skipped;
+            item.Error = "Omitido a petición del usuario (Saltar).";
+        }
         return true;
     }
 

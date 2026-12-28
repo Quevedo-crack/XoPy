@@ -1326,7 +1326,7 @@ public sealed partial class MainForm
             TogglePause();
             Pump(300);
             report.Add("salto_en_pausa=" + ViewEngine.IsPaused);
-            var marcado = ViewEngine.SkipCurrent();
+            var marcado = ViewEngine.SkipCurrent(ArchivoEnCurso()?.Id);   // el mismo que muestra la cabecera
             report.Add("salto_marcado_en_pausa=" + marcado);
             Check(marcado, "«Saltar» no marcó nada con la copia en pausa");
             TogglePause();                      // reanudar: el archivo marcado debe caerse
