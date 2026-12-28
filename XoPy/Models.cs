@@ -403,7 +403,10 @@ public sealed class AppSettings
     public VerifyAlgorithm Verify { get; set; } = VerifyAlgorithm.Sha256;
     public bool VerifyAfterCopy { get; set; }
     public int RetryCount { get; set; } = 3;
+    /// <summary>Archivos a la vez DENTRO de cada copia (hilos del motor). Lo que escribe «Archivos a la vez».</summary>
     public int Parallelism { get; set; } = 4;
+    /// <summary>Listas (copias) que pueden correr a la vez desde la cola. Lo que escribe «Trabajos activos como máximo».</summary>
+    public int MaxActiveJobs { get; set; } = 2;
     /// <summary>
     /// Copiar varios archivos a la vez. Lo decide el USUARIO en cualquier tipo de disco; el número
     /// es el de Preferencias («Archivos a la vez»). Se apaga o enciende desde el botón del rayo de

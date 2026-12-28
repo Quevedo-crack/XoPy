@@ -2,6 +2,18 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.9
+
+Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco) queda como prueba manual en Windows.
+
+- **Saltar (`CopyEngine.cs`, `MainForm.Queue.cs`):** `SkipCurrent` marca un único archivo, el que muestra la cabecera (`ArchivoEnCurso`), por su identificador. Antes marcaba todos los que estaban abiertos. La marca se consume al empezar el archivo y se limpia al terminar; no quedan marcas huérfanas. La cabecera se actualiza al momento.
+- **Multihilo (`MainForm.Queue.cs`, `MainForm.Seguridad.cs`):** el rayo muestra el máximo configurado («Archivos a la vez»). El tooltip dice «N trabajadores como máximo · M activos». El clic derecho ofrece Automático (recomendación limitada por el máximo), Forzar máximo configurado (sin ajuste automático) y Multihilo desactivado.
+- **Ajustes (`Models.cs`, `SettingsStore.cs`, `Dialogs.cs`):** nuevo campo `MaxActiveJobs` («Trabajos activos como máximo»: listas que pueden correr a la vez). Antes compartía campo con «Archivos a la vez» (`Parallelism`), que siguen separados. Migración a la versión 13: `MaxActiveJobs` = 2; `Parallelism` no cambia.
+- **Cola de listas (`MainForm.Queue.cs`):** una lista en espera solo arranca si hay menos copias en marcha que `MaxActiveJobs`.
+- **Versión:** 3.1.9 en csproj, `AssemblyVersion`/`FileVersion`, manifiesto, instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
+
+**Pendiente (no completado en esta versión):** contadores coherentes por cada cambio de estado, bandeja con un icono por copia, reordenar en pausa con los cuatro tipos de archivo, historial con validación por elemento, guardado de listas con esquema versionado, movimiento nativo de carpetas completas en el mismo volumen, ventana compacta desde el primer frame, instalador en estilo TeraCopy y pruebas de comportamiento de cada punto.
+
 ## Novedades de la versión 3.1.8
 
 Correcciones sobre 3.1.7. Lo que CI no puede comprobar (ventana, saltar en pausa, desplegar en vista ordenada por tamaño) queda como prueba manual.

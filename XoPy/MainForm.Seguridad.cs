@@ -85,16 +85,19 @@ public sealed partial class MainForm
     private void WireMultiThreadMenu()
     {
         var menu = new ContextMenuStrip();
-        var automatico = new ToolStripMenuItem("Automático (decide XoPy)", null, (_, _) => SetMultiThreadMode(true, _settings.MultiThreadCopy));
-        var encendido = new ToolStripMenuItem("Encendido (manual)", null, (_, _) => SetMultiThreadMode(false, true));
-        var apagado = new ToolStripMenuItem("Apagado (manual)", null, (_, _) => SetMultiThreadMode(false, false));
-        menu.Items.AddRange(new ToolStripItem[] { automatico, encendido, apagado });
+        // AUTOMÁTICO: XoPy recomienda cuántos archivos a la vez según los discos, sin pasar del máximo.
+        // FORZAR MÁXIMO: el valor guardado de Preferencias, sin ajuste automático.
+        // DESACTIVADO: un archivo cada vez.
+        var automatico = new ToolStripMenuItem("Automático", null, (_, _) => SetMultiThreadMode(true, true));
+        var forzar = new ToolStripMenuItem("Forzar máximo configurado", null, (_, _) => SetMultiThreadMode(false, true));
+        var desactivado = new ToolStripMenuItem("Multihilo desactivado", null, (_, _) => SetMultiThreadMode(false, false));
+        menu.Items.AddRange(new ToolStripItem[] { automatico, forzar, desactivado });
         _multiThreadButton.MouseUp += (_, e) =>
         {
             if (e.Button != MouseButtons.Right) return;
             automatico.Checked = _settings.MultiThreadAuto;
-            encendido.Checked = !_settings.MultiThreadAuto && _settings.MultiThreadCopy;
-            apagado.Checked = !_settings.MultiThreadAuto && !_settings.MultiThreadCopy;
+            forzar.Checked = !_settings.MultiThreadAuto && _settings.MultiThreadCopy;
+            desactivado.Checked = !_settings.MultiThreadAuto && !_settings.MultiThreadCopy;
             menu.Show(Cursor.Position);
         };
     }
@@ -116,7 +119,7 @@ public sealed partial class MainForm
         }
         UpdateMultiThreadButton();
         SetStatus(auto
-            ? $"Varios archivos a la vez: automático (XoPy decide; hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
+            ? $"Varios archivos a la vez: automático (XoPy recomienda; nunca más de {Math.Max(1, _settings.Parallelism)}, el máximo de Preferencias)."
             : on
                 ? $"Varios archivos a la vez: encendido (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
                 : "Varios archivos a la vez: apagado, un archivo cada vez.");

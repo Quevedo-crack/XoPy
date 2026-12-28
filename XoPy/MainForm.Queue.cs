@@ -5469,9 +5469,9 @@ public sealed partial class MainForm
             ? "Automático: XoPy decide según los discos. Pulsa para cambiarlo a mano."
             : "Elegido por ti. Pulsa para cambiarlo.";
         if (!MultiThreadOnNow()) return (true, false, "NO", motivo);
-        var copiando = _engines.Values.Any(engine => engine.IsRunning);
-        var numero = copiando ? Math.Max(1, FilesCopyingNow()) : Math.Max(1, _settings.Parallelism);
-        return (true, true, numero.ToString(), motivo);
+        // El rayo muestra el MÁXIMO CONFIGURADO (Preferencias → «Archivos a la vez»), no los hilos que
+        // están ocupados en ese instante: el tooltip da los dos datos.
+        return (true, true, Math.Max(1, _settings.Parallelism).ToString(), motivo);
     }
 
     /// <summary>Texto del rayo (lo mismo que MultiThreadStateNow).</summary>
@@ -5492,8 +5492,10 @@ public sealed partial class MainForm
         var texto = _settings.MultiThreadAuto
             ? "Multihilo automático: XoPy decide si conviene copiar varios archivos a la vez."
             : "Multihilo elegido por ti.";
+        var maximo = Math.Max(1, _settings.Parallelism);
+        var activos = FilesCopyingNow();
         texto += on
-            ? $"\nAhora: encendido, hasta {Math.Max(1, _settings.Parallelism)} archivo(s) a la vez."
+            ? $"\n{maximo} trabajadores como máximo · {activos} activos"
             : "\nAhora: apagado, un archivo cada vez.";
         return texto + "\nPulsa para encenderlo o apagarlo a mano (la elección manual manda sobre la recomendación).";
     }
@@ -5737,17 +5739,39 @@ public sealed partial class MainForm
         UpdateJobs();
     }
 
+    /// <summary>
+    /// EL ARCHIVO QUE LA CABECERA ENSEÑA COMO «EN CURSO». Lo usan la cabecera y «Saltar», así que el botón
+    /// salta exactamente el que se ve: primero el que se está copiando o verificando, luego el que el motor
+    /// tiene abierto y, por último, el primero en pausa.
+    /// </summary>
+    private TransferItem? ArchivoEnCurso()
+    {
+        var item = _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State is ItemState.Running or ItemState.Verifying);
+        if (item is not null) return item;
+        if (ViewEngine.IsRunning)
+        {
+            var enMotor = ViewEngine.ItemInProgress();
+            if (enMotor is not null && enMotor.Kind != ItemKind.Folder) return enMotor;
+        }
+        return _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State == ItemState.Paused);
+    }
+
     private void SkipCurrent()
     {
         var engine = ViewEngine;
         if (!engine.IsRunning) { SetStatus("No hay ninguna transferencia en curso."); return; }
         // Saltar funciona TAMBIÉN EN PAUSA: el archivo se abandona donde esté y la copia
         // sigue por el siguiente (si estaba en pausa, al reanudar ya no vuelve a él).
-        if (!engine.SkipCurrent())
+        // EL MISMO ARCHIVO QUE SE VE: la cabecera muestra el primer archivo activo de la lista; el botón
+        // salta ese, por su identificador, y ningún otro (antes se marcaban todos los que estaban abiertos).
+        var mostrado = ArchivoEnCurso();
+        if (!engine.SkipCurrent(mostrado?.Id))
         {
             SetStatus("Ahora mismo no hay ningún archivo abierto que saltar.");
             return;
         }
+        // La cabecera pasa al siguiente de inmediato, sin esperar al siguiente refresco.
+        try { UpdateFooter(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         SetStatus(engine.IsPaused
             ? "Archivo saltado. La copia sigue en pausa: pulsa Reanudar para continuar con el siguiente."
             : "Saltando el archivo actual…");
@@ -7033,6 +7057,10 @@ public sealed partial class MainForm
     {
         var next = _lists.FirstOrDefault(list => list.Queued && list.Items.Count > 0);
         if (next is null) return false;
+        // MÁXIMO DE LISTAS ACTIVAS (Preferencias): si ya hay tantas copias en marcha, la lista espera.
+        // Se comprueba al terminar cada copia, así que la siguiente arranca en cuanto se libera un hueco.
+        var enMarcha = _engines.Values.Count(engine => engine.IsRunning);
+        if (enMarcha >= Math.Max(1, _settings.MaxActiveJobs)) return false;
         next.Queued = false;
         var operation = next.QueuedOperation;
         // Cada lista tiene su motor, así que la que estaba esperando turno arranca sin

@@ -1185,48 +1185,57 @@ public sealed class CopyEngine
     /// además se despierta a los que estén esperando en la pausa para que no haya que
     /// reanudar antes de poder saltar.
     /// </summary>
-    public bool SkipCurrent()
-    {
-        var marked = 0;
-        foreach (var item in _current)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            if (item.State is not (ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring)) continue;
-            _skipIds[item.Id] = 1;
-            // 3.1.5: el archivo abierto se queda a la vista con «Saltando…» hasta que el motor lo suelta.
-            item.SaltoPedido = true;
-            marked++;
-        }
-        if (marked > 0) return true;
+    /// <summary>Archivo activo: se copia, se verifica, se mide o está en pausa abierto.</summary>
+    private static bool EsActivo(TransferItem item) =>
+        item.Kind != ItemKind.Folder && item.State is ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring;
 
-        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA. Pasa sobre todo con la copia EN PAUSA:
-        // los hilos terminan lo que tenían entre manos y se quedan esperando JUSTO ANTES
-        // de abrir el siguiente archivo, así que no hay ninguno «en curso» que saltar y el
-        // botón no hacía nada. Lo que el usuario quiere saltarse es el que viene ahora:
-        // se marca ese y, al reanudar, se cae solo sin llegar a abrirse.
+    /// <summary>
+    /// Omite UN solo archivo por pulsación. Con <paramref name="objetivo"/> (el archivo que la interfaz muestra
+    /// como actual) salta ese y solo ese; nunca otro. Sin objetivo, salta el primer activo de la cola o, si no hay
+    /// ninguno abierto, el siguiente pendiente. Los demás trabajadores siguen con normalidad.
+    /// </summary>
+    public bool SkipCurrent(Guid? objetivo = null)
+    {
+        if (objetivo is { } id)
+        {
+            var elegido = _current.FirstOrDefault(item => item.Id == id && item.Kind != ItemKind.Folder);
+            if (elegido is null) return false;
+            // Mostrado y activo: se salta ESE. Si ya no está activo, NO se salta otro (sería un archivo distinto).
+            if (EsActivo(elegido)) return MarcarParaSaltar(elegido);
+            if (elegido.State == ItemState.Pending && !ShouldSkip(elegido)) return MarcarPendienteParaSaltar(elegido);
+            return false;
+        }
+
         if (!IsRunning) return false;
-        // Primero el que un hilo ya tiene cogido (el siguiente de verdad), en orden de la lista.
-        foreach (var item in _current)
-        {
-            if (item.Kind == ItemKind.Folder || item.State != ItemState.Pending) continue;
-            if (!_retenidos.ContainsKey(item.Id) || ShouldSkip(item)) continue;
-            _skipIds[item.Id] = 1;
-            item.SaltoPedido = true;
-            return true;
-        }
-        foreach (var item in _current)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            if (item.State != ItemState.Pending) continue;
-            if (ShouldSkip(item)) continue;
-            _skipIds[item.Id] = 1;
-            // REVISIÓN 3.1.2 (3): en PAUSA el archivo se marca YA como «Saltado» (antes seguía «En cola» hasta
-            // reanudar y no se veía qué se saltaba). Al despacharlo, TakeSkip lo recoge sin abrirlo.
-            item.State = ItemState.Skipped;
-            item.Error = "Omitido a petición del usuario (Saltar).";
-            return true;
-        }
-        return false;
+        var activo = _current.FirstOrDefault(EsActivo);
+        if (activo is not null) return MarcarParaSaltar(activo);
+
+        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA (sobre todo en pausa): el siguiente que un hilo ya tiene
+        // cogido, y si no, el primero pendiente de la cola.
+        var retenido = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
+                                                       && _retenidos.ContainsKey(item.Id) && !ShouldSkip(item));
+        if (retenido is not null) return MarcarParaSaltar(retenido);
+        var pendiente = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending && !ShouldSkip(item));
+        return pendiente is not null && MarcarPendienteParaSaltar(pendiente);
+    }
+
+    /// <summary>Marca UN elemento que está abierto o reservado: lo recoge su trabajador en el siguiente paso.</summary>
+    private bool MarcarParaSaltar(TransferItem item)
+    {
+        _skipIds[item.Id] = 1;
+        item.SaltoPedido = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Marca UN pendiente que aún no se ha abierto. No se toca su estado desde la interfaz (sería una carrera
+    /// con el hilo del motor): al empezar, ProcessItemAsync consume la marca (TakeSkip) y lo deja «Saltado».
+    /// </summary>
+    private bool MarcarPendienteParaSaltar(TransferItem item)
+    {
+        _skipIds[item.Id] = 1;
+        item.SaltoPedido = true;
+        return true;
     }
 
     /// <summary>
@@ -1465,6 +1474,9 @@ public sealed class CopyEngine
         }
         finally
         {
+            // Sin marcas huérfanas: el elemento ya no está en la cola de salto, acabe como acabe.
+            _skipIds.TryRemove(item.Id, out _);
+            item.SaltoPedido = false;
             if (item.State is ItemState.Skipped or ItemState.Failed or ItemState.Cancelled)
                 DiscardRemaining(item, Math.Max(1, options.Destinations.Count));
         }

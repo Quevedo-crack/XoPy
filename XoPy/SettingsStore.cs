@@ -156,6 +156,17 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        // 3.1.9: «Trabajos activos como máximo» (listas) y «Archivos a la vez» (hilos de cada copia) eran
+        // el mismo campo. Las versiones anteriores no guardaban el de listas: se parte del valor por defecto
+        // y «Parallelism» conserva los hilos por copia que ya tenía el usuario.
+        if (settings.SettingsVersion < 13)
+        {
+            settings.MaxActiveJobs = 2;
+            settings.SettingsVersion = 13;
+            migrated = true;
+        }
+        settings.MaxActiveJobs = Math.Clamp(settings.MaxActiveJobs, 1, 32);
+
         settings.Favorites ??= new List<string>();
         settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();
