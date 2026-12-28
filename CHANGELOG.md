@@ -12,7 +12,16 @@ Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arranca
 - **Cola de listas (`MainForm.Queue.cs`):** una lista en espera solo arranca si hay menos copias en marcha que `MaxActiveJobs`.
 - **Versión:** 3.1.9 en csproj, `AssemblyVersion`/`FileVersion`, manifiesto, instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
 
-**Pendiente (no completado en esta versión):** contadores coherentes por cada cambio de estado, bandeja con un icono por copia, reordenar en pausa con los cuatro tipos de archivo, historial con validación por elemento, guardado de listas con esquema versionado, movimiento nativo de carpetas completas en el mismo volumen, ventana compacta desde el primer frame, instalador en estilo TeraCopy y pruebas de comportamiento de cada punto.
+- **Historial «Tal como quedó» (`MainForm.Queue.cs`, `HistoryRestore.cs`):** si faltan todos los orígenes pero la entrada tiene su lista de elementos, la lista se restaura igual (lo ya copiado conserva su estado y sus bytes). Antes se bloqueaba con «nada que restaurar». Cada elemento se valida por sí mismo. Pruebas en `RondaRevision319Historial.cs`.
+- **Reordenar en pausa (`CopyEngine.cs`):** los archivos que un hilo ya cogió y esperan a la pausa vuelven a la cola y se recolocan con el resto. Antes quedaban delante y la lista mostraba un orden que el motor no seguía. Su hilo los suelta sin abrirlos. Prueba de comportamiento en `RondaRevision319Reordenar.cs`.
+- **Mover carpeta completa en el mismo volumen (`MoverConWindows.cs`):** una carpeta con contenido se mueve entera con el movimiento nativo de Windows (`SHFileOperationW`) cuando es seguro. No se mueve una carpeta dentro de sí misma, no se siguen enlaces y los hijos de una carpeta ya movida no se procesan dos veces. Si no es posible, pasa al flujo de XoPy. Pruebas en `RondaRevision319Mover.cs`.
+- **Listas guardadas (`Models.cs`, `MainForm.Queue.cs`):** esquema versionado (`Esquema = 2`) con destinos, orden, progreso, estados, errores, verificación, política de conflictos y reanudación; escritura atómica. Las listas antiguas se leen con valores por defecto y las de un esquema posterior se rechazan. Pruebas en `RondaRevision319Listas.cs`.
+- **Procesos (`ProcesoSeguro.cs`):** los procesos lanzados se cierran sin dejar el handle abierto.
+- **Instalador (`installer/XoPy.iss`):** pasos compactos en español, sin página de bienvenida ni de final, con «Instalar» en el paso de tareas. Se conservan las comprobaciones de carpeta y de permisos.
+- **Contadores (`ContadoresDeCola.cs`):** En cola, Sin copiar, Finalizados, En curso y En pausa se calculan con una sola función en cada cambio. Pruebas en `RondaRevision319Contadores.cs`.
+
+**Pendiente (no completado en esta versión):** bandeja (un indicador por copia activa; verificación en Windows), vista compacta desde el primer frame (la geometría se aplica tras mostrar la ventana), histéresis del multihilo automático, pruebas de integración de la carga de listas con la interfaz, y el porcentaje de la bandeja.
+**Decisión pendiente del usuario:** el multihilo automático usa el máximo en cuanto la recomendación es mayor que 1, en vez de limitar la recomendación por el máximo. Cambiarlo contradice el comportamiento acordado en 3.1.2 y sus pruebas.
 
 ## Novedades de la versión 3.1.8
 
