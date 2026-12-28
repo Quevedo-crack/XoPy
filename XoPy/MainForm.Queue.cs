@@ -2267,10 +2267,10 @@ public sealed partial class MainForm
     /// Antes lo saltado se colaba en «Finalizados» y parecía copiado; eso es justo lo que
     /// el usuario no quería: «que no vaya a finalizados».
     /// </summary>
-    private static QueueView ViewOf(TransferItem item) => item.State switch
+    private static QueueView ViewOf(TransferItem item) => ContadoresDeCola.PestanaDe(item.State) switch
     {
-        ItemState.Completed => QueueView.Finished,
-        ItemState.Failed or ItemState.Cancelled or ItemState.Skipped => QueueView.Errors,
+        ContadoresDeCola.CuentaPestana.Finalizado => QueueView.Finished,
+        ContadoresDeCola.CuentaPestana.SinCopiar => QueueView.Errors,
         _ => QueueView.Queued
     };
 
@@ -2294,25 +2294,12 @@ public sealed partial class MainForm
     private void UpdateQueueViewButtons()
     {
         if (_viewQueueButton is null || _viewDoneButton is null || _viewErrorButton is null) return;
-        // Una sola pasada (esto se llama en cada repintado y con 137.000 archivos las tres
-        // vueltas de LINQ se notaban).
-        var totalFiles = 0;
-        var done = 0;
-        var sinCopiar = 0;
-        var conError = 0;
-        foreach (var item in _items)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            totalFiles++;
-            var view = ViewOf(item);
-            if (view == QueueView.Finished) done++;
-            else if (view == QueueView.Errors)
-            {
-                sinCopiar++;
-                if (item.State is ItemState.Failed) conError++;
-            }
-        }
-        var pending = totalFiles - done - sinCopiar;
+        // UNA sola pasada y una sola regla de reparto (ContadoresDeCola): cada archivo cae en una pestaña.
+        var cuentas = ContadoresDeCola.Calcular(_items);
+        var done = cuentas.Finalizados;
+        var sinCopiar = cuentas.SinCopiar;
+        var conError = cuentas.ConError;
+        var pending = cuentas.EnCola;
         _viewQueueButton.Text = $"En cola ({pending})";
         _viewDoneButton.Text = $"Finalizados ({done})";
         // ═══ OMITIR NO ES FALLAR ═══
