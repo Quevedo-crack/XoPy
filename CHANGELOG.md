@@ -9,6 +9,7 @@ Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arranca
 - **Saltar (`CopyEngine.cs`, `MainForm.Queue.cs`):** `SkipCurrent` marca un único archivo, el que muestra la cabecera (`ArchivoEnCurso`), por su identificador. Antes marcaba todos los que estaban abiertos. La marca se consume al empezar el archivo y se limpia al terminar; no quedan marcas huérfanas. La cabecera se actualiza al momento.
 - **Rayo del multihilo (`MainForm.Queue.cs`, `MainForm.Seguridad.cs`, `CopyEngine.cs`):** clic izquierdo: encendido o automático → apagado; apagado → encendido con el número exacto de Preferencias. Clic derecho: automático (por defecto al empezar). El automático muestra «A» en azul y, en superíndice, los archivos que se copian a la vez en ese momento. El automático lo decide el copiador según discos, tamaños y tipos de archivo, sin el tope de Preferencias; solo lo limita un límite de seguridad de 8 para el hardware. Antes el clic derecho abría un menú y el automático nunca pasaba del máximo. Pruebas en `RondaRevision319Rayo.cs`.
 - **Ajustes (`Models.cs`, `SettingsStore.cs`, `Dialogs.cs`):** nuevo campo `MaxActiveJobs` («Trabajos activos como máximo»: listas que pueden correr a la vez). Antes compartía campo con «Archivos a la vez» (`Parallelism`), que siguen separados. Migración a la versión 13: `MaxActiveJobs` = 2; `Parallelism` no cambia.
+- **Límite de velocidad (`CopyEngine.cs`):** el límite solo se usa en las autopruebas. Antes cada espera se recortaba a 200 ms, y con varios archivos a la vez el límite no frenaba nada. Ahora un bloque grande paga su tiempo entero y la espera se atiende en tramos de 100 ms (pausa y salto responden al momento). Tras una pausa no se cobra la espera pendiente. Pruebas en `RondaRevision319Limite.cs`.
 - **Cola de listas (`MainForm.Queue.cs`):** una lista en espera solo arranca si hay menos copias en marcha que `MaxActiveJobs`.
 - **Versión:** 3.1.9 en csproj, `AssemblyVersion`/`FileVersion`, manifiesto, instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
 
@@ -24,7 +25,9 @@ Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arranca
 **Bandeja:** cada copia activa tiene su propio indicador; la pausada se ve como tal; el indicador desaparece al terminar o al detenerla. Revisado en el código; falta comprobarlo en Windows.
 
 **Pendiente (no completado en esta versión):**
-- **Conservar `.xopy-new` al detener:** no se hace. El copiador nativo no garantiza que el parcial sea un prefijo del origen, así que no se puede reanudar con seguridad; se borra.
+- **Conservar `.xopy-new` al detener (decisión: no se hace):** el copiador nativo no garantiza que el parcial sea un prefijo del origen, así que no se puede reanudar con seguridad. Al detener se borra.
+- **Contador de bytes al reanudar un archivo a medias:** el contador baja a cero un instante y vuelve a su valor real al seguir. El total final es correcto; el paso intermedio es visible.
+
 - **Histéresis del multihilo automático:** no aplica por ahora. El automático decide una vez al empezar la copia y no se reajusta durante ella.
 - **Pruebas de integración de la carga de listas con la interfaz:** solo se prueban el modelo y la escritura atómica.
 - **Pruebas manuales en Windows:** instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco, ventana al arrancar, bandeja y rayo con clic izquierdo y derecho.
