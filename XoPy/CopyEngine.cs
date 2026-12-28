@@ -262,9 +262,17 @@ public sealed class CopyEngine
     /// </summary>
     internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado)
     {
-        if (auto) return recomendado > 1 ? tope : 1;
-        return on ? tope : 1;
+        // AUTOMÁTICO: el número que decide el copiador, sin tope ni mínimo de Preferencias.
+        if (auto) return Math.Max(1, recomendado);
+        // MANUAL ENCENDIDO: exactamente el número configurado. MANUAL APAGADO: un archivo.
+        return on ? Math.Max(1, tope) : 1;
     }
+
+    /// <summary>
+    /// Límite de seguridad del modo automático para el hardware (no es el máximo de Preferencias).
+    /// Evita abrir decenas de archivos a la vez sobre un mismo disco.
+    /// </summary>
+    internal const int LimiteSeguroAutomatico = 8;
 
     /// <summary>
     /// Cambia el multihilo EN CALIENTE sin parar la copia: el motor sube o baja sus hilos al número
@@ -863,7 +871,7 @@ public sealed class CopyEngine
         // es el tope. El multihilo puede empezar apagado (una a una) y encenderse en caliente.
         var tope = Math.Max(1, options.Parallelism);
         // La recomendación se calcula siempre (es lo que muestra el botón en automático). Manual: manda el usuario.
-        var recomendado = AutoThreads(list, options.Destinations, tope);
+        var recomendado = AutoThreads(list, options.Destinations);
         var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado);
         Ceiling = tope;
         RecommendedThreads = recomendado;
@@ -1289,19 +1297,26 @@ public sealed class CopyEngine
     /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
     /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
     /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations)
     {
         try
         {
             var destinos = destinations.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
             var fuentes = list.Select(item => item.SourcePath).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
-            return RecomendarHilos(destinos, fuentes, requested,
+            // Discos (mecánico, USB, mismo volumen) decide RecomendarHilos, con el límite de seguridad.
+            var discos = RecomendarHilos(destinos, fuentes, LimiteSeguroAutomatico,
                 ruta => Storage.IsSpinningDisk(ruta),
                 ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
                 SameVolume(list, destinations));
+            // Características de la lista: con un solo archivo no hay nada que paralelizar, y con archivos
+            // muy grandes dos a la vez no mejoran la velocidad y sí aumentan el riesgo sobre el disco.
+            var archivos = list.Where(item => item.Kind == ItemKind.File && item.SizeBytes > 0).ToList();
+            if (archivos.Count < 2) return 1;
+            var mediaBytes = archivos.Average(item => (double)item.SizeBytes);
+            return mediaBytes >= 256L * 1024 * 1024 ? Math.Min(discos, 2) : discos;
         }
-        // Si la decisión no se puede tomar, se respeta lo pedido en Preferencias (antes devolvía 2 sin mirarlo).
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Math.Max(1, requested); }
+        // Si la decisión no se puede tomar, se copia de uno en uno: es lo más seguro para los discos.
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 1; }
     }
 
     /// <summary>

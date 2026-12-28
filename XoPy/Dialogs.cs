@@ -477,7 +477,7 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThreadAuto = Check("Decidir solo: XoPy elige si conviene copiar varios archivos a la vez (según los discos)", settings.MultiThreadAuto);
+        _multiThreadAuto = Check("Decidir solo: XoPy elige cuántos archivos copiar a la vez (según discos, tamaños y tipos)", settings.MultiThreadAuto);
         _multiThread = Check("Copiar varios archivos a la vez (si no decide solo, lo que marques aquí)", settings.MultiThreadCopy);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",

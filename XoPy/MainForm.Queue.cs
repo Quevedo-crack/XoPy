@@ -5404,7 +5404,7 @@ public sealed partial class MainForm
         var estado = MultiThreadStateNow(on);
         _multiThreadButton.Text = estado.Text;
         _multiThreadButton.Enabled = estado.Enabled;
-        var tooltip = (estado.Motivo.Length > 0 ? estado.Motivo + "\n" : string.Empty) + MultiThreadTooltip();
+        var tooltip = MultiThreadTooltip();
         _multiThreadButton.ToolTipText = tooltip;
         _multiThreadButton.AccessibleName = tooltip;
         // El estado se nota de TRES formas a la vez, que es lo que pedía el usuario:
@@ -5416,53 +5416,36 @@ public sealed partial class MainForm
         _multiThreadButton.ForeColor = lit ? Color.White : _palette.Muted;
         _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, lit ? Color.White : _palette.Muted, 18);
         _multiThreadButton.Font = lit ? _barFontBold : _barFont;
-        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO");
+        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "A88", "16", "NO");
         if (_multiThreadButton.Width != fittedWidth) _multiThreadButton.Width = fittedWidth;
     }
 
     /// <summary>
-    /// Estado del rayo AHORA. Con el multihilo apagado: «NO» y el botón se puede encender.
-    /// Copiando de uno en uno (un solo hilo permitido, o un solo archivo en marcha) el botón queda
-    /// APAGADO y sin número: un «1» al lado del rayo se leía como desactivado. Copiando con varios
-    /// a la vez, el número es el de archivos que se están copiando. Sin copia: el número configurado,
-    /// o «NO» si es uno o menos.
-    /// </summary>
-    /// <summary>Última decisión automática (para enseñar el rayo antes de la siguiente copia).</summary>
-    private bool? _autoMultiOn;
-
-    /// <summary>
-    /// ¿Multihilo encendido AHORA? Es lo que se ve en el rayo y lo que se usa: con copia en marcha,
-    /// lo que decidió el motor (automático o manual); si no, la última decisión automática o el ajuste.
-    /// </summary>
-    private bool MultiThreadOnNow()
-    {
-        var copiando = _engines.Values.Where(engine => engine.IsRunning).ToList();
-        if (copiando.Count > 0)
-        {
-            var encendido = copiando.Any(engine => engine.MultiOn);
-            if (_settings.MultiThreadAuto) _autoMultiOn = encendido;
-            return encendido;
-        }
-        return _settings.MultiThreadAuto ? _autoMultiOn ?? _settings.MultiThreadCopy : _settings.MultiThreadCopy;
-    }
-
-    /// <summary>
-    /// Lo que pone el rayo: «NO» con el multihilo apagado y el NÚMERO de archivos copiándose a la vez
-    /// cuando está encendido. El número coincide con lo que pasa de verdad; el color, con on/off.
+    /// Estado del rayo AHORA (3.1.9). AUTOMÁTICO: azul con «A» y, en superíndice, los archivos que se copian
+    /// a la vez en este momento. MANUAL ENCENDIDO: azul con el número exacto de Preferencias. APAGADO: «NO».
     /// </summary>
     private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool _)
     {
-        var motivo = _settings.MultiThreadAuto
-            ? "Automático: XoPy decide según los discos. Pulsa para cambiarlo a mano."
-            : "Elegido por ti. Pulsa para cambiarlo.";
-        if (!MultiThreadOnNow()) return (true, false, "NO", motivo);
-        // El rayo muestra el MÁXIMO CONFIGURADO (Preferencias → «Archivos a la vez»), no los hilos que
-        // están ocupados en ese instante: el tooltip da los dos datos.
-        return (true, true, Math.Max(1, _settings.Parallelism).ToString(), motivo);
+        if (_settings.MultiThreadAuto)
+            return (true, true, "A" + Superindice(FilesCopyingNow()), "Automático: XoPy decide cuántos archivos copiar a la vez.");
+        if (_settings.MultiThreadCopy)
+        {
+            var configurado = Math.Max(1, _settings.Parallelism);
+            return (true, true, configurado.ToString(), $"Elegido por ti: {configurado} archivos a la vez.");
+        }
+        return (true, false, "NO", "Apagado: un archivo cada vez.");
     }
 
-    /// <summary>Texto del rayo (lo mismo que MultiThreadStateNow).</summary>
-    private string MultiThreadLabel() => MultiThreadStateNow(true).Text;
+    /// <summary>Números en superíndice (¹²³…): el contador en vivo se ve pequeño junto a la «A».</summary>
+    internal static string Superindice(int numero)
+    {
+        if (numero <= 0) return string.Empty;
+        const string digitos = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+        var texto = new System.Text.StringBuilder();
+        foreach (var caracter in numero.ToString())
+            texto.Append(digitos[caracter - '0']);
+        return texto.ToString();
+    }
 
     /// <summary>Hilos ocupados ahora mismo en todos los motores en marcha.</summary>
     private int FilesCopyingNow()
@@ -5475,45 +5458,24 @@ public sealed partial class MainForm
 
     private string MultiThreadTooltip()
     {
-        var on = MultiThreadOnNow();
-        var texto = _settings.MultiThreadAuto
-            ? "Multihilo automático: XoPy decide si conviene copiar varios archivos a la vez."
-            : "Multihilo elegido por ti.";
-        var maximo = Math.Max(1, _settings.Parallelism);
         var activos = FilesCopyingNow();
-        texto += on
-            ? $"\n{maximo} trabajadores como máximo · {activos} activos"
-            : "\nAhora: apagado, un archivo cada vez.";
-        return texto + "\nPulsa para encenderlo o apagarlo a mano (la elección manual manda sobre la recomendación).";
+        var texto = _settings.MultiThreadAuto
+            ? $"Automático: ahora copia {activos} a la vez (lo decide XoPy según discos, tamaños y tipos)."
+            : _settings.MultiThreadCopy
+                ? $"Elegido por ti: {Math.Max(1, _settings.Parallelism)} archivos a la vez (Preferencias). Ahora: {activos}."
+                : "Apagado: un archivo cada vez.";
+        return texto + "\nClic izquierdo: encender o apagar · Clic derecho: automático";
     }
 
     /// <summary>
-    /// Activa o desactiva el multihilo con un solo clic y refleja el cambio. Si hay una
-    /// copia en marcha el cambio se aplica EN CALIENTE: el motor sube o baja el número de
-    /// archivos simultáneos sin parar la transferencia.
+    /// CLIC IZQUIERDO (3.1.9): automático o encendido → apagado; apagado → encendido con el número exacto
+    /// de Preferencias. Se aplica EN CALIENTE a las copias en marcha.
     /// </summary>
     private void ToggleMultiThread()
     {
-        // Lo que se ve es lo que cambia: encendido → apagado → encendido. Pasa a manual (la elección
-        // tuya manda); «Decidir solo» en Preferencias vuelve al automático.
-        var nuevo = !MultiThreadOnNow();
-        _settings.MultiThreadAuto = false;
-        _settings.MultiThreadCopy = nuevo;
-        _autoMultiOn = nuevo;
-        SaveSettingsFile();
-        // En caliente: las copias en marcha (también las pausadas) cambian de hilos sin pararse.
-        foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
-        {
-            try { engine.ApplyMultiThreadMode(false, nuevo); }
-            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
-        }
-        UpdateMultiThreadButton();
-        SetStatus(nuevo
-            ? $"Varios archivos a la vez: encendido (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
-            : "Varios archivos a la vez: apagado, un archivo cada vez.");
+        var encender = !_settings.MultiThreadAuto && !_settings.MultiThreadCopy;
+        SetMultiThreadMode(false, encender);
     }
-
-
 
     private void ToggleSelectedFilePause()
     {

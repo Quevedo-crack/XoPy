@@ -992,13 +992,13 @@ public sealed partial class MainForm : Form
         _multiThreadButton.AutoSize = false;
         // REVISIÓN 3.1.2 (P2-9): clic derecho en el rayo → Automático / Encendido / Apagado. Antes, tras
         // elegir a mano, la única vuelta a «Decidir solo» era Preferencias.
-        WireMultiThreadMenu();
+        WireMultiThreadClicks();
         // Lo justo para el rayo y dos cifras, ni un pixel más: el usuario lo ha pedido dos
         // veces. El rayo mide 18 px, los números van a 8,75 pt («16» ocupa 16 px) y el
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
         // relleno recortado a la mitad y se mide con la letra de verdad.
         _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
-        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO"), 36);
+        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "A88", "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.

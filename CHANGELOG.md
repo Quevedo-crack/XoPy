@@ -7,7 +7,7 @@ Las novedades de cada versión, trasladadas desde el README.
 Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco) queda como prueba manual en Windows.
 
 - **Saltar (`CopyEngine.cs`, `MainForm.Queue.cs`):** `SkipCurrent` marca un único archivo, el que muestra la cabecera (`ArchivoEnCurso`), por su identificador. Antes marcaba todos los que estaban abiertos. La marca se consume al empezar el archivo y se limpia al terminar; no quedan marcas huérfanas. La cabecera se actualiza al momento.
-- **Multihilo (`MainForm.Queue.cs`, `MainForm.Seguridad.cs`):** el rayo muestra el máximo configurado («Archivos a la vez»). El tooltip dice «N trabajadores como máximo · M activos». El clic derecho ofrece Automático (recomendación limitada por el máximo), Forzar máximo configurado (sin ajuste automático) y Multihilo desactivado.
+- **Rayo del multihilo (`MainForm.Queue.cs`, `MainForm.Seguridad.cs`, `CopyEngine.cs`):** clic izquierdo: encendido o automático → apagado; apagado → encendido con el número exacto de Preferencias. Clic derecho: automático (por defecto al empezar). El automático muestra «A» en azul y, en superíndice, los archivos que se copian a la vez en ese momento. El automático lo decide el copiador según discos, tamaños y tipos de archivo, sin el tope de Preferencias; solo lo limita un límite de seguridad de 8 para el hardware. Antes el clic derecho abría un menú y el automático nunca pasaba del máximo. Pruebas en `RondaRevision319Rayo.cs`.
 - **Ajustes (`Models.cs`, `SettingsStore.cs`, `Dialogs.cs`):** nuevo campo `MaxActiveJobs` («Trabajos activos como máximo»: listas que pueden correr a la vez). Antes compartía campo con «Archivos a la vez» (`Parallelism`), que siguen separados. Migración a la versión 13: `MaxActiveJobs` = 2; `Parallelism` no cambia.
 - **Cola de listas (`MainForm.Queue.cs`):** una lista en espera solo arranca si hay menos copias en marcha que `MaxActiveJobs`.
 - **Versión:** 3.1.9 en csproj, `AssemblyVersion`/`FileVersion`, manifiesto, instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
@@ -21,7 +21,7 @@ Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arranca
 - **Contadores (`ContadoresDeCola.cs`):** En cola, Sin copiar, Finalizados, En curso y En pausa se calculan con una sola función en cada cambio. Pruebas en `RondaRevision319Contadores.cs`.
 
 **Pendiente (no completado en esta versión):** bandeja (un indicador por copia activa; verificación en Windows), vista compacta desde el primer frame (la geometría se aplica tras mostrar la ventana), histéresis del multihilo automático, pruebas de integración de la carga de listas con la interfaz, y el porcentaje de la bandeja.
-**Decisión pendiente del usuario:** el multihilo automático usa el máximo en cuanto la recomendación es mayor que 1, en vez de limitar la recomendación por el máximo. Cambiarlo contradice el comportamiento acordado en 3.1.2 y sus pruebas.
+**Decisión tomada (multihilo):** el automático no se limita al máximo de Preferencias, según indicó el usuario. Esto cambia lo acordado en 3.1.2; las pruebas antiguas se han actualizado. El límite de seguridad de 8 hilos lo fija XoPy, no el usuario; si se quiere otro, se cambia en `LimiteSeguroAutomatico`.
 
 ## Novedades de la versión 3.1.8
 
