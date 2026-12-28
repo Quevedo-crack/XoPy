@@ -53,11 +53,12 @@ internal static class MoverConWindows
     internal static List<TransferItem> MoverEnElMismoDisco(IEnumerable<TransferItem> items, IntPtr owner, out int movidos)
     {
         movidos = 0;
+        var todos = items.ToList();
         var resto = new List<TransferItem>();
         var archivos = new List<(TransferItem Item, string Carpeta)>();
         var carpetas = new List<(TransferItem Item, string Carpeta)>();
 
-        foreach (var item in items)
+        foreach (var item in todos)
         {
             if (!EsCandidato(item, out var carpeta))
             {
@@ -68,20 +69,108 @@ internal static class MoverConWindows
             else carpetas.Add((item, carpeta));
         }
 
+        // 1) CARPETAS COMPLETAS CON CONTENIDO: una sola llamada al shell por carpeta. Windows mueve el árbol
+        //    entero (sin reescribir datos). Solo si el árbol es seguro (sin enlaces, rutas que caben, hijos del
+        //    mismo movimiento y mismo destino). Si no lo es, la carpeta sigue por el flujo de XoPy con su motivo.
+        var enteras = new List<(TransferItem Item, string Carpeta)>();
+        var vacias = new List<(TransferItem Item, string Carpeta)>();
+        foreach (var carpeta in carpetas)
+        {
+            if (EstaVacia(carpeta.Item.SourcePath)) { vacias.Add(carpeta); continue; }
+            if (ArbolMovibleEntero(carpeta.Item, todos)) enteras.Add(carpeta);
+            else resto.Add(carpeta.Item);
+        }
+        MoverLote(enteras, owner, resto, ref movidos);
+
+        // 2) Lo que Windows ha movido con su carpeta NO se procesa otra vez: sus hijos quedan hechos y salen de la cola.
+        var raices = enteras.Select(entrada => entrada.Item)
+            .Where(raiz => raiz.State == ItemState.Completed)
+            .Select(raiz => RutaConBarra(raiz.SourcePath))
+            .ToList();
+        var dentro = new HashSet<TransferItem>(ReferenceEqualityComparer.Instance);
+        if (raices.Count > 0)
+        {
+            foreach (var item in todos)
+            {
+                if (enteras.Any(entrada => ReferenceEquals(entrada.Item, item))) continue;
+                if (!raices.Any(raiz => item.SourcePath.StartsWith(raiz, StringComparison.OrdinalIgnoreCase))) continue;
+                item.TransferredBytes = Math.Max(0, item.SizeBytes);
+                item.Error = null;
+                item.State = ItemState.Completed;
+                dentro.Add(item);
+                movidos++;
+            }
+        }
+        archivos = archivos.Where(entrada => !dentro.Contains(entrada.Item)).ToList();
+        resto = resto.Where(item => !dentro.Contains(item)).ToList();
+
+        // 3) Archivos sueltos y carpetas vacías (Windows, uno a uno por lote).
         MoverLote(archivos, owner, resto, ref movidos);
 
         // Las carpetas vacías van DESPUÉS de sus archivos: cuando Windows ha movido lo de dentro, ya están vacías.
         // Si alguna sigue con contenido, no se toca aquí.
-        var vacias = new List<(TransferItem Item, string Carpeta)>();
-        foreach (var carpeta in carpetas)
+        var vaciasListas = new List<(TransferItem Item, string Carpeta)>();
+        foreach (var carpeta in vacias)
         {
-            if (EstaVacia(carpeta.Item.SourcePath)) vacias.Add(carpeta);
+            if (dentro.Contains(carpeta.Item)) continue;
+            if (EstaVacia(carpeta.Item.SourcePath)) vaciasListas.Add(carpeta);
             else resto.Add(carpeta.Item);
         }
-        MoverLote(vacias, owner, resto, ref movidos);
+        MoverLote(vaciasListas, owner, resto, ref movidos);
 
         FileLog.Write($"Mover con Windows (mismo disco): {movidos} elemento(s) movidos por el sistema, sin motor de XoPy.");
         return resto;
+    }
+
+    private static string RutaConBarra(string ruta) => Path.GetFullPath(ruta).TrimEnd('\\') + "\\";
+
+    /// <summary>
+    /// ¿La carpeta y todo lo que lleva dentro se pueden mover ENTEROS con Windows? Requisitos: ningún enlace ni
+    /// unión dentro del árbol (no se siguen), ninguna ruta que supere el límite de la API del shell, todos los
+    /// hijos que están en la lista pidiendo MOVER a la misma carpeta de destino y pendientes, y ninguna carpeta
+    /// metida dentro de sí misma.
+    /// </summary>
+    internal static bool ArbolMovibleEntero(TransferItem raiz, IReadOnlyCollection<TransferItem> lista)
+    {
+        try
+        {
+            var origen = RutaConBarra(raiz.SourcePath);
+            var destino = RutaConBarra(raiz.DestinationPath);
+            if (EstaDentro(destino, origen)) return false;
+
+            // Hijos que la lista lleva: deben ser del mismo movimiento y del mismo destino.
+            foreach (var hijo in lista)
+            {
+                if (ReferenceEquals(hijo, raiz)) continue;
+                if (!hijo.SourcePath.StartsWith(origen, StringComparison.OrdinalIgnoreCase)) continue;
+                if ((hijo.RequestedOperation ?? hijo.Operation) != OperationType.Move) return false;
+                if (hijo.State != ItemState.Pending) return false;
+                if (string.IsNullOrEmpty(hijo.DestinationPath)
+                    || !hijo.DestinationPath.StartsWith(destino, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+
+            // Árbol real: ni enlaces ni rutas demasiado largas (ni en origen ni en destino).
+            var pendientes = new Stack<string>();
+            pendientes.Push(origen);
+            while (pendientes.Count > 0)
+            {
+                var carpeta = pendientes.Pop();
+                foreach (var entrada in new DirectoryInfo(carpeta).EnumerateFileSystemInfos())
+                {
+                    if ((entrada.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                    var ruta = entrada.FullName;
+                    var rutaDestino = destino + ruta.Substring(origen.Length);
+                    if (ruta.Length >= LimiteRuta || rutaDestino.Length >= LimiteRuta) return false;
+                    if (entrada is DirectoryInfo) pendientes.Push(ruta);
+                }
+            }
+            return true;
+        }
+        catch (Exception errorIgnorado)
+        {
+            Ignorados.Registrar(errorIgnorado);
+            return false;
+        }
     }
 
     /// <summary>
