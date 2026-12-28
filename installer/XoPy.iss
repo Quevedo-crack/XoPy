@@ -18,6 +18,11 @@ UninstallDisplayName=XoPy 3.1.9
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; 3.1.9 (estilo compacto): sin pantalla de bienvenida ni de «listo»; la instalación va en dos pasos
+; (opciones → instalar) y el último paso ofrece «Iniciar XoPy al terminar».
+DisableWelcomePage=yes
+DisableReadyPage=yes
+WizardResizable=no
 ; Asistente con la identidad de XoPy: panel oscuro con el icono y las dos imágenes del asistente
 ; (se regeneran con herramientas/generar-imagenes-instalador.py).
 WizardImageFile=asistente-grande.bmp
@@ -55,8 +60,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear un icono en el escritorio"; GroupDescription: "Opciones:"
-Name: "replacecopier"; Description: "Usar XoPy al pegar con Ctrl+V en el Explorador de Windows"; GroupDescription: "Opciones:"; Flags: checkedonce
-Name: "autostart"; Description: "Iniciar XoPy al encender el equipo (en segundo plano)"; GroupDescription: "Opciones:"
+Name: "replacecopier"; Description: "Gestor predeterminado: usar XoPy al copiar y pegar (Ctrl+V) en el Explorador"; GroupDescription: "Integración con Windows:"; Flags: checkedonce
+Name: "autostart"; Description: "Inicio con Windows (en segundo plano)"; GroupDescription: "Integración con Windows:"
 ; Avanzado: solo hace falta si usas unidades de red con permisos de administrador. Requiere cerrar sesión.
 Name: "linkedconnections"; Description: "Ver las unidades de red también con permisos de administrador (requiere cerrar sesión)"; GroupDescription: "Avanzado:"; Flags: unchecked
 
@@ -112,7 +117,7 @@ Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONCE /ST 00:00 /SD 01/01/2099 /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Check: not IsTaskSelected('autostart') and not ElevatedTaskForbidden
 ; Con «Inicio automático» marcado, la tarea arranca al iniciar sesión (la versión anterior de la línea).
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{app}\XoPy.exe\"" --tray"" /SC ONLOGON /RL HIGHEST /F"; Flags: runhidden waituntilterminated; Tasks: autostart; Check: not ElevatedTaskForbidden
-Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy al terminar"; Flags: postinstall nowait skipifsilent
 
 [Code]
 // P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
@@ -298,6 +303,12 @@ begin
       Result := False;
     end;
   end;
+end;
+
+// Botón del paso de opciones: «Instalar» (antes «Siguiente»). Solo cambia el texto.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := 'Instalar';
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
