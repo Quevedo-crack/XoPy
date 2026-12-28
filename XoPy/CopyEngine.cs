@@ -2857,10 +2857,21 @@ public sealed class CopyEngine
                     if (options.SpeedLimitBytesPerSecond > 0)
                     {
                         // Mismo presupuesto compartido que el camino administrado (ver ThrottleDelayMs).
-                        var wait = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
-                        // 3.1.3 (P3 17): la espera del limitador se corta al cancelar (antes era un Sleep ciego).
-                        // Sigue dentro del callback síncrono: no se convierte a async.
-                        if (wait > 0) { token.WaitHandle.WaitOne(wait); token.ThrowIfCancellationRequested(); }
+                        var restante = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
+                        // 3.1.3 (P3 17): la espera del limitador se corta al cancelar. Sigue dentro del callback síncrono
+                        // (no se convierte a async), en tramos de 100 ms para atender pausa y salto.
+                        while (restante > 0)
+                        {
+                            var trozo = Math.Min(restante, 100);
+                            token.WaitHandle.WaitOne(trozo);
+                            token.ThrowIfCancellationRequested();
+                            restante -= trozo;
+                            if (_paused || IsItemPaused(item) || ShouldSkip(item))
+                            {
+                                SoltarDeuda(options.SpeedLimitBytesPerSecond);
+                                break;
+                            }
+                        }
                     }
                     return NativeMethods.CopyProgressResult.Continue;
                 }
@@ -3232,14 +3243,43 @@ public sealed class CopyEngine
             if (_throttleBytes / limit < elapsed - 1.0) _throttleBytes = (long)((elapsed - 1.0) * limit);
             _throttleBytes += bytes;
             var wait = (_throttleBytes / limit - elapsed) * 1000.0;
-            return wait <= 0 ? 0 : (int)Math.Min(wait, 200.0);
+            // Sin tope pequeño: un bloque grande debe pagar su tiempo entero (antes se recortaba a 200 ms y con
+            // varios hilos el límite de velocidad no frenaba nada). La espera se reparte en tramos (ver los llamadores).
+            return wait <= 0 ? 0 : (int)Math.Min(wait, 60000.0);
+        }
+    }
+
+    /// <summary>
+    /// Tras una pausa o un salto, la espera que quedaba por cumplir NO se cobra después: el presupuesto
+    /// del limitador vuelve a «lo que toca hasta ahora». Si no, la copia reanudada iría a tirones.
+    /// </summary>
+    internal void SoltarDeuda(long limitBytesPerSecond)
+    {
+        if (limitBytesPerSecond <= 0) return;
+        lock (_throttleGate)
+        {
+            if (_throttleStartTicks == 0) return;
+            var elapsed = Stopwatch.GetElapsedTime(_throttleStartTicks).TotalSeconds;
+            var alDia = (long)(elapsed * limitBytesPerSecond);
+            if (_throttleBytes > alDia) _throttleBytes = alDia;
         }
     }
 
     private async Task ThrottleAsync(long bytes, Stopwatch clock, EngineOptions options, CancellationToken token)
     {
-        var wait = ThrottleDelayMs(bytes, options.SpeedLimitBytesPerSecond);
-        if (wait > 0) await Task.Delay(wait, token).ConfigureAwait(false);
+        var restante = ThrottleDelayMs(bytes, options.SpeedLimitBytesPerSecond);
+        // Tramos de 100 ms: la cancelación y la pausa se atienden durante la espera.
+        while (restante > 0)
+        {
+            var trozo = Math.Min(restante, 100);
+            await Task.Delay(trozo, token).ConfigureAwait(false);
+            restante -= trozo;
+            if (_paused)
+            {
+                SoltarDeuda(options.SpeedLimitBytesPerSecond);
+                break;
+            }
+        }
     }
 
     private async Task WaitWhilePausedAsync(TransferItem item, CancellationToken token)
