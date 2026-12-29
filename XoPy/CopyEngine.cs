@@ -1133,6 +1133,28 @@ public sealed class CopyEngine
     /// de la ventana lo usa cuando la lista visible no marca ninguno como «en curso»: antes decía
     /// «Preparando la transferencia…» mientras la barra avanzaba.
     /// </summary>
+    /// <summary>
+    /// El siguiente archivo que el motor copiará, EN SU PROPIO ORDEN (el de la cola ya reordenada): primero el que
+    /// un hilo ya tiene cogido y espera a la pausa, luego el primero pendiente que no esté marcado para saltar.
+    /// Es la única fuente para la cabecera y para «Saltar», para que coincidan siempre.
+    /// </summary>
+    public TransferItem? NextPending()
+    {
+        lock (_queueLock)
+        {
+            var retenido = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
+                                                           && _retenidos.ContainsKey(item.Id) && !ShouldSkip(item));
+            if (retenido is not null) return retenido;
+            var start = Math.Clamp(_dispatched, 0, _current.Count);
+            for (var i = start; i < _current.Count; i++)
+            {
+                var item = _current[i];
+                if (item.Kind != ItemKind.Folder && item.State == ItemState.Pending && !ShouldSkip(item)) return item;
+            }
+            return null;
+        }
+    }
+
     public TransferItem? ItemInProgress()
     {
         lock (_queueLock)
@@ -1140,6 +1162,8 @@ public sealed class CopyEngine
             TransferItem? partial = null;
             foreach (var item in _current)
             {
+                // Un archivo marcado para saltar ya no es «el que se copia»: la cabecera pasa al siguiente.
+                if (item.SaltoPedido) continue;
                 if (item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused or ItemState.Measuring)
                     return item;
                 if (partial is null && item.TransferredBytes > 0 && item.TransferredBytes < item.SizeBytes

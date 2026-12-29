@@ -5696,14 +5696,19 @@ public sealed partial class MainForm
     /// salta exactamente el que se ve: primero el que se está copiando o verificando, luego el que el motor
     /// tiene abierto y, por último, el primero en pausa.
     /// </summary>
+    /// <summary>
+    /// El archivo que muestra la cabecera y el que salta «Saltar». Sale SIEMPRE del motor: el que está abierto, y
+    /// si no hay ninguno (entre dos archivos o en pausa), el siguiente en el orden de la cola reordenada.
+    /// Antes la cabecera leía la lista en orden original y «Saltar» usaba la cola: no coincidían.
+    /// </summary>
     private TransferItem? ArchivoEnCurso()
     {
-        var item = _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State is ItemState.Running or ItemState.Verifying);
-        if (item is not null) return item;
         if (ViewEngine.IsRunning)
         {
             var enMotor = ViewEngine.ItemInProgress();
             if (enMotor is not null && enMotor.Kind != ItemKind.Folder) return enMotor;
+            var siguiente = ViewEngine.NextPending();
+            if (siguiente is not null) return siguiente;
         }
         return _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State == ItemState.Paused);
     }
@@ -5722,8 +5727,9 @@ public sealed partial class MainForm
             SetStatus("Ahora mismo no hay ningún archivo abierto que saltar.");
             return;
         }
-        // La cabecera pasa al siguiente de inmediato, sin esperar al siguiente refresco.
-        try { UpdateFooter(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        // La cabecera pasa al siguiente de inmediato, sin esperar al siguiente refresco. Los contadores
+        // («En cola», «Sin copiar») se recalculan en el mismo paso: el archivo saltado ya no cuenta como en cola.
+        try { UpdateFooter(); UpdateQueueViewButtons(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         SetStatus(engine.IsPaused
             ? "Archivo saltado. La copia sigue en pausa: pulsa Reanudar para continuar con el siguiente."
             : "Saltando el archivo actual…");
@@ -7677,6 +7683,8 @@ public sealed partial class MainForm
         // LA CABECERA SIGUE AL MOTOR. Si ninguna fila visible está «en curso» pero la copia avanza,
         // se toma el archivo que el motor tiene abierto. Antes se quedaba en «Preparando la transferencia…».
         if (runningLeaf is null && ViewEngine.IsRunning) runningLeaf = ViewEngine.ItemInProgress();
+        // Entre dos archivos (o en pausa): el siguiente en el orden del MOTOR, el mismo que salta «Saltar».
+        if (runningLeaf is null && ViewEngine.IsRunning) runningLeaf = ViewEngine.NextPending();
 
         long total;
         long done;
@@ -7767,6 +7775,8 @@ public sealed partial class MainForm
             _statusLabel.Text = _currentStatus;
 
         UpdateTransferHeader(leafCount, doneFiles, runningLeaf, done, total, percent);
+        // Contadores de las pestañas («En cola (N)», «Sin copiar (N)») en cada cambio de estado, no solo al cambiar de pestaña.
+        try { UpdateQueueViewButtons(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         if (ViewEngine.IsRunning) _footerGraph?.Add(ViewEngine.SpeedBytesPerSecond);
         UpdateStatusTab(percent, done, total, runningLeaf?.RelativePath ?? string.Empty);
     }
