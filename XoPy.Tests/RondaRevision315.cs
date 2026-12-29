@@ -103,7 +103,7 @@ public sealed class RondaRevision315
                 var items = Enumerable.Range(0, 6).Select(i => new TransferItem
                 {
                     Kind = ItemKind.File,
-                    SourcePath = $"C:\origen\f{i % 3}.bin",
+                    SourcePath = $"C:\\origen\\f{i % 3}.bin",
                     RelativePath = $"f{i % 3}.bin",
                     SizeBytes = 10 * (i % 2),
                     State = ItemState.Pending,

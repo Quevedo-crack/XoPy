@@ -123,8 +123,8 @@ public sealed class RondaRevision314Lista
     {
         // Comportamiento (3.2.0): dos elementos con el mismo tamaño salen en orden de llegada, aunque la lista
         // de entrada venga al revés (es decir, en la posición que tuvieran tras una ordenación anterior).
-        var primero = new TransferItem { Kind = ItemKind.File, SourcePath = "C:\o\igual-1.bin", SizeBytes = 5, State = ItemState.Pending };
-        var segundo = new TransferItem { Kind = ItemKind.File, SourcePath = "C:\o\igual-2.bin", SizeBytes = 5, State = ItemState.Pending };
+        var primero = new TransferItem { Kind = ItemKind.File, SourcePath = "C:\\o\\igual-1.bin", SizeBytes = 5, State = ItemState.Pending };
+        var segundo = new TransferItem { Kind = ItemKind.File, SourcePath = "C:\\o\\igual-2.bin", SizeBytes = 5, State = ItemState.Pending };
         var ordenado = XoPy.OrdenCola.Ordenar(new[] { segundo, primero }, XoPy.CampoOrden.Tamano, false, _ => DateTime.MinValue);
         Assert.Equal(new[] { primero.Id, segundo.Id }, ordenado.Select(item => item.Id));
     }
