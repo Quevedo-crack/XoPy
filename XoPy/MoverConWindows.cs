@@ -182,7 +182,8 @@ internal static class MoverConWindows
     {
         carpeta = string.Empty;
         if (item.State != ItemState.Pending) return false;
-        if (item.Kind != ItemKind.File && item.Kind != ItemKind.DirectoryEntry) return false;
+        // 3.2.0: una carpeta raíz (ItemKind.Folder) también es candidata: se mueve entera con su árbol.
+        if (item.Kind != ItemKind.File && item.Kind != ItemKind.DirectoryEntry && item.Kind != ItemKind.Folder) return false;
         if ((item.RequestedOperation ?? item.Operation) != OperationType.Move) return false;
 
         var origen = item.SourcePath;
@@ -209,7 +210,12 @@ internal static class MoverConWindows
 
         var dir = Path.GetDirectoryName(destino);
         if (string.IsNullOrEmpty(dir)) return false;
-        if (!CopyEngine.SameVolume(origen, dir)) return false;
+        // 3.2.0: la subcarpeta de destino puede no existir aún. El volumen se mira en el ancestro que SÍ existe
+        // (antes, una carpeta nueva daba «otro volumen» y el elemento se devolvía al motor de XoPy).
+        var ancestro = dir;
+        while (!string.IsNullOrEmpty(ancestro) && !Directory.Exists(ancestro)) ancestro = Path.GetDirectoryName(ancestro);
+        if (string.IsNullOrEmpty(ancestro)) return false;
+        if (!CopyEngine.SameVolume(origen, ancestro)) return false;
         carpeta = dir;
         return true;
     }

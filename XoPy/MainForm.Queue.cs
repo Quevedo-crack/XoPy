@@ -5278,9 +5278,20 @@ public sealed partial class MainForm
         // 3.1.5: MOVER DENTRO DEL MISMO DISCO LO HACE WINDOWS, NO XOPY. Los archivos del mismo volumen se
         // entregan al sistema (SHFileOperation, el copiador del Explorador) y XoPy no los mueve ni los cuenta.
         // Solo con un destino. Lo que no encaja (otro disco, nombres ocupados, rutas largas) sigue por el motor.
-        if (operation == OperationType.Move && additionalDestinations.Count == 0)
+        // 3.2.0: también con listas MIXTAS (copiar y mover a la vez): basta con un elemento que sea de mover.
+        var hayMovimientos = operation == OperationType.Move
+                             || basis.Any(item => (item.RequestedOperation ?? operation) == OperationType.Move);
+        if (hayMovimientos && additionalDestinations.Count == 0)
         {
-            targets = MoverConWindows.MoverEnElMismoDisco(targets, Handle, out var renombrados);
+            // Las carpetas raíz se expanden en sus hijos antes (ver arriba), así que aquí se añaden aparte: si
+            // Windows puede mover la carpeta entera, sus hijos salen de la cola de una vez.
+            var raicesMovibles = basis
+                .Where(item => item.Kind == ItemKind.Folder && (item.RequestedOperation ?? operation) == OperationType.Move
+                               && item.State == ItemState.Pending && MoverConWindows.EsCandidato(item, out _))
+                .ToList();
+            var conRaices = targets.Concat(raicesMovibles).ToList();
+            targets = MoverConWindows.MoverEnElMismoDisco(conRaices, Handle, out var renombrados)
+                .Where(item => item.Kind != ItemKind.Folder).ToList();
             if (renombrados > 0)
             {
                 FileLog.Write($"Mover: {renombrados} archivo(s) movidos en el mismo disco por Windows (sin motor de XoPy).");
