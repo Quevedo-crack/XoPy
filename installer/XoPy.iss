@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.1.9
-AppVerName=XoPy 3.1.9
+AppVersion=3.2.0
+AppVerName=XoPy 3.2.0
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,11 +14,11 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.1.9
+UninstallDisplayName=XoPy 3.2.0
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; 3.1.9 (estilo compacto): sin pantalla de bienvenida ni de «listo»; la instalación va en dos pasos
+; 3.2.0 (estilo compacto): sin pantalla de bienvenida ni de «listo»; la instalación va en dos pasos
 ; (opciones → instalar) y el último paso ofrece «Iniciar XoPy al terminar».
 DisableWelcomePage=yes
 DisableReadyPage=yes
@@ -48,8 +48,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.1.9.0
-VersionInfoProductVersion=3.1.9.0
+VersionInfoVersion=3.2.0.0
+VersionInfoProductVersion=3.2.0.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
