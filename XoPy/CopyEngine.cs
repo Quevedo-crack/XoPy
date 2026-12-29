@@ -2387,12 +2387,22 @@ public sealed class CopyEngine
             try
             {
                 TryDeleteFile(stage);
+                // 3.2.0: medición por fases. La velocidad de copia se mide SOLO con el tiempo de CopyFileExW;
+                // la verificación y el movimiento final salen en su propia línea del log.
+                var reloj = Stopwatch.StartNew();
                 await NativeCopyAsync(source, stage, item, options, token).ConfigureAwait(false);
+                var tCopia = reloj.Elapsed;
                 item.TransferredBytes = item.SizeBytes;
+                reloj.Restart();
                 await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
+                var tVerif = reloj.Elapsed;
+                reloj.Restart();
                 await MoveWithRetryAsync(stage, target);
+                var tMover = reloj.Elapsed;
                 ApplyMetadata(source, target, options);
+                var mbCopia = item.SizeBytes / 1048576.0 / Math.Max(0.001, tCopia.TotalSeconds);
                 FileLog.Write($"Copia nativa: {source} -> {target}");
+                FileLog.Write($"Medición nativa: {item.SizeBytes} B · copia {tCopia.TotalSeconds:F1} s ({mbCopia:F1} MiB/s) · verificación {tVerif.TotalSeconds:F1} s · mover {tMover.TotalSeconds:F1} s");
                 return;
             }
             catch (OperationCanceledException)
