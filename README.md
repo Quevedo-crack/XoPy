@@ -209,6 +209,8 @@ Correcciones sobre 3.1.9 (en curso). Detalle por cambio y lo pendiente en [CHANG
 
 - **Saltar y cabecera:** la cabecera y «Saltar» usan el mismo archivo, el que el motor copiará a continuación en el orden de la cola. Al saltar, los contadores se actualizan al momento.
 - **Rayo del multihilo:** clic izquierdo alterna «no» y el número exacto de Preferencias; clic derecho = automático. El modo manual ya no queda marcado como automático.
+- **Orden de la cola:** un único código para la interfaz y el motor, con pruebas por cada criterio.
+- **Instalador:** tema oscuro y botón «Instalar ▾» con «Configurar ruta de instalación». Pendiente de revisar en Windows.
 - **Mover en el mismo volumen:** una carpeta completa se mueve con el movimiento nativo de Windows también cuando el destino tiene subcarpetas nuevas o la lista mezcla copiar y mover. Pendiente de comprobar en Windows.
 
 ## Novedades de la versión 3.1.8
