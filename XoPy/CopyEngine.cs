@@ -232,7 +232,7 @@ public sealed class CopyEngine
     public int AutoLimit { get; private set; } = 1;
 
     /// <summary>Número que se usa al encender el multihilo: el decidido (automático) o el tope.</summary>
-    public int TargetParallelism => AutoOn ? AutoLimit : Ceiling;
+    public int TargetParallelism => AutoOn ? AutoLimit : (MultiOn ? Ceiling : 1);
 
     /// <summary>¿El número lo decide XoPy (automático)?</summary>
     public bool AutoOn { get; private set; }
@@ -283,7 +283,8 @@ public sealed class CopyEngine
         var tope = Math.Max(1, Ceiling);
         var n = ThreadsFor(auto, on, tope, RecommendedThreads);
         MultiOn = MultiOnFor(auto, on, RecommendedThreads, tope);
-        AutoOn = true;
+        // 3.2.0: AutoOn es SOLO el modo automático. Antes se fijaba a true también en manual.
+        AutoOn = auto;
         AutoLimit = n;
         SetParallelism(n);
     }
@@ -877,7 +878,7 @@ public sealed class CopyEngine
         RecommendedThreads = recomendado;
         MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado, tope);
         AutoLimit = decidido;
-        AutoOn = true;
+        AutoOn = options.MultiThreadAuto;
         FileLog.Write($"Archivos a la vez: {decidido} (preferencias {tope}, automático={options.MultiThreadAuto}, recomendado {recomendado}, multihilo {(MultiOn ? "encendido" : "apagado")}).");
         options.Parallelism = decidido;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
