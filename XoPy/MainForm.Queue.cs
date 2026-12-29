@@ -5473,11 +5473,13 @@ public sealed partial class MainForm
     private string MultiThreadTooltip()
     {
         var activos = FilesCopyingNow();
+        // 3.2.0: texto único. Número exacto: «N trabajadores como máximo · M activos». Automático: sin máximo
+        // (lo decide XoPy), así que solo se dice cuántos activos hay.
         var texto = _settings.MultiThreadAuto
-            ? $"Automático: ahora copia {activos} a la vez (lo decide XoPy según discos, tamaños y tipos)."
+            ? $"Automático · {activos} activos (sin máximo: lo decide XoPy según discos, tamaños y tipos)"
             : _settings.MultiThreadCopy
-                ? $"Elegido por ti: {Math.Max(1, _settings.Parallelism)} archivos a la vez (Preferencias). Ahora: {activos}."
-                : "Apagado: un archivo cada vez.";
+                ? $"{Math.Max(1, _settings.Parallelism)} trabajadores como máximo · {activos} activos"
+                : "Apagado: un archivo cada vez";
         return texto + "\nClic izquierdo: encender o apagar · Clic derecho: automático";
     }
 
