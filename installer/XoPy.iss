@@ -332,17 +332,27 @@ begin
   BotonMenuConfigurar.Visible := False;
 end;
 
+// Pulsar un botón de Inno desde código: se le envía BM_CLICK (Pascal Script no tiene un método Click).
+// Es el mismo mensaje que genera un clic real, así que pasa por la misma lógica de NextButtonClick.
+function PostMessageW(hWnd: Integer; Msg: Cardinal; wParam, lParam: Longint): Boolean;
+  external 'PostMessageW@user32.dll stdcall';
+
+procedure PulsarBoton(Boton: TNewButton);
+begin
+  if Boton.Enabled then PostMessageW(Boton.Handle, $00F5, 0, 0);
+end;
+
 procedure MenuInstalarClick(Sender: TObject);
 begin
   OcultarMenuInstalar;
-  if WizardForm.NextButton.Enabled then WizardForm.NextButton.Click;
+  PulsarBoton(WizardForm.NextButton);
 end;
 
 procedure MenuConfigurarClick(Sender: TObject);
 begin
   // Vuelve a la página de la carpeta de instalación para cambiar la ruta.
   OcultarMenuInstalar;
-  if WizardForm.BackButton.Enabled then WizardForm.BackButton.Click;
+  PulsarBoton(WizardForm.BackButton);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
