@@ -8618,71 +8618,8 @@ public sealed partial class MainForm
         //      CERO, así que todas esas carpetas empataban a cero y la lista parecía no
         //      moverse. Ahora, si no hay hijos que sumar, vale lo que diga su propio
         //      tamaño medido.
-        var sizes = new Dictionary<Guid, long>(_items.Count);
-        foreach (var row in _items) sizes[row.Id] = Math.Max(0, row.SizeBytes);
-        // De la última fila a la primera: cuando se llega a un padre, sus hijos ya han
-        // sumado. Los hijos siempre van detrás del padre en _items (así los deja el
-        // análisis y así los deja este mismo método al reconstruir).
-        var propio = new Dictionary<Guid, long>(sizes);
-        var sumado = new Dictionary<Guid, long>(_items.Count);
-        for (var i = _items.Count - 1; i >= 0; i--)
-        {
-            var row = _items[i];
-            var total = sumado.TryGetValue(row.Id, out var dentro) && dentro > 0
-                ? dentro
-                : propio.TryGetValue(row.Id, out var mio) ? mio : 0;
-            sizes[row.Id] = total;
-            if (row.ParentId is not { } padre) continue;
-            sumado[padre] = (sumado.TryGetValue(padre, out var previo) ? previo : 0) + total;
-        }
-
-        Comparison<TransferItem> comparison = field switch
-        {
-            QueueSortField.Size => (left, right) => sizes[left.Id].CompareTo(sizes[right.Id]),
-            QueueSortField.FolderSize => (left, right) => sizes[left.Id].CompareTo(sizes[right.Id]),
-            QueueSortField.AllSize => (left, right) => sizes[left.Id].CompareTo(sizes[right.Id]),
-            QueueSortField.Type => (left, right) => string.Compare(TypeKey(left), TypeKey(right), StringComparison.OrdinalIgnoreCase),
-            QueueSortField.Destination => (left, right) => string.Compare(DestinationKey(left), DestinationKey(right), StringComparison.OrdinalIgnoreCase),
-            QueueSortField.Source => (left, right) => string.Compare(SourceKey(left), SourceKey(right), StringComparison.OrdinalIgnoreCase),
-            QueueSortField.State => (left, right) => left.State.CompareTo(right.State),
-            QueueSortField.Modified => (left, right) => ModifiedOf(left).CompareTo(ModifiedOf(right)),
-            QueueSortField.Arrival => (left, right) => left.Llegada.CompareTo(right.Llegada),
-            _ => (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name)
-        };
-        int Order(TransferItem left, TransferItem right)
-        {
-            var byKey = invert ? comparison(right, left) : comparison(left, right);
-            if (byKey != 0) return byKey;
-            // Orden estable: los empates vuelven al ORDEN INICIAL de la lista (número de llegada), no a
-            // la posición que tuvieran tras una ordenación anterior. Antes se usaba la posición en _items,
-            // que ya había cambiado con el orden previo, y el orden inicial se perdía al ordenar por
-            // destino u origen.
-            var porLlegada = left.Llegada.CompareTo(right.Llegada);
-            return porLlegada != 0 ? porLlegada : left.Id.CompareTo(right.Id); // 3.1.5: desempate final, determinista.
-        }
-
-        var roots = RootItems();
-        roots.Sort(Order);
-
-        var children = new Dictionary<Guid, List<TransferItem>>();
-        foreach (var item in _items.Where(item => item.ParentId is not null))
-        {
-            if (!children.TryGetValue(item.ParentId!.Value, out var list))
-                children[item.ParentId.Value] = list = new List<TransferItem>();
-            list.Add(item);
-        }
-        foreach (var list in children.Values) list.Sort(Order);
-
-        var rebuilt = new List<TransferItem>(_items.Count);
-        var pending = new Stack<TransferItem>();
-        for (var index = roots.Count - 1; index >= 0; index--) pending.Push(roots[index]);
-        while (pending.Count > 0)
-        {
-            var node = pending.Pop();
-            rebuilt.Add(node);
-            if (!children.TryGetValue(node.Id, out var kids)) continue;
-            for (var index = kids.Count - 1; index >= 0; index--) pending.Push(kids[index]);
-        }
+        // 3.2.0: el orden lo calcula OrdenCola (la misma lógica que comprueban las pruebas).
+        var rebuilt = OrdenCola.Ordenar(_items, CampoDe(field), invert, ModifiedOf);
 
         _items.Clear();
         _items.AddRange(rebuilt);
@@ -8870,20 +8807,26 @@ public sealed partial class MainForm
         SortQueue(field, invert);
     }
 
-    private static string TypeKey(TransferItem item)
-    {
-        var extension = Path.GetExtension(item.Name);
-        return string.IsNullOrEmpty(extension) ? "\uFFFF" + item.Name : extension + "\u0000" + item.Name;
-    }
+    private static string TypeKey(TransferItem item) => OrdenCola.ClaveTipo(item);
 
-    private static string SourceKey(TransferItem item)
-    {
-        var directory = Path.GetDirectoryName(item.SourcePath);
-        return string.IsNullOrEmpty(directory) ? item.Name : directory;
-    }
+    private static string SourceKey(TransferItem item) => OrdenCola.ClaveOrigen(item);
 
-    private static string DestinationKey(TransferItem item) =>
-        string.IsNullOrWhiteSpace(item.RelativePath) ? item.Name : item.RelativePath;
+    private static string DestinationKey(TransferItem item) => OrdenCola.ClaveDestino(item);
+
+    private static CampoOrden CampoDe(QueueSortField field) => field switch
+    {
+        QueueSortField.Name => CampoOrden.Nombre,
+        QueueSortField.Size => CampoOrden.Tamano,
+        QueueSortField.FolderSize => CampoOrden.TamanoCarpeta,
+        QueueSortField.Type => CampoOrden.Tipo,
+        QueueSortField.Destination => CampoOrden.Destino,
+        QueueSortField.Source => CampoOrden.Origen,
+        QueueSortField.State => CampoOrden.Estado,
+        QueueSortField.AllSize => CampoOrden.TamanoTotal,
+        QueueSortField.Modified => CampoOrden.Modificado,
+        QueueSortField.Arrival => CampoOrden.Llegada,
+        _ => CampoOrden.Nombre,
+    };
 
     // ---------------------------------------------------------------- informes y tareas finales
 
