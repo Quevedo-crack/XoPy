@@ -127,7 +127,8 @@ const
 
 var
   BotonFlecha: TNewButton;
-  MenuInstalar: TPopupMenu;
+  BotonMenuInstalar: TNewButton;
+  BotonMenuConfigurar: TNewButton;
 
 // P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
 // es escribible por usuarios normales: cualquiera podría cambiar el .exe que Windows ejecuta con
@@ -317,26 +318,41 @@ end;
 // Botón del paso de opciones: «Instalar» (antes «Siguiente»), con un desplegable ▾ al lado
 // con «Instalar» y «Configurar ruta». Solo cambia controles de la interfaz; las comprobaciones
 // de carpeta (NextButtonClick) siguen igual para los dos caminos.
+// El desplegable son dos botones de la propia ventana, encima de «Instalar» (Pascal Script no tiene
+// TPopupMenu). La flecha muestra u oculta el menú.
 procedure ArrowClick(Sender: TObject);
 begin
-  MenuInstalar.Popup(WizardForm.Left + BotonFlecha.Left, WizardForm.Top + BotonFlecha.Top + BotonFlecha.Height);
+  BotonMenuInstalar.Visible := not BotonMenuInstalar.Visible;
+  BotonMenuConfigurar.Visible := BotonMenuInstalar.Visible;
+end;
+
+procedure OcultarMenuInstalar;
+begin
+  BotonMenuInstalar.Visible := False;
+  BotonMenuConfigurar.Visible := False;
 end;
 
 procedure MenuInstalarClick(Sender: TObject);
 begin
+  OcultarMenuInstalar;
   if WizardForm.NextButton.Enabled then WizardForm.NextButton.Click;
 end;
 
 procedure MenuConfigurarClick(Sender: TObject);
 begin
   // Vuelve a la página de la carpeta de instalación para cambiar la ruta.
+  OcultarMenuInstalar;
   if WizardForm.BackButton.Enabled then WizardForm.BackButton.Click;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := 'Instalar';
-  if Assigned(BotonFlecha) then BotonFlecha.Visible := (CurPageID = wpSelectTasks);
+  if Assigned(BotonFlecha) then
+  begin
+    BotonFlecha.Visible := (CurPageID = wpSelectTasks);
+    OcultarMenuInstalar;
+  end;
 end;
 
 // Tema oscuro del asistente: fondo, paneles y texto. Recorre los controles del formulario.
@@ -370,14 +386,6 @@ begin
   WizardForm.BackButton.Left := WizardForm.BackButton.Left - Ancho;
   WizardForm.NextButton.Left := WizardForm.NextButton.Left - Ancho;
 
-  MenuInstalar := TPopupMenu.Create(WizardForm);
-  MenuInstalar.Items.Add(TMenuItem.Create(WizardForm));
-  MenuInstalar.Items.Add(TMenuItem.Create(WizardForm));
-  MenuInstalar.Items[0].Caption := 'Instalar';
-  MenuInstalar.Items[0].OnClick := @MenuInstalarClick;
-  MenuInstalar.Items[1].Caption := 'Configurar ruta de instalación';
-  MenuInstalar.Items[1].OnClick := @MenuConfigurarClick;
-
   BotonFlecha := TNewButton.Create(WizardForm);
   BotonFlecha.Parent := WizardForm;
   BotonFlecha.Caption := '▾';
@@ -387,6 +395,27 @@ begin
   BotonFlecha.Height := WizardForm.NextButton.Height;
   BotonFlecha.OnClick := @ArrowClick;
   BotonFlecha.Visible := False;
+
+  // Desplegable: dos botones apilados encima de la flecha, ocultos hasta pulsarla.
+  BotonMenuInstalar := TNewButton.Create(WizardForm);
+  BotonMenuInstalar.Parent := WizardForm;
+  BotonMenuInstalar.Caption := 'Instalar';
+  BotonMenuInstalar.Left := WizardForm.NextButton.Left;
+  BotonMenuInstalar.Width := WizardForm.NextButton.Width + ScaleX(26);
+  BotonMenuInstalar.Height := WizardForm.NextButton.Height;
+  BotonMenuInstalar.Top := WizardForm.NextButton.Top - (2 * WizardForm.NextButton.Height) - ScaleX(4);
+  BotonMenuInstalar.OnClick := @MenuInstalarClick;
+  BotonMenuInstalar.Visible := False;
+
+  BotonMenuConfigurar := TNewButton.Create(WizardForm);
+  BotonMenuConfigurar.Parent := WizardForm;
+  BotonMenuConfigurar.Caption := 'Configurar ruta de instalación';
+  BotonMenuConfigurar.Left := WizardForm.NextButton.Left;
+  BotonMenuConfigurar.Width := WizardForm.NextButton.Width + ScaleX(26);
+  BotonMenuConfigurar.Height := WizardForm.NextButton.Height;
+  BotonMenuConfigurar.Top := WizardForm.NextButton.Top - WizardForm.NextButton.Height - ScaleX(2);
+  BotonMenuConfigurar.OnClick := @MenuConfigurarClick;
+  BotonMenuConfigurar.Visible := False;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
