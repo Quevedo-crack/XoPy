@@ -93,11 +93,26 @@ public sealed class RondaRevision315
     [Fact]
     public void Orden_DesempateFinalPorIdEnTodasLasOrdenaciones()
     {
-        var codigo = Codigo("MainForm.Queue.cs");
-        var ordenar = Bloque(codigo, "private void SortQueue(QueueSortField field, bool invert = false)", "var roots = RootItems();");
-        Assert.Contains("left.Id.CompareTo(right.Id)", ordenar);
-        var porTamano = Bloque(codigo, "private void SortAllFilesBySize(bool invert = false)", "if (files.Count == 0)");
-        Assert.Contains("left.Item.Id.CompareTo(right.Item.Id)", porTamano);
+        // Comportamiento (3.2.0): para cada criterio el resultado es el mismo sin importar la posición de entrada.
+        // Es lo que garantiza el desempate final; antes se comprobaba buscando texto en el código fuente.
+        var campos = Enum.GetValues<CampoOrden>();
+        foreach (var campo in campos)
+        {
+            foreach (var invertir in new[] { false, true })
+            {
+                var items = Enumerable.Range(0, 6).Select(i => new TransferItem
+                {
+                    Kind = ItemKind.File,
+                    SourcePath = $"C:\origen\f{i % 3}.bin",
+                    RelativePath = $"f{i % 3}.bin",
+                    SizeBytes = 10 * (i % 2),
+                    State = ItemState.Pending,
+                }).ToList();
+                var directo = XoPy.OrdenCola.Ordenar(items, campo, invertir, _ => DateTime.MinValue);
+                var invertida = XoPy.OrdenCola.Ordenar(items.AsEnumerable().Reverse().ToList(), campo, invertir, _ => DateTime.MinValue);
+                Assert.Equal(directo.Select(item => item.Id), invertida.Select(item => item.Id));
+            }
+        }
     }
 
     [Fact]
