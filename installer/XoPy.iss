@@ -120,6 +120,15 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{ap
 Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy al terminar"; Flags: postinstall nowait skipifsilent
 
 [Code]
+const
+  FondoOscuro = $1E1E1E;
+  FondoPanel = $2B2B2B;
+  TextoClaro = $F0F0F0;
+
+var
+  BotonFlecha: TNewButton;
+  MenuInstalar: TPopupMenu;
+
 // P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
 // es escribible por usuarios normales: cualquiera podría cambiar el .exe que Windows ejecuta con
 // privilegios. Se comprueban los permisos reales con icacls (Users/Usuarios, Everyone, Authenticated Users).
@@ -305,10 +314,79 @@ begin
   end;
 end;
 
-// Botón del paso de opciones: «Instalar» (antes «Siguiente»). Solo cambia el texto.
+// Botón del paso de opciones: «Instalar» (antes «Siguiente»), con un desplegable ▾ al lado
+// con «Instalar» y «Configurar ruta». Solo cambia controles de la interfaz; las comprobaciones
+// de carpeta (NextButtonClick) siguen igual para los dos caminos.
+procedure ArrowClick(Sender: TObject);
+begin
+  MenuInstalar.Popup(WizardForm.Left + BotonFlecha.Left, WizardForm.Top + BotonFlecha.Top + BotonFlecha.Height);
+end;
+
+procedure MenuInstalarClick(Sender: TObject);
+begin
+  if WizardForm.NextButton.Enabled then WizardForm.NextButton.Click;
+end;
+
+procedure MenuConfigurarClick(Sender: TObject);
+begin
+  // Vuelve a la página de la carpeta de instalación para cambiar la ruta.
+  if WizardForm.BackButton.Enabled then WizardForm.BackButton.Click;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := 'Instalar';
+  if Assigned(BotonFlecha) then BotonFlecha.Visible := (CurPageID = wpSelectTasks);
+end;
+
+// Tema oscuro del asistente: fondo, paneles y texto. Recorre los controles del formulario.
+procedure AplicarTemaOscuro;
+var
+  I: Integer;
+  C: TComponent;
+begin
+  WizardForm.Color := FondoOscuro;
+  for I := 0 to WizardForm.ComponentCount - 1 do
+  begin
+    C := WizardForm.Components[I];
+    if C is TPanel then TPanel(C).Color := FondoOscuro
+    else if C is TLabel then TLabel(C).Font.Color := TextoClaro
+    else if C is TNewCheckBox then TNewCheckBox(C).Font.Color := TextoClaro
+    else if C is TNewRadioButton then TNewRadioButton(C).Font.Color := TextoClaro
+    else if C is TNewStaticText then TNewStaticText(C).Font.Color := TextoClaro
+    else if C is TNewEdit then begin TNewEdit(C).Color := FondoPanel; TNewEdit(C).Font.Color := TextoClaro; end
+    else if C is TNewListBox then begin TNewListBox(C).Color := FondoPanel; TNewListBox(C).Font.Color := TextoClaro; end;
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Ancho: Integer;
+begin
+  AplicarTemaOscuro;
+  // Hueco para la flecha ▾: Atrás y Siguiente se corren a la izquierda; la flecha va a la derecha de
+  // «Instalar» y antes de «Cancelar». Ningún botón se oculta ni cambia de función.
+  Ancho := ScaleX(28);
+  WizardForm.BackButton.Left := WizardForm.BackButton.Left - Ancho;
+  WizardForm.NextButton.Left := WizardForm.NextButton.Left - Ancho;
+
+  MenuInstalar := TPopupMenu.Create(WizardForm);
+  MenuInstalar.Items.Add(TMenuItem.Create(WizardForm));
+  MenuInstalar.Items.Add(TMenuItem.Create(WizardForm));
+  MenuInstalar.Items[0].Caption := 'Instalar';
+  MenuInstalar.Items[0].OnClick := @MenuInstalarClick;
+  MenuInstalar.Items[1].Caption := 'Configurar ruta de instalación';
+  MenuInstalar.Items[1].OnClick := @MenuConfigurarClick;
+
+  BotonFlecha := TNewButton.Create(WizardForm);
+  BotonFlecha.Parent := WizardForm;
+  BotonFlecha.Caption := '▾';
+  BotonFlecha.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(2);
+  BotonFlecha.Top := WizardForm.NextButton.Top;
+  BotonFlecha.Width := ScaleX(24);
+  BotonFlecha.Height := WizardForm.NextButton.Height;
+  BotonFlecha.OnClick := @ArrowClick;
+  BotonFlecha.Visible := False;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
