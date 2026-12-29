@@ -156,11 +156,12 @@ public class Endurecimiento
     [Fact]
     public void Multihilo_AutomaticoRecomiendaYManualManda()
     {
-        // Automático: la recomendación decide SI se enciende (USB o mecánico = apagado; SSD = encendido).
+        // Automático (3.1.9): el número que decide el copiador, sin tope ni mínimo de Preferencias.
         Assert.Equal(1, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 1));
         Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 4));
-        // Encendido: SIEMPRE el número de Preferencias, nunca uno que decida el motor.
-        Assert.Equal(4, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2));
+        Assert.Equal(2, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 2));
+        Assert.Equal(7, CopyEngine.ThreadsFor(auto: true, on: false, tope: 4, recomendado: 7));
+        // Manual encendido: SIEMPRE el número de Preferencias, nunca uno que decida el motor.
         Assert.Equal(4, CopyEngine.ThreadsFor(auto: false, on: true, tope: 4, recomendado: 1));
         Assert.Equal(3, CopyEngine.ThreadsFor(auto: false, on: true, tope: 3, recomendado: 4));
         // Manual «no»: uno aunque la recomendación diga varios.

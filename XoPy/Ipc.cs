@@ -638,7 +638,7 @@ internal static class IpcServer
                 info.ArgumentList.Add("--lista");
                 info.ArgumentList.Add(ListasTemporales.Crear(request.Paths));
             }
-            return Process.Start(info) is not null;
+            return ProcesoSeguro.Lanzar(info);
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }

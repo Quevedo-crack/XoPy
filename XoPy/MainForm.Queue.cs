@@ -2267,10 +2267,10 @@ public sealed partial class MainForm
     /// Antes lo saltado se colaba en «Finalizados» y parecía copiado; eso es justo lo que
     /// el usuario no quería: «que no vaya a finalizados».
     /// </summary>
-    private static QueueView ViewOf(TransferItem item) => item.State switch
+    private static QueueView ViewOf(TransferItem item) => ContadoresDeCola.PestanaDe(item.State) switch
     {
-        ItemState.Completed => QueueView.Finished,
-        ItemState.Failed or ItemState.Cancelled or ItemState.Skipped => QueueView.Errors,
+        ContadoresDeCola.CuentaPestana.Finalizado => QueueView.Finished,
+        ContadoresDeCola.CuentaPestana.SinCopiar => QueueView.Errors,
         _ => QueueView.Queued
     };
 
@@ -2294,25 +2294,12 @@ public sealed partial class MainForm
     private void UpdateQueueViewButtons()
     {
         if (_viewQueueButton is null || _viewDoneButton is null || _viewErrorButton is null) return;
-        // Una sola pasada (esto se llama en cada repintado y con 137.000 archivos las tres
-        // vueltas de LINQ se notaban).
-        var totalFiles = 0;
-        var done = 0;
-        var sinCopiar = 0;
-        var conError = 0;
-        foreach (var item in _items)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            totalFiles++;
-            var view = ViewOf(item);
-            if (view == QueueView.Finished) done++;
-            else if (view == QueueView.Errors)
-            {
-                sinCopiar++;
-                if (item.State is ItemState.Failed) conError++;
-            }
-        }
-        var pending = totalFiles - done - sinCopiar;
+        // UNA sola pasada y una sola regla de reparto (ContadoresDeCola): cada archivo cae en una pestaña.
+        var cuentas = ContadoresDeCola.Calcular(_items);
+        var done = cuentas.Finalizados;
+        var sinCopiar = cuentas.SinCopiar;
+        var conError = cuentas.ConError;
+        var pending = cuentas.EnCola;
         _viewQueueButton.Text = $"En cola ({pending})";
         _viewDoneButton.Text = $"Finalizados ({done})";
         // ═══ OMITIR NO ES FALLAR ═══
@@ -4201,7 +4188,7 @@ public sealed partial class MainForm
         try
         {
             if (File.Exists(item.SourcePath))
-                Process.Start(new ProcessStartInfo(item.SourcePath) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(item.SourcePath) { UseShellExecute = true });
             else if (Directory.Exists(item.SourcePath))
                 OpenFolder(item.SourcePath);
         }
@@ -4216,7 +4203,7 @@ public sealed partial class MainForm
         try
         {
             if (Directory.Exists(path))
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
@@ -4335,7 +4322,7 @@ public sealed partial class MainForm
             if (Process.GetProcessesByName("explorer").Length == 0)
             {
                 var shell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-                Process.Start(new ProcessStartInfo(shell) { UseShellExecute = true });
+                ProcesoSeguro.Lanzar(new ProcessStartInfo(shell) { UseShellExecute = true });
             }
             SetStatus("Explorador reiniciado: el menú del botón derecho ya es el de esta versión de XoPy.");
         }
@@ -5417,7 +5404,7 @@ public sealed partial class MainForm
         var estado = MultiThreadStateNow(on);
         _multiThreadButton.Text = estado.Text;
         _multiThreadButton.Enabled = estado.Enabled;
-        var tooltip = (estado.Motivo.Length > 0 ? estado.Motivo + "\n" : string.Empty) + MultiThreadTooltip();
+        var tooltip = MultiThreadTooltip();
         _multiThreadButton.ToolTipText = tooltip;
         _multiThreadButton.AccessibleName = tooltip;
         // El estado se nota de TRES formas a la vez, que es lo que pedía el usuario:
@@ -5429,49 +5416,35 @@ public sealed partial class MainForm
         _multiThreadButton.ForeColor = lit ? Color.White : _palette.Muted;
         _multiThreadButton.Image = Icons.Glyph(Icons.Lightning, lit ? Color.White : _palette.Muted, 18);
         _multiThreadButton.Font = lit ? _barFontBold : _barFont;
-        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "16", "NO");
+        var fittedWidth = MultiThreadButtonWidthFor(_multiThreadButton.Font, "A88", "16", "NO");
         if (_multiThreadButton.Width != fittedWidth) _multiThreadButton.Width = fittedWidth;
     }
 
     /// <summary>
-    /// Estado del rayo AHORA. Con el multihilo apagado: «NO» y el botón se puede encender.
-    /// Copiando de uno en uno (un solo hilo permitido, o un solo archivo en marcha) el botón queda
-    /// APAGADO y sin número: un «1» al lado del rayo se leía como desactivado. Copiando con varios
-    /// a la vez, el número es el de archivos que se están copiando. Sin copia: el número configurado,
-    /// o «NO» si es uno o menos.
-    /// </summary>
-    /// <summary>Última decisión automática (para enseñar el rayo antes de la siguiente copia).</summary>
-    private bool? _autoMultiOn;
-
-    /// <summary>
-    /// ¿Multihilo encendido AHORA? Es lo que se ve en el rayo y lo que se usa: con copia en marcha,
-    /// lo que decidió el motor (automático o manual); si no, la última decisión automática o el ajuste.
-    /// </summary>
-    private bool MultiThreadOnNow()
-    {
-        var copiando = _engines.Values.Where(engine => engine.IsRunning).ToList();
-        if (copiando.Count > 0)
-        {
-            var encendido = copiando.Any(engine => engine.MultiOn);
-            if (_settings.MultiThreadAuto) _autoMultiOn = encendido;
-            return encendido;
-        }
-        return _settings.MultiThreadAuto ? _autoMultiOn ?? _settings.MultiThreadCopy : _settings.MultiThreadCopy;
-    }
-
-    /// <summary>
-    /// Lo que pone el rayo: «NO» con el multihilo apagado y el NÚMERO de archivos copiándose a la vez
-    /// cuando está encendido. El número coincide con lo que pasa de verdad; el color, con on/off.
+    /// Estado del rayo AHORA (3.1.9). AUTOMÁTICO: azul con «A» y, en superíndice, los archivos que se copian
+    /// a la vez en este momento. MANUAL ENCENDIDO: azul con el número exacto de Preferencias. APAGADO: «NO».
     /// </summary>
     private (bool Enabled, bool Lit, string Text, string Motivo) MultiThreadStateNow(bool _)
     {
-        var motivo = _settings.MultiThreadAuto
-            ? "Automático: XoPy decide según los discos. Pulsa para cambiarlo a mano."
-            : "Elegido por ti. Pulsa para cambiarlo.";
-        if (!MultiThreadOnNow()) return (true, false, "NO", motivo);
-        var copiando = _engines.Values.Any(engine => engine.IsRunning);
-        var numero = copiando ? Math.Max(1, FilesCopyingNow()) : Math.Max(1, _settings.Parallelism);
-        return (true, true, numero.ToString(), motivo);
+        if (_settings.MultiThreadAuto)
+            return (true, true, "A" + Superindice(FilesCopyingNow()), "Automático: XoPy decide cuántos archivos copiar a la vez.");
+        if (_settings.MultiThreadCopy)
+        {
+            var configurado = Math.Max(1, _settings.Parallelism);
+            return (true, true, configurado.ToString(), $"Elegido por ti: {configurado} archivos a la vez.");
+        }
+        return (true, false, "NO", "Apagado: un archivo cada vez.");
+    }
+
+    /// <summary>Números en superíndice (¹²³…): el contador en vivo se ve pequeño junto a la «A».</summary>
+    internal static string Superindice(int numero)
+    {
+        if (numero <= 0) return string.Empty;
+        const string digitos = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+        var texto = new System.Text.StringBuilder();
+        foreach (var caracter in numero.ToString())
+            texto.Append(digitos[caracter - '0']);
+        return texto.ToString();
     }
 
     /// <summary>Texto del rayo (lo mismo que MultiThreadStateNow).</summary>
@@ -5488,43 +5461,24 @@ public sealed partial class MainForm
 
     private string MultiThreadTooltip()
     {
-        var on = MultiThreadOnNow();
+        var activos = FilesCopyingNow();
         var texto = _settings.MultiThreadAuto
-            ? "Multihilo automático: XoPy decide si conviene copiar varios archivos a la vez."
-            : "Multihilo elegido por ti.";
-        texto += on
-            ? $"\nAhora: encendido, hasta {Math.Max(1, _settings.Parallelism)} archivo(s) a la vez."
-            : "\nAhora: apagado, un archivo cada vez.";
-        return texto + "\nPulsa para encenderlo o apagarlo a mano (la elección manual manda sobre la recomendación).";
+            ? $"Automático: ahora copia {activos} a la vez (lo decide XoPy según discos, tamaños y tipos)."
+            : _settings.MultiThreadCopy
+                ? $"Elegido por ti: {Math.Max(1, _settings.Parallelism)} archivos a la vez (Preferencias). Ahora: {activos}."
+                : "Apagado: un archivo cada vez.";
+        return texto + "\nClic izquierdo: encender o apagar · Clic derecho: automático";
     }
 
     /// <summary>
-    /// Activa o desactiva el multihilo con un solo clic y refleja el cambio. Si hay una
-    /// copia en marcha el cambio se aplica EN CALIENTE: el motor sube o baja el número de
-    /// archivos simultáneos sin parar la transferencia.
+    /// CLIC IZQUIERDO (3.1.9): automático o encendido → apagado; apagado → encendido con el número exacto
+    /// de Preferencias. Se aplica EN CALIENTE a las copias en marcha.
     /// </summary>
     private void ToggleMultiThread()
     {
-        // Lo que se ve es lo que cambia: encendido → apagado → encendido. Pasa a manual (la elección
-        // tuya manda); «Decidir solo» en Preferencias vuelve al automático.
-        var nuevo = !MultiThreadOnNow();
-        _settings.MultiThreadAuto = false;
-        _settings.MultiThreadCopy = nuevo;
-        _autoMultiOn = nuevo;
-        SaveSettingsFile();
-        // En caliente: las copias en marcha (también las pausadas) cambian de hilos sin pararse.
-        foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
-        {
-            try { engine.ApplyMultiThreadMode(false, nuevo); }
-            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
-        }
-        UpdateMultiThreadButton();
-        SetStatus(nuevo
-            ? $"Varios archivos a la vez: encendido (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
-            : "Varios archivos a la vez: apagado, un archivo cada vez.");
+        var encender = !_settings.MultiThreadAuto && !_settings.MultiThreadCopy;
+        SetMultiThreadMode(false, encender);
     }
-
-
 
     private void ToggleSelectedFilePause()
     {
@@ -5737,17 +5691,39 @@ public sealed partial class MainForm
         UpdateJobs();
     }
 
+    /// <summary>
+    /// EL ARCHIVO QUE LA CABECERA ENSEÑA COMO «EN CURSO». Lo usan la cabecera y «Saltar», así que el botón
+    /// salta exactamente el que se ve: primero el que se está copiando o verificando, luego el que el motor
+    /// tiene abierto y, por último, el primero en pausa.
+    /// </summary>
+    private TransferItem? ArchivoEnCurso()
+    {
+        var item = _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State is ItemState.Running or ItemState.Verifying);
+        if (item is not null) return item;
+        if (ViewEngine.IsRunning)
+        {
+            var enMotor = ViewEngine.ItemInProgress();
+            if (enMotor is not null && enMotor.Kind != ItemKind.Folder) return enMotor;
+        }
+        return _items.FirstOrDefault(i => i.Kind != ItemKind.Folder && i.State == ItemState.Paused);
+    }
+
     private void SkipCurrent()
     {
         var engine = ViewEngine;
         if (!engine.IsRunning) { SetStatus("No hay ninguna transferencia en curso."); return; }
         // Saltar funciona TAMBIÉN EN PAUSA: el archivo se abandona donde esté y la copia
         // sigue por el siguiente (si estaba en pausa, al reanudar ya no vuelve a él).
-        if (!engine.SkipCurrent())
+        // EL MISMO ARCHIVO QUE SE VE: la cabecera muestra el primer archivo activo de la lista; el botón
+        // salta ese, por su identificador, y ningún otro (antes se marcaban todos los que estaban abiertos).
+        var mostrado = ArchivoEnCurso();
+        if (!engine.SkipCurrent(mostrado?.Id))
         {
             SetStatus("Ahora mismo no hay ningún archivo abierto que saltar.");
             return;
         }
+        // La cabecera pasa al siguiente de inmediato, sin esperar al siguiente refresco.
+        try { UpdateFooter(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         SetStatus(engine.IsPaused
             ? "Archivo saltado. La copia sigue en pausa: pulsa Reanudar para continuar con el siguiente."
             : "Saltando el archivo actual…");
@@ -5892,7 +5868,10 @@ public sealed partial class MainForm
     private async Task RestoreFromHistoryAsync(HistoryEntry entry, bool start)
     {
         var existentes = entry.Sources.Where(path => File.Exists(path) || Directory.Exists(path)).ToList();
-        if (existentes.Count == 0)
+        // 3.1.9: NO se bloquea la lista entera por tener todos sus ORIGENES ausentes. «Tal como quedó» valida
+        // cada ELEMENTO (RestoreItemsExactly): lo ya copiado se conserva aunque su origen ya no exista. Solo se
+        // corta aquí si no hay ni elementos guardados ni origen que añadir.
+        if (existentes.Count == 0 && entry.Items.Count == 0)
         {
             ShowError("No queda nada de aquella lista: sus archivos ya no están donde estaban.");
             return;
@@ -5932,6 +5911,11 @@ public sealed partial class MainForm
         }
         else
         {
+            if (existentes.Count == 0)
+            {
+                ShowError("No queda nada de aquella lista: sus archivos ya no están donde estaban.");
+                return;
+            }
             await AddPathsAsync(existentes, lista, askDestination: false);
             // Cada origen vuelve a SU carpeta si la tuvo (se añadió con «otra carpeta»).
             if (entry.DestinationsBySource.Count > 0)
@@ -6842,7 +6826,7 @@ public sealed partial class MainForm
         if (failed == 0 && cancelled == 0 && !other && _settings.ShutdownWhenDone)
         {
             // Ruta completa: sin ella, un «shutdown» de otra carpeta del PATH se ejecutaría con privilegios.
-            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            try { ProcesoSeguro.Lanzar(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /t 30") { CreateNoWindow = true, UseShellExecute = false }); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // En modo captura el cierre lo controla CaptureScreenshot, justo después del PNG.
@@ -7033,6 +7017,10 @@ public sealed partial class MainForm
     {
         var next = _lists.FirstOrDefault(list => list.Queued && list.Items.Count > 0);
         if (next is null) return false;
+        // MÁXIMO DE LISTAS ACTIVAS (Preferencias): si ya hay tantas copias en marcha, la lista espera.
+        // Se comprueba al terminar cada copia, así que la siguiente arranca en cuanto se libera un hueco.
+        var enMarcha = _engines.Values.Count(engine => engine.IsRunning);
+        if (enMarcha >= Math.Max(1, _settings.MaxActiveJobs)) return false;
         next.Queued = false;
         var operation = next.QueuedOperation;
         // Cada lista tiene su motor, así que la que estaba esperando turno arranca sin
@@ -8379,6 +8367,10 @@ public sealed partial class MainForm
         {
             var snapshot = new QueueSnapshot
             {
+                Esquema = QueueSnapshot.EsquemaActual,
+                Conflict = _settings.Conflict,
+                OnError = _settings.OnError,
+                ResumePartials = _settings.ResumePartials,
                 Destination = _destination.Text.Trim(),
                 Operation = OperationType.Copy,
                 Name = _activeList?.DisplayName ?? string.Empty,
@@ -8397,7 +8389,8 @@ public sealed partial class MainForm
             };
             var directory = Path.GetDirectoryName(file);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(file, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
+            // ESCRITURA ATÓMICA: si se corta a mitad, la lista anterior queda intacta (temporal + sustitución).
+            SettingsStore.WriteAtomic(file, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
             if (!silent) SetStatus("Cola guardada en " + file);
         }
         catch (Exception ex)
@@ -8421,6 +8414,12 @@ public sealed partial class MainForm
         {
             if (!File.Exists(file)) { ShowError("No existe la lista guardada: " + file); return; }
             snapshot = JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(file));
+            // Una lista de una versión MÁS NUEVA no se interpreta: sería adivinar campos desconocidos.
+            if (snapshot is not null && snapshot.Esquema > QueueSnapshot.EsquemaActual)
+            {
+                ShowError($"Esta lista se guardó con una versión más nueva de XoPy (formato {snapshot.Esquema}). Actualiza XoPy para abrirla.");
+                return;
+            }
         }
         catch (Exception ex)
         {
@@ -8445,6 +8444,18 @@ public sealed partial class MainForm
             RefreshExtraDestinations();
         }
         _verifyCheck.Checked = snapshot.VerifyAfterCopy;
+        // Esquema 2: la política de conflicto, de error, la reanudación y el algoritmo viajan CON la lista
+        // (se aplican solo a esta lista, no cambian las preferencias globales).
+        if (snapshot.Esquema >= 2)
+        {
+            _overridesPorLista[lista.Id] = new StartupRequest
+            {
+                Conflict = snapshot.Conflict,
+                ResumePartials = snapshot.ResumePartials,
+                VerifyAfterCopy = snapshot.VerifyAfterCopy,
+                VerifyAlgorithm = snapshot.Verify,
+            };
+        }
         // REVISIÓN 3.1.2 (5): si la lista trae su estado exacto, se monta tal cual (sin copiar sigue sin copiar).
         if (!RestoreExactFromSnapshot(snapshot))
             await AddPathsAsync(existentes, lista, askDestination: false);
@@ -8486,6 +8497,11 @@ public sealed partial class MainForm
             if (!File.Exists(file)) { ShowError("No existe la cola guardada: " + file); return false; }
             var snapshot = JsonSerializer.Deserialize<QueueSnapshot>(File.ReadAllText(file));
             if (snapshot is null) { ShowError("El archivo no contiene una cola válida."); return false; }
+            if (snapshot.Esquema > QueueSnapshot.EsquemaActual)
+            {
+                ShowError($"Esta cola se guardó con una versión más nueva de XoPy (formato {snapshot.Esquema}). Actualiza XoPy para abrirla.");
+                return false;
+            }
 
             _items.Clear();
             _rows.Clear();
@@ -9203,7 +9219,7 @@ public sealed partial class MainForm
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            ProcesoSeguro.Lanzar(new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                 "/c ping -n 3 127.0.0.1 >nul & schtasks /Run /TN " + Ipc.TaskName)
             { UseShellExecute = false, CreateNoWindow = true });
         }

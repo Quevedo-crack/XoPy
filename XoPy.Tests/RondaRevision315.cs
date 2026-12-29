@@ -71,7 +71,8 @@ public sealed class RondaRevision315
     public void Saltar_EnElMotor_MarcaElArchivoAbiertoParaQueSeVea()
     {
         var motor = Codigo("CopyEngine.cs");
-        var cuerpo = Bloque(motor, "public bool SkipCurrent()", "private bool ShouldSkip(");
+        // 3.1.9: SkipCurrent(objetivo) delega el marcado en MarcarParaSaltar.
+        var cuerpo = Bloque(motor, "private bool MarcarParaSaltar(", "private bool MarcarPendienteParaSaltar(");
         Assert.Contains("item.SaltoPedido = true;", cuerpo);
         // El indicador se apaga al terminar el intento, también en el camino de salto.
         var proceso = Bloque(motor, "private async Task ProcessItemAsync(", "private async Task ProcessAsync(");

@@ -15,8 +15,10 @@ public sealed class RondaRevision313Multihilo
     [Fact]
     public void Indicador_NoDiceMultihiloSiElEfectivoEsUno()
     {
-        // Automático con tope 1: aunque la recomendación sea 3, sólo hay un archivo a la vez → apagado.
-        Assert.False(CopyEngine.MultiOnFor(auto: true, on: true, recomendado: 3, tope: 1));
+        // Automático (3.1.9): el tope de Preferencias no limita el automático; con recomendación 3 hay varios.
+        Assert.True(CopyEngine.MultiOnFor(auto: true, on: true, recomendado: 3, tope: 1));
+        // Automático con recomendación 1: un archivo a la vez → apagado.
+        Assert.False(CopyEngine.MultiOnFor(auto: true, on: true, recomendado: 1, tope: 4));
         // Manual encendido pero con tope 1: tampoco es multihilo.
         Assert.False(CopyEngine.MultiOnFor(auto: false, on: true, recomendado: 3, tope: 1));
         // Con tope 4 sí lo es.

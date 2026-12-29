@@ -2,6 +2,38 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.1.9
+
+Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco) queda como prueba manual en Windows.
+
+- **Saltar (`CopyEngine.cs`, `MainForm.Queue.cs`):** `SkipCurrent` marca un único archivo, el que muestra la cabecera (`ArchivoEnCurso`), por su identificador. Antes marcaba todos los que estaban abiertos. La marca se consume al empezar el archivo y se limpia al terminar; no quedan marcas huérfanas. La cabecera se actualiza al momento.
+- **Rayo del multihilo (`MainForm.Queue.cs`, `MainForm.Seguridad.cs`, `CopyEngine.cs`):** clic izquierdo: encendido o automático → apagado; apagado → encendido con el número exacto de Preferencias. Clic derecho: automático (por defecto al empezar). El automático muestra «A» en azul y, en superíndice, los archivos que se copian a la vez en ese momento. El automático lo decide el copiador según discos, tamaños y tipos de archivo, sin el tope de Preferencias; solo lo limita un límite de seguridad de 8 para el hardware. Antes el clic derecho abría un menú y el automático nunca pasaba del máximo. Pruebas en `RondaRevision319Rayo.cs`.
+- **Ajustes (`Models.cs`, `SettingsStore.cs`, `Dialogs.cs`):** nuevo campo `MaxActiveJobs` («Trabajos activos como máximo»: listas que pueden correr a la vez). Antes compartía campo con «Archivos a la vez» (`Parallelism`), que siguen separados. Migración a la versión 13: `MaxActiveJobs` = 2; `Parallelism` no cambia.
+- **Límite de velocidad (`CopyEngine.cs`):** el límite solo se usa en las autopruebas. Antes cada espera se recortaba a 200 ms, y con varios archivos a la vez el límite no frenaba nada. Ahora un bloque grande paga su tiempo entero y la espera se atiende en tramos de 100 ms (pausa y salto responden al momento). Tras una pausa no se cobra la espera pendiente. Pruebas en `RondaRevision319Limite.cs`.
+- **Cola de listas (`MainForm.Queue.cs`):** una lista en espera solo arranca si hay menos copias en marcha que `MaxActiveJobs`.
+- **Versión:** 3.1.9 en csproj, `AssemblyVersion`/`FileVersion`, manifiesto, instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
+
+- **Historial «Tal como quedó» (`MainForm.Queue.cs`, `HistoryRestore.cs`):** si faltan todos los orígenes pero la entrada tiene su lista de elementos, la lista se restaura igual (lo ya copiado conserva su estado y sus bytes). Antes se bloqueaba con «nada que restaurar». Cada elemento se valida por sí mismo. Pruebas en `RondaRevision319Historial.cs`.
+- **Reordenar en pausa (`CopyEngine.cs`):** los archivos que un hilo ya cogió y esperan a la pausa vuelven a la cola y se recolocan con el resto. Antes quedaban delante y la lista mostraba un orden que el motor no seguía. Su hilo los suelta sin abrirlos. Prueba de comportamiento en `RondaRevision319Reordenar.cs`.
+- **Mover carpeta completa en el mismo volumen (`MoverConWindows.cs`):** una carpeta con contenido se mueve entera con el movimiento nativo de Windows (`SHFileOperationW`) cuando es seguro. No se mueve una carpeta dentro de sí misma, no se siguen enlaces y los hijos de una carpeta ya movida no se procesan dos veces. Si no es posible, pasa al flujo de XoPy. Pruebas en `RondaRevision319Mover.cs`.
+- **Listas guardadas (`Models.cs`, `MainForm.Queue.cs`):** esquema versionado (`Esquema = 2`) con destinos, orden, progreso, estados, errores, verificación, política de conflictos y reanudación; escritura atómica. Las listas antiguas se leen con valores por defecto y las de un esquema posterior se rechazan. Pruebas en `RondaRevision319Listas.cs`.
+- **Procesos (`ProcesoSeguro.cs`):** los procesos lanzados se cierran sin dejar el handle abierto.
+- **Instalador (`installer/XoPy.iss`):** pasos compactos en español, sin página de bienvenida ni de final, con «Instalar» en el paso de tareas. Se conservan las comprobaciones de carpeta y de permisos.
+- **Contadores (`ContadoresDeCola.cs`):** En cola, Sin copiar, Finalizados, En curso y En pausa se calculan con una sola función en cada cambio. Pruebas en `RondaRevision319Contadores.cs`.
+
+**Ventana al arrancar (`MainForm.cs`, `MainForm.Arranque.cs`):** la ventana se crea invisible y se revela cuando la vista compacta o completa y su tamaño ya están aplicados. El primer fotograma ya es el definitivo. Falta comprobarlo en Windows.
+**Bandeja:** cada copia activa tiene su propio indicador; la pausada se ve como tal; el indicador desaparece al terminar o al detenerla. Revisado en el código; falta comprobarlo en Windows.
+
+**Pendiente (no completado en esta versión):**
+- **Conservar `.xopy-new` al detener (decisión: no se hace):** el copiador nativo no garantiza que el parcial sea un prefijo del origen, así que no se puede reanudar con seguridad. Al detener se borra.
+- **Contador de bytes al reanudar un archivo a medias:** el contador baja a cero un instante y vuelve a su valor real al seguir. El total final es correcto; el paso intermedio es visible.
+
+- **Histéresis del multihilo automático:** no aplica por ahora. El automático decide una vez al empezar la copia y no se reajusta durante ella.
+- **Pruebas de integración de la carga de listas con la interfaz:** solo se prueban el modelo y la escritura atómica.
+- **Pruebas manuales en Windows:** instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco, ventana al arrancar, bandeja y rayo con clic izquierdo y derecho.
+
+**Decisión tomada (multihilo):** el automático no se limita al máximo de Preferencias, según indicó el usuario. Esto cambia lo acordado en 3.1.2; las pruebas antiguas se han actualizado. El límite de seguridad de 8 hilos lo fija XoPy, no el usuario; si se quiere otro, se cambia en `LimiteSeguroAutomatico`.
+
 ## Novedades de la versión 3.1.8
 
 Correcciones sobre 3.1.7. Lo que CI no puede comprobar (ventana, saltar en pausa, desplegar en vista ordenada por tamaño) queda como prueba manual.

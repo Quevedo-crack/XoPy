@@ -79,23 +79,13 @@ internal static class ArrastreUipi
 public sealed partial class MainForm
 {
     /// <summary>
-    /// REVISIÓN 3.1.2 (P2-9): menú del rayo (clic derecho). Permite volver a AUTOMÁTICO tras elegir a mano.
-    /// El clic normal sigue siendo el interruptor manual de siempre.
+    /// 3.1.9: clic derecho en el rayo = AUTOMÁTICO (sin menú). El clic izquierdo lo gestiona ToggleMultiThread.
     /// </summary>
-    private void WireMultiThreadMenu()
+    private void WireMultiThreadClicks()
     {
-        var menu = new ContextMenuStrip();
-        var automatico = new ToolStripMenuItem("Automático (decide XoPy)", null, (_, _) => SetMultiThreadMode(true, _settings.MultiThreadCopy));
-        var encendido = new ToolStripMenuItem("Encendido (manual)", null, (_, _) => SetMultiThreadMode(false, true));
-        var apagado = new ToolStripMenuItem("Apagado (manual)", null, (_, _) => SetMultiThreadMode(false, false));
-        menu.Items.AddRange(new ToolStripItem[] { automatico, encendido, apagado });
         _multiThreadButton.MouseUp += (_, e) =>
         {
-            if (e.Button != MouseButtons.Right) return;
-            automatico.Checked = _settings.MultiThreadAuto;
-            encendido.Checked = !_settings.MultiThreadAuto && _settings.MultiThreadCopy;
-            apagado.Checked = !_settings.MultiThreadAuto && !_settings.MultiThreadCopy;
-            menu.Show(Cursor.Position);
+            if (e.Button == MouseButtons.Right) SetMultiThreadMode(true, true);
         };
     }
 
@@ -107,7 +97,6 @@ public sealed partial class MainForm
     {
         _settings.MultiThreadAuto = auto;
         _settings.MultiThreadCopy = on;
-        _autoMultiOn = on;
         SaveSettingsFile();
         foreach (var engine in _engines.Values.Where(engine => engine.IsRunning).ToList())
         {
@@ -116,9 +105,9 @@ public sealed partial class MainForm
         }
         UpdateMultiThreadButton();
         SetStatus(auto
-            ? $"Varios archivos a la vez: automático (XoPy decide; hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
+            ? "Varios archivos a la vez: automático (XoPy decide cuántos según discos, tamaños y tipos)."
             : on
-                ? $"Varios archivos a la vez: encendido (hasta {Math.Max(1, _settings.Parallelism)}, los de Preferencias)."
+                ? $"Varios archivos a la vez: encendido ({Math.Max(1, _settings.Parallelism)} archivos, el número de Preferencias)."
                 : "Varios archivos a la vez: apagado, un archivo cada vez.");
     }
 

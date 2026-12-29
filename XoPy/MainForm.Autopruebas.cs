@@ -1326,7 +1326,7 @@ public sealed partial class MainForm
             TogglePause();
             Pump(300);
             report.Add("salto_en_pausa=" + ViewEngine.IsPaused);
-            var marcado = ViewEngine.SkipCurrent();
+            var marcado = ViewEngine.SkipCurrent(ArchivoEnCurso()?.Id);   // el mismo que muestra la cabecera
             report.Add("salto_marcado_en_pausa=" + marcado);
             Check(marcado, "«Saltar» no marcó nada con la copia en pausa");
             TogglePause();                      // reanudar: el archivo marcado debe caerse
@@ -4911,8 +4911,10 @@ public sealed partial class MainForm
         var historialAntes = _history.Count;
         StartTransfer(OperationType.Copy);
         WaitUntil(() => ViewEngine.IsRunning, 15000);
+        report.Add($"parada_antes={ViewEngine.IsRunning},limite_mib={_settings.SpeedLimitMiB},motor={_settings.Engine},paralelos={ViewEngine.Parallelism},multi={ViewEngine.MultiOn},estados={string.Join("|", _items.Select(item => item.State))}");
         Pump(900);
         var seguiaCopiando = ViewEngine.IsRunning;
+        report.Add($"parada_900ms={seguiaCopiando},estados={string.Join("|", _items.Select(item => item.State))},hechos_bytes={_items.Sum(item => item.TransferredBytes)}");
         Check(seguiaCopiando, "la copia terminó antes de poder detenerla: la prueba no mide nada");
         StopTransfer();
         WaitForEngineIdle(60000);

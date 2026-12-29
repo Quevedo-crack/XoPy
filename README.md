@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.8** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.1.9** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.1.9
+
+Correcciones sobre 3.1.8. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).
+
+- **Saltar:** salta un solo archivo, el que muestra la cabecera; ya no marca varios a la vez.
+- **Rayo del multihilo:** muestra el máximo configurado; el tooltip indica trabajadores máximos y activos. Menú del clic derecho: Automático, Forzar máximo configurado, Multihilo desactivado.
+- **Preferencias:** «Trabajos activos como máximo» (listas) y «Archivos a la vez» (hilos por copia) ya son ajustes separados.
 
 ## Novedades de la versión 3.1.8
 

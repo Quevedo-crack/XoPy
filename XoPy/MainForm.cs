@@ -278,14 +278,20 @@ public sealed partial class MainForm : Form
         Opacity = 0;
     }
 
-    /// <summary>Primera aparición de la ventana (ver SetVisibleCore).</summary>
+    /// <summary>
+    /// Primera aparición de la ventana (ver SetVisibleCore). NUNCA sale maximizada: ni por el estado que traiga el
+    /// proceso (acceso directo o STARTUPINFO) ni por uno anterior. La vista se aplica en OnShown, con la ventana invisible.
+    /// </summary>
     private bool _primeraAparicion;
 
     /// <summary>
-    /// La primera aparición NUNCA sale maximizada: ni por el estado que traiga el proceso (acceso directo
-    /// «Maximizada» o STARTUPINFO), ni por un estado anterior. La vista (compacta o completa) se aplica en
-    /// OnShown, con la ventana todavía invisible; así la primera imagen que ve el usuario es la definitiva.
-    /// </summary>
+    /// Hace visible la ventana tras aplicar su vista y tamaño definitivos (ver SetVisibleCore).</summary>
+    internal void RevelarVentana()
+    {
+        try { if (!IsDisposed && Opacity < 1) Opacity = 1; }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+    }
+
     protected override void SetVisibleCore(bool value)
     {
         var primeraVez = value && !_primeraAparicion;
@@ -293,6 +299,10 @@ public sealed partial class MainForm : Form
         {
             _primeraAparicion = true;
             WindowState = FormWindowState.Normal;
+            // 3.1.9: la ventana se crea INVISIBLE hasta que la vista final (compacta o completa) y su tamaño
+            // están aplicados. Así el primer frame que ve el usuario ya es el definitivo: nunca aparece
+            // maximizada ni a tamaño grande antes de pasar a compacta. RevelarVentana() la vuelve visible.
+            try { Opacity = 0; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
         base.SetVisibleCore(value);
         if (primeraVez && WindowState == FormWindowState.Maximized) WindowState = FormWindowState.Normal;
@@ -981,13 +991,13 @@ public sealed partial class MainForm : Form
         _multiThreadButton.AutoSize = false;
         // REVISIÓN 3.1.2 (P2-9): clic derecho en el rayo → Automático / Encendido / Apagado. Antes, tras
         // elegir a mano, la única vuelta a «Decidir solo» era Preferencias.
-        WireMultiThreadMenu();
+        WireMultiThreadClicks();
         // Lo justo para el rayo y dos cifras, ni un pixel más: el usuario lo ha pedido dos
         // veces. El rayo mide 18 px, los números van a 8,75 pt («16» ocupa 16 px) y el
         // relleno del botón es de 8+8… que es lo que lo hinchaba. Aquí se pinta con el
         // relleno recortado a la mitad y se mide con la letra de verdad.
         _multiThreadButton.Padding = new Padding(2, 0, 2, 0);
-        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "16", "NO"), 36);
+        _multiThreadButton.Size = new Size(MultiThreadButtonWidthFor(_barFontBold, "A88", "16", "NO"), 36);
         _multiThreadButton.ToolTipText = MultiThreadTooltip();
 
         // «Verificar» y el resto de opciones viven en Preferencias: aquí solo lo esencial.

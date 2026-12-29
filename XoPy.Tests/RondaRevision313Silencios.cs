@@ -50,7 +50,8 @@ public sealed class RondaRevision313Silencios
     {
         // La espera del limitador despierta al cancelar (WaitHandle del token) y no es un Sleep ciego.
         var codigo = CodigoDeCopyEngine();
-        Assert.Contains("token.WaitHandle.WaitOne(wait); token.ThrowIfCancellationRequested();", codigo);
+        Assert.Contains("token.WaitHandle.WaitOne(trozo);", codigo);
+        Assert.Contains("token.ThrowIfCancellationRequested();", codigo);
         Assert.DoesNotContain("if (wait > 0) Thread.Sleep(wait);", codigo);
     }
 }

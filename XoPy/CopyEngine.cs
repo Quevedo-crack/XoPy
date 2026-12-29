@@ -262,9 +262,17 @@ public sealed class CopyEngine
     /// </summary>
     internal static int ThreadsFor(bool auto, bool on, int tope, int recomendado)
     {
-        if (auto) return recomendado > 1 ? tope : 1;
-        return on ? tope : 1;
+        // AUTOMÁTICO: el número que decide el copiador, sin tope ni mínimo de Preferencias.
+        if (auto) return Math.Max(1, recomendado);
+        // MANUAL ENCENDIDO: exactamente el número configurado. MANUAL APAGADO: un archivo.
+        return on ? Math.Max(1, tope) : 1;
     }
+
+    /// <summary>
+    /// Límite de seguridad del modo automático para el hardware (no es el máximo de Preferencias).
+    /// Evita abrir decenas de archivos a la vez sobre un mismo disco.
+    /// </summary>
+    internal const int LimiteSeguroAutomatico = 8;
 
     /// <summary>
     /// Cambia el multihilo EN CALIENTE sin parar la copia: el motor sube o baja sus hilos al número
@@ -289,6 +297,8 @@ public sealed class CopyEngine
     /// Archivos que un hilo ya ha cogido y todavía no ha abierto (esperan a la pausa, o a su turno). Siguen en
     /// «En cola», pero son los siguientes que se copiarían: «Saltar» en pausa debe marcar ESTOS primero.
     /// </summary>
+    /// <summary>Archivos retenidos que «Reordenar» ha devuelto a la cola: su hilo los suelta sin copiarlos.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _devolver = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TransferItem> _retenidos = new();
     private List<TransferItem> _current = new();
     /// <summary>
@@ -861,7 +871,7 @@ public sealed class CopyEngine
         // es el tope. El multihilo puede empezar apagado (una a una) y encenderse en caliente.
         var tope = Math.Max(1, options.Parallelism);
         // La recomendación se calcula siempre (es lo que muestra el botón en automático). Manual: manda el usuario.
-        var recomendado = AutoThreads(list, options.Destinations, tope);
+        var recomendado = AutoThreads(list, options.Destinations);
         var decidido = ThreadsFor(options.MultiThreadAuto, options.MultiThreadOn, tope, recomendado);
         Ceiling = tope;
         RecommendedThreads = recomendado;
@@ -1074,28 +1084,47 @@ public sealed class CopyEngine
         lock (_queueLock)
         {
             var queue = _current;
-            var start = Math.Clamp(_dispatched, 0, queue.Count);
-            var pending = queue.Count - start;
-            if (pending <= 1) return 0;
+            var dispatched = Math.Clamp(_dispatched, 0, queue.Count);
+
+            // RETENIDOS: archivos que un hilo ya cogió pero que esperan a la pausa SIN abrir. Antes se quedaban
+            // delante de la cola y reordenar no los movía: la lista y la copia no coincidían. Ahora vuelven a la
+            // cola (se recolocan con el resto) y su hilo los suelta sin copiarlos (ver ProcessItemAsync).
+            var retenidos = new HashSet<TransferItem>(ReferenceEqualityComparer.Instance);
+            foreach (var item in _retenidos.Values.ToList())
+            {
+                if (item.State != ItemState.Pending) continue;
+                if (_retenidos.TryRemove(item.Id, out _))
+                {
+                    _devolver[item.Id] = 1;
+                    retenidos.Add(item);
+                }
+            }
+
+            // Lo que ya está cogido o empezado (sin los devueltos) se queda en su sitio, delante.
+            var head = queue.Take(dispatched).Where(item => !retenidos.Contains(item)).ToList();
+            var tail = queue.Skip(dispatched).Concat(retenidos).ToList();
+            if (tail.Count <= 1 && retenidos.Count == 0) return 0;
 
             // Puesto de cada archivo en el orden que pide la lista. Lo que no esté en la
             // lista (se quitó mientras tanto) se va al final sin perder su orden relativo.
             var rank = new Dictionary<Guid, int>(order.Count);
             for (var index = 0; index < order.Count; index++) rank[order[index].Id] = index;
-
-            var tail = queue.GetRange(start, pending);
             var sorted = tail
                 .OrderBy(item => rank.TryGetValue(item.Id, out var position) ? position : int.MaxValue)
                 .ToList();
-            var changed = false;
-            for (var index = 0; index < sorted.Count; index++)
-            {
-                if (!ReferenceEquals(queue[start + index], sorted[index])) changed = true;
-                queue[start + index] = sorted[index];
-            }
+
+            var nuevo = head.Concat(sorted).ToList();
+            var changed = nuevo.Count != queue.Count;
+            for (var index = 0; !changed && index < nuevo.Count; index++)
+                if (!ReferenceEquals(nuevo[index], queue[index])) changed = true;
             if (!changed) return 0;
-            FileLog.Write($"Orden nuevo: se recolocan {pending} archivo(s) pendientes.");
-            return pending;
+
+            queue.Clear();
+            queue.AddRange(nuevo);
+            _dispatched = head.Count;
+            FileLog.Write($"Orden nuevo: se recolocan {sorted.Count} archivo(s) pendientes" +
+                          (retenidos.Count > 0 ? $" ({retenidos.Count} devuelto(s) de la pausa)." : "."));
+            return sorted.Count;
         }
     }
 
@@ -1185,48 +1214,64 @@ public sealed class CopyEngine
     /// además se despierta a los que estén esperando en la pausa para que no haya que
     /// reanudar antes de poder saltar.
     /// </summary>
-    public bool SkipCurrent()
-    {
-        var marked = 0;
-        foreach (var item in _current)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            if (item.State is not (ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring)) continue;
-            _skipIds[item.Id] = 1;
-            // 3.1.5: el archivo abierto se queda a la vista con «Saltando…» hasta que el motor lo suelta.
-            item.SaltoPedido = true;
-            marked++;
-        }
-        if (marked > 0) return true;
+    /// <summary>Archivo activo: se copia, se verifica, se mide o está en pausa abierto.</summary>
+    private static bool EsActivo(TransferItem item) =>
+        item.Kind != ItemKind.Folder && item.State is ItemState.Running or ItemState.Paused or ItemState.Verifying or ItemState.Measuring;
 
-        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA. Pasa sobre todo con la copia EN PAUSA:
-        // los hilos terminan lo que tenían entre manos y se quedan esperando JUSTO ANTES
-        // de abrir el siguiente archivo, así que no hay ninguno «en curso» que saltar y el
-        // botón no hacía nada. Lo que el usuario quiere saltarse es el que viene ahora:
-        // se marca ese y, al reanudar, se cae solo sin llegar a abrirse.
-        if (!IsRunning) return false;
-        // Primero el que un hilo ya tiene cogido (el siguiente de verdad), en orden de la lista.
-        foreach (var item in _current)
+    /// <summary>
+    /// Omite UN solo archivo por pulsación. Con <paramref name="objetivo"/> (el archivo que la interfaz muestra
+    /// como actual) salta ese y solo ese; nunca otro. Sin objetivo, salta el primer activo de la cola o, si no hay
+    /// ninguno abierto, el siguiente pendiente. Los demás trabajadores siguen con normalidad.
+    /// </summary>
+    public bool SkipCurrent(Guid? objetivo = null)
+    {
+        if (objetivo is { } id)
         {
-            if (item.Kind == ItemKind.Folder || item.State != ItemState.Pending) continue;
-            if (!_retenidos.ContainsKey(item.Id) || ShouldSkip(item)) continue;
+            var elegido = _current.FirstOrDefault(item => item.Id == id && item.Kind != ItemKind.Folder);
+            if (elegido is null) return false;
+            // Mostrado y activo: se salta ESE. Si ya no está activo, NO se salta otro (sería un archivo distinto).
+            if (EsActivo(elegido)) return MarcarParaSaltar(elegido);
+            if (elegido.State == ItemState.Pending && !ShouldSkip(elegido)) return MarcarPendienteParaSaltar(elegido);
+            return false;
+        }
+
+        if (!IsRunning) return false;
+        var activo = _current.FirstOrDefault(EsActivo);
+        if (activo is not null) return MarcarParaSaltar(activo);
+
+        // NADA ABIERTO, PERO LA COPIA SIGUE VIVA (sobre todo en pausa): el siguiente que un hilo ya tiene
+        // cogido, y si no, el primero pendiente de la cola.
+        var retenido = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
+                                                       && _retenidos.ContainsKey(item.Id) && !ShouldSkip(item));
+        if (retenido is not null) return MarcarPendienteParaSaltar(retenido);
+        var pendiente = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending && !ShouldSkip(item));
+        return pendiente is not null && MarcarPendienteParaSaltar(pendiente);
+    }
+
+    /// <summary>Marca UN elemento que está abierto o reservado: lo recoge su trabajador en el siguiente paso.</summary>
+    private bool MarcarParaSaltar(TransferItem item)
+    {
+        _skipIds[item.Id] = 1;
+        item.SaltoPedido = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Marca UN pendiente que aún no se ha abierto y lo pasa a «Saltado» EN EL ACTO (se ve en la lista). Solo si sigue
+    /// pendiente, bajo el cerrojo de la cola: si un hilo ya lo ha empezado, no se toca. Al despacharlo,
+    /// ProcessItemAsync consume la marca (TakeSkip) y no lo abre.
+    /// </summary>
+    private bool MarcarPendienteParaSaltar(TransferItem item)
+    {
+        lock (_queueLock)
+        {
+            if (item.State != ItemState.Pending) return false;
             _skipIds[item.Id] = 1;
             item.SaltoPedido = true;
-            return true;
-        }
-        foreach (var item in _current)
-        {
-            if (item.Kind == ItemKind.Folder) continue;
-            if (item.State != ItemState.Pending) continue;
-            if (ShouldSkip(item)) continue;
-            _skipIds[item.Id] = 1;
-            // REVISIÓN 3.1.2 (3): en PAUSA el archivo se marca YA como «Saltado» (antes seguía «En cola» hasta
-            // reanudar y no se veía qué se saltaba). Al despacharlo, TakeSkip lo recoge sin abrirlo.
             item.State = ItemState.Skipped;
             item.Error = "Omitido a petición del usuario (Saltar).";
-            return true;
         }
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -1259,19 +1304,26 @@ public sealed class CopyEngine
     /// Archivos a la vez que se usan con el modo automático. Mecánico y mismo disco: uno.
     /// Mecánico con otro disco: dos. Sin mecánicos: el ajuste pedido (sin tope).
     /// </summary>
-    private static int AutoThreads(List<TransferItem> list, List<string> destinations, int requested)
+    private static int AutoThreads(List<TransferItem> list, List<string> destinations)
     {
         try
         {
             var destinos = destinations.Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
             var fuentes = list.Select(item => item.SourcePath).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
-            return RecomendarHilos(destinos, fuentes, requested,
+            // Discos (mecánico, USB, mismo volumen) decide RecomendarHilos, con el límite de seguridad.
+            var discos = RecomendarHilos(destinos, fuentes, LimiteSeguroAutomatico,
                 ruta => Storage.IsSpinningDisk(ruta),
                 ruta => Storage.IsRemovable(ruta) || Storage.IsUsbBus(ruta),
                 SameVolume(list, destinations));
+            // Características de la lista: con un solo archivo no hay nada que paralelizar, y con archivos
+            // muy grandes dos a la vez no mejoran la velocidad y sí aumentan el riesgo sobre el disco.
+            var archivos = list.Where(item => item.Kind == ItemKind.File && item.SizeBytes > 0).ToList();
+            if (archivos.Count < 2) return 1;
+            var mediaBytes = archivos.Average(item => (double)item.SizeBytes);
+            return mediaBytes >= 256L * 1024 * 1024 ? Math.Min(discos, 2) : discos;
         }
-        // Si la decisión no se puede tomar, se respeta lo pedido en Preferencias (antes devolvía 2 sin mirarlo).
-        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return Math.Max(1, requested); }
+        // Si la decisión no se puede tomar, se copia de uno en uno: es lo más seguro para los discos.
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return 1; }
     }
 
     /// <summary>
@@ -1303,6 +1355,8 @@ public sealed class CopyEngine
             {
                 lock (_queueLock)
                 {
+                    // «Reordenar» puede haber movido el punto de despacho: se lee el real, no el contador local.
+                    next = _dispatched;
                     if (next >= items.Count && active.Count == 0)
                     {
                         _accepting = false;
@@ -1333,6 +1387,7 @@ public sealed class CopyEngine
                     {
                         // Si no hay nada en marcha y el corte lleva más de 10 s esperando, algo
                         // no terminó como debía: se ejecuta igualmente para no colgar la tanda.
+                        next = _dispatched;
                         item = TakeRunnableLocked(items, next, force: active.Count == 0 && idleWaits > 250);
                         if (item is not null)
                         {
@@ -1426,6 +1481,19 @@ public sealed class CopyEngine
         {
             _retenidos[item.Id] = item;
             await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
+            // DEVUELTO POR «REORDENAR» MIENTRAS ESPERABA: no se abre. Vuelve a la cola en su nuevo sitio y el
+            // despacho lo recoge. La comprobación y la salida de «retenidos» van bajo el mismo cerrojo que Reorder.
+            var devuelto = false;
+            lock (_queueLock)
+            {
+                devuelto = _devolver.TryRemove(item.Id, out _);
+                if (!devuelto) _retenidos.TryRemove(item.Id, out _);
+            }
+            if (devuelto)
+            {
+                item.SaltoPedido = false;
+                return;
+            }
             // Marcado para saltar ANTES de empezar (se pidió mientras hacía cola): no se
             // abre ni el archivo.
             if (TakeSkip(item)) throw new SkipRequestedException();
@@ -1465,6 +1533,9 @@ public sealed class CopyEngine
         }
         finally
         {
+            // Sin marcas huérfanas: el elemento ya no está en la cola de salto, acabe como acabe.
+            _skipIds.TryRemove(item.Id, out _);
+            item.SaltoPedido = false;
             if (item.State is ItemState.Skipped or ItemState.Failed or ItemState.Cancelled)
                 DiscardRemaining(item, Math.Max(1, options.Destinations.Count));
         }
@@ -2786,10 +2857,21 @@ public sealed class CopyEngine
                     if (options.SpeedLimitBytesPerSecond > 0)
                     {
                         // Mismo presupuesto compartido que el camino administrado (ver ThrottleDelayMs).
-                        var wait = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
-                        // 3.1.3 (P3 17): la espera del limitador se corta al cancelar (antes era un Sleep ciego).
-                        // Sigue dentro del callback síncrono: no se convierte a async.
-                        if (wait > 0) { token.WaitHandle.WaitOne(wait); token.ThrowIfCancellationRequested(); }
+                        var restante = ThrottleDelayMs(delta, options.SpeedLimitBytesPerSecond);
+                        // 3.1.3 (P3 17): la espera del limitador se corta al cancelar. Sigue dentro del callback síncrono
+                        // (no se convierte a async), en tramos de 100 ms para atender pausa y salto.
+                        while (restante > 0)
+                        {
+                            var trozo = Math.Min(restante, 100);
+                            token.WaitHandle.WaitOne(trozo);
+                            token.ThrowIfCancellationRequested();
+                            restante -= trozo;
+                            if (_paused || IsItemPaused(item) || ShouldSkip(item))
+                            {
+                                SoltarDeuda(options.SpeedLimitBytesPerSecond);
+                                break;
+                            }
+                        }
                     }
                     return NativeMethods.CopyProgressResult.Continue;
                 }
@@ -3161,14 +3243,43 @@ public sealed class CopyEngine
             if (_throttleBytes / limit < elapsed - 1.0) _throttleBytes = (long)((elapsed - 1.0) * limit);
             _throttleBytes += bytes;
             var wait = (_throttleBytes / limit - elapsed) * 1000.0;
-            return wait <= 0 ? 0 : (int)Math.Min(wait, 200.0);
+            // Sin tope pequeño: un bloque grande debe pagar su tiempo entero (antes se recortaba a 200 ms y con
+            // varios hilos el límite de velocidad no frenaba nada). La espera se reparte en tramos (ver los llamadores).
+            return wait <= 0 ? 0 : (int)Math.Min(wait, 60000.0);
+        }
+    }
+
+    /// <summary>
+    /// Tras una pausa o un salto, la espera que quedaba por cumplir NO se cobra después: el presupuesto
+    /// del limitador vuelve a «lo que toca hasta ahora». Si no, la copia reanudada iría a tirones.
+    /// </summary>
+    internal void SoltarDeuda(long limitBytesPerSecond)
+    {
+        if (limitBytesPerSecond <= 0) return;
+        lock (_throttleGate)
+        {
+            if (_throttleStartTicks == 0) return;
+            var elapsed = Stopwatch.GetElapsedTime(_throttleStartTicks).TotalSeconds;
+            var alDia = (long)(elapsed * limitBytesPerSecond);
+            if (_throttleBytes > alDia) _throttleBytes = alDia;
         }
     }
 
     private async Task ThrottleAsync(long bytes, Stopwatch clock, EngineOptions options, CancellationToken token)
     {
-        var wait = ThrottleDelayMs(bytes, options.SpeedLimitBytesPerSecond);
-        if (wait > 0) await Task.Delay(wait, token).ConfigureAwait(false);
+        var restante = ThrottleDelayMs(bytes, options.SpeedLimitBytesPerSecond);
+        // Tramos de 100 ms: la cancelación y la pausa se atienden durante la espera.
+        while (restante > 0)
+        {
+            var trozo = Math.Min(restante, 100);
+            await Task.Delay(trozo, token).ConfigureAwait(false);
+            restante -= trozo;
+            if (_paused)
+            {
+                SoltarDeuda(options.SpeedLimitBytesPerSecond);
+                break;
+            }
+        }
     }
 
     private async Task WaitWhilePausedAsync(TransferItem item, CancellationToken token)
@@ -3179,7 +3290,8 @@ public sealed class CopyEngine
 
         // SALTAR MANDA SOBRE LA PAUSA. La marca de «saltar» se mira DESPUÉS de esta espera,
         // así que con la copia parada el botón Saltar no hacía nada hasta darle a Reanudar.
-        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item))
+        // Y si «Reordenar» la ha devuelto a la cola, deja de esperar (no se abre).
+        while ((_paused || IsItemPaused(item)) && !ShouldSkip(item) && !_devolver.ContainsKey(item.Id))
         {
             if (IsItemPaused(item)) item.State = ItemState.Paused;
             token.ThrowIfCancellationRequested();

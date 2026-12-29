@@ -477,7 +477,7 @@ internal sealed class OptionsDialog : Form
         // solo afecta al arranque automático con Windows.
         _startMinimized = Check("Al iniciar con Windows, arrancar en el área de notificación", settings.StartMinimized);
 
-        _multiThreadAuto = Check("Decidir solo: XoPy elige si conviene copiar varios archivos a la vez (según los discos)", settings.MultiThreadAuto);
+        _multiThreadAuto = Check("Decidir solo: XoPy elige cuántos archivos copiar a la vez (según discos, tamaños y tipos)", settings.MultiThreadAuto);
         _multiThread = Check("Copiar varios archivos a la vez (si no decide solo, lo que marques aquí)", settings.MultiThreadCopy);
         _showMenuBar = Check("Mostrar la barra de menús superior", settings.ShowMenuBar);
         _showJobs = Check("Mostrar el historial de listas de copia (se puede ocultar con el botón « de la lista)",
@@ -538,7 +538,7 @@ internal sealed class OptionsDialog : Form
         _systemWriteCache = Check("Usar caché de escritura del sistema", settings.UseSystemWriteCache);
         _notifyDone = Check("Notificar al terminar", settings.PlaySoundWhenDone || settings.OpenDestinationWhenDone);
         _showHashes = Check("Mostrar las columnas de suma de comprobación", settings.ShowHashes);
-        _maxJobs = Numeric(settings.Parallelism, 1, 32, 1);
+        _maxJobs = Numeric(settings.MaxActiveJobs, 1, 32, 1);
         _maxJobs.Width = 62;
         _fastDevices = TextBox(settings.FastDevices);
         _fastDevices.PlaceholderText = @"Ejemplo: C:, C:\Ruta, \\Servidor\recurso";
@@ -1440,7 +1440,7 @@ internal sealed class OptionsDialog : Form
         Result.AlwaysOnTop = _alwaysOnTop.Checked;
         Result.CheckFreeSpace = _checkFreeSpace.Checked;
         Result.UseSystemWriteCache = _systemWriteCache.Checked;
-        Result.Parallelism = (int)_maxJobs.Value;
+        Result.MaxActiveJobs = (int)_maxJobs.Value;
         Result.FastDevices = _fastDevices.Text.Trim();
         Result.SlowDevices = _slowDevices.Text.Trim();
         Result.Language = _language.SelectedIndex == 1 ? "en" : "es";
@@ -1463,6 +1463,7 @@ internal sealed class OptionsDialog : Form
         target.PortableStartWithWindows = Result.PortableStartWithWindows;
         target.StartMinimized = Result.StartMinimized;
         target.Parallelism = Result.Parallelism;
+        target.MaxActiveJobs = Result.MaxActiveJobs;
         target.MultiThreadCopy = Result.MultiThreadCopy;
         target.MultiThreadAuto = Result.MultiThreadAuto;
         target.ShowMenuBar = Result.ShowMenuBar;
@@ -1515,6 +1516,7 @@ internal sealed class OptionsDialog : Form
         PortableStartWithWindows = source.PortableStartWithWindows,
         StartMinimized = source.StartMinimized,
         Parallelism = source.Parallelism,
+        MaxActiveJobs = source.MaxActiveJobs,
         MultiThreadCopy = source.MultiThreadCopy,
         MultiThreadAuto = source.MultiThreadAuto,
         ShowMenuBar = source.ShowMenuBar,

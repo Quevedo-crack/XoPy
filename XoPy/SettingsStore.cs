@@ -156,6 +156,17 @@ public sealed class SettingsStore
             migrated = true;
         }
 
+        // 3.1.9: «Trabajos activos como máximo» (listas) y «Archivos a la vez» (hilos de cada copia) eran
+        // el mismo campo. Las versiones anteriores no guardaban el de listas: se parte del valor por defecto
+        // y «Parallelism» conserva los hilos por copia que ya tenía el usuario.
+        if (settings.SettingsVersion < 13)
+        {
+            settings.MaxActiveJobs = 2;
+            settings.SettingsVersion = 13;
+            migrated = true;
+        }
+        settings.MaxActiveJobs = Math.Clamp(settings.MaxActiveJobs, 1, 32);
+
         settings.Favorites ??= new List<string>();
         settings.FinishSoundFile ??= string.Empty;
         settings.ColumnWidths ??= new List<int>();
@@ -201,7 +212,7 @@ public sealed class SettingsStore
     /// Escribe en un archivo temporal y lo cambia por el bueno de una sola vez. Si la luz se va o el
     /// equipo se apaga a mitad, el archivo anterior sigue intacto (antes se truncaba y se perdía todo).
     /// </summary>
-    private static void WriteAtomic(string path, string content)
+    internal static void WriteAtomic(string path, string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
