@@ -523,7 +523,36 @@ public sealed partial class MainForm : Form
         base.WndProc(ref m);
     }
 
+    /// <summary>
+    /// Hace un cambio de tamaño/vista SIN que el usuario vea el paso intermedio. Si la ventana está a la vista,
+    /// se vuelve transparente, se hace el cambio, se repinta del todo y solo entonces se restaura la opacidad.
+    /// Sin esto, al empezar una copia desde la vista ampliada se veía un instante el tamaño grande y luego la banda
+    /// (captura del usuario: «primero el último tamaño y después el de la copia»).
+    /// </summary>
+    private void SinParpadeo(Action cambio)
+    {
+        var opacidadPrevia = Opacity;
+        var ocultar = !IsDisposed && IsHandleCreated && Visible && opacidadPrevia > 0.01;
+        if (!ocultar) { cambio(); return; }
+        try
+        {
+            Opacity = 0;
+            cambio();
+            PerformLayout();
+            Update();
+        }
+        finally
+        {
+            try { Opacity = opacidadPrevia; } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        }
+    }
+
     private void ApplyCompactView(bool compact, bool persist, Rectangle? bandaFinal = null)
+    {
+        SinParpadeo(() => ApplyCompactViewCore(compact, persist, bandaFinal));
+    }
+
+    private void ApplyCompactViewCore(bool compact, bool persist, Rectangle? bandaFinal)
     {
         _compactView = compact;
         if (_rootLayout is not null)

@@ -419,10 +419,12 @@ internal sealed class OptionsDialog : Form
         MaximizeBox = true;
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         // Más ancha que antes (1000): con 1000 las frases largas de la columna derecha se cortaban.
-        ClientSize = new Size(Math.Min(1180, Math.Max(900, workArea.Width - 120)),
-            Math.Min(800, Math.Max(600, workArea.Height - 40)));
+        // 3.2.0: tamaño ajustado al contenido (captura del usuario: la ventana salía muy grande y vacía).
+        // Se reparte el espacio de la ventana por las pestañas y cada página se desplaza si no cabe.
+        ClientSize = new Size(Math.Min(900, Math.Max(760, workArea.Width - 120)),
+            Math.Min(640, Math.Max(540, workArea.Height - 60)));
         // 3.1.3 (P2 13): el mínimo nunca supera el área de trabajo (pantallas pequeñas y escalas altas).
-        MinimumSize = EscalaDialogos.MinimoEnArea(new Size(900, 600), workArea, 24);
+        MinimumSize = EscalaDialogos.MinimoEnArea(new Size(720, 520), workArea, 24);
 
 
         // DarkTabs y no TabControl: el de serie se enmarca solo en blanco (ver Theme.cs).
@@ -434,7 +436,7 @@ internal sealed class OptionsDialog : Form
             // varios renglones y, además, ignora el ancho que se le pide), así que se usa
             // ancho fijo y en FitTabWidths se reparte el ancho ENTERO entre las pestañas.
             SizeMode = TabSizeMode.Fixed,
-            ItemSize = new Size(112, 30),
+            ItemSize = new Size(96, 24),
             Padding = new Point(12, 6),
             // El dibujo entero lo hace DarkTabs (ver Theme.cs); se deja en owner-draw para
             // que, si Windows llegara a pintar por su cuenta, no escriba las pestañas con
@@ -442,7 +444,9 @@ internal sealed class OptionsDialog : Form
             DrawMode = TabDrawMode.OwnerDrawFixed,
             // EN VARIAS FILAS por si el ancho no basta: ahora son tres pestañas, así que
             // normalmente caben en una sola fila y se ven todas a la vez.
-            Multiline = true,
+            // 3.2.0: UNA sola fila. Con Multiline, si el ancho se calculaba antes de tiempo, Windows partía las
+            // tres pestañas en dos renglones (captura del usuario: «Sistema» sola en la segunda fila).
+            Multiline = false,
             Font = new Font("Segoe UI", 9f)
         };
         _tabs.HandleCreated += (_, _) => FitTabWidths();
@@ -1334,14 +1338,15 @@ internal sealed class OptionsDialog : Form
         // 3.1.3 (P2 13): alturas y mínimos escalados con el DPI del monitor (a 150/200 % con 30 px fijos
         // el título de la pestaña quedaba cortado).
         var dpi = DeviceDpi;
-        var alto = EscalaDialogos.Px(30, dpi);
-        var natural = Math.Max(EscalaDialogos.Px(84, dpi), widest + EscalaDialogos.Px(34, dpi));
+        // 3.2.1: pestañas más bajas y con menos margen (antes 30 px de alto); la ventana NO cambia de tamaño.
+        var alto = EscalaDialogos.Px(24, dpi);
+        var natural = Math.Max(EscalaDialogos.Px(72, dpi), widest + EscalaDialogos.Px(22, dpi));
         // SE REPARTE EL ANCHO ENTERO entre las pestañas siempre que quepan en un renglón con
         // un tamaño decente. Así la fila llega hasta el borde y no queda esa banda blanca
         // que pintaba Windows en el trozo sobrante. Solo si el reparto deja las pestañas
         // demasiado estrechas se vuelve al ancho del texto (y Windows usa dos renglones).
         var share = available / count;
-        var width = share >= Math.Min(natural, EscalaDialogos.Px(104, dpi)) ? share : natural;
+        var width = share >= Math.Min(natural, EscalaDialogos.Px(88, dpi)) ? share : natural;
         // Solo se toca si cambia: asignar ItemSize dispara otra vuelta de layout.
         if (_tabs.ItemSize.Width != width || _tabs.ItemSize.Height != alto)
             _tabs.ItemSize = new Size(width, alto);
