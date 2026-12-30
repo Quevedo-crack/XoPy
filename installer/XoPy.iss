@@ -372,6 +372,14 @@ var
   C: TComponent;
 begin
   WizardForm.Color := FondoOscuro;
+  WizardForm.InnerPage.Color := FondoOscuro;
+  // Las páginas tienen su propia superficie (fondo blanco por defecto). Sin oscurecerla, el texto claro
+  // queda casi invisible sobre blanco (captura del usuario, 3.2.0).
+  PageFromID(wpSelectDir).Surface.Color := FondoOscuro;
+  PageFromID(wpSelectTasks).Surface.Color := FondoOscuro;
+  PageFromID(wpReady).Surface.Color := FondoOscuro;
+  PageFromID(wpInstalling).Surface.Color := FondoOscuro;
+  PageFromID(wpFinished).Surface.Color := FondoOscuro;
   for I := 0 to WizardForm.ComponentCount - 1 do
   begin
     C := WizardForm.Components[I];

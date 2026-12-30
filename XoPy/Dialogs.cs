@@ -419,10 +419,12 @@ internal sealed class OptionsDialog : Form
         MaximizeBox = true;
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         // Más ancha que antes (1000): con 1000 las frases largas de la columna derecha se cortaban.
-        ClientSize = new Size(Math.Min(1180, Math.Max(900, workArea.Width - 120)),
-            Math.Min(800, Math.Max(600, workArea.Height - 40)));
+        // 3.2.0: tamaño ajustado al contenido (captura del usuario: la ventana salía muy grande y vacía).
+        // Se reparte el espacio de la ventana por las pestañas y cada página se desplaza si no cabe.
+        ClientSize = new Size(Math.Min(900, Math.Max(760, workArea.Width - 120)),
+            Math.Min(640, Math.Max(540, workArea.Height - 60)));
         // 3.1.3 (P2 13): el mínimo nunca supera el área de trabajo (pantallas pequeñas y escalas altas).
-        MinimumSize = EscalaDialogos.MinimoEnArea(new Size(900, 600), workArea, 24);
+        MinimumSize = EscalaDialogos.MinimoEnArea(new Size(720, 520), workArea, 24);
 
 
         // DarkTabs y no TabControl: el de serie se enmarca solo en blanco (ver Theme.cs).
@@ -442,7 +444,9 @@ internal sealed class OptionsDialog : Form
             DrawMode = TabDrawMode.OwnerDrawFixed,
             // EN VARIAS FILAS por si el ancho no basta: ahora son tres pestañas, así que
             // normalmente caben en una sola fila y se ven todas a la vez.
-            Multiline = true,
+            // 3.2.0: UNA sola fila. Con Multiline, si el ancho se calculaba antes de tiempo, Windows partía las
+            // tres pestañas en dos renglones (captura del usuario: «Sistema» sola en la segunda fila).
+            Multiline = false,
             Font = new Font("Segoe UI", 9f)
         };
         _tabs.HandleCreated += (_, _) => FitTabWidths();

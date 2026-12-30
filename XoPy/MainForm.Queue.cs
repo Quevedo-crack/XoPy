@@ -3183,6 +3183,12 @@ public sealed partial class MainForm
     /// </summary>
     private void ShrinkToCopyMinimum()
     {
+        // 3.2.0: todo el cambio va sin parpadeo (ver SinParpadeo): ni el tamaño grande ni el paso intermedio se ven.
+        SinParpadeo(ShrinkToCopyMinimumCore);
+    }
+
+    private void ShrinkToCopyMinimumCore()
+    {
         var ancho = CompactMinimumWidth();
         var alto = CompactWindowHeight();
         // 3.1.7: si está MAXIMIZADA, la banda final (ancho mínimo, centrada arriba) se calcula AQUÍ y se
@@ -5290,8 +5296,11 @@ public sealed partial class MainForm
                                && item.State == ItemState.Pending && MoverConWindows.EsCandidato(item, out _))
                 .ToList();
             var conRaices = targets.Concat(raicesMovibles).ToList();
-            targets = MoverConWindows.MoverEnElMismoDisco(conRaices, Handle, out var renombrados)
-                .Where(item => item.Kind != ItemKind.Folder).ToList();
+            var sinTratar = MoverConWindows.MoverEnElMismoDisco(conRaices, Handle, out var renombrados);
+            // 3.2.0: los que Windows no movió quedan PENDIENTES en la lista (en espera), no fuera de ella.
+            var enEspera = conRaices.Count(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
+                                                   && !sinTratar.Contains(item));
+            targets = sinTratar.Where(item => item.Kind != ItemKind.Folder).ToList();
             if (renombrados > 0)
             {
                 FileLog.Write($"Mover: {renombrados} archivo(s) movidos en el mismo disco por Windows (sin motor de XoPy).");
@@ -5305,9 +5314,11 @@ public sealed partial class MainForm
                 MoverConWindows.LimpiarCarpetasOrigen(list is null ? _items : list.Items);
             if (targets.Count == 0)
             {
-                SetStatus(renombrados == 1
-                    ? "Movido al instante dentro del mismo disco."
-                    : $"{Format.Files(renombrados)} movidos al instante dentro del mismo disco.");
+                SetStatus(enEspera > 0
+                    ? $"{Format.Files(enEspera)} en espera en la lista: Windows no los movió. Pulsa Mover de nuevo para intentarlo."
+                    : renombrados == 1
+                        ? "Movido al instante dentro del mismo disco."
+                        : $"{Format.Files(renombrados)} movidos al instante dentro del mismo disco.");
                 if (list is not null) OnEngineFinished(engine);
                 return;
             }

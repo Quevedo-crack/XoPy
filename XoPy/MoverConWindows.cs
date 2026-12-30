@@ -47,8 +47,8 @@ internal static class MoverConWindows
     /// <summary>
     /// Mueve con el sistema de Windows los elementos que se pueden mover. Devuelve los que NO se han tratado
     /// aquí (siguen por el flujo normal). <paramref name="movidos"/> cuenta los que Windows ha dejado en su
-    /// destino. Los que se intentaron y no quedaron movidos pasan a Fallido con un aviso, para que no se
-    /// repitan solos con el motor de copia.
+    /// destino. Los que se intentaron y no quedaron movidos vuelven a la lista como PENDIENTES (en espera) con
+    /// su motivo: nunca se copian ni se borran solos con el motor de XoPy.
     /// </summary>
     internal static List<TransferItem> MoverEnElMismoDisco(IEnumerable<TransferItem> items, IntPtr owner, out int movidos)
     {
@@ -259,10 +259,12 @@ internal static class MoverConWindows
                     }
                     else
                     {
-                        item.State = ItemState.Failed;
+                        // 3.2.0: NO es un fallo de la copia. El elemento vuelve a la lista como PENDIENTE (en espera),
+                        // con el motivo. Antes pasaba a «Sin copiar» en rojo y no volvía a la lista (captura 159).
+                        item.State = ItemState.Pending;
                         item.Error = cancelado
-                            ? "Movimiento detenido en el cuadro de Windows: este elemento no se movió."
-                            : $"Windows no movió este elemento (código {codigo}). Si había otro con el mismo nombre, puede que se haya omitido.";
+                            ? "Mover en espera: se detuvo en el cuadro de Windows. Pulsa Mover de nuevo para intentarlo."
+                            : $"Mover en espera: Windows no lo movió (código {codigo}). Pulsa Mover de nuevo para intentarlo.";
                         FileLog.Write($"Mover con Windows: no movido ({codigo}, cancelado={cancelado}): {item.SourcePath}");
                     }
                 }
