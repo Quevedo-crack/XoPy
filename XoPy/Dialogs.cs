@@ -436,7 +436,7 @@ internal sealed class OptionsDialog : Form
             // varios renglones y, además, ignora el ancho que se le pide), así que se usa
             // ancho fijo y en FitTabWidths se reparte el ancho ENTERO entre las pestañas.
             SizeMode = TabSizeMode.Fixed,
-            ItemSize = new Size(112, 30),
+            ItemSize = new Size(96, 24),
             Padding = new Point(12, 6),
             // El dibujo entero lo hace DarkTabs (ver Theme.cs); se deja en owner-draw para
             // que, si Windows llegara a pintar por su cuenta, no escriba las pestañas con
@@ -1338,14 +1338,15 @@ internal sealed class OptionsDialog : Form
         // 3.1.3 (P2 13): alturas y mínimos escalados con el DPI del monitor (a 150/200 % con 30 px fijos
         // el título de la pestaña quedaba cortado).
         var dpi = DeviceDpi;
-        var alto = EscalaDialogos.Px(30, dpi);
-        var natural = Math.Max(EscalaDialogos.Px(84, dpi), widest + EscalaDialogos.Px(34, dpi));
+        // 3.2.1: pestañas más bajas y con menos margen (antes 30 px de alto); la ventana NO cambia de tamaño.
+        var alto = EscalaDialogos.Px(24, dpi);
+        var natural = Math.Max(EscalaDialogos.Px(72, dpi), widest + EscalaDialogos.Px(22, dpi));
         // SE REPARTE EL ANCHO ENTERO entre las pestañas siempre que quepan en un renglón con
         // un tamaño decente. Así la fila llega hasta el borde y no queda esa banda blanca
         // que pintaba Windows en el trozo sobrante. Solo si el reparto deja las pestañas
         // demasiado estrechas se vuelve al ancho del texto (y Windows usa dos renglones).
         var share = available / count;
-        var width = share >= Math.Min(natural, EscalaDialogos.Px(104, dpi)) ? share : natural;
+        var width = share >= Math.Min(natural, EscalaDialogos.Px(88, dpi)) ? share : natural;
         // Solo se toca si cambia: asignar ItemSize dispara otra vuelta de layout.
         if (_tabs.ItemSize.Width != width || _tabs.ItemSize.Height != alto)
             _tabs.ItemSize = new Size(width, alto);
