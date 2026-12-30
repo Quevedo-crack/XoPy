@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.1.9
-AppVerName=XoPy 3.1.9
+AppVersion=3.2.0
+AppVerName=XoPy 3.2.0
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,11 +14,11 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.1.9
+UninstallDisplayName=XoPy 3.2.0
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; 3.1.9 (estilo compacto): sin pantalla de bienvenida ni de «listo»; la instalación va en dos pasos
+; 3.2.0 (estilo compacto): sin pantalla de bienvenida ni de «listo»; la instalación va en dos pasos
 ; (opciones → instalar) y el último paso ofrece «Iniciar XoPy al terminar».
 DisableWelcomePage=yes
 DisableReadyPage=yes
@@ -48,8 +48,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.1.9.0
-VersionInfoProductVersion=3.1.9.0
+VersionInfoVersion=3.2.0.0
+VersionInfoProductVersion=3.2.0.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -120,6 +120,16 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{ap
 Filename: "{app}\XoPy.exe"; Description: "Iniciar XoPy al terminar"; Flags: postinstall nowait skipifsilent
 
 [Code]
+const
+  FondoOscuro = $1E1E1E;
+  FondoPanel = $2B2B2B;
+  TextoClaro = $F0F0F0;
+
+var
+  BotonFlecha: TNewButton;
+  BotonMenuInstalar: TNewButton;
+  BotonMenuConfigurar: TNewButton;
+
 // P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
 // es escribible por usuarios normales: cualquiera podría cambiar el .exe que Windows ejecuta con
 // privilegios. Se comprueban los permisos reales con icacls (Users/Usuarios, Everyone, Authenticated Users).
@@ -305,10 +315,117 @@ begin
   end;
 end;
 
-// Botón del paso de opciones: «Instalar» (antes «Siguiente»). Solo cambia el texto.
+// Botón del paso de opciones: «Instalar» (antes «Siguiente»), con un desplegable ▾ al lado
+// con «Instalar» y «Configurar ruta». Solo cambia controles de la interfaz; las comprobaciones
+// de carpeta (NextButtonClick) siguen igual para los dos caminos.
+// El desplegable son dos botones de la propia ventana, encima de «Instalar» (Pascal Script no tiene
+// TPopupMenu). La flecha muestra u oculta el menú.
+procedure ArrowClick(Sender: TObject);
+begin
+  BotonMenuInstalar.Visible := not BotonMenuInstalar.Visible;
+  BotonMenuConfigurar.Visible := BotonMenuInstalar.Visible;
+end;
+
+procedure OcultarMenuInstalar;
+begin
+  BotonMenuInstalar.Visible := False;
+  BotonMenuConfigurar.Visible := False;
+end;
+
+// Pulsar un botón de Inno desde código: se le envía BM_CLICK (Pascal Script no tiene un método Click).
+// Es el mismo mensaje que genera un clic real, así que pasa por la misma lógica de NextButtonClick.
+function PostMessageW(hWnd: Integer; Msg: Cardinal; wParam, lParam: Longint): Boolean;
+  external 'PostMessageW@user32.dll stdcall';
+
+procedure PulsarBoton(Boton: TNewButton);
+begin
+  if Boton.Enabled then PostMessageW(Boton.Handle, $00F5, 0, 0);
+end;
+
+procedure MenuInstalarClick(Sender: TObject);
+begin
+  OcultarMenuInstalar;
+  PulsarBoton(WizardForm.NextButton);
+end;
+
+procedure MenuConfigurarClick(Sender: TObject);
+begin
+  // Vuelve a la página de la carpeta de instalación para cambiar la ruta.
+  OcultarMenuInstalar;
+  PulsarBoton(WizardForm.BackButton);
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := 'Instalar';
+  if Assigned(BotonFlecha) then
+  begin
+    BotonFlecha.Visible := (CurPageID = wpSelectTasks);
+    OcultarMenuInstalar;
+  end;
+end;
+
+// Tema oscuro del asistente: fondo, paneles y texto. Recorre los controles del formulario.
+procedure AplicarTemaOscuro;
+var
+  I: Integer;
+  C: TComponent;
+begin
+  WizardForm.Color := FondoOscuro;
+  for I := 0 to WizardForm.ComponentCount - 1 do
+  begin
+    C := WizardForm.Components[I];
+    if C is TPanel then TPanel(C).Color := FondoOscuro
+    else if C is TLabel then TLabel(C).Font.Color := TextoClaro
+    else if C is TNewCheckBox then TNewCheckBox(C).Font.Color := TextoClaro
+    else if C is TNewRadioButton then TNewRadioButton(C).Font.Color := TextoClaro
+    else if C is TNewStaticText then TNewStaticText(C).Font.Color := TextoClaro
+    else if C is TNewEdit then begin TNewEdit(C).Color := FondoPanel; TNewEdit(C).Font.Color := TextoClaro; end
+    else if C is TNewListBox then begin TNewListBox(C).Color := FondoPanel; TNewListBox(C).Font.Color := TextoClaro; end;
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Ancho: Integer;
+begin
+  AplicarTemaOscuro;
+  // Hueco para la flecha ▾: Atrás y Siguiente se corren a la izquierda; la flecha va a la derecha de
+  // «Instalar» y antes de «Cancelar». Ningún botón se oculta ni cambia de función.
+  Ancho := ScaleX(28);
+  WizardForm.BackButton.Left := WizardForm.BackButton.Left - Ancho;
+  WizardForm.NextButton.Left := WizardForm.NextButton.Left - Ancho;
+
+  BotonFlecha := TNewButton.Create(WizardForm);
+  BotonFlecha.Parent := WizardForm;
+  BotonFlecha.Caption := '▾';
+  BotonFlecha.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(2);
+  BotonFlecha.Top := WizardForm.NextButton.Top;
+  BotonFlecha.Width := ScaleX(24);
+  BotonFlecha.Height := WizardForm.NextButton.Height;
+  BotonFlecha.OnClick := @ArrowClick;
+  BotonFlecha.Visible := False;
+
+  // Desplegable: dos botones apilados encima de la flecha, ocultos hasta pulsarla.
+  BotonMenuInstalar := TNewButton.Create(WizardForm);
+  BotonMenuInstalar.Parent := WizardForm;
+  BotonMenuInstalar.Caption := 'Instalar';
+  BotonMenuInstalar.Left := WizardForm.NextButton.Left;
+  BotonMenuInstalar.Width := WizardForm.NextButton.Width + ScaleX(26);
+  BotonMenuInstalar.Height := WizardForm.NextButton.Height;
+  BotonMenuInstalar.Top := WizardForm.NextButton.Top - (2 * WizardForm.NextButton.Height) - ScaleX(4);
+  BotonMenuInstalar.OnClick := @MenuInstalarClick;
+  BotonMenuInstalar.Visible := False;
+
+  BotonMenuConfigurar := TNewButton.Create(WizardForm);
+  BotonMenuConfigurar.Parent := WizardForm;
+  BotonMenuConfigurar.Caption := 'Configurar ruta de instalación';
+  BotonMenuConfigurar.Left := WizardForm.NextButton.Left;
+  BotonMenuConfigurar.Width := WizardForm.NextButton.Width + ScaleX(26);
+  BotonMenuConfigurar.Height := WizardForm.NextButton.Height;
+  BotonMenuConfigurar.Top := WizardForm.NextButton.Top - WizardForm.NextButton.Height - ScaleX(2);
+  BotonMenuConfigurar.OnClick := @MenuConfigurarClick;
+  BotonMenuConfigurar.Visible := False;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;

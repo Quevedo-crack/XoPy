@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.1.9** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.2.0** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -203,13 +203,15 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
-## Novedades de la versión 3.1.9
+## Novedades de la versión 3.2.0
 
-Correcciones sobre 3.1.8. Detalle por cambio en [CHANGELOG.md](CHANGELOG.md).
+Correcciones sobre 3.1.9 (en curso). Detalle por cambio y lo pendiente en [CHANGELOG.md](CHANGELOG.md).
 
-- **Saltar:** salta un solo archivo, el que muestra la cabecera; ya no marca varios a la vez.
-- **Rayo del multihilo:** muestra el máximo configurado; el tooltip indica trabajadores máximos y activos. Menú del clic derecho: Automático, Forzar máximo configurado, Multihilo desactivado.
-- **Preferencias:** «Trabajos activos como máximo» (listas) y «Archivos a la vez» (hilos por copia) ya son ajustes separados.
+- **Saltar y cabecera:** la cabecera y «Saltar» usan el mismo archivo, el que el motor copiará a continuación en el orden de la cola. Al saltar, los contadores se actualizan al momento.
+- **Rayo del multihilo:** clic izquierdo alterna «no» y el número exacto de Preferencias; clic derecho = automático. El modo manual ya no queda marcado como automático.
+- **Orden de la cola:** un único código para la interfaz y el motor, con pruebas por cada criterio.
+- **Instalador:** tema oscuro y botón «Instalar ▾» con «Configurar ruta de instalación». Pendiente de revisar en Windows.
+- **Mover en el mismo volumen:** una carpeta completa se mueve con el movimiento nativo de Windows también cuando el destino tiene subcarpetas nuevas o la lista mezcla copiar y mover. Pendiente de comprobar en Windows.
 
 ## Novedades de la versión 3.1.8
 

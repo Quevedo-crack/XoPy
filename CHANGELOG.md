@@ -2,6 +2,31 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.0
+
+Correcciones sobre 3.1.9. Lo que no se puede ejecutar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas, bandeja y rayo con el ratón) queda como prueba manual en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Saltar y cabecera no coincidían (`MainForm.Queue.cs`, `MainForm.Panels.cs`, `CopyEngine.cs`):** la cabecera leía la lista en orden original y «Saltar» usaba la cola reordenada. Ahora ambas salen de `ViewEngine.NextPending()` (orden del motor). `ItemInProgress()` ignora un archivo marcado para saltar, así que la cabecera pasa al siguiente sin esperar al refresco.
+- **Contadores tras saltar (`MainForm.Queue.cs`):** «En cola» y «Sin copiar» se recalculan al saltar y en cada cambio de estado (`UpdateFooter` llama a `UpdateQueueViewButtons`).
+- **Rayo: modo manual marcado como automático (`CopyEngine.cs`):** `AutoOn` se fijaba a `true` también en manual. Ahora solo es `true` en automático. Prueba en `RondaRevision320Rayo.cs`.
+- **Mover carpeta en el mismo volumen (`MoverConWindows.cs`, `MainForm.Queue.cs`):** la carpeta raíz de la selección (`ItemKind.Folder`) nunca llegaba al movimiento nativo: la selección la sustituía por sus hijos y quedaba en el motor de XoPy. Ahora la raíz es candidata, el volumen se mide en el ancestro que ya existe (el destino puede ser una ruta nueva) y las listas mixtas (copiar y mover a la vez) también usan el movimiento nativo. Pruebas en `RondaRevision320Mover.cs` (contenido y hash).
+- **Orden de la cola (`OrdenCola.cs`, `MainForm.Queue.cs`):** el orden lo calcula una sola clase que usa también la interfaz. Antes el comparador vivía dentro de la ventana y no se podía probar. Pruebas por cada criterio en `RondaRevision320Orden.cs` (original, inverso, nombre, tamaño, fecha, tipo, origen, destino, estado, tamaño total, carpetas con sus hijos).
+- **Rayo del multihilo (`MainForm.Queue.cs`):** el tooltip dice «N trabajadores como máximo · M activos» con el número exacto y «Automático · M activos» sin máximo.
+- **Instalador (`installer/XoPy.iss`):** tema oscuro del asistente; botón «Instalar» con una flecha ▾ que abre «Instalar» o «Configurar ruta de instalación» (vuelve a la carpeta). Las comprobaciones de carpeta y de permisos no cambian. Sin verificar visualmente en Windows.
+- **Medición de la copia nativa (`CopyEngine.cs`):** el log muestra en una línea el tiempo de copia (y MiB/s), de verificación y de mover, por archivo. Sirve para decidir la causa de la diferencia de velocidad con SuperCopier.
+- **Versión:** 3.2.0 en csproj (`Version`, `AssemblyVersion`, `FileVersion`), instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
+
+**Pendiente (no completado en 3.2.0; la versión no se publica hasta cerrarlo)**
+
+- **Velocidad de copia (XoPy ~1,1 MB/s frente a SuperCopier ~23 MB/s en el mismo archivo de 4 GB, captura 156):** no hay causa confirmada en el código. Lo revisado: el callback de `CopyFileExW` (barato, sin límite por defecto), el búfer, la verificación (que va después de copiar, sin contar en el progreso) y el movimiento final. Origen y destino de la captura están en el mismo USB. Falta la línea «Medición nativa» del log en Windows para decidir.
+- **Bandeja, detener → historial → «Tal como quedó» → reanudar, guardar/cargar listas completas, instalador estilo compacto con desplegable Instalar/Configurar, ventana compacta desde el primer frame en Windows:** revisados en versiones anteriores; no se han vuelto a auditar en esta versión.
+- **Límite de velocidad de las autopruebas (Parada en UI preview):** sin resultado verificado en CI desde `4e9c204`.
+- **Conservar `.xopy-new` al detener (decisión: no se hace):** el copiador nativo no garantiza que el parcial sea un prefijo del origen, así que no se puede reanudar con seguridad. Al detener se borra.
+- **Contador de bytes al reanudar un archivo a medias:** el contador baja a cero un instante y vuelve a su valor real al seguir. El total final es correcto; el paso intermedio es visible.
+- **Histéresis del multihilo automático:** no aplica. El automático decide una vez al empezar la copia y no se reajusta durante ella.
+
 ## Novedades de la versión 3.1.9
 
 Correcciones sobre 3.1.8. Lo que no se puede comprobar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas en el mismo disco) queda como prueba manual en Windows.

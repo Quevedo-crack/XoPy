@@ -232,7 +232,7 @@ public sealed class CopyEngine
     public int AutoLimit { get; private set; } = 1;
 
     /// <summary>Número que se usa al encender el multihilo: el decidido (automático) o el tope.</summary>
-    public int TargetParallelism => AutoOn ? AutoLimit : Ceiling;
+    public int TargetParallelism => AutoOn ? AutoLimit : (MultiOn ? Ceiling : 1);
 
     /// <summary>¿El número lo decide XoPy (automático)?</summary>
     public bool AutoOn { get; private set; }
@@ -283,7 +283,8 @@ public sealed class CopyEngine
         var tope = Math.Max(1, Ceiling);
         var n = ThreadsFor(auto, on, tope, RecommendedThreads);
         MultiOn = MultiOnFor(auto, on, RecommendedThreads, tope);
-        AutoOn = true;
+        // 3.2.0: AutoOn es SOLO el modo automático. Antes se fijaba a true también en manual.
+        AutoOn = auto;
         AutoLimit = n;
         SetParallelism(n);
     }
@@ -877,7 +878,7 @@ public sealed class CopyEngine
         RecommendedThreads = recomendado;
         MultiOn = MultiOnFor(options.MultiThreadAuto, options.MultiThreadOn, recomendado, tope);
         AutoLimit = decidido;
-        AutoOn = true;
+        AutoOn = options.MultiThreadAuto;
         FileLog.Write($"Archivos a la vez: {decidido} (preferencias {tope}, automático={options.MultiThreadAuto}, recomendado {recomendado}, multihilo {(MultiOn ? "encendido" : "apagado")}).");
         options.Parallelism = decidido;
         lock (_parallelismLock) Volatile.Write(ref _parallelism, options.Parallelism);
@@ -1133,6 +1134,28 @@ public sealed class CopyEngine
     /// de la ventana lo usa cuando la lista visible no marca ninguno como «en curso»: antes decía
     /// «Preparando la transferencia…» mientras la barra avanzaba.
     /// </summary>
+    /// <summary>
+    /// El siguiente archivo que el motor copiará, EN SU PROPIO ORDEN (el de la cola ya reordenada): primero el que
+    /// un hilo ya tiene cogido y espera a la pausa, luego el primero pendiente que no esté marcado para saltar.
+    /// Es la única fuente para la cabecera y para «Saltar», para que coincidan siempre.
+    /// </summary>
+    public TransferItem? NextPending()
+    {
+        lock (_queueLock)
+        {
+            var retenido = _current.FirstOrDefault(item => item.Kind != ItemKind.Folder && item.State == ItemState.Pending
+                                                           && _retenidos.ContainsKey(item.Id) && !ShouldSkip(item));
+            if (retenido is not null) return retenido;
+            var start = Math.Clamp(_dispatched, 0, _current.Count);
+            for (var i = start; i < _current.Count; i++)
+            {
+                var item = _current[i];
+                if (item.Kind != ItemKind.Folder && item.State == ItemState.Pending && !ShouldSkip(item)) return item;
+            }
+            return null;
+        }
+    }
+
     public TransferItem? ItemInProgress()
     {
         lock (_queueLock)
@@ -1140,6 +1163,8 @@ public sealed class CopyEngine
             TransferItem? partial = null;
             foreach (var item in _current)
             {
+                // Un archivo marcado para saltar ya no es «el que se copia»: la cabecera pasa al siguiente.
+                if (item.SaltoPedido) continue;
                 if (item.State is ItemState.Running or ItemState.Verifying or ItemState.Paused or ItemState.Measuring)
                     return item;
                 if (partial is null && item.TransferredBytes > 0 && item.TransferredBytes < item.SizeBytes
@@ -2362,12 +2387,22 @@ public sealed class CopyEngine
             try
             {
                 TryDeleteFile(stage);
+                // 3.2.0: medición por fases. La velocidad de copia se mide SOLO con el tiempo de CopyFileExW;
+                // la verificación y el movimiento final salen en su propia línea del log.
+                var reloj = Stopwatch.StartNew();
                 await NativeCopyAsync(source, stage, item, options, token).ConfigureAwait(false);
+                var tCopia = reloj.Elapsed;
                 item.TransferredBytes = item.SizeBytes;
+                reloj.Restart();
                 await FinishFileAsync(source, stage, item, options, token).ConfigureAwait(false);
+                var tVerif = reloj.Elapsed;
+                reloj.Restart();
                 await MoveWithRetryAsync(stage, target);
+                var tMover = reloj.Elapsed;
                 ApplyMetadata(source, target, options);
+                var mbCopia = item.SizeBytes / 1048576.0 / Math.Max(0.001, tCopia.TotalSeconds);
                 FileLog.Write($"Copia nativa: {source} -> {target}");
+                FileLog.Write($"Medición nativa: {item.SizeBytes} B · copia {tCopia.TotalSeconds:F1} s ({mbCopia:F1} MiB/s) · verificación {tVerif.TotalSeconds:F1} s · mover {tMover.TotalSeconds:F1} s");
                 return;
             }
             catch (OperationCanceledException)
