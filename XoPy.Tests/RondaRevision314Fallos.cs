@@ -44,9 +44,11 @@ public sealed class RondaRevision314Fallos
     public void Cancelacion_ConLimiteActivo_EsperaLaLecturaEnVuelo()
     {
         var motor = Codigo("CopyEngine.cs");
-        var cuerpo = Metodo(motor, "lecturaEnVuelo = reading;");
-        // La lectura en vuelo se espera antes de que el búfer vuelva al almacén, también si el límite lanza.
-        Assert.Contains("await ThrottleAsync(read, throttle, options, token)", cuerpo);
+        // 3.2.1: el freno va ANTES de lanzar la lectura en vuelo. Si el límite lanza, aún no hay lectura pendiente;
+        // y la espera final sigue cubriendo cualquier lectura que sí esté en vuelo.
+        var freno = motor.IndexOf("await ThrottleAsync(read, throttle, options, token)", StringComparison.Ordinal);
+        var lecturaEnVuelo = motor.IndexOf("lecturaEnVuelo = reading;", StringComparison.Ordinal);
+        Assert.True(freno > 0 && lecturaEnVuelo > freno, "El freno de velocidad debe ir antes de lanzar la lectura en vuelo.");
         var fin = motor.IndexOf("ReturnBuffer(bufferA);", StringComparison.Ordinal);
         var esperaFinal = motor.IndexOf("await lecturaEnVuelo.ConfigureAwait(false)", StringComparison.Ordinal);
         Assert.True(esperaFinal > 0 && esperaFinal < fin, "El finally no espera la lectura en vuelo antes de devolver los búferes.");
