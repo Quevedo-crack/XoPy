@@ -336,6 +336,20 @@ public:
         catch (...) { return E_FAIL; }
     }
 
+    /// ¿Todos los orígenes están en el mismo volumen que la carpeta de destino? Si no se puede saber: NO.
+    bool MismoVolumenTodos() const
+    {
+        wchar_t destino[MAX_PATH + 1] = {};
+        if (!GetVolumePathNameW(destination_.c_str(), destino, MAX_PATH + 1)) return false;
+        for (const auto& origen : sources_)
+        {
+            wchar_t volumen[MAX_PATH + 1] = {};
+            if (!GetVolumePathNameW(origen.c_str(), volumen, MAX_PATH + 1)) return false;
+            if (_wcsicmp(volumen, destino) != 0) return false;
+        }
+        return true;
+    }
+
     HRESULT QueryContextMenuImpl(HMENU menu, UINT index, UINT first, UINT last, UINT flags)
     {
         if ((flags & CMF_DEFAULTONLY) || first > last || destination_.empty()) return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
@@ -348,6 +362,10 @@ public:
         // que lleva usándose desde hace muchos años.
         if (dragDrop_)
         {
+            // 3.2.2: soltar dentro del MISMO volumen lo hace Windows. Ninguna opción de XoPy (antes «Mover aquí con
+            // XoPy» quedaba como predeterminada y el arrastre pasaba por XoPy, con su aviso).
+            if (!sources_.empty() && MismoVolumenTodos())
+                return MAKE_HRESULT(SEVERITY_SUCCESS, 0, 0);
             // XoPy NO crea accesos directos: se quita «Crear accesos directos aquí» del menú de soltar
             // (antes, al soltar archivos o carpetas sobre una carpeta, Windows podía dejar un acceso dentro).
             RemoveShortcutDropItems(menu);

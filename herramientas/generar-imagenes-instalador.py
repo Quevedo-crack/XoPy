@@ -50,7 +50,8 @@ def grande():
 
 
 def pequena():
-    lienzo = Image.new("RGB", (55, 58), (255, 255, 255))
+    # 3.2.2: fondo OSCURO como la cabecera del asistente (antes blanco: se veía un cuadro blanco junto al icono).
+    lienzo = Image.new("RGB", (55, 58), OSCURO_ARRIBA)
     pegar_icono(lienzo, 40, 7, 9)
     lienzo.save(RAIZ / "installer" / "asistente-pequena.bmp", format="BMP")
 

@@ -2,6 +2,27 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.2
+
+Correcciones sobre 3.2.1, a partir de la prueba en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Cortar y pegar dentro del mismo volumen usaba XoPy (`ShellPasteHook.cs`):** Ctrl+X y Ctrl+V entre carpetas del mismo disco salían con el aviso «Otro programa pide MOVER…» y XoPy movía. Ahora Windows hace ese movimiento (la tecla vuelve al Explorador). Copiar y cortar entre discos siguen por XoPy.
+- **Arrastrar dentro del mismo volumen usaba XoPy (`XoPyShell.cpp`):** «Mover aquí con XoPy» quedaba como opción predeterminada al soltar en el mismo disco. Ahora, si origen y destino están en el mismo volumen, no se ofrecen opciones de XoPy y lo hace Windows.
+- **«Opciones avanzadas» sin forma de volver (`Dialogs.cs`):** el botón «← Volver» vivía dentro de la pantalla principal y se ocultaba con ella. Ahora va en la fila de Guardar/Cancelar y se crea una sola vez. Los cambios de pantalla se hacen con el diseño suspendido para evitar parpadeos.
+- **Instalador, cuadro blanco junto al icono (`generar-imagenes-instalador.py`):** la imagen pequeña del asistente tenía fondo blanco. Ahora usa el fondo oscuro de la cabecera.
+- **Versión:** 3.2.2 en csproj, instalador, README y SECURITY.
+
+**Pendiente (no completado en 3.2.2)**
+
+- **Copiar y pegar entre discos sin XoPy (reportado, no reproducido en CI):** el gancho de Ctrl+V solo actúa si Windows lo tiene activo. El interruptor de seguridad (`gancho.marca`) lo desactiva si el arranque anterior no terminó bien. Hace falta el registro `transfer.log` (en `%LOCALAPPDATA%\XoPy`) de la prueba para confirmar la causa.
+- **«Enviar a» hacia XoPy:** hay un acceso «Enviar a → XoPy» que se crea al arrancar, pero el aviso de Preferencias dice que XoPy ya no añade accesos «Enviar a». Hace falta decidir cuál es el comportamiento deseado antes de tocarlo.
+- **Instalador con estilo TeraCopy (una sola pantalla oscura):** pendiente de rediseño; hoy sigue siendo de dos pasos.
+- **Preferencias, texto recortado en la columna derecha:** pendiente de medir en Windows.
+- **Velocidad de copia (XoPy ~1,1 MB/s frente a SuperCopier ~23 MB/s, captura 156):** no reproducida en CI (78–112 MB/s en el runner).
+- **Bandeja, rayo, historial, contadores, saltar:** no re-auditados en esta versión.
+
 ## Novedades de la versión 3.2.1
 
 Correcciones sobre 3.2.0. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.
