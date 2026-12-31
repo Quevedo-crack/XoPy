@@ -2,6 +2,27 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.1
+
+Correcciones sobre 3.2.0. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Saltar en pausa, carrera (`CopyEngine.cs`, `MainForm.Autopruebas.cs`):** el freno de velocidad se aplicaba DESPUÉS de escribir cada trozo. Un archivo que estaba en el freno ya estaba escrito y acababa copiado aunque se hubiera pedido saltarlo, y la prueba de salto en pausa fallaba a veces («el archivo no se saltó al reanudar»). Ahora el freno va antes de escribir y se vuelve a mirar la pausa y la marca de salto justo antes de escribir. La prueba sigue siendo intermitente en teoría: un archivo que ya ha empezado a escribir no se puede saltar; queda como limitación.
+- **Preferencias, pestañas:** más bajas (24 px) y con menos margen. La ventana no cambia de tamaño.
+- **Mover en el mismo volumen (`MoverConWindows.cs`, `MainForm.Queue.cs`):** lo que Windows no movió ya no sale de la lista: vuelve como pendiente («en espera») con su motivo, y la barra indica cuántos quedan en espera. Antes pasaba a «Sin copiar» en rojo.
+- **Ventana al reducir a la vista de copia (`MainForm.cs`, `MainForm.Queue.cs`):** el cambio de tamaño se hace con la ventana transparente y se restaura después, para que no se vea el tamaño anterior.
+- **Instalador (`installer/XoPy.iss`):** el fondo oscuro se aplica también a las páginas del asistente. No verificado visualmente.
+- **Versión:** 3.2.1 en csproj (`Version`, `AssemblyVersion`, `FileVersion`), instalador (`AppVersion`, `AppVerName`, `UninstallDisplayName`, `VersionInfo*`), README y SECURITY.
+
+**Pendiente (no completado en 3.2.1)**
+
+- **Instalador con estilo TeraCopy:** referencia oscura, compacta y de una sola pantalla. El asistente actual sigue siendo de dos pasos; no se ha visto renderizado en Windows.
+- **Preferencias, texto recortado:** la columna derecha puede seguir con barra de desplazamiento; falta medir la altura real en Windows.
+- **Velocidad de copia (XoPy ~1,1 MB/s frente a SuperCopier ~23 MB/s, captura 156):** no reproducida. El CI mide 78–112 MB/s con el motor en el runner de GitHub. Para diagnosticarla hace falta `herramientas/benchmark-copia.ps1` en el equipo del usuario.
+- **Bandeja, rayo, historial, contadores, saltar:** no se han vuelto a auditar en esta versión.
+- **Prueba intermitente:** «Arreglos 2.6.7 / el archivo no se saltó al reanudar» falló una vez en el CI y pasó al reejecutarlo.
+
 ## Novedades de la versión 3.2.0
 
 Correcciones sobre 3.1.9. Lo que no se puede ejecutar en CI (ventana al arrancar, instalador en máquina limpia, movimiento nativo de carpetas, bandeja y rayo con el ratón) queda como prueba manual en Windows.

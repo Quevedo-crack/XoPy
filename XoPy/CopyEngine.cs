@@ -2670,6 +2670,17 @@ public sealed class CopyEngine
                 // (AsTask) y no ValueTask: si una de las dos falla hay que poder esperar a
                 // la otra antes de soltar los archivos, y una ValueTask abandonada no se
                 // puede volver a mirar.
+                // 3.2.1: el freno de velocidad va ANTES de escribir el trozo, no después. Antes el trozo ya estaba
+                // escrito cuando el limitador dormía, así que un «Saltar» o una pausa que llegaban en ese rato no
+                // evitaban el archivo (quedaba copiado aunque se hubiera pedido saltarlo). Ahora se vuelve a mirar
+                // la pausa y la marca de salto justo antes de escribir; no hay lectura en vuelo en este punto.
+                await ThrottleAsync(read, throttle, options, token).ConfigureAwait(false);
+                await WaitWhilePausedAsync(item, token).ConfigureAwait(false);
+                if (ShouldSkip(item))
+                {
+                    TakeSkip(item);
+                    throw new SkipRequestedException();
+                }
                 var writing = output.WriteAsync(current.AsMemory(0, read), token).AsTask();
                 var reading = input.ReadAsync(spare.AsMemory(0, size), token).AsTask();
                 lecturaEnVuelo = reading;
@@ -2689,7 +2700,6 @@ public sealed class CopyEngine
                 item.TransferredBytes = copied;
                 item.CurrentFile = source;
                 Interlocked.Add(ref _doneBytes, read);
-                await ThrottleAsync(read, throttle, options, token).ConfigureAwait(false);
 
                 read = await reading.ConfigureAwait(false);
                 lecturaEnVuelo = null;
