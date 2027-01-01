@@ -28,9 +28,10 @@ public sealed class RondaRevision324Columnas
     [Fact]
     public void ColumnaOculta_SeSalta()
     {
-        var anchos = new[] { 300, 90, 70, 100, 0, 80, 0 };
+        // Las columnas 5 y 6 están ocultas (ancho 0): se salta hacia la izquierda hasta la 4.
+        var anchos = new[] { 300, 90, 70, 100, 80, 0, 0 };
         var manuales = new[] { 0, 0, 0, 0, 0, 0, 0 };
-        Assert.Equal(3, ReparteColumnas.UltimaLibre(5, anchos, manuales));
+        Assert.Equal(4, ReparteColumnas.UltimaLibre(6, anchos, manuales));
     }
 
     [Fact]
