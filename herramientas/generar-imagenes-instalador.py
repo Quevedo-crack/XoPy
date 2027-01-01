@@ -1,7 +1,8 @@
 """Genera las imágenes del asistente del instalador (Inno Setup exige BMP de 24 bits).
 
 Uso: python herramientas/generar-imagenes-instalador.py   (requiere Pillow)
-Salida: installer/asistente-grande.bmp (164x314) y installer/asistente-pequena.bmp (55x58).
+Salida: installer/asistente-grande.bmp (164x314), installer/asistente-pequena.bmp (55x58) y
+installer/logo-instalador.bmp (96x96, logo de la bienvenida).
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -56,7 +57,15 @@ def pequena():
     lienzo.save(RAIZ / "installer" / "asistente-pequena.bmp", format="BMP")
 
 
+def logo():
+    # 3.2.3: logo de la bienvenida (arriba a la derecha, 96 px), sobre el mismo fondo oscuro.
+    lienzo = Image.new("RGB", (96, 96), OSCURO_ARRIBA)
+    pegar_icono(lienzo, 96, 0, 0)
+    lienzo.save(RAIZ / "installer" / "logo-instalador.bmp", format="BMP")
+
+
 if __name__ == "__main__":
     grande()
     pequena()
+    logo()
     print("OK")

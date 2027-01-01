@@ -2,6 +2,40 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.3
+
+Correcciones sobre 3.2.2, a partir de la prueba en Windows. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Instalador distinto de la referencia (`installer/XoPy.iss`):** el asistente tenía dos pasos y mostraba primero la ventana grande. Ahora es una sola ventana compacta (tamaño fijo desde el primer fotograma, unos 812×486 px de área de cliente): pantalla «¿Instalar XoPy?» con editor y versión, logo arriba a la derecha (`logo-instalador.bmp`), casilla «Iniciar XoPy al terminar» abajo a la izquierda y botón «Instalar ▾». «Instalar» salta carpeta y tareas y usa las mismas opciones por defecto; «Configurar» muestra la carpeta y las tareas adicionales con Atrás, Instalar y Cancelar. Las comprobaciones de carpeta (`DirEsSegura`, `CarpetaSegura`, `PrepareToInstall`) no cambian. El arranque al terminar lo decide la casilla (`CurStepChanged`, `ssDone`).
+- **Copia con la ventana grande abierta (`MainForm.Queue.cs`, `ShrinkToCopyMinimum`):** el cambio a la banda se hacía con la ventana visible y el paso intermedio se podía ver. Ahora, si la ventana se ve, se oculta mientras cambia de tamaño y se muestra ya en la banda.
+- **Volver a la vista completa sin ajustar (captura 167, `MainForm.cs`):** al volver desde la banda sin pulsar «Mostrar lista» (copias y bandeja) la ventana conservaba el tamaño de la banda con la lista ya desplegada. Además, el tamaño de la vista completa solo se guardaba si estaba vacío, así que podía volver uno antiguo. Ahora se guarda al salir de la vista completa y se restaura al volver; después se reparten las franjas y las columnas. La decisión de tamaño está en `GeometriaVentana.VistaCompletaAlVolver` y tiene pruebas (`RondaRevision323Ventana`).
+- **Versión:** 3.2.3 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
+
+**Revisión de velocidad (sin cambios de velocidad: no se encontró limitador activo)**
+
+- El freno de velocidad (`SpeedLimitBytesPerSecond`) se fuerza a 0 fuera de las autopruebas (`MainForm.Queue.cs`, `SettingsStore.cs`). No hay límite en el uso normal.
+- El motor por defecto es el nativo (`CopyFileExW`), con búfer de 4 MiB, sin calcular hash ni verificar salvo que se pida. Lo que se ejecuta por archivo es abrir, copiar, renombrar y escribir el registro.
+- El modo automático de hilos reduce a uno o dos archivos con discos mecánicos o USB. Es la decisión aprobada (multihilo automático) y evita el salto de cabezal; no se ha cambiado.
+- Medidas del registro del usuario (`transfer.log`, 22 de noviembre): 416 archivos por minuto al empezar y 234 en el minuto siguiente; un archivo de 1,47 GB en 33,6 s (≈44 MB/s); indicador «Máx. 110,4 MB/s» durante una copia de 5,8 GB pausada al 5,7 % (captura 169).
+- La velocidad de 1,1 MB/s de la captura 156 no aparece en el registro del usuario ni se reproduce con la configuración de producción. Queda pendiente medirla con `herramientas/benchmark-copia.ps1` frente a SuperCopier en Windows. No declarar «pulida al máximo» hasta tener esa medida.
+
+**Revisión de errores del código**
+
+- Comprobaciones estáticas: `herramientas/check-cs.py`, `check-ambitos.py` y `comprobar-instalador.py` sin errores.
+- Sin bloques `catch` vacíos; ninguna espera bloqueante en rutas de producción (las esperas de `MainForm.Ajustes.cs` son de la captura de pantallas del bot).
+- Movimientos entre discos en el registro del usuario (14:02–14:03): «Terapia» de D: a C: y de C: a D:, con XoPy; el registro no tiene ningún movimiento dentro del mismo volumen.
+
+**Pendiente (no completado en 3.2.3)**
+
+- **Instalador:** la maquetación exacta (márgenes, tamaño de los botones, logo) está basada en la referencia, pero no se ha visto en Windows.
+- **Ventana:** los cambios de copia y de reajuste no se han visto en Windows. Hay pruebas de la decisión de tamaño, no de los fotogramas.
+- **«Enviar a»:** sigue sin decidirse si se mantiene «Enviar a → XoPy» o se elimina (el aviso de Preferencias dice lo contrario del código).
+- **Mover entre discos:** el diálogo «Otro programa pide MOVER…» se mantiene para movimientos entre volúmenes; en el mismo volumen lo hace Windows desde 3.2.2.
+- **Velocidad frente a SuperCopier:** pendiente de medir en Windows (ver arriba).
+- **Preferencias:** el recorte de «Mostrar la ruta completa…» sigue pendiente de medir.
+
 ## Novedades de la versión 3.2.2
 
 Correcciones sobre 3.2.1, a partir de la prueba en Windows.
