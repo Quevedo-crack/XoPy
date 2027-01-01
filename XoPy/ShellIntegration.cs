@@ -260,7 +260,7 @@ public static class ShellIntegration
     }
 
     /// <summary>
-    /// XoPy no usa «Enviar a»: se sustituye al copiador de Windows con Ctrl+V. Se revisan
+    /// Quita «Enviar a → XoPy» cuando la integración se desactiva o se desinstala. Se revisan
     /// tanto la carpeta especial de Windows como la ruta de perfil equivalente; instaladores
     /// elevados o perfiles migrados pueden resolverlas de forma distinta. Se borra por
     /// nombre, no por destino: así también desaparecen accesos obsoletos que ya apuntan a un

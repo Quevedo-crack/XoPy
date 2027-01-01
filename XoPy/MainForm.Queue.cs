@@ -8071,7 +8071,7 @@ public sealed partial class MainForm
     private void ShowExplorerIntegration()
     {
         var legacy = ShellIntegration.HasLegacyEntries();
-        var message = "XoPy ya NO añade acciones con su nombre ni accesos «Enviar a».\n\n" +
+        var message = "XoPy no añade acciones con su nombre al menú contextual. Sí añade «Enviar a → XoPy» (copia instalada).\n\n" +
                       "La extensión de Windows añade una opción llamada «Pegar» que abre XoPy; además,\n" +
                       "Ctrl+V se intercepta cuando el portapapeles contiene archivos. Si venías de «Cortar»,\n" +
                       "se mueve y se borra el origen. En Windows 11 la opción de la extensión puede estar\n" +

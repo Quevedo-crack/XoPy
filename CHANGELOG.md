@@ -11,6 +11,7 @@ Correcciones sobre 3.2.2, a partir de la prueba en Windows. Lo que no se puede e
 - **Instalador distinto de la referencia (`installer/XoPy.iss`):** el asistente tenía dos pasos y mostraba primero la ventana grande. Ahora es una sola ventana compacta (tamaño fijo desde el primer fotograma, unos 812×486 px de área de cliente): pantalla «¿Instalar XoPy?» con editor y versión, logo arriba a la derecha (`logo-instalador.bmp`), casilla «Iniciar XoPy al terminar» abajo a la izquierda y botón «Instalar ▾». «Instalar» salta carpeta y tareas y usa las mismas opciones por defecto; «Configurar» muestra la carpeta y las tareas adicionales con Atrás, Instalar y Cancelar. Las comprobaciones de carpeta (`DirEsSegura`, `CarpetaSegura`, `PrepareToInstall`) no cambian. El arranque al terminar lo decide la casilla (`CurStepChanged`, `ssDone`).
 - **Copia con la ventana grande abierta (`MainForm.Queue.cs`, `ShrinkToCopyMinimum`):** el cambio a la banda se hacía con la ventana visible y el paso intermedio se podía ver. Ahora, si la ventana se ve, se oculta mientras cambia de tamaño y se muestra ya en la banda.
 - **Volver a la vista completa sin ajustar (captura 167, `MainForm.cs`):** al volver desde la banda sin pulsar «Mostrar lista» (copias y bandeja) la ventana conservaba el tamaño de la banda con la lista ya desplegada. Además, el tamaño de la vista completa solo se guardaba si estaba vacío, así que podía volver uno antiguo. Ahora se guarda al salir de la vista completa y se restaura al volver; después se reparten las franjas y las columnas. La decisión de tamaño está en `GeometriaVentana.VistaCompletaAlVolver` y tiene pruebas (`RondaRevision323Ventana`).
+- **«Enviar a» (`ShellIntegration.cs`, `MainForm.Queue.cs`):** el aviso de Preferencias decía que XoPy ya no añadía «Enviar a», pero el código sí lo crea. Se eligió mantener «Enviar a → XoPy» y el aviso ahora lo dice. El acceso se quita solo al desactivar la integración o al desinstalar.
 - **Versión:** 3.2.3 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
 
 **Revisión de velocidad (sin cambios de velocidad: no se encontró limitador activo)**
@@ -31,7 +32,6 @@ Correcciones sobre 3.2.2, a partir de la prueba en Windows. Lo que no se puede e
 
 - **Instalador:** la maquetación exacta (márgenes, tamaño de los botones, logo) está basada en la referencia, pero no se ha visto en Windows.
 - **Ventana:** los cambios de copia y de reajuste no se han visto en Windows. Hay pruebas de la decisión de tamaño, no de los fotogramas.
-- **«Enviar a»:** sigue sin decidirse si se mantiene «Enviar a → XoPy» o se elimina (el aviso de Preferencias dice lo contrario del código).
 - **Mover entre discos:** el diálogo «Otro programa pide MOVER…» se mantiene para movimientos entre volúmenes; en el mismo volumen lo hace Windows desde 3.2.2.
 - **Velocidad frente a SuperCopier:** pendiente de medir en Windows (ver arriba).
 - **Preferencias:** el recorte de «Mostrar la ruta completa…» sigue pendiente de medir.
