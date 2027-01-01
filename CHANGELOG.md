@@ -2,6 +2,35 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.5
+
+Correcciones sobre 3.2.4, a partir de la prueba en Windows. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Instalador con el botón «Configurar (elegir carpeta)» (`installer/XoPy.iss`):** sobraba. Ahora la carpeta se elige solo con los tres puntos «…» junto a la ruta.
+- **Cuadro de otro color alrededor del logo (`herramientas/generar-imagenes-instalador.py`, `installer/logo-instalador.bmp`):** el logo se pintaba sobre #262626 y el formulario es #1E1E1E. Ahora el fondo es el mismo (#1E1E1E) y el control de imagen también lo usa.
+- **Instalación anterior no reconocida (`installer/XoPy.iss`):** el instalador no tenía `AppId`, así que no detectaba versiones anteriores. Ahora tiene un identificador fijo, instala sobre la carpeta, el grupo y las tareas de la versión instalada, y la pantalla dice «Actualiza la versión X instalada». Las versiones anteriores a 3.2.5 (sin `AppId`) se reconocen por la carpeta por defecto.
+- **La ventana grande parpadeaba al copiar o mover (`MainForm.Queue.cs`):** la reducción a tamaño compacto se hacía después de arrancar el motor y de refrescar la interfaz, con la ventana todavía maximizada. Ahora se hace antes de tocar la interfaz.
+- **Cola cargada sin «Reanudar» (`MainForm.Queue.cs`, `ParadaDeCola.cs`):** al cargar una lista con archivos ya copiados y otros pendientes, no quedaba parada. Ahora queda parada y muestra «Reanudar». Si no había lista activa, al cargar se crea una.
+- **Lista que no arrancaba sin aviso (`MainForm.Queue.cs`):** en el arranque automático de una lista en espera, si se cancelaba la confirmación de carpeta protegida o fallaba el arranque, la lista quedaba fuera de la cola y sin «Reanudar», y solo se escribía en el registro. Ahora queda parada, reanudable, y la barra de estado dice por qué.
+- **Hueco en la lista al fijar el nombre y todas las demás columnas (`ReparteColumnas.cs`):** si todas las columnas de la derecha estaban fijadas, el sobrante no lo absorbía nadie. Ahora lo absorbe siempre la columna de nombre, así que cada cambio de tamaño reajusta la lista.
+- **Cierre de motores huérfanos (`MainForm.Queue.cs`):** un motor que terminaba sin lista asociada contaba elementos de la lista activa. Ahora se omite ese recuento y se arranca la siguiente lista en espera.
+- **Versión:** 3.2.5 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
+
+**Bug «tras detener tres listas»: causa raíz NO confirmada**
+
+- Se revisó el flujo de arranque y parada (`StartNextQueuedList`, `StartTransferAsync`, `StopTransfer`, `ArchiveFinishedList`, `OnEngineFinished`). Se corrigieron las salidas silenciosas que dejaban una lista sin copiar y sin «Reanudar». No se ha reproducido el fallo en Windows, así que no se puede afirmar que sea la causa.
+- Un motor en pausa cuenta como «en marcha» para `MaxActiveJobs`, así que una lista pausada ocupa plaza. Es el siguiente punto a comprobar si el fallo vuelve a aparecer.
+
+**Limitaciones y pendiente**
+
+- Ningún cambio de esta versión se ha compilado ni ejecutado en Windows. La compilación y las pruebas automatizadas se comprueban en CI.
+- La prueba automatizada de la cola cargada (`RondaRevision325Fallos.cs`) cubre la decisión, no el flujo completo de la interfaz.
+- La ventana: si el inicio de la copia no tiene nada que copiar, la ventana se reduce igualmente.
+- Velocidad frente a SuperCopier: no hay medición nueva en esta versión.
+- La barra de progreso de la pantalla «Instalando» sigue siendo la de Windows (no es la del tema oscuro).
+
 ## Novedades de la versión 3.2.4
 
 Revisión sobre 3.2.3, a partir de la prueba en Windows. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.

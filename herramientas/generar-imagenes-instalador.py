@@ -52,14 +52,19 @@ def grande():
 
 def pequena():
     # 3.2.2: fondo OSCURO como la cabecera del asistente (antes blanco: se veía un cuadro blanco junto al icono).
-    lienzo = Image.new("RGB", (55, 58), OSCURO_ARRIBA)
+    # 3.2.5: mismo fondo que el formulario (FONDO_FORMULARIO), para que no quede ningún cuadro de otro color.
+    lienzo = Image.new("RGB", (55, 58), FONDO_FORMULARIO)
     pegar_icono(lienzo, 40, 7, 9)
     lienzo.save(RAIZ / "installer" / "asistente-pequena.bmp", format="BMP")
 
 
+# Mismo color que FondoOscuro ($1E1E1E) de XoPy.iss: si no coincide, el logo se ve como un cuadro.
+FONDO_FORMULARIO = (0x1E, 0x1E, 0x1E)
+
+
 def logo():
-    # 3.2.4: logo de la pantalla de instalación (arriba a la derecha, 96 px), sobre el mismo fondo oscuro.
-    lienzo = Image.new("RGB", (96, 96), OSCURO_ARRIBA)
+    # 3.2.5: el fondo del logo es EXACTAMENTE el del formulario (antes #262626 y se veía un cuadro de otro color).
+    lienzo = Image.new("RGB", (96, 96), FONDO_FORMULARIO)
     pegar_icono(lienzo, 96, 0, 0)
     lienzo.save(RAIZ / "installer" / "logo-instalador.bmp", format="BMP")
 
