@@ -2332,17 +2332,19 @@ public sealed partial class MainForm : Form
     /// <summary>Pestañita plana de la cabecera de la lista («En cola» / «Finalizados»).</summary>
     private Button ViewTab(string text, Action click)
     {
+        var font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        // 3.2.3: el ancho sale del texto medido (con 98 px fijos «Finalizados» podía cortarse). El mínimo sigue
+        // siendo 98 px, para no mover las pestañas que ya se veían bien; con 116 el recuento salía recortado.
+        var ancho = Math.Max(98, TextRenderer.MeasureText(text, font).Width + 24);
         var button = new Button
         {
             Text = text,
             AutoSize = false,
-            // 98 px: con 116 las dos pestañitas se comían el sitio del recuento, que salía
-            // recortado («4 archivo(s) · …»).
-            Size = new Size(98, 26),
+            Size = new Size(ancho, 26),
             FlatStyle = FlatStyle.Flat,
             BackColor = _palette.Raised,
             ForeColor = _palette.Muted,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Font = font,
             Margin = new Padding(0, 0, 6, 0),
             TabStop = false,
             UseVisualStyleBackColor = false
