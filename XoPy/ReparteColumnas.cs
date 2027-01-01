@@ -8,9 +8,9 @@ internal static class ReparteColumnas
     /// <summary>
     /// Índice de la última columna visible, contando desde <paramref name="desde"/> hacia la izquierda,
     /// que el usuario NO ha fijado a mano. Es la que absorbe el espacio sobrante al cambiar el tamaño de la
-    /// ventana. Si todas las de la derecha están fijadas, lo absorbe la columna de nombre (0) si no está fijada.
-    /// Devuelve -1 solo si no hay ninguna libre. Antes, con cualquier ancho fijado, nada absorbía el sobrante
-    /// y al maximizar quedaba un hueco en blanco (captura 172).
+    /// ventana. Si todas las de la derecha están fijadas, lo absorbe SIEMPRE la columna de nombre (0), esté o no
+    /// fijada: así cada cambio de tamaño ajusta la lista y nunca queda un hueco en blanco (captura 172).
+    /// Devuelve -1 solo si la columna de nombre no existe.
     /// </summary>
     /// <param name="desde">Índice por el que se empieza a mirar (la última columna visible).</param>
     /// <param name="anchos">Ancho actual de cada columna (0 = oculta).</param>
@@ -23,6 +23,8 @@ internal static class ReparteColumnas
             var fijada = index < manuales.Count && manuales[index] > 0;
             if (!fijada) return index;
         }
-        return -1;
+        // Todas las de la derecha están fijadas por el usuario: el sobrante va a la columna de nombre,
+        // aunque esté fijada, para que la lista SIEMPRE se ajuste al cambiar de tamaño.
+        return anchos.Count > 0 && anchos[0] > 0 ? 0 : -1;
     }
 }

@@ -4554,11 +4554,31 @@ public sealed partial class MainForm
             SetStatus("Copia cancelada: una subcarpeta del destino es un enlace a otra carpeta.");
             return;
         }
-        if (!ConfirmarDestinoProtegido(operation, list)) return;
+        if (!ConfirmarDestinoProtegido(operation, list))
+        {
+            // 3.2.5: en arranque automático, cancelar la confirmación dejaba la lista sin estar en cola ni parada:
+            // no copiaba y no aparecía «Reanudar». Ahora queda parada, reanudable, y se dice por qué.
+            if (automatica && list is not null)
+            {
+                list.Detenida = true;
+                SetStatus($"«{list.DisplayName}» no arrancó: no se confirmó la copia a una carpeta protegida. Pulsa Reanudar para volver a intentarlo.");
+                UpdateJobs();
+            }
+            UpdateButtons();
+            return;
+        }
         if (list is not null)
         {
             if (!automatica) _spaceCancelledLists.Remove(list.Id);
-            else if (_spaceCancelledLists.Contains(list.Id)) return;
+            else if (_spaceCancelledLists.Contains(list.Id))
+            {
+                // Antes salía en silencio: la lista en espera no arrancaba y nadie sabía por qué.
+                list.Detenida = true;
+                SetStatus($"«{list.DisplayName}» no arrancó por falta de espacio que le dijiste que no. Pulsa Reanudar cuando tengas sitio.");
+                UpdateJobs();
+                UpdateButtons();
+                return;
+            }
         }
         var preparationId = list?.Id ?? Guid.Empty;
         if (_transferPreparations.ContainsKey(preparationId))
@@ -5254,6 +5274,15 @@ public sealed partial class MainForm
         };
 
         EndRunOverrides();
+        // 3.2.5: LA VENTANA SE REDUCE ANTES DE TOCAR LA INTERFAZ. Antes se hacía después de engine.Start y de
+        // refrescar filas, barra y pie: con la ventana todavía MAXIMIZADA se pintaba un instante a pantalla
+        // completa y luego encogía (lo que se veía al copiar o mover desde la vista grande). Ahora sale
+        // directamente en la banda mínima, como si nunca hubiera estado grande.
+        if (!_startupRequest.Screenshot)
+        {
+            _windowFollowsCopies = true;
+            try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+        }
         _lastOperation = operation;
         _lastDestination = destination;
         // Y APUNTADO TAMBIÉN POR LISTA: con dos o tres copias a la vez, «lo último» no
@@ -5356,11 +5385,6 @@ public sealed partial class MainForm
         // usuario hubiera estirado la ventana (el seguimiento se apagaba con esas acciones).
         // ORDEN (3.1.4): primero se reduce y DESPUÉS se muestra. Antes se mostraba con el tamaño
         // de la última vez que se cerró y luego saltaba al mínimo: el parpadeo que reportó el usuario.
-        if (!_startupRequest.Screenshot)
-        {
-            _windowFollowsCopies = true;
-            try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
-        }
         if (!estabaALaVista)
         {
             try { RestoreWindow(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
@@ -6605,6 +6629,25 @@ public sealed partial class MainForm
         };
     }
 
+    /// <summary>
+    /// Fin de un motor, con red de seguridad (3.2.5): si algo falla a mitad del tratamiento, se registra
+    /// y AUN ASÍ se intenta arrancar la lista que esperaba turno. Antes, una excepción aquí dejaba las
+    /// listas en espera para siempre, sin aviso: «no copia» hasta reiniciar.
+    /// </summary>
+    private void AlTerminarMotor(CopyEngine engine)
+    {
+        try
+        {
+            OnEngineFinished(engine);
+        }
+        catch (Exception ex)
+        {
+            FileLog.Write("Error al terminar una copia: " + ex);
+            try { StartNextQueuedList(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
+            UpdateButtons();
+        }
+    }
+
     private void OnEngineFinished(CopyEngine engine)
     {
         // Con varias copias a la vez, que termine una NO significa que haya terminado
@@ -6612,7 +6655,16 @@ public sealed partial class MainForm
         // parada. La lista que acaba de terminar puede NO ser la que se está viendo, así
         // que los recuentos y el historial se hacen sobre la que ha copiado de verdad.
         var finishedList = ListOf(engine);
-        var finishedItems = finishedList?.Items ?? _items;
+        // Si el motor ya no pertenece a ninguna lista (se archivó o se cerró mientras copiaba), NO se
+        // cuentan los elementos de la lista ACTIVA: eran de otra. Se avisa y se sigue con las que esperan.
+        if (finishedList is null)
+        {
+            FileLog.Write("Un motor terminó sin lista asociada (ya archivada o cerrada): se omite su recuento.");
+            StartNextQueuedList();
+            UpdateButtons();
+            return;
+        }
+        var finishedItems = finishedList.Items;
         // ¿Queda alguna OTRA copia en marcha? Mientras la haya, ni el título, ni la barra
         // de tareas, ni «apagar al terminar» pueden darse por terminados.
         var other = AnyEngineRunning;
@@ -7069,7 +7121,11 @@ public sealed partial class MainForm
             }
             catch (Exception ex)
             {
+                // 3.2.5: antes solo se registraba en el log y la lista quedaba muerta (sin cola, sin parada, sin aviso).
                 FileLog.Write("No se pudo arrancar la lista en espera: " + ex.Message);
+                next.Detenida = true;
+                SetStatus($"«{next.DisplayName}» no arrancó tras esperar turno. Pulsa Reanudar.");
+                try { UpdateJobs(); UpdateButtons(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
             }
         }));
         return true;
@@ -8541,6 +8597,9 @@ public sealed partial class MainForm
                 return false;
             }
 
+            // La cola entra en una lista de verdad (no en la suelta): así puede quedar PARADA y el
+            // botón dice «Reanudar». Antes se cargaba en _looseItems, sin lista, y nunca aparecía.
+            if (_activeList is null) AddNewList(snapshot.Destination);
             _items.Clear();
             _rows.Clear();
             ResetVirtualRows();
@@ -8557,6 +8616,8 @@ public sealed partial class MainForm
 
             if (!RestoreExactFromSnapshot(snapshot))
                 _ = AddSnapshotSourcesAsync(snapshot.Sources, snapshot.SourceDestinations);
+            else if (!startAfterLoad)
+                MarcarParadaSiQuedaTrabajo(snapshot.Destination);
             if (startAfterLoad)
             {
                 SetStatus("Reanudando la cola guardada…");
@@ -8569,6 +8630,24 @@ public sealed partial class MainForm
             ShowError("No se pudo abrir la cola: " + ex.Message);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Una cola cargada con archivos ya copiados Y otros pendientes se deja PARADA en Trabajos, como
+    /// tras «Detener»: el botón dice «Reanudar» y sigue donde se quedó (lo copiado no se repite).
+    /// Sin nada copiado, o sin nada pendiente, queda lista para «Copiar».
+    /// </summary>
+    private void MarcarParadaSiQuedaTrabajo(string? destino)
+    {
+        var lista = _activeList;
+        if (lista is null || IsListRunning(lista)) return;
+        if (string.IsNullOrWhiteSpace(lista.Destination)) lista.Destination = destino ?? string.Empty;
+        var estados = lista.Items.Where(item => item.Kind == ItemKind.File).Select(item => item.State);
+        if (!ParadaDeCola.DebeQuedarParada(estados, lista.Destination)) return;
+        lista.Detenida = true;
+        UpdateJobs();
+        UpdateButtons();
+        SetStatus($"«{lista.DisplayName}» cargada a medias: pulsa Reanudar para seguir donde se quedó (lo copiado no se repite).");
     }
 
     private async Task StartAfterScan(OperationType operation)

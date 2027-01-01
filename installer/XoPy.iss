@@ -2,19 +2,26 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.2.4
-AppVerName=XoPy 3.2.4
+; 3.2.5: identificador ESTABLE de XoPy. Sin él, Inno no reconoce instalaciones anteriores.
+AppId={{D4C3C66C-7632-4839-9CE2-3F6A7888FBAB}
+AppVersion=3.2.5
+AppVerName=XoPy 3.2.5
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
 AppUpdatesURL=https://github.com/Quevedo-crack/XoPy/releases
 DefaultDirName={autopf}\XoPy
 DefaultGroupName=XoPy
+; 3.2.5: una instalación anterior (misma AppId) se ACTUALIZA: sobre su carpeta, con su grupo y sus tareas.
+; Las versiones anteriores a 3.2.5 no tenían AppId: se reconocen por la carpeta por defecto (ver VersionAnterior).
+UsePreviousAppDir=yes
+UsePreviousGroup=yes
+UsePreviousTasks=yes
 DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.2.4
+UninstallDisplayName=XoPy 3.2.5
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -50,8 +57,8 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.2.4.0
-VersionInfoProductVersion=3.2.4.0
+VersionInfoVersion=3.2.5.0
+VersionInfoProductVersion=3.2.5.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
@@ -139,12 +146,11 @@ const
 var
   PaginaOpciones: TWizardPage;
   Contenedor: TPanel;
+  PanelVersion: TPanel;
   EditCarpeta: TNewEdit;
   CajaEscritorio, CajaCopiador, CajaInicio, CajaRed, CajaIniciar: TPanel;
   MarcaEscritorio, MarcaCopiador, MarcaInicio, MarcaRed, MarcaIniciar: Boolean;
-  BotonInstalar, BotonFlecha, BotonCancelar, BotonBuscar: TPanel;
-  MenuInstalar, MenuConfigurar: TPanel;
-  MenuAbierto: Boolean;
+  BotonInstalar, BotonCancelar, BotonBuscar: TPanel;
   LineaSeparadora: TPanel;
   TextoIniciar: TPanel;
 
@@ -451,24 +457,36 @@ begin
   if Result <> '' then Result := Copy(Result, 1, Length(Result) - 1);
 end;
 
-procedure OcultarMenu;
+// 3.2.5: versión de XoPy que ya está en la carpeta elegida (si la hay). Se lee del propio XoPy.exe.
+function VersionAnterior(): String;
+var
+  Ruta, Ver: String;
 begin
-  MenuAbierto := False;
-  MenuInstalar.Visible := False;
-  MenuConfigurar.Visible := False;
+  Result := '';
+  Ruta := AddBackslash(Trim(EditCarpeta.Text)) + 'XoPy.exe';
+  if FileExists(Ruta) and GetVersionNumbersString(Ruta, Ver) then
+  begin
+    // Las versiones de Windows llevan un cuarto componente «.0»: se quita para mostrarla como 3.2.4.
+    if (Length(Ver) > 2) and (Copy(Ver, Length(Ver) - 1, 2) = '.0') then
+      Ver := Copy(Ver, 1, Length(Ver) - 2);
+    Result := Ver;
+  end;
+end;
+
+// Texto de la versión: si ya hay una instalada, se dice que esta la actualiza (sin pasos extra).
+function TextoVersion(): String;
+var
+  Anterior: String;
+begin
+  Result := 'Versión: 3.2.5';
+  Anterior := VersionAnterior();
+  if Anterior <> '' then
+    Result := Result + '   ·   Actualiza la versión ' + Anterior + ' instalada';
 end;
 
 procedure ClickInstalar(Sender: TObject);
 begin
-  OcultarMenu;
   PulsarBoton(WizardForm.NextButton);
-end;
-
-procedure ClickFlecha(Sender: TObject);
-begin
-  MenuAbierto := not MenuAbierto;
-  MenuInstalar.Visible := MenuAbierto;
-  MenuConfigurar.Visible := MenuAbierto;
 end;
 
 // «Configurar»: elegir otra carpeta de instalación sin salir de la pantalla.
@@ -476,7 +494,6 @@ procedure ClickBuscar(Sender: TObject);
 var
   Carpeta: String;
 begin
-  OcultarMenu;
   Carpeta := EditCarpeta.Text;
   if BrowseForFolder('Elige la carpeta de instalación de XoPy:', Carpeta, False) then
     EditCarpeta.Text := Carpeta;
@@ -484,7 +501,6 @@ end;
 
 procedure ClickCancelar(Sender: TObject);
 begin
-  OcultarMenu;
   PulsarBoton(WizardForm.CancelButton);
 end;
 
@@ -555,7 +571,8 @@ begin
   Version := TPanel.Create(PaginaOpciones); Version.Parent := Suelo;
   Ubicar(Version, 32, 98, 600, 20);
   EstiloTexto(Version, TextoSecundario, 10, False);
-  Version.Caption := 'Versión: 3.2.4';
+  Version.Caption := 'Versión: 3.2.5';
+  PanelVersion := Version;
 
   Cabecera1 := TPanel.Create(PaginaOpciones); Cabecera1.Parent := Suelo;
   Ubicar(Cabecera1, 32, 140, 700, 20);
@@ -656,32 +673,11 @@ begin
   BotonCancelar.Caption := 'Cancelar';
   BotonCancelar.OnClick := @ClickCancelar;
 
-  BotonFlecha := TPanel.Create(WizardForm); BotonFlecha.Parent := WizardForm;
-  Ubicar(BotonFlecha, 656, 436, 28, 32);
-  EstiloBoton(BotonFlecha, Acento);
-  BotonFlecha.Caption := '▾';
-  BotonFlecha.OnClick := @ClickFlecha;
-
   BotonInstalar := TPanel.Create(WizardForm); BotonInstalar.Parent := WizardForm;
   Ubicar(BotonInstalar, 534, 436, 120, 32);
   EstiloBoton(BotonInstalar, Acento);
   BotonInstalar.Caption := 'Instalar';
   BotonInstalar.OnClick := @ClickInstalar;
-
-  // Desplegable de la flecha: «Configurar» (elegir carpeta) e «Instalar», apilados encima.
-  MenuConfigurar := TPanel.Create(WizardForm); MenuConfigurar.Parent := WizardForm;
-  Ubicar(MenuConfigurar, 484, 378, 200, 26);
-  EstiloBoton(MenuConfigurar, FondoBoton);
-  MenuConfigurar.Caption := 'Configurar (elegir carpeta)';
-  MenuConfigurar.OnClick := @ClickBuscar;
-  MenuConfigurar.Visible := False;
-
-  MenuInstalar := TPanel.Create(WizardForm); MenuInstalar.Parent := WizardForm;
-  Ubicar(MenuInstalar, 484, 406, 200, 26);
-  EstiloBoton(MenuInstalar, FondoBoton);
-  MenuInstalar.Caption := 'Instalar';
-  MenuInstalar.OnClick := @ClickInstalar;
-  MenuInstalar.Visible := False;
 
   // Los botones nativos de Inno se colocan justo debajo de los propios (y se ocultan el de Atrás).
   WizardForm.NextButton.Left := BotonInstalar.Left;
@@ -707,13 +703,12 @@ begin
   LineaSeparadora.Visible := EnOpciones;
   CajaIniciar.Visible := EnOpciones;
   TextoIniciar.Visible := EnOpciones;
-  BotonFlecha.Visible := EnOpciones;
-  OcultarMenu;
   if EnOpciones then
   begin
     BotonInstalar.Caption := 'Instalar';
     BotonInstalar.Enabled := True;
     EditCarpeta.Text := WizardDirValue;
+    PanelVersion.Caption := TextoVersion();
   end
   else
   begin
@@ -747,6 +742,7 @@ begin
   with WizardForm.WizardSmallBitmapImage do
   begin
     Stretch := True;
+    BackColor := FondoOscuro;
     Bitmap.LoadFromFile(ExpandConstant('{tmp}\logo-instalador.bmp'));
     Width := ScaleX(96);
     Height := ScaleY(96);
@@ -769,7 +765,6 @@ begin
   RefrescarCasilla(CajaInicio, MarcaInicio);
   RefrescarCasilla(CajaRed, MarcaRed);
   RefrescarCasilla(CajaIniciar, MarcaIniciar);
-  MenuAbierto := False;
 end;
 
 // Al pulsar Instalar en la pantalla propia: carpeta, seguridad y tareas. Si algo no vale, no avanza.

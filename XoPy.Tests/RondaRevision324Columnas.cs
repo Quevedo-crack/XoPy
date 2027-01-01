@@ -42,9 +42,10 @@ public sealed class RondaRevision324Columnas
     }
 
     [Fact]
-    public void NombreFijadoYTodoLoDemasFijado_NoHayQuienAbsorba()
+    public void NombreFijadoYTodoLoDemasFijado_AbsorbeElNombreIgualmente()
     {
+        // Nunca queda hueco: el ajuste al cambiar de tamaño es obligatorio (petición 3.2.5).
         var manuales = new[] { 300, 90, 70, 100, 100, 80, 60 };
-        Assert.Equal(-1, ReparteColumnas.UltimaLibre(6, Anchos, manuales));
+        Assert.Equal(0, ReparteColumnas.UltimaLibre(6, Anchos, manuales));
     }
 }

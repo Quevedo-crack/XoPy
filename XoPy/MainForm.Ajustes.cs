@@ -365,7 +365,7 @@ public sealed partial class MainForm
         {
             try
             {
-                if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => OnEngineFinished(engine)));
+                if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => AlTerminarMotor(engine)));
             }
             catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         };

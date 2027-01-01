@@ -29,13 +29,19 @@ public sealed class RondaRevision314Ventana
     }
 
     [Fact]
-    public void AlIniciarCopia_SeReduceAntesDeMostrarla()
+    public void AlIniciarCopia_SeReduceAntesDeTocarLaVentana()
     {
-        var bloque = Bloque(Codigo("MainForm.Queue.cs"), "var estabaALaVista = Visible", "ExpandAll(false);");
+        // 3.2.5: la reducción va ANTES de refrescar filas y barra, de arrancar el motor y de mostrar la ventana.
+        // Si se hace después, la ventana se pinta un instante maximizada (lo que reportó el usuario).
+        var bloque = Bloque(Codigo("MainForm.Queue.cs"), "EndRunOverrides();", "ExpandAll(false);");
         var reducir = bloque.IndexOf("ShrinkToCopyMinimum()", StringComparison.Ordinal);
+        var refrescar = bloque.IndexOf("SyncRows();", StringComparison.Ordinal);
+        var arrancar = bloque.IndexOf("engine.Start(targets, options)", StringComparison.Ordinal);
         var mostrar = bloque.IndexOf("RestoreWindow()", StringComparison.Ordinal);
         Assert.True(reducir >= 0, "Falta ShrinkToCopyMinimum en el inicio de la copia.");
-        Assert.True(mostrar >= 0, "Falta RestoreWindow en el inicio de la copia.");
+        Assert.True(refrescar >= 0 && arrancar >= 0 && mostrar >= 0, "Falta un paso del inicio de la copia.");
+        Assert.True(reducir < refrescar, "La interfaz se refresca con la ventana todavía grande.");
+        Assert.True(reducir < arrancar, "El motor arranca antes de reducir la ventana.");
         Assert.True(reducir < mostrar, "La ventana se muestra antes de reducirse.");
     }
 
