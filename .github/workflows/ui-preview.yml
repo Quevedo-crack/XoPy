@@ -74,27 +74,38 @@ jobs:
           }
           "@
           $setup = (Resolve-Path 'installer-output\XoPy-Setup-win-x64.exe').Path
-          $proceso = Start-Process -FilePath $setup -ArgumentList '/LOG=C:\xopytest\setup-ui.log' -PassThru
+          New-Item -ItemType Directory -Force C:\xopytest | Out-Null
+          $lanzado = Start-Process -FilePath $setup -ArgumentList '/LOG=C:\xopytest\setup-ui.log' -PassThru
+          # El instalador puede relanzarse elevado: la ventana se busca por nombre de proceso, no por el proceso lanzado.
           $ventana = [IntPtr]::Zero
           for ($i = 0; $i -lt 120 -and $ventana -eq [IntPtr]::Zero; $i++) {
             Start-Sleep -Milliseconds 500
-            $proceso.Refresh()
-            $ventana = $proceso.MainWindowHandle
+            $candidatos = @(Get-Process -Name 'XoPy-Setup-win-x64' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+            if ($candidatos.Count -gt 0) { $ventana = $candidatos[0].MainWindowHandle }
           }
-          if ($ventana -eq [IntPtr]::Zero) { throw 'No apareció la ventana del instalador' }
-          Start-Sleep -Seconds 4
-          [VentanaInstalador]::SetForegroundWindow($ventana) | Out-Null
-          Start-Sleep -Seconds 1
-          $r = [VentanaInstalador]::Rectangulo($ventana)
-          $ancho = $r.Right - $r.Left
-          $alto = $r.Bottom - $r.Top
-          $bmp = New-Object System.Drawing.Bitmap $ancho, $alto
+          if ($ventana -ne [IntPtr]::Zero) {
+            Start-Sleep -Seconds 4
+            [VentanaInstalador]::SetForegroundWindow($ventana) | Out-Null
+            Start-Sleep -Seconds 1
+            $r = [VentanaInstalador]::Rectangulo($ventana)
+            $origen = [System.Drawing.Point]::new($r.Left, $r.Top)
+            $tamano = [System.Drawing.Size]::new($r.Right - $r.Left, $r.Bottom - $r.Top)
+          } else {
+            # Sin ventana encontrada: captura de toda la pantalla para poder revisarla igualmente.
+            Write-Host '::warning title=instalador::No se encontró la ventana del instalador; se captura la pantalla completa'
+            Start-Sleep -Seconds 4
+            $pantalla = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $origen = $pantalla.Location
+            $tamano = $pantalla.Size
+          }
+          $bmp = New-Object System.Drawing.Bitmap $tamano.Width, $tamano.Height
           $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $ancho, $alto))
+          $g.CopyFromScreen($origen, [System.Drawing.Point]::Empty, $tamano)
           New-Item -ItemType Directory -Force docs | Out-Null
           $bmp.Save((Join-Path (Get-Location) 'docs\xopy-instalador.png'), [System.Drawing.Imaging.ImageFormat]::Png)
           $g.Dispose(); $bmp.Dispose()
-          Stop-Process -Id $proceso.Id -Force -ErrorAction SilentlyContinue
+          Get-Process -Name 'XoPy-Setup-win-x64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if ($lanzado -and -not $lanzado.HasExited) { Stop-Process -Id $lanzado.Id -Force -ErrorAction SilentlyContinue }
           if (-not (Test-Path 'docs\xopy-instalador.png')) { throw 'No se guardó la captura del instalador' }
 
       - name: Limpiar antes de las autopruebas
