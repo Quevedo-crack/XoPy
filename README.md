@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.2.3** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.2.4** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -202,6 +202,14 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - Si una transferencia encuentra un destino no válido, se puede elegir otra carpeta, crearla, usar la carpeta predeterminada o cancelar.
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
+
+## Novedades de la versión 3.2.4
+
+Revisión sobre 3.2.3, a partir de la prueba en Windows. Detalle en [CHANGELOG.md](CHANGELOG.md).
+
+- **Instalador en una sola pantalla:** «¿Instalar XoPy?» en español, con el tema oscuro en todas partes, casillas y botones dibujados (sin blancos ni texto ilegible), carpeta, tareas y «Iniciar XoPy al terminar» a la vista. Sin selector de idioma ni páginas de Inno.
+- **Ventana:** al empezar una copia desde la vista completa maximizada, la ventana pasa a la banda pequeña sin quedarse maximizada.
+- **Columnas:** al cambiar el tamaño de la ventana, la columna que no has fijado a mano se reajusta; las que fijaste se respetan.
 
 ## Novedades de la versión 3.2.3
 

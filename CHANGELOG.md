@@ -2,6 +2,23 @@
 
 Las novedades de cada versión, trasladadas desde el README.
 
+## Novedades de la versión 3.2.4
+
+Revisión sobre 3.2.3, a partir de la prueba en Windows. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.
+
+**Errores corregidos en esta versión**
+
+- **Instalador con varias pantallas y textos ilegibles (`installer/XoPy.iss`):** salía el selector de idioma (había dos idiomas), la bienvenida de Inno, la página de tareas de Inno con etiquetas grises sobre fondo oscuro, y la casilla «Iniciar XoPy al terminar» tapada. Ahora hay una sola pantalla propia: sin selector de idioma (solo español), sin bienvenida ni páginas de carpeta o tareas de Inno. Carpeta, tareas, «Iniciar XoPy al terminar» y el botón «Instalar ▾» (Instalar / Configurar carpeta) están en esa pantalla. Las casillas y botones los dibuja el instalador, porque las casillas nativas de Windows ignoran el color de la fuente. Barra de título oscura (atributo DWM, Windows 10 1809 o superior). Las comprobaciones de seguridad de la carpeta siguen igual y ahora se ejecutan al pulsar «Instalar» en esa pantalla.
+- **Copia desde la vista maximizada salía maximizada y se quedaba así (`MainForm.Queue.cs`, `VentanaNativa.cs`):** en 3.2.3 la ventana se ocultaba mientras cambiaba a la banda. Al mostrarla de nuevo, Windows conservaba el estado maximizado. Ahora no se oculta: el cambio se hace con la ventana visible y sin pintar (`SinParpadeo`), en una sola llamada nativa. `PasarANormalEn` ya no exige que la ventana esté visible.
+- **Hueco en blanco al maximizar tras fijar una columna (`MainForm.Panels.cs`, `ReparteColumnas.cs`):** al arrastrar el borde de una columna (captura 172, «Archivo y ruta») se dejaba de repartir el sobrante de toda la lista, y al maximizar quedaba un hueco a la derecha. Ahora la última columna que no has fijado absorbe el sobrante en cada cambio de tamaño. Las columnas fijadas se respetan. Pruebas: `RondaRevision324Columnas`.
+- **Versión:** 3.2.4 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
+
+**Limitaciones y pendiente**
+
+- La maquetación del instalador, la ventana al copiar y el reparto de columnas al maximizar no se han visto en Windows. Las comprobaciones de CI validan el instalador y las pruebas unitarias, no los píxeles.
+- Velocidad frente a SuperCopier: no hay medición nueva en esta versión.
+- La barra de progreso de la pantalla «Instalando» sigue siendo la de Windows (no es la del tema oscuro).
+
 ## Novedades de la versión 3.2.3
 
 Correcciones sobre 3.2.2, a partir de la prueba en Windows. Lo que no se puede ejecutar en CI sigue como prueba manual en Windows.

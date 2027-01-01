@@ -3183,22 +3183,9 @@ public sealed partial class MainForm
     /// </summary>
     private void ShrinkToCopyMinimum()
     {
-        // 3.2.3: si la ventana se ve, se OCULTA mientras cambia de tamaño. Un formulario oculto no pinta:
-        // el primer fotograma que ve el usuario ya es la banda de la copia, sin el tamaño grande ni pasos
-        // intermedios (el Opacity de SinParpadeo no bastaba: la ventana seguía pintando el cambio).
-        if (!IsDisposed && IsHandleCreated && Visible && WindowState != FormWindowState.Minimized)
-        {
-            try
-            {
-                Hide();
-                ShrinkToCopyMinimumCore();
-            }
-            finally
-            {
-                if (!IsDisposed) Show();
-            }
-            return;
-        }
+        // 3.2.4: NO se oculta la ventana. Al ocultarla (3.2.3) la ventana maximizada conservaba el estado
+        // maximizado al volver a mostrarse: la copia salía grande y se quedaba así (captura 172 del usuario).
+        // El cambio se hace con la ventana visible pero sin pintar (SinParpadeo), en una sola colocación nativa.
         SinParpadeo(ShrinkToCopyMinimumCore);
     }
 

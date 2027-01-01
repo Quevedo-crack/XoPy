@@ -35,6 +35,68 @@ jobs:
           -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false
           -o publish
 
+      # 3.2.4: captura del INSTALADOR tal como lo ve el usuario (una sola pantalla). Se compila con el mismo
+      # código de producción que el job de build, antes de publicar el ejecutable de autopruebas.
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+
+      - name: Compilar extensión de menú contextual para el instalador
+        shell: pwsh
+        run: |
+          cl.exe /nologo /utf-8 /LD /EHsc /O2 ShellExtension\XoPyShell.cpp /link /DEF:ShellExtension\XoPyShell.def /OUT:publish\XoPyShell.dll shell32.lib user32.lib advapi32.lib ole32.lib uuid.lib gdi32.lib
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar la extensión C++ (código $LASTEXITCODE)" }
+
+      - name: Instalar Inno Setup (captura del instalador)
+        run: choco install innosetup --version 6.7.1 --yes --no-progress
+
+      - name: Compilar el instalador para la captura
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler)) { throw "No se encontró el compilador de Inno Setup: $compiler" }
+          & $compiler /Qp installer/XoPy.iss
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo compilar el instalador (código $LASTEXITCODE)" }
+
+      - name: Capturar la pantalla del instalador
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class VentanaInstalador {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+            [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            public static RECT Rectangulo(IntPtr hWnd) { RECT r; GetWindowRect(hWnd, out r); return r; }
+          }
+          "@
+          $setup = (Resolve-Path 'installer-output\XoPy-Setup-win-x64.exe').Path
+          $proceso = Start-Process -FilePath $setup -ArgumentList '/LOG=C:\xopytest\setup-ui.log' -PassThru
+          $ventana = [IntPtr]::Zero
+          for ($i = 0; $i -lt 120 -and $ventana -eq [IntPtr]::Zero; $i++) {
+            Start-Sleep -Milliseconds 500
+            $proceso.Refresh()
+            $ventana = $proceso.MainWindowHandle
+          }
+          if ($ventana -eq [IntPtr]::Zero) { throw 'No apareció la ventana del instalador' }
+          Start-Sleep -Seconds 4
+          [VentanaInstalador]::SetForegroundWindow($ventana) | Out-Null
+          Start-Sleep -Seconds 1
+          $r = [VentanaInstalador]::Rectangulo($ventana)
+          $ancho = $r.Right - $r.Left
+          $alto = $r.Bottom - $r.Top
+          $bmp = New-Object System.Drawing.Bitmap $ancho, $alto
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($r.Left, $r.Top, 0, 0, (New-Object System.Drawing.Size $ancho, $alto))
+          New-Item -ItemType Directory -Force docs | Out-Null
+          $bmp.Save((Join-Path (Get-Location) 'docs\xopy-instalador.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+          Stop-Process -Id $proceso.Id -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path 'docs\xopy-instalador.png')) { throw 'No se guardó la captura del instalador' }
+
       - name: Limpiar antes de las autopruebas
         run: dotnet clean XoPy/XoPy.csproj -c Release -r win-x64 -v:q
 
@@ -570,7 +632,7 @@ jobs:
         run: |
           git config user.name "XoPy Bot"
           git config user.email "xopy-bot@users.noreply.github.com"
-          git add docs/xopy-preview.png docs/xopy-compacta.png docs/xopy-tab-*.png docs/xopy-dropdown.png docs/xopy-contextmenu.png docs/xopy-options.png docs/xopy-advanced.png docs/xopy-conflict.png docs/xopy-verify.png docs/xopy-history.png
+          git add docs/xopy-instalador.png docs/xopy-preview.png docs/xopy-compacta.png docs/xopy-tab-*.png docs/xopy-dropdown.png docs/xopy-contextmenu.png docs/xopy-options.png docs/xopy-advanced.png docs/xopy-conflict.png docs/xopy-verify.png docs/xopy-history.png
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
             git commit -m "Añadir captura automática de la interfaz"

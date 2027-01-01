@@ -55,7 +55,7 @@ internal static class VentanaNativa
     /// <summary>
     /// Si la ventana está a la vista y maximizada (o minimizada), la pasa a normal con el rectángulo
     /// dado en una sola operación. Devuelve false si no se pudo (el llamador usa el camino de siempre)
-    /// o si la ventana no está visible: en ese caso no hace falta, nadie la ve cambiar.
+    /// o si la ventana está oculta: ahí se usa el camino de siempre, que ya se probó en la bandeja.
     /// </summary>
     public static bool PasarANormalEn(IntPtr hwnd, Rectangle rectangulo)
     {
