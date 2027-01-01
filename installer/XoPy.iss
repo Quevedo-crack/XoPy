@@ -2,8 +2,8 @@
 
 [Setup]
 AppName=XoPy
-AppVersion=3.2.3
-AppVerName=XoPy 3.2.3
+AppVersion=3.2.4
+AppVerName=XoPy 3.2.4
 AppPublisher=Quevedo-crack
 AppPublisherURL=https://github.com/Quevedo-crack/XoPy
 AppSupportURL=https://github.com/Quevedo-crack/XoPy/issues
@@ -14,16 +14,17 @@ DisableProgramGroupPage=yes
 OutputDir=..\installer-output
 OutputBaseFilename=XoPy-Setup-win-x64
 UninstallDisplayIcon={app}\XoPy.exe
-UninstallDisplayName=XoPy 3.2.3
+UninstallDisplayName=XoPy 3.2.4
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; 3.2.3 (estilo TeraCopy): UNA sola ventana compacta. La primera pantalla es «¿Instalar XoPy?» con la
-; casilla «Iniciar XoPy al terminar» y el botón Instalar (▾ → Instalar / Configurar). «Instalar» lleva
-; las opciones por defecto directamente; «Configurar» muestra la carpeta y las tareas adicionales.
-DisableWelcomePage=no
+; 3.2.4: UNA sola pantalla («¿Instalar XoPy?», en español). Sin bienvenida, sin selector de idioma y
+; sin páginas de carpeta o tareas de Inno: todo va en la pantalla propia (ver [Code]).
+DisableWelcomePage=yes
+DisableDirPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
+ShowLanguageDialog=no
 WizardResizable=no
 ; Asistente con la identidad de XoPy: panel oscuro con el icono y las dos imágenes del asistente
 ; (se regeneran con herramientas/generar-imagenes-instalador.py).
@@ -49,15 +50,14 @@ RestartIfNeededByRun=no
 AlwaysRestart=no
 AppMutex=Local\XoPy.SingleInstance.5C1A93
 AllowNoIcons=yes
-VersionInfoVersion=3.2.3.0
-VersionInfoProductVersion=3.2.3.0
+VersionInfoVersion=3.2.4.0
+VersionInfoProductVersion=3.2.4.0
 VersionInfoProductName=XoPy
 VersionInfoDescription=Gestor de copias XoPy
 VersionInfoCompany=Quevedo-crack
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear un icono en el escritorio"; GroupDescription: "Opciones:"
@@ -67,8 +67,6 @@ Name: "autostart"; Description: "Inicio con Windows (en segundo plano)"; GroupDe
 Name: "linkedconnections"; Description: "Ver las unidades de red también con permisos de administrador (requiere cerrar sesión)"; GroupDescription: "Avanzado:"; Flags: unchecked
 
 [Messages]
-spanish.WelcomeLabel1=¿Instalar XoPy?
-spanish.WelcomeLabel2=Editor: Quevedo-crack%nVersión: 3.2.3
 
 [Files]
 Source: "..\publish\XoPy.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -126,23 +124,29 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN XoPyInicio /TR ""\""{ap
 
 [Code]
 const
+  // Paleta de XoPy (oscura, con acento azul como la aplicación). Valores en BGR de Inno ($BBGGRR).
   FondoOscuro = $1E1E1E;
   FondoPanel = $2B2B2B;
+  FondoBoton = $3A3A3A;
+  FondoCaja = $4A4A4A;
   TextoClaro = $F0F0F0;
-  // 3.2.3: tamaño fijo de la ventana (referencia TeraCopy ~814x518 a 100 %).
+  TextoSecundario = $B4B4B4;
+  Acento = $FF781E;
+  // Tamaño fijo de la ventana (una sola pantalla, compacta).
   AnchoVentanaPx = 812;
   AltoVentanaPx = 486;
-  AnchoBotonPx = 120;
-  AnchoFlechaPx = 28;
 
 var
-  BotonFlecha: TNewButton;
-  BotonMenuInstalar: TNewButton;
-  BotonMenuConfigurar: TNewButton;
-  BotonInfo: TNewButton;
-  CasillaIniciar: TNewCheckBox;
-  ModoConfigurar: Boolean;
-  PedidoConfigurar: Boolean;
+  PaginaOpciones: TWizardPage;
+  Contenedor: TPanel;
+  EditCarpeta: TNewEdit;
+  CajaEscritorio, CajaCopiador, CajaInicio, CajaRed, CajaIniciar: TPanel;
+  MarcaEscritorio, MarcaCopiador, MarcaInicio, MarcaRed, MarcaIniciar: Boolean;
+  BotonInstalar, BotonFlecha, BotonCancelar, BotonBuscar: TPanel;
+  MenuInstalar, MenuConfigurar: TPanel;
+  MenuAbierto: Boolean;
+  LineaSeparadora: TPanel;
+  TextoIniciar: TPanel;
 
 // P1 (3): una tarea con privilegios máximos (/RL HIGHEST) NO se crea si la carpeta de la aplicación
 // es escribible por usuarios normales: cualquiera podría cambiar el .exe que Windows ejecuta con
@@ -330,72 +334,169 @@ begin
 end;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3.2.3 · Una sola ventana, como la referencia (TeraCopy) y en español.
-//  · Pantalla 1 («¿Instalar XoPy?»): editor, versión, logo arriba a la derecha, casilla
-//    «Iniciar XoPy al terminar» abajo a la izquierda, botón «Instalar» con ▾ (Instalar / Configurar).
-//  · «Instalar» salta la carpeta y las tareas y usa las opciones por defecto (las mismas casillas).
-//  · «Configurar» muestra la carpeta y las tareas adicionales (Atrás / Instalar / Cancelar).
-//  · El tamaño de la ventana se fija en InitializeWizard, antes de mostrarla: no cambia después.
-// Las comprobaciones de seguridad (DirEsSegura, CarpetaSegura, PrepareToInstall) no cambian.
+// 3.2.4 · UNA sola pantalla, en español y con el tema oscuro de XoPy en todas partes.
+//  · No hay bienvenida, ni página de carpeta, ni página de tareas de Inno: la pantalla «¿Instalar XoPy?»
+//    es una página propia que reúne editor, versión, carpeta, tareas y la casilla «Iniciar XoPy al terminar».
+//  · Las casillas y botones son paneles dibujados por el instalador (las casillas y botones nativos de
+//    Windows ignoran el color de la fuente y salían blancos o con texto ilegible).
+//  · «Instalar» aplica lo marcado con WizardSelectTasks y pasa a la copia. La flecha ▾ ofrece
+//    «Instalar» o «Configurar» (elegir otra carpeta). Cancelar usa el botón de Inno (con su confirmación).
+//  · Las comprobaciones de seguridad de la carpeta (DirEsSegura, CarpetaSegura) siguen igual, ahora al
+//    pulsar Instalar en esta pantalla. PrepareToInstall y el resto de [Code] no cambian.
 // ─────────────────────────────────────────────────────────────────────────────
-// ¿Arrancar XoPy al terminar? Solo con la casilla marcada y sin instalación silenciosa.
+
+// Arranque al terminar: solo con la casilla marcada y sin instalación silenciosa.
 function IniciarAlTerminar(): Boolean;
 begin
-  Result := (not WizardSilent()) and Assigned(CasillaIniciar) and CasillaIniciar.Checked;
+  Result := (not WizardSilent()) and MarcaIniciar;
 end;
 
-procedure OcultarMenuInstalar;
-begin
-  BotonMenuInstalar.Visible := False;
-  BotonMenuConfigurar.Visible := False;
-end;
-
-// Pulsar un botón de Inno desde código: se le envía BM_CLICK (Pascal Script no tiene un método Click).
-// Es el mismo mensaje que genera un clic real, así que pasa por la misma lógica de NextButtonClick.
+// Pulsar un botón de Inno desde código: BM_CLICK es el mismo mensaje que un clic real, así pasa por
+// NextButtonClick y por la lógica normal del asistente.
 function PostMessageW(hWnd: Integer; Msg: Cardinal; wParam, lParam: Longint): Boolean;
   external 'PostMessageW@user32.dll stdcall';
+
+// Barra de título oscura (Windows 10 1809+ y 11). El atributo 20 es el antiguo 19 en builds previas.
+function DwmSetWindowAttribute(hwnd: Integer; dwAttribute: Cardinal; var pvAttribute: Integer; cbAttribute: Cardinal): Integer;
+  external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
 
 procedure PulsarBoton(Boton: TNewButton);
 begin
   if Boton.Enabled then PostMessageW(Boton.Handle, $00F5, 0, 0);
 end;
 
-// La flecha ▾ despliega dos opciones encima de «Instalar» (Pascal Script no tiene TPopupMenu).
-procedure ArrowClick(Sender: TObject);
+procedure Ubicar(C: TControl; X, Y, W, H: Integer);
 begin
-  BotonMenuInstalar.Visible := not BotonMenuInstalar.Visible;
-  BotonMenuConfigurar.Visible := BotonMenuInstalar.Visible;
+  C.Left := ScaleX(X);
+  C.Top := ScaleY(Y);
+  C.Width := ScaleX(W);
+  C.Height := ScaleY(H);
 end;
 
-procedure MenuInstalarClick(Sender: TObject);
+// Texto de la pantalla: panel sin borde, con el color de fuente indicado.
+procedure EstiloTexto(P: TPanel; Color: Integer; Tamano: Integer; Negrita: Boolean);
 begin
-  OcultarMenuInstalar;
-  PedidoConfigurar := False;
+  P.BevelOuter := bvNone;
+  P.Color := FondoOscuro;
+  P.Font.Color := Color;
+  P.Font.Size := Tamano;
+  P.Alignment := taLeftJustify;
+  if Negrita then P.Font.Style := [fsBold];
+end;
+
+// Botón dibujado: fondo de color y texto centrado.
+procedure EstiloBoton(P: TPanel; Fondo: Integer);
+begin
+  P.BevelOuter := bvNone;
+  P.Color := Fondo;
+  P.Font.Color := $FFFFFF;
+  P.Font.Size := 9;
+  P.Alignment := taCenter;
+end;
+
+// Casilla dibujada: cuadro con ✓ cuando está marcada. Se cambia el color y el texto, nada más.
+procedure RefrescarCasilla(Caja: TPanel; Marcada: Boolean);
+begin
+  if Marcada then
+  begin
+    Caja.Color := Acento;
+    Caja.Caption := '✓';
+  end
+  else
+  begin
+    Caja.Color := FondoCaja;
+    Caja.Caption := '';
+  end;
+end;
+
+procedure ClickEscritorio(Sender: TObject);
+begin
+  MarcaEscritorio := not MarcaEscritorio;
+  RefrescarCasilla(CajaEscritorio, MarcaEscritorio);
+end;
+
+procedure ClickCopiador(Sender: TObject);
+begin
+  MarcaCopiador := not MarcaCopiador;
+  RefrescarCasilla(CajaCopiador, MarcaCopiador);
+end;
+
+procedure ClickInicio(Sender: TObject);
+begin
+  MarcaInicio := not MarcaInicio;
+  RefrescarCasilla(CajaInicio, MarcaInicio);
+end;
+
+procedure ClickRed(Sender: TObject);
+begin
+  MarcaRed := not MarcaRed;
+  RefrescarCasilla(CajaRed, MarcaRed);
+end;
+
+procedure ClickIniciar(Sender: TObject);
+begin
+  MarcaIniciar := not MarcaIniciar;
+  RefrescarCasilla(CajaIniciar, MarcaIniciar);
+end;
+
+// Nombres de [Tasks] marcados. WizardSelectTasks los aplica antes de instalar.
+function TareasElegidas(): String;
+begin
+  Result := '';
+  if MarcaEscritorio then Result := Result + 'desktopicon,';
+  if MarcaCopiador then Result := Result + 'replacecopier,';
+  if MarcaInicio then Result := Result + 'autostart,';
+  if MarcaRed then Result := Result + 'linkedconnections,';
+  // Quita la coma final (WizardSelectTasks separa por comas).
+  if Result <> '' then Result := Copy(Result, 1, Length(Result) - 1);
+end;
+
+procedure OcultarMenu;
+begin
+  MenuAbierto := False;
+  MenuInstalar.Visible := False;
+  MenuConfigurar.Visible := False;
+end;
+
+procedure ClickInstalar(Sender: TObject);
+begin
+  OcultarMenu;
   PulsarBoton(WizardForm.NextButton);
 end;
 
-procedure MenuConfigurarClick(Sender: TObject);
+procedure ClickFlecha(Sender: TObject);
 begin
-  OcultarMenuInstalar;
-  PedidoConfigurar := True;
-  PulsarBoton(WizardForm.NextButton);
+  MenuAbierto := not MenuAbierto;
+  MenuInstalar.Visible := MenuAbierto;
+  MenuConfigurar.Visible := MenuAbierto;
 end;
 
-procedure InfoClick(Sender: TObject);
+// «Configurar»: elegir otra carpeta de instalación sin salir de la pantalla.
+procedure ClickBuscar(Sender: TObject);
+var
+  Carpeta: String;
 begin
-  MsgBox('XoPy 3.2.3' + #13#10 +
-         'Gestor de copias para Windows.' + #13#10 + #13#10 +
-         'Editor: Quevedo-crack' + #13#10 +
-         'https://github.com/Quevedo-crack/XoPy', mbInformation, MB_OK);
+  OcultarMenu;
+  Carpeta := EditCarpeta.Text;
+  if BrowseForFolder('Elige la carpeta de instalación de XoPy:', Carpeta, False) then
+    EditCarpeta.Text := Carpeta;
 end;
 
-// Las páginas de carpeta y tareas solo aparecen en «Configurar». «Instalar» las salta.
+procedure ClickCancelar(Sender: TObject);
+begin
+  OcultarMenu;
+  PulsarBoton(WizardForm.CancelButton);
+end;
+
+// Las páginas de Inno que no usamos (bienvenida, carpeta, tareas, lista de listos) no aparecen.
+// Solo se salta la de tareas y la de carpeta: sus datos viven en la pantalla propia.
 function ShouldSkipPage(CurPageID: Integer): Boolean;
 begin
-  Result := (not ModoConfigurar) and ((CurPageID = wpSelectDir) or (CurPageID = wpSelectTasks));
+  Result := (CurPageID = wpSelectDir) or (CurPageID = wpSelectTasks);
 end;
 
-// Tema oscuro del asistente: fondo, paneles y texto. Recorre los controles del formulario.
+// Tema oscuro para todo el asistente: fondos, paneles y textos de las páginas de Inno.
+// Se llama ANTES de crear los controles propios, que ya llevan sus colores.
 procedure AplicarTemaOscuro;
 var
   I: Integer;
@@ -403,12 +504,6 @@ var
 begin
   WizardForm.Color := FondoOscuro;
   WizardForm.InnerPage.Color := FondoOscuro;
-  // Las páginas tienen su propia superficie (fondo blanco por defecto). Sin oscurecerla, el texto claro
-  // queda casi invisible sobre blanco (captura del usuario, 3.2.0).
-  PageFromID(wpWelcome).Surface.Color := FondoOscuro;
-  PageFromID(wpSelectDir).Surface.Color := FondoOscuro;
-  PageFromID(wpSelectTasks).Surface.Color := FondoOscuro;
-  PageFromID(wpReady).Surface.Color := FondoOscuro;
   PageFromID(wpInstalling).Surface.Color := FondoOscuro;
   PageFromID(wpFinished).Surface.Color := FondoOscuro;
   for I := 0 to WizardForm.ComponentCount - 1 do
@@ -416,187 +511,291 @@ begin
     C := WizardForm.Components[I];
     if C is TPanel then TPanel(C).Color := FondoOscuro
     else if C is TLabel then TLabel(C).Font.Color := TextoClaro
-    else if C is TNewCheckBox then TNewCheckBox(C).Font.Color := TextoClaro
-    else if C is TNewRadioButton then TNewRadioButton(C).Font.Color := TextoClaro
     else if C is TNewStaticText then TNewStaticText(C).Font.Color := TextoClaro
     else if C is TNewEdit then begin TNewEdit(C).Color := FondoPanel; TNewEdit(C).Font.Color := TextoClaro; end
     else if C is TNewListBox then begin TNewListBox(C).Color := FondoPanel; TNewListBox(C).Font.Color := TextoClaro; end;
   end;
 end;
 
-// Coloca los botones de la fila inferior según la pantalla. En la bienvenida solo hay «Instalar ▾»
-// a la derecha, el botón «i» a la izquierda y la casilla. En las demás: Atrás · Instalar/Siguiente · Cancelar.
-procedure ColocarBotones(EnBienvenida: Boolean);
+// Crea la pantalla propia y sus controles. Todo va en coordenadas de la ventana (812×486 a 100 %).
+procedure CrearPantallaOpciones;
 var
-  Fila: Integer;
+  Suelo: TWinControl;
+  Titulo, Editor, Version, Cabecera1, Cabecera2, Cabecera3, Cabecera4: TPanel;
+  TextoEscritorio, TextoCopiador, TextoInicio, TextoRed: TPanel;
 begin
-  Fila := WizardForm.ClientHeight - WizardForm.NextButton.Height - ScaleY(22);
-  WizardForm.NextButton.Top := Fila;
-  WizardForm.BackButton.Top := Fila;
-  WizardForm.CancelButton.Top := Fila;
-  BotonFlecha.Top := Fila;
-  BotonInfo.Top := Fila;
-  CasillaIniciar.Top := Fila + ((WizardForm.NextButton.Height - CasillaIniciar.Height) div 2);
-  if EnBienvenida then
+  PaginaOpciones := CreateCustomPage(wpWelcome, '', '');
+  // 3.2.4: todo el contenido va en un contenedor a tamaño de ventana, con las coordenadas de la ventana.
+  // Antes se colocaba sobre la superficie de la página, que empieza unos 75 px más abajo: la carpeta
+  // quedaba tapada por la barra inferior (captura de la prueba en CI). El contenedor se oculta fuera de
+  // esta pantalla, así las páginas de Inno quedan libres.
+  Contenedor := TPanel.Create(WizardForm);
+  Contenedor.Parent := WizardForm;
+  Ubicar(Contenedor, 0, 0, AnchoVentanaPx, AltoVentanaPx);
+  Contenedor.BevelOuter := bvNone;
+  Contenedor.Color := FondoOscuro;
+  Contenedor.Caption := '';
+  Suelo := Contenedor;
+  // El logo va por encima del contenedor (se ve en todas las pantallas), con la misma posición.
+  WizardForm.WizardSmallBitmapImage.Parent := WizardForm;
+  WizardForm.WizardSmallBitmapImage.Left := WizardForm.ClientWidth - ScaleX(24) - ScaleX(96);
+  WizardForm.WizardSmallBitmapImage.Top := ScaleY(24);
+  WizardForm.WizardSmallBitmapImage.BringToFront;
+
+  Titulo := TPanel.Create(PaginaOpciones); Titulo.Parent := Suelo;
+  Ubicar(Titulo, 32, 30, 600, 40);
+  EstiloTexto(Titulo, TextoClaro, 20, True);
+  Titulo.Caption := '¿Instalar XoPy?';
+
+  Editor := TPanel.Create(PaginaOpciones); Editor.Parent := Suelo;
+  Ubicar(Editor, 32, 78, 600, 20);
+  EstiloTexto(Editor, TextoSecundario, 10, False);
+  Editor.Caption := 'Editor: Quevedo-crack';
+
+  Version := TPanel.Create(PaginaOpciones); Version.Parent := Suelo;
+  Ubicar(Version, 32, 98, 600, 20);
+  EstiloTexto(Version, TextoSecundario, 10, False);
+  Version.Caption := 'Versión: 3.2.4';
+
+  Cabecera1 := TPanel.Create(PaginaOpciones); Cabecera1.Parent := Suelo;
+  Ubicar(Cabecera1, 32, 140, 700, 20);
+  EstiloTexto(Cabecera1, TextoSecundario, 9, True);
+  Cabecera1.Caption := 'Opciones';
+
+  CajaEscritorio := TPanel.Create(PaginaOpciones); CajaEscritorio.Parent := Suelo;
+  Ubicar(CajaEscritorio, 40, 166, 16, 16);
+  EstiloTexto(CajaEscritorio, $FFFFFF, 8, True);
+  CajaEscritorio.Alignment := taCenter;
+  CajaEscritorio.OnClick := @ClickEscritorio;
+  TextoEscritorio := TPanel.Create(PaginaOpciones); TextoEscritorio.Parent := Suelo;
+  Ubicar(TextoEscritorio, 64, 163, 700, 22);
+  EstiloTexto(TextoEscritorio, TextoClaro, 9, False);
+  TextoEscritorio.Caption := 'Crear un icono en el escritorio';
+  TextoEscritorio.OnClick := @ClickEscritorio;
+
+  Cabecera2 := TPanel.Create(PaginaOpciones); Cabecera2.Parent := Suelo;
+  Ubicar(Cabecera2, 32, 192, 700, 20);
+  EstiloTexto(Cabecera2, TextoSecundario, 9, True);
+  Cabecera2.Caption := 'Integración con Windows';
+
+  CajaCopiador := TPanel.Create(PaginaOpciones); CajaCopiador.Parent := Suelo;
+  Ubicar(CajaCopiador, 40, 218, 16, 16);
+  EstiloTexto(CajaCopiador, $FFFFFF, 8, True);
+  CajaCopiador.Alignment := taCenter;
+  CajaCopiador.OnClick := @ClickCopiador;
+  TextoCopiador := TPanel.Create(PaginaOpciones); TextoCopiador.Parent := Suelo;
+  Ubicar(TextoCopiador, 64, 215, 700, 22);
+  EstiloTexto(TextoCopiador, TextoClaro, 9, False);
+  TextoCopiador.Caption := 'Gestor predeterminado: usar XoPy al copiar y pegar (Ctrl+V) en el Explorador';
+  TextoCopiador.OnClick := @ClickCopiador;
+
+  CajaInicio := TPanel.Create(PaginaOpciones); CajaInicio.Parent := Suelo;
+  Ubicar(CajaInicio, 40, 244, 16, 16);
+  EstiloTexto(CajaInicio, $FFFFFF, 8, True);
+  CajaInicio.Alignment := taCenter;
+  CajaInicio.OnClick := @ClickInicio;
+  TextoInicio := TPanel.Create(PaginaOpciones); TextoInicio.Parent := Suelo;
+  Ubicar(TextoInicio, 64, 241, 700, 22);
+  EstiloTexto(TextoInicio, TextoClaro, 9, False);
+  TextoInicio.Caption := 'Inicio con Windows (en segundo plano)';
+  TextoInicio.OnClick := @ClickInicio;
+
+  Cabecera3 := TPanel.Create(PaginaOpciones); Cabecera3.Parent := Suelo;
+  Ubicar(Cabecera3, 32, 272, 700, 20);
+  EstiloTexto(Cabecera3, TextoSecundario, 9, True);
+  Cabecera3.Caption := 'Avanzado';
+
+  CajaRed := TPanel.Create(PaginaOpciones); CajaRed.Parent := Suelo;
+  Ubicar(CajaRed, 40, 298, 16, 16);
+  EstiloTexto(CajaRed, $FFFFFF, 8, True);
+  CajaRed.Alignment := taCenter;
+  CajaRed.OnClick := @ClickRed;
+  TextoRed := TPanel.Create(PaginaOpciones); TextoRed.Parent := Suelo;
+  Ubicar(TextoRed, 64, 295, 720, 22);
+  EstiloTexto(TextoRed, TextoClaro, 9, False);
+  TextoRed.Caption := 'Ver las unidades de red también con permisos de administrador (requiere cerrar sesión)';
+  TextoRed.OnClick := @ClickRed;
+
+  Cabecera4 := TPanel.Create(PaginaOpciones); Cabecera4.Parent := Suelo;
+  Ubicar(Cabecera4, 32, 330, 700, 20);
+  EstiloTexto(Cabecera4, TextoSecundario, 9, True);
+  Cabecera4.Caption := 'Carpeta de instalación';
+
+  EditCarpeta := TNewEdit.Create(PaginaOpciones); EditCarpeta.Parent := Suelo;
+  Ubicar(EditCarpeta, 36, 354, 480, 24);
+  EditCarpeta.Color := FondoPanel;
+  EditCarpeta.Font.Color := TextoClaro;
+
+  BotonBuscar := TPanel.Create(PaginaOpciones); BotonBuscar.Parent := Suelo;
+  Ubicar(BotonBuscar, 526, 354, 40, 24);
+  EstiloBoton(BotonBuscar, FondoBoton);
+  BotonBuscar.Caption := '…';
+  BotonBuscar.OnClick := @ClickBuscar;
+
+  // Fila inferior (va sobre la ventana, no sobre la página): se muestra solo en esta pantalla.
+  LineaSeparadora := TPanel.Create(WizardForm); LineaSeparadora.Parent := WizardForm;
+  Ubicar(LineaSeparadora, 0, 420, 812, 1);
+  LineaSeparadora.BevelOuter := bvNone;
+  LineaSeparadora.Color := FondoBoton;
+
+  CajaIniciar := TPanel.Create(WizardForm); CajaIniciar.Parent := WizardForm;
+  Ubicar(CajaIniciar, 24, 444, 16, 16);
+  EstiloTexto(CajaIniciar, $FFFFFF, 8, True);
+  CajaIniciar.Alignment := taCenter;
+  CajaIniciar.OnClick := @ClickIniciar;
+  TextoIniciar := TPanel.Create(WizardForm); TextoIniciar.Parent := WizardForm;
+  Ubicar(TextoIniciar, 48, 441, 300, 22);
+  EstiloTexto(TextoIniciar, TextoClaro, 9, False);
+  TextoIniciar.Caption := 'Iniciar XoPy al terminar';
+  TextoIniciar.OnClick := @ClickIniciar;
+
+  // Botones propios, sobre los de Inno (que quedan debajo y reciben el clic por BM_CLICK).
+  BotonCancelar := TPanel.Create(WizardForm); BotonCancelar.Parent := WizardForm;
+  Ubicar(BotonCancelar, 692, 436, 96, 32);
+  EstiloBoton(BotonCancelar, FondoBoton);
+  BotonCancelar.Caption := 'Cancelar';
+  BotonCancelar.OnClick := @ClickCancelar;
+
+  BotonFlecha := TPanel.Create(WizardForm); BotonFlecha.Parent := WizardForm;
+  Ubicar(BotonFlecha, 656, 436, 28, 32);
+  EstiloBoton(BotonFlecha, Acento);
+  BotonFlecha.Caption := '▾';
+  BotonFlecha.OnClick := @ClickFlecha;
+
+  BotonInstalar := TPanel.Create(WizardForm); BotonInstalar.Parent := WizardForm;
+  Ubicar(BotonInstalar, 534, 436, 120, 32);
+  EstiloBoton(BotonInstalar, Acento);
+  BotonInstalar.Caption := 'Instalar';
+  BotonInstalar.OnClick := @ClickInstalar;
+
+  // Desplegable de la flecha: «Configurar» (elegir carpeta) e «Instalar», apilados encima.
+  MenuConfigurar := TPanel.Create(WizardForm); MenuConfigurar.Parent := WizardForm;
+  Ubicar(MenuConfigurar, 484, 378, 200, 26);
+  EstiloBoton(MenuConfigurar, FondoBoton);
+  MenuConfigurar.Caption := 'Configurar (elegir carpeta)';
+  MenuConfigurar.OnClick := @ClickBuscar;
+  MenuConfigurar.Visible := False;
+
+  MenuInstalar := TPanel.Create(WizardForm); MenuInstalar.Parent := WizardForm;
+  Ubicar(MenuInstalar, 484, 406, 200, 26);
+  EstiloBoton(MenuInstalar, FondoBoton);
+  MenuInstalar.Caption := 'Instalar';
+  MenuInstalar.OnClick := @ClickInstalar;
+  MenuInstalar.Visible := False;
+
+  // Los botones nativos de Inno se colocan justo debajo de los propios (y se ocultan el de Atrás).
+  WizardForm.NextButton.Left := BotonInstalar.Left;
+  WizardForm.NextButton.Top := BotonInstalar.Top;
+  WizardForm.NextButton.Width := BotonInstalar.Width;
+  WizardForm.NextButton.Height := BotonInstalar.Height;
+  WizardForm.CancelButton.Left := BotonCancelar.Left;
+  WizardForm.CancelButton.Top := BotonCancelar.Top;
+  WizardForm.CancelButton.Width := BotonCancelar.Width;
+  WizardForm.CancelButton.Height := BotonCancelar.Height;
+end;
+
+// Estado de cada pantalla: la pantalla propia muestra sus controles; las de Inno muestran solo sus botones.
+procedure CurPageChanged(CurPageID: Integer);
+var
+  EnOpciones: Boolean;
+begin
+  EnOpciones := (CurPageID = PaginaOpciones.ID);
+  if Contenedor <> nil then Contenedor.Visible := EnOpciones;
+  WizardForm.BackButton.Visible := False;
+  WizardForm.WizardBitmapImage.Visible := False;
+  WizardForm.WizardBitmapImage2.Visible := False;
+  LineaSeparadora.Visible := EnOpciones;
+  CajaIniciar.Visible := EnOpciones;
+  TextoIniciar.Visible := EnOpciones;
+  BotonFlecha.Visible := EnOpciones;
+  OcultarMenu;
+  if EnOpciones then
   begin
-    WizardForm.NextButton.Left := WizardForm.ClientWidth - ScaleX(24) - ScaleX(AnchoBotonPx) - ScaleX(AnchoFlechaPx) - ScaleX(2);
-    BotonFlecha.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(2);
-    BotonFlecha.Width := ScaleX(AnchoFlechaPx);
-    BotonMenuInstalar.Left := WizardForm.NextButton.Left;
-    BotonMenuConfigurar.Left := WizardForm.NextButton.Left;
-    BotonMenuInstalar.Width := WizardForm.NextButton.Width + ScaleX(AnchoFlechaPx) + ScaleX(2);
-    BotonMenuConfigurar.Width := BotonMenuInstalar.Width;
-    BotonMenuInstalar.Top := Fila - WizardForm.NextButton.Height - ScaleY(4);
-    BotonMenuConfigurar.Top := Fila - (2 * WizardForm.NextButton.Height) - ScaleY(8);
+    BotonInstalar.Caption := 'Instalar';
+    BotonInstalar.Enabled := True;
+    EditCarpeta.Text := WizardDirValue;
   end
   else
   begin
-    WizardForm.CancelButton.Left := WizardForm.ClientWidth - ScaleX(24) - WizardForm.CancelButton.Width;
-    WizardForm.NextButton.Left := WizardForm.CancelButton.Left - ScaleX(8) - WizardForm.NextButton.Width;
-    WizardForm.BackButton.Left := WizardForm.NextButton.Left - ScaleX(8) - WizardForm.BackButton.Width;
-  end;
-end;
-
-// Logo arriba a la derecha: grande (96 px) en la bienvenida, pequeño en las demás pantallas.
-procedure ColocarLogo(EnBienvenida: Boolean);
-var
-  Lado: Integer;
-begin
-  with WizardForm.WizardSmallBitmapImage do
-  begin
-    Stretch := True;
-    if EnBienvenida then
-    begin
-      ExtractTemporaryFile('logo-instalador.bmp');
-      Bitmap.LoadFromFile(ExpandConstant('{tmp}\logo-instalador.bmp'));
-      Lado := ScaleX(96);
-      Top := ScaleY(28);
-    end
-    else
-    begin
-      ExtractTemporaryFile('asistente-pequena.bmp');
-      Bitmap.LoadFromFile(ExpandConstant('{tmp}\asistente-pequena.bmp'));
-      Lado := ScaleX(55);
-      Top := ScaleY(8);
-    end;
-    Width := Lado;
-    Height := Lado;
-    Left := WizardForm.ClientWidth - ScaleX(24) - Lado;
-    Visible := True;
-  end;
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-var
-  EnBienvenida: Boolean;
-begin
-  EnBienvenida := (CurPageID = wpWelcome);
-  // La imagen grande de la izquierda no se usa: la pantalla es compacta y con el logo arriba.
-  WizardForm.WizardBitmapImage.Visible := False;
-  WizardForm.WizardBitmapImage2.Visible := False;
-  if (CurPageID = wpWelcome) or (CurPageID = wpSelectDir) or (CurPageID = wpSelectTasks) then
-  begin
-    WizardForm.BackButton.Visible := not EnBienvenida;
-    WizardForm.CancelButton.Visible := not EnBienvenida;
-    WizardForm.NextButton.Visible := True;
-    if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := 'Instalar'
-    else if CurPageID = wpSelectDir then WizardForm.NextButton.Caption := 'Siguiente'
-    else WizardForm.NextButton.Caption := 'Instalar';
-    CasillaIniciar.Visible := EnBienvenida;
-    BotonInfo.Visible := EnBienvenida;
-    BotonFlecha.Visible := EnBienvenida;
-    OcultarMenuInstalar;
-    ColocarBotones(EnBienvenida);
-    ColocarLogo(EnBienvenida);
+    // Durante la copia el botón queda apagado con otro texto (el de Inno ya no acepta clics).
+    BotonInstalar.Caption := 'Instalando…';
+    BotonInstalar.Enabled := False;
   end;
 end;
 
 procedure InitializeWizard;
+var
+  Modo: Integer;
 begin
-  // Tamaño fijo desde el primer fotograma: ventana compacta (como la referencia). No se redimensiona después.
+  // Tamaño fijo desde el primer fotograma. No se redimensiona después.
   WizardForm.ClientWidth := ScaleX(AnchoVentanaPx);
   WizardForm.ClientHeight := ScaleY(AltoVentanaPx);
   WizardForm.InnerPage.Left := 0;
   WizardForm.InnerPage.Top := 0;
   WizardForm.InnerPage.Width := WizardForm.ClientWidth;
-  WizardForm.InnerPage.Height := WizardForm.ClientHeight - ScaleY(64);
+  WizardForm.InnerPage.Height := ScaleY(AltoVentanaPx - 64);
+
+  // Barra de título oscura.
+  Modo := 1;
+  DwmSetWindowAttribute(WizardForm.Handle, 20, Modo, 4);
+
+  // Sin cabecera de Inno: el título lo pone la pantalla propia.
+  WizardForm.PageNameLabel.Visible := False;
+  WizardForm.PageDescriptionLabel.Visible := False;
+  // Logo de XoPy arriba a la derecha (el mismo en todas las pantallas).
+  ExtractTemporaryFile('logo-instalador.bmp');
+  with WizardForm.WizardSmallBitmapImage do
+  begin
+    Stretch := True;
+    Bitmap.LoadFromFile(ExpandConstant('{tmp}\logo-instalador.bmp'));
+    Width := ScaleX(96);
+    Height := ScaleY(96);
+    Left := WizardForm.ClientWidth - ScaleX(24) - ScaleX(96);
+    Top := ScaleY(24);
+    Visible := True;
+  end;
+
   AplicarTemaOscuro;
+  CrearPantallaOpciones;
 
-  // Título y editor de la bienvenida (textos en [Messages]).
-  WizardForm.WelcomeLabel1.Left := ScaleX(28);
-  WizardForm.WelcomeLabel1.Top := ScaleY(36);
-  WizardForm.WelcomeLabel1.Width := WizardForm.ClientWidth - ScaleX(28) - ScaleX(150);
-  WizardForm.WelcomeLabel1.Font.Size := 20;
-  WizardForm.WelcomeLabel1.Font.Style := [fsBold];
-  WizardForm.WelcomeLabel2.Left := ScaleX(28);
-  WizardForm.WelcomeLabel2.Top := ScaleY(100);
-  WizardForm.WelcomeLabel2.Width := WizardForm.ClientWidth - ScaleX(28) - ScaleX(150);
-
-  WizardForm.NextButton.Width := ScaleX(AnchoBotonPx);
-  WizardForm.BackButton.Width := ScaleX(96);
-
-  BotonFlecha := TNewButton.Create(WizardForm);
-  BotonFlecha.Parent := WizardForm;
-  BotonFlecha.Caption := '▾';
-  BotonFlecha.Height := WizardForm.NextButton.Height;
-  BotonFlecha.OnClick := @ArrowClick;
-  BotonFlecha.Visible := False;
-
-  // Desplegable: dos opciones apiladas encima de «Instalar», ocultas hasta pulsar la flecha.
-  BotonMenuInstalar := TNewButton.Create(WizardForm);
-  BotonMenuInstalar.Parent := WizardForm;
-  BotonMenuInstalar.Caption := 'Instalar';
-  BotonMenuInstalar.Height := WizardForm.NextButton.Height;
-  BotonMenuInstalar.OnClick := @MenuInstalarClick;
-  BotonMenuInstalar.Visible := False;
-
-  BotonMenuConfigurar := TNewButton.Create(WizardForm);
-  BotonMenuConfigurar.Parent := WizardForm;
-  BotonMenuConfigurar.Caption := 'Configurar';
-  BotonMenuConfigurar.Height := WizardForm.NextButton.Height;
-  BotonMenuConfigurar.OnClick := @MenuConfigurarClick;
-  BotonMenuConfigurar.Visible := False;
-
-  // Botón «i» abajo a la izquierda: versión, editor y enlace.
-  BotonInfo := TNewButton.Create(WizardForm);
-  BotonInfo.Parent := WizardForm;
-  BotonInfo.Caption := 'i';
-  BotonInfo.Width := ScaleX(30);
-  BotonInfo.Height := WizardForm.NextButton.Height;
-  BotonInfo.Left := ScaleX(14);
-  BotonInfo.OnClick := @InfoClick;
-  BotonInfo.Visible := False;
-
-  CasillaIniciar := TNewCheckBox.Create(WizardForm);
-  CasillaIniciar.Parent := WizardForm;
-  CasillaIniciar.Caption := 'Iniciar XoPy al terminar';
-  CasillaIniciar.Checked := True;
-  CasillaIniciar.Left := ScaleX(24);
-  CasillaIniciar.Width := ScaleX(240);
-  CasillaIniciar.Font.Color := TextoClaro;
-  CasillaIniciar.Visible := False;
+  // Valores iniciales de las casillas: los mismos que [Tasks].
+  MarcaEscritorio := True;
+  MarcaCopiador := True;
+  MarcaInicio := True;
+  MarcaRed := False;
+  MarcaIniciar := True;
+  RefrescarCasilla(CajaEscritorio, MarcaEscritorio);
+  RefrescarCasilla(CajaCopiador, MarcaCopiador);
+  RefrescarCasilla(CajaInicio, MarcaInicio);
+  RefrescarCasilla(CajaRed, MarcaRed);
+  RefrescarCasilla(CajaIniciar, MarcaIniciar);
+  MenuAbierto := False;
 end;
 
+// Al pulsar Instalar en la pantalla propia: carpeta, seguridad y tareas. Si algo no vale, no avanza.
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Carpeta: String;
 begin
   Result := True;
-  // Desde la bienvenida: «Configurar» (▾) pide la carpeta y las tareas; «Instalar» las salta.
-  if CurPageID = wpWelcome then
+  if CurPageID = PaginaOpciones.ID then
   begin
-    ModoConfigurar := PedidoConfigurar;
-    PedidoConfigurar := False;
-  end;
-  if (CurPageID = wpSelectDir) and not DirEsSegura(WizardDirValue) then
-  begin
-    MsgBox('Esa carpeta no está permitida (carpeta personal, del escritorio, de otro usuario o temporal). ' +
-           'Elige una carpeta de Archivos de programa.', mbError, MB_OK);
-    Result := False;
-    Exit;
-  end;
-  if (CurPageID = wpSelectDir) and not CarpetaSegura(WizardDirValue) then
-  begin
-    MsgBox(MensajeCarpetaNoSegura(), mbError, MB_OK);
-    Result := False;
+    Carpeta := Trim(EditCarpeta.Text);
+    WizardForm.DirEdit.Text := Carpeta;
+    if not DirEsSegura(WizardDirValue) then
+    begin
+      MsgBox('Esa carpeta no está permitida (carpeta personal, del escritorio, de otro usuario o temporal). ' +
+             'Elige una carpeta de Archivos de programa.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if not CarpetaSegura(WizardDirValue) then
+    begin
+      MsgBox(MensajeCarpetaNoSegura(), mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    WizardSelectTasks(TareasElegidas());
   end;
 end;
 

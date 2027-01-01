@@ -691,7 +691,9 @@ public sealed partial class MainForm : Form
             MinimumSize = new Size(Math.Min(MinimumSize.Width, minCompactWidth), Math.Min(MinimumSize.Height, 200));
             // 3.1.7: estado normal Y rectángulo de la banda en UNA sola llamada. Con WindowState = Normal
             // primero, Windows mostraba un instante el tamaño grande antes de encoger la ventana.
-            if (!VentanaNativa.PasarANormalEn(Handle, bandaDesdeMaximizada)) WindowState = FormWindowState.Normal;
+            VentanaNativa.PasarANormalEn(Handle, bandaDesdeMaximizada);
+            // WinForms guarda su propio estado: se sincroniza (si ya es normal, no hace nada).
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
         }
 
         MinimumSize = compact ? new Size(barraMinima, CompactWindowHeight()) : new Size(barraMinima, 560);

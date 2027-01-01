@@ -58,7 +58,7 @@ def pequena():
 
 
 def logo():
-    # 3.2.3: logo de la bienvenida (arriba a la derecha, 96 px), sobre el mismo fondo oscuro.
+    # 3.2.4: logo de la pantalla de instalación (arriba a la derecha, 96 px), sobre el mismo fondo oscuro.
     lienzo = Image.new("RGB", (96, 96), OSCURO_ARRIBA)
     pegar_icono(lienzo, 96, 0, 0)
     lienzo.save(RAIZ / "installer" / "logo-instalador.bmp", format="BMP")

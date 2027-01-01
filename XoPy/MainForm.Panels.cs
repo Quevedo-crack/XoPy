@@ -1538,6 +1538,15 @@ public sealed partial class MainForm
         return widths[index] > 0 ? widths[index] : null;
     }
 
+    /// <summary>Anchos actuales de las 7 columnas (0 = oculta), para el reparto de 3.2.4.</summary>
+    private List<int> ColumnWidthsActuales()
+    {
+        var anchos = new List<int>(7);
+        for (var index = 0; index < 7; index++)
+            anchos.Add(_list is not null && _list.Columns.Count > index ? _list.Columns[index].Width : 0);
+        return anchos;
+    }
+
     /// <summary>¿Queda alguna columna con ancho puesto a mano?</summary>
     private bool HasManualWidths()
         => _settings.ColumnWidths is { } widths && widths.Any(width => width > 0);
@@ -2575,10 +2584,13 @@ public sealed partial class MainForm
             for (var index = 0; index < 7; index++) total += _list.Columns[index].Width;
             var spare = _list.ClientSize.Width - total - 4 - scrollbar;
             var last = _list.Columns[6].Width > 0 ? 6 : _list.Columns[5].Width > 0 ? 5 : 4;
-            // Con anchos puestos a mano no se estira ni se encoge ninguna columna para
-            // cuadrar la fila: sería volver a mover lo que el usuario acaba de colocar.
-            if (!HasManualWidths())
+            // 3.2.4: el sobrante lo absorbe la última columna que el usuario NO ha fijado a mano, en cada cambio
+            // de tamaño. Antes, con cualquier ancho fijado no se repartía nada y al maximizar quedaba un hueco
+            // en blanco a la derecha (captura 172). Las columnas fijadas no se tocan.
+            var libre = ReparteColumnas.UltimaLibre(last, ColumnWidthsActuales(), _settings.ColumnWidths);
+            if (libre >= 0)
             {
+                last = libre;
                 if (spare > 0) SetWidth(_list.Columns[last], _list.Columns[last].Width + spare);
                 else if (spare < -12)
                 {
