@@ -138,6 +138,7 @@ const
 
 var
   PaginaOpciones: TWizardPage;
+  Contenedor: TPanel;
   EditCarpeta: TNewEdit;
   CajaEscritorio, CajaCopiador, CajaInicio, CajaRed, CajaIniciar: TPanel;
   MarcaEscritorio, MarcaCopiador, MarcaInicio, MarcaRed, MarcaIniciar: Boolean;
@@ -524,8 +525,22 @@ var
   TextoEscritorio, TextoCopiador, TextoInicio, TextoRed: TPanel;
 begin
   PaginaOpciones := CreateCustomPage(wpWelcome, '', '');
-  Suelo := PaginaOpciones.Surface;
-  PaginaOpciones.Surface.Color := FondoOscuro;
+  // 3.2.4: todo el contenido va en un contenedor a tamaño de ventana, con las coordenadas de la ventana.
+  // Antes se colocaba sobre la superficie de la página, que empieza unos 75 px más abajo: la carpeta
+  // quedaba tapada por la barra inferior (captura de la prueba en CI). El contenedor se oculta fuera de
+  // esta pantalla, así las páginas de Inno quedan libres.
+  Contenedor := TPanel.Create(WizardForm);
+  Contenedor.Parent := WizardForm;
+  Ubicar(Contenedor, 0, 0, AnchoVentanaPx, AltoVentanaPx);
+  Contenedor.BevelOuter := bvNone;
+  Contenedor.Color := FondoOscuro;
+  Contenedor.Caption := '';
+  Suelo := Contenedor;
+  // El logo va por encima del contenedor (se ve en todas las pantallas), con la misma posición.
+  WizardForm.WizardSmallBitmapImage.Parent := WizardForm;
+  WizardForm.WizardSmallBitmapImage.Left := WizardForm.ClientWidth - ScaleX(24) - ScaleX(96);
+  WizardForm.WizardSmallBitmapImage.Top := ScaleY(24);
+  WizardForm.WizardSmallBitmapImage.BringToFront;
 
   Titulo := TPanel.Create(PaginaOpciones); Titulo.Parent := Suelo;
   Ubicar(Titulo, 32, 30, 600, 40);
@@ -685,6 +700,7 @@ var
   EnOpciones: Boolean;
 begin
   EnOpciones := (CurPageID = PaginaOpciones.ID);
+  if Contenedor <> nil then Contenedor.Visible := EnOpciones;
   WizardForm.BackButton.Visible := False;
   WizardForm.WizardBitmapImage.Visible := False;
   WizardForm.WizardBitmapImage2.Visible := False;
