@@ -3183,7 +3183,22 @@ public sealed partial class MainForm
     /// </summary>
     private void ShrinkToCopyMinimum()
     {
-        // 3.2.0: todo el cambio va sin parpadeo (ver SinParpadeo): ni el tamaño grande ni el paso intermedio se ven.
+        // 3.2.3: si la ventana se ve, se OCULTA mientras cambia de tamaño. Un formulario oculto no pinta:
+        // el primer fotograma que ve el usuario ya es la banda de la copia, sin el tamaño grande ni pasos
+        // intermedios (el Opacity de SinParpadeo no bastaba: la ventana seguía pintando el cambio).
+        if (!IsDisposed && IsHandleCreated && Visible && WindowState != FormWindowState.Minimized)
+        {
+            try
+            {
+                Hide();
+                ShrinkToCopyMinimumCore();
+            }
+            finally
+            {
+                if (!IsDisposed) Show();
+            }
+            return;
+        }
         SinParpadeo(ShrinkToCopyMinimumCore);
     }
 
@@ -3204,6 +3219,8 @@ public sealed partial class MainForm
         if (!_compactView || destino is not null) ApplyCompactView(true, persist: false, destino);
         if (WindowState != FormWindowState.Normal) return;
         if (Width != ancho || Height != alto) Bounds = new Rectangle(Left, Top, ancho, alto);
+        // 3.2.3: el ancho con el que queda la banda es la referencia para saber si el usuario lo cambió.
+        _compactEntryWidth = Width;
     }
 
     /// <summary>

@@ -554,6 +554,14 @@ public sealed partial class MainForm : Form
 
     private void ApplyCompactViewCore(bool compact, bool persist, Rectangle? bandaFinal)
     {
+        // 3.2.3: al PASAR de la vista completa a la reducida se guarda SIEMPRE el tamaño que tenía ese
+        // momento. Antes solo se guardaba si el valor estaba vacío: con un tamaño viejo, volver a la vista
+        // completa devolvía un tamaño que el usuario ya no tenía (captura 167).
+        if (compact && !_compactView && _uiReady && WindowState != FormWindowState.Minimized)
+        {
+            _expandedWasMaximized = WindowState == FormWindowState.Maximized;
+            _expandedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        }
         _compactView = compact;
         if (_rootLayout is not null)
         {
@@ -644,11 +652,6 @@ public sealed partial class MainForm : Form
         // EL TAMAÑO DE ANTES SE APUNTA SIEMPRE, aunque el cambio no sea definitivo: al
         // pegar con Ctrl+V la ventana se recoge sin «persist», y sin esto, al volver a
         // enseñar la lista, XoPy no sabía a qué tamaño devolverla.
-        if (compact && _expandedBounds.Width == 0 && WindowState != FormWindowState.Minimized)
-        {
-            _expandedWasMaximized = WindowState == FormWindowState.Maximized;
-            _expandedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-        }
 
         // La ventana NUNCA se ajusta sola: se recortaba. Es redimensionable
         // a mano en los dos modos y el tamaño mínimo se calcula para que quepa todo lo visible.
@@ -724,6 +727,9 @@ public sealed partial class MainForm : Form
             try { Bounds = ClampToWorkArea(bandaDesdeMaximizada); }
             catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
+        // 3.2.3: la vista completa recupera su tamaño en cualquier caso (persist o copia), con el ancho que
+        // el usuario haya dejado en la banda si lo cambió. Luego se reparten las franjas y las columnas.
+        if (!compact) RestoreExpandedGeometry();
         if (persist)
         {
             // LA VENTANA NO SE MUEVE DE SITIO. Solo cambia de alto, y crece o encoge hacia
@@ -768,30 +774,6 @@ public sealed partial class MainForm : Form
             }
             else
             {
-                AutoSize = false;
-                // EL ANCHO ES SIEMPRE EL QUE EL USUARIO HAYA DEJADO. Antes se devolvía el
-                // ancho de antes de esconder la lista: si la ventana se había ensanchado
-                // mientras estaba reducida, al pulsar «Mostrar lista» se estrechaba sola
-                // (y lo mismo al revés). Ahora solo se recupera el ALTO; el ancho no se
-                // toca más que para respetar el mínimo de la vista completa.
-                var widened = _compactEntryWidth > 0 && Math.Abs(Width - _compactEntryWidth) > 2;
-                if (_expandedWasMaximized && !widened)
-                {
-                    if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
-                }
-                else if (WindowState == FormWindowState.Normal)
-                {
-                    // Vuelve al alto que tenía, EN EL MISMO SITIO en el que está ahora: si el
-                    // usuario movió la ventana con la lista escondida, no se la devolvemos de
-                    // un salto a las coordenadas antiguas.
-                    var height = _expandedBounds.Height > 0 ? _expandedBounds.Height : Math.Max(560, Height);
-                    Bounds = ClampToWorkArea(new Rectangle(Left, Top,
-                        Math.Max(MinimumSize.Width, Width),
-                        Math.Max(MinimumSize.Height, height)));
-                }
-                _expandedBounds = Rectangle.Empty;
-                _expandedWasMaximized = false;
-                _compactEntryWidth = 0;
                 _settings.ExpandedWidth = Width;
             }
             _settings.CompactView = compact;
@@ -803,6 +785,38 @@ public sealed partial class MainForm : Form
                 ? "Lista oculta. Pulsa «Mostrar lista» en la barra para recuperarla."
                 : "Lista visible.");
         }
+    }
+
+    /// <summary>
+    /// Vuelve al tamaño de la vista completa. La decisión (ancho, alto y si estaba maximizada) está en
+    /// GeometriaVentana.VistaCompletaAlVolver, que se prueba en XoPy.Tests.
+    /// </summary>
+    private void RestoreExpandedGeometry()
+    {
+        var entrada = _compactEntryWidth;
+        _compactEntryWidth = 0;
+        if (_expandedWasMaximized && (entrada <= 0 || Math.Abs(Width - entrada) <= 2))
+        {
+            if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+        }
+        else if (WindowState == FormWindowState.Normal)
+        {
+            var destino = GeometriaVentana.VistaCompletaAlVolver(
+                Width, Height, entrada, _expandedBounds.Width, _expandedBounds.Height,
+                MinimumSize.Width, MinimumSize.Height);
+            Bounds = ClampToWorkArea(new Rectangle(Left, Top, destino.Width, destino.Height));
+        }
+        _expandedBounds = Rectangle.Empty;
+        _expandedWasMaximized = false;
+        // Con el tamaño ya puesto, las franjas y las columnas se recalculan: antes quedaban con las
+        // medidas de la banda (captura 167: columnas cortadas y pie fuera de sitio).
+        try
+        {
+            PerformLayout();
+            LayoutRootRows();
+            if (_uiReady && _list is not null) ResizeColumns();
+        }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
     }
 
     /// <summary>
@@ -2332,17 +2346,19 @@ public sealed partial class MainForm : Form
     /// <summary>Pestañita plana de la cabecera de la lista («En cola» / «Finalizados»).</summary>
     private Button ViewTab(string text, Action click)
     {
+        var font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        // 3.2.3: el ancho sale del texto medido (con 98 px fijos «Finalizados» podía cortarse). El mínimo sigue
+        // siendo 98 px, para no mover las pestañas que ya se veían bien; con 116 el recuento salía recortado.
+        var ancho = Math.Max(98, TextRenderer.MeasureText(text, font).Width + 24);
         var button = new Button
         {
             Text = text,
             AutoSize = false,
-            // 98 px: con 116 las dos pestañitas se comían el sitio del recuento, que salía
-            // recortado («4 archivo(s) · …»).
-            Size = new Size(98, 26),
+            Size = new Size(ancho, 26),
             FlatStyle = FlatStyle.Flat,
             BackColor = _palette.Raised,
             ForeColor = _palette.Muted,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Font = font,
             Margin = new Padding(0, 0, 6, 0),
             TabStop = false,
             UseVisualStyleBackColor = false

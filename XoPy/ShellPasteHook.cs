@@ -348,6 +348,16 @@ public sealed class ShellPasteHook : IDisposable
             if (string.IsNullOrWhiteSpace(destination))
                 FileLog.Write("Pegado interceptado sin carpeta de destino: XoPy la preguntará.");
 
+            // 3.2.2: CORTAR Y PEGAR DENTRO DEL MISMO VOLUMEN LO HACE WINDOWS, NO XOPY. Se devuelve la tecla al
+            // Explorador, que mueve como si XoPy no estuviera instalado (sin diálogo ni motor).
+            // Copiar sí pasa por XoPy, y un corte entre discos también.
+            if (move && !string.IsNullOrWhiteSpace(destination) && TodosEnElMismoVolumen(files, destination))
+            {
+                FileLog.Write("Cortar y pegar dentro del mismo volumen: lo hace Windows (sin XoPy).");
+                ReenviarPegado(shiftInsert);
+                return;
+            }
+
             handler(files, destination ?? string.Empty, move, gesto);
             FileLog.Write($"Pegado interceptado: {files.Count} elemento(s) a {destination ?? "(sin destino)"} ({(move ? "mover" : "copiar")})");
         }
@@ -355,6 +365,19 @@ public sealed class ShellPasteHook : IDisposable
         {
             FileLog.Write("Error al procesar el pegado: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// ¿Todos los orígenes están en el mismo volumen que la carpeta de destino? Si no se puede saber, NO
+    /// (entonces XoPy se encarga, que es el camino seguro).
+    /// </summary>
+    private static bool TodosEnElMismoVolumen(IReadOnlyList<string> files, string destination)
+    {
+        try
+        {
+            return files.All(origen => CopyEngine.SameVolume(origen, destination));
+        }
+        catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); return false; }
     }
 
     /// <summary>

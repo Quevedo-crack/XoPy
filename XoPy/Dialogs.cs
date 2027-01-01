@@ -341,7 +341,6 @@ internal sealed class OptionsDialog : Form
     private readonly TabControl _tabs;
     private Button? _advancedBack;
     private bool _advancedShown;
-    private FlowLayoutPanel? _advancedRow;
     private readonly TextBox _destination;
     private readonly ChoiceButton _theme;
     private readonly CheckBox _confirmDelete;
@@ -595,6 +594,15 @@ internal sealed class OptionsDialog : Form
         };
         buttons.Controls.Add(ok);
         buttons.Controls.Add(cancel);
+        // 3.2.2: «← Volver a las opciones» se crea UNA vez y va en la fila de Guardar/Cancelar. Antes vivía dentro
+        // de la pantalla principal: al ocultarla para ver las opciones avanzadas, el propio botón de volver se
+        // ocultaba y no había forma de regresar.
+        _advancedBack = Ui.DialogButton("← Volver a las opciones", palette);
+        Ui.Fit(_advancedBack, 210, 30);
+        _advancedBack.Margin = new Padding(0, 0, 8, 0);
+        _advancedBack.Visible = false;
+        _advancedBack.Click += (_, _) => CloseAdvanced();
+        buttons.Controls.Add(_advancedBack);
 
         var root = new TableLayoutPanel
         {
@@ -812,7 +820,6 @@ internal sealed class OptionsDialog : Form
             Margin = new Padding(0)
         };
         bottom.Controls.Add(advanced);
-        _advancedRow = bottom;
 
         page.RowStyles.Clear();
         page.RowCount = 2;
@@ -840,6 +847,9 @@ internal sealed class OptionsDialog : Form
         _advancedShown = true;
 
         var host = _tabs.Parent as TableLayoutPanel;
+        // 3.2.2: el cambio de pantalla se hace con el diseño suspendido y se reanuda una sola vez (sin parpadeos).
+        host?.SuspendLayout();
+        _tabs.SuspendLayout();
         if (host is not null)
         {
             // Se oculta la pantalla principal y se muestra la de pestañas avanzadas.
@@ -854,19 +864,9 @@ internal sealed class OptionsDialog : Form
         _tabs.BringToFront();
         FitTabWidths();
 
-        // «Volver» va en la fila del botón Guardar/Cancelar, NO dentro del TabControl:
-        // un TabControl solo admite TabPage y añadirle un Button lanzaba
-        // «No se puede agregar 'Button' a 'TabControl'» al pulsar Opciones avanzadas.
-        var back = Ui.DialogButton("← Volver a las opciones", _palette);
-        Ui.Fit(back, 210, 30);
-        back.Margin = new Padding(0, 0, 8, 0);
-        back.Click += (_, _) => CloseAdvanced();
-        _advancedBack = back;
-        if (_advancedRow is not null)
-        {
-            _advancedRow.Controls.Add(back);
-            _advancedRow.Controls.SetChildIndex(back, 0);
-        }
+        if (_advancedBack is not null) _advancedBack.Visible = true;
+        _tabs.ResumeLayout(true);
+        host?.ResumeLayout(true);
 
         // Las pestañas avanzadas NACEN aquí: cuando se abrió la ventana todavía no tenían
         // identificador de Windows, así que el oscurecido de barras de desplazamiento que
@@ -878,8 +878,10 @@ internal sealed class OptionsDialog : Form
 
     private void CloseAdvanced()
     {
-        _tabs.Visible = false;
         var host = _tabs.Parent as TableLayoutPanel;
+        host?.SuspendLayout();
+        _tabs.SuspendLayout();
+        _tabs.Visible = false;
         if (host is not null)
         {
             host.RowStyles[0].SizeType = SizeType.Percent;
@@ -890,6 +892,8 @@ internal sealed class OptionsDialog : Form
             if (main is not null) main.Visible = true;
         }
         if (_advancedBack is not null) _advancedBack.Visible = false;
+        _tabs.ResumeLayout(true);
+        host?.ResumeLayout(true);
         _advancedShown = false;
     }
 

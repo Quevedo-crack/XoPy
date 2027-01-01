@@ -5,7 +5,7 @@
 XoPy es un gestor de copias gratuito y sin versiones de pago para **Windows 10/11 de 64 bits**, con una interfaz compacta y las opciones que se usan a diario,
 pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
-**Versión actual: 3.2.1** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
+**Versión actual: 3.2.3** · [Notas de la versión](https://github.com/Quevedo-crack/XoPy/releases) · [Todas las versiones](https://github.com/Quevedo-crack/XoPy/releases)
 
 ## Descargar el instalador
 
@@ -203,7 +203,15 @@ el otro gestor de copias de este mismo autor, y resuelve de paso lo que allí fa
 - En la barra de copia se puede alternar entre modo secuencial y multihilo, también durante una transferencia; un archivo se puede pausar/reanudar individualmente desde el menú contextual de la lista. La lista admite reordenado por arrastre; las carpetas se muestran contraídas al añadirse y se pueden desplegar con la flecha o desde el menú. La columna de trabajos también empieza plegada y puede expandirse.
 - El instalador limpia las antiguas claves del menú contextual antes de iniciar la aplicación.
 
-## Novedades de la versión 3.2.1
+## Novedades de la versión 3.2.3
+
+Correcciones sobre 3.2.2, a partir de la prueba en Windows. Detalle por cambio y lo pendiente en [CHANGELOG.md](CHANGELOG.md).
+
+- **Instalador con estilo TeraCopy:** una sola ventana compacta en español: «¿Instalar XoPy?», editor, versión, logo arriba a la derecha, casilla «Iniciar XoPy al terminar» y botón «Instalar ▾» (Instalar / Configurar). «Instalar» usa las opciones por defecto; «Configurar» muestra la carpeta y las tareas adicionales.
+- **Ventana:** al copiar con la ventana abierta se oculta un instante mientras cambia a la banda, así que sale pequeña desde el primer fotograma. Al volver a la vista completa se recupera su tamaño y se reajustan las columnas.
+- **Velocidad:** sin límite de velocidad activo en el uso normal (el freno solo existe en las autopruebas). Pendiente de medir contra SuperCopier en Windows.
+
+## Novedades de la versión 3.2.2
 
 Correcciones sobre 3.1.9 (en curso). Detalle por cambio y lo pendiente en [CHANGELOG.md](CHANGELOG.md).
 
