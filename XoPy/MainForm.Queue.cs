@@ -4580,6 +4580,23 @@ public sealed partial class MainForm
                 return;
             }
         }
+        // 3.2.6 (pedido): MaxActiveJobs limita TODAS las copias, no solo el arranque automático. Si ya hay
+        // el máximo de copias activas, la lista espera turno (como «Copiar cuando terminen las demás») y
+        // arranca sola al terminar una. Va DESPUÉS de la confirmación de carpeta protegida: así no se pregunta
+        // otra vez cuando le toque. Una lista que ya copia no cuenta como nueva.
+        if (list is not null && !IsListRunning(list))
+        {
+            var copiando = CopiasQueOcupanPlaza();
+            if (!LimiteDeCopias.HayHueco(copiando, _settings.MaxActiveJobs))
+            {
+                list.Queued = true;
+                list.QueuedOperation = operation;
+                UpdateJobs();
+                UpdateButtons();
+                SetStatus($"«{list.DisplayName}» espera turno: ya copian {copiando} de {LimiteDeCopias.Efectivo(_settings.MaxActiveJobs)} listas (máximo en Preferencias). Arrancará al terminar una.");
+                return;
+            }
+        }
         var preparationId = list?.Id ?? Guid.Empty;
         if (_transferPreparations.ContainsKey(preparationId))
         {
@@ -7099,14 +7116,19 @@ public sealed partial class MainForm
     /// <summary>
     /// Lanza la siguiente lista que estaba esperando turno. Devuelve true si ha arrancado una.
     /// </summary>
+    /// <summary>
+    /// Copias que ocupan una plaza de MaxActiveJobs: las listas que COPIAN de verdad. Una lista en pausa
+    /// no cuenta (no avanza), para que una pausa olvidada no impida arrancar las que esperan.
+    /// </summary>
+    private int CopiasQueOcupanPlaza() => RunningLists().Count(list => !EngineOf(list).IsPaused);
+
     private bool StartNextQueuedList()
     {
         var next = _lists.FirstOrDefault(list => list.Queued && list.Items.Count > 0);
         if (next is null) return false;
         // MÁXIMO DE LISTAS ACTIVAS (Preferencias): si ya hay tantas copias en marcha, la lista espera.
         // Se comprueba al terminar cada copia, así que la siguiente arranca en cuanto se libera un hueco.
-        var enMarcha = _engines.Values.Count(engine => engine.IsRunning);
-        if (enMarcha >= Math.Max(1, _settings.MaxActiveJobs)) return false;
+        if (!LimiteDeCopias.HayHueco(CopiasQueOcupanPlaza(), _settings.MaxActiveJobs)) return false;
         next.Queued = false;
         var operation = next.QueuedOperation;
         // Cada lista tiene su motor, así que la que estaba esperando turno arranca sin
