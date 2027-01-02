@@ -1138,7 +1138,8 @@ begin
         begin
           TempOld := ExpandConstant('{tmp}\XoPyShell.dll.old');
           DeleteFile(TempOld);
-          if MoveFileEx(DllPath + '.old', TempOld, 0) then
+          // 3.2.6: MOVEFILE_COPY_ALLOWED (2): {tmp} puede estar en OTRO disco que {app}.
+          if MoveFileEx(DllPath + '.old', TempOld, $2) then
           begin
             if not DeleteFile(TempOld) then MoveFileEx(TempOld, '', $4);
           end
@@ -1157,7 +1158,8 @@ begin
     begin
       TempOld := ExpandConstant('{tmp}\unins000.exe');
       DeleteFile(TempOld);
-      MoveFileEx(AppDir + '\unins000.exe', TempOld, 0);
+      // 3.2.6: MOVEFILE_COPY_ALLOWED (2): con {tmp} en otro disco, sin este flag el movimiento fallaba.
+      MoveFileEx(AppDir + '\unins000.exe', TempOld, $2);
     end;
     DeleteFile(AppDir + '\unins000.dat');
     DelTree(AppDir, True, True, True);

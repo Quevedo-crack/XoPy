@@ -410,6 +410,9 @@ public static class Icons
 
 public static class Ui
 {
+    /// <summary>3.2.6: una sola ToolTip para toda la interfaz (antes se creaba una por control y no se liberaba).</summary>
+    public static readonly ToolTip SharedTips = new();
+
     /// <summary>
     /// Da al botón el ancho que PIDE SU TEXTO. Los tamaños fijos en píxeles («112 × 32»)
     /// se escribieron midiendo con el texto al 100 %; con el tamaño de letra de Windows al
@@ -515,7 +518,8 @@ public static class Ui
             Margin = new Padding(0, 0, 4, 0),
             FlatAppearance = { BorderSize = 0, MouseOverBackColor = palette.Hover }
         };
-        if (!string.IsNullOrEmpty(tooltip)) new ToolTip().SetToolTip(button, tooltip);
+        // 3.2.6: una sola ToolTip compartida (antes se creaba una por botón y nunca se liberaba).
+        if (!string.IsNullOrEmpty(tooltip)) SharedTips.SetToolTip(button, tooltip);
         return button;
     }
 
@@ -1695,7 +1699,7 @@ internal static class TrayIcons
         // El HICON se copia y se libera: sin esto cada actualización del icono de progreso
         // dejaba un identificador de GDI sin soltar.
         var hicon = bitmap.GetHicon();
-        try { return (Icon)Icon.FromHandle(hicon).Clone(); }
+        try { using var temporal = Icon.FromHandle(hicon); return (Icon)temporal.Clone(); }
         finally { DestroyIcon(hicon); }
     }
 }

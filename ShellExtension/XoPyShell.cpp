@@ -2,6 +2,7 @@
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mutex>
 #include <shlobj.h>
 #include <shlguid.h>
 #include <shellapi.h>
@@ -106,6 +107,23 @@ static std::wstring ReadAppPath()
 }
 
 // Convierte un HICON en HBITMAP de 32 bits con alfa: es lo que acepta el menú contextual.
+static HBITMAP IconToBitmap(HICON icon, int size);
+static HBITMAP g_menuBitmap = nullptr;
+
+static HBITMAP MenuBitmap(const wchar_t* iconPath)
+{
+    static std::once_flag once;
+    std::call_once(once, [iconPath]() {
+        HICON icon = nullptr;
+        if (ExtractIconExW(iconPath, 0, nullptr, &icon, 1) > 0 && icon)
+        {
+            g_menuBitmap = IconToBitmap(icon, 16);
+            DestroyIcon(icon);
+        }
+    });
+    return g_menuBitmap;
+}
+
 static HBITMAP IconToBitmap(HICON icon, int size)
 {
     BITMAPINFO info = {};
@@ -274,8 +292,12 @@ public:
                 const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
                 for (UINT i = 0; i < count; ++i)
                 {
-                    std::vector<wchar_t> itemBuffer(32768, L'\0');
-                    if (DragQueryFileW(drop, i, itemBuffer.data(), 32768) && itemBuffer[0]) sources_.push_back(itemBuffer.data());
+                    // 3.2.6: búfer del tamaño exacto de CADA ruta (antes 64 KB por archivo: arrastrar 10.000 archivos
+                    // reservaba y limpiaba 640 MB dentro de explorer.exe).
+                    const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+                    if (length == 0) continue;
+                    std::vector<wchar_t> itemBuffer(static_cast<size_t>(length) + 1, L'\0');
+                    if (DragQueryFileW(drop, i, itemBuffer.data(), length + 1) && itemBuffer[0]) sources_.push_back(itemBuffer.data());
                 }
                 ReleaseStgMedium(&medium);
             }
@@ -431,18 +453,9 @@ public:
             // menú y crear uno nuevo por vez filtraba recursos GDI. Un .exe NUNCA se puede
             // cargar con LoadImage/IMAGE_BITMAP (eso devolvía siempre NULL y además el
             // ExtractIconEx «grande» podía venir vacío): se pide solo el icono pequeño.
-            static HBITMAP s_bitmap = nullptr;
-            static bool s_bitmapTried = false;
-            if (!s_bitmapTried)
-            {
-                s_bitmapTried = true;
-                HICON icon = nullptr;
-                if (ExtractIconExW(iconPath, 0, nullptr, &icon, 1) > 0 && icon)
-                {
-                    s_bitmap = IconToBitmap(icon, 16);
-                    DestroyIcon(icon);
-                }
-            }
+            // 3.2.6: inicialización segura (static local, una sola vez, aunque haya dos hilos) y liberación en
+            // DllMain (antes la comprobación «intentado» no era segura entre hilos y el HBITMAP no se destruía).
+            const HBITMAP s_bitmap = MenuBitmap(iconPath);
             if (s_bitmap) { item.hbmpItem = s_bitmap; SetMenuItemInfoW(menu, first + kCmdPaste, FALSE, &item); }
         }
         return MAKE_HRESULT(SEVERITY_SUCCESS, 0, kCmdPaste + 1);
@@ -487,7 +500,10 @@ public:
             if (list.empty()) return E_FAIL;
             std::wstring args = (verb == kCmdMoveHere ? L"--move" : L"--copy");
             args += L" --to " + Quote(destination_) + L" --lista " + Quote(list);
-            return Launch(args);
+            const HRESULT hr = Launch(args);
+            // 3.2.6: si XoPy no arranca, la lista temporal se borra (antes quedaba huérfana en %TEMP%).
+            if (FAILED(hr)) DeleteFileW(list.c_str());
+            return hr;
         }
 
         if (verb != kCmdPaste) return E_FAIL;
@@ -617,5 +633,6 @@ STDAPI DllUnregisterServer()
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH) { g_module = instance; DisableThreadLibraryCalls(instance); }
+    if (reason == DLL_PROCESS_DETACH && g_menuBitmap) { DeleteObject(g_menuBitmap); g_menuBitmap = nullptr; }
     return TRUE;
 }

@@ -1250,6 +1250,13 @@ public sealed class CopyEngine
     /// </summary>
     public bool SkipCurrent(Guid? objetivo = null)
     {
+        // 3.2.6: la lista _current la modifican TryAppend y Reorder bajo _queueLock. Leerla sin el bloqueo
+        // podía lanzar «Collection was modified».
+        lock (_queueLock) return SkipCurrentCore(objetivo);
+    }
+
+    private bool SkipCurrentCore(Guid? objetivo)
+    {
         if (objetivo is { } id)
         {
             var elegido = _current.FirstOrDefault(item => item.Id == id && item.Kind != ItemKind.Folder);
@@ -1625,15 +1632,24 @@ public sealed class CopyEngine
         {
             using var a = new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024);
             using var b = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024);
-            var bufferA = new byte[128 * 1024];
-            var bufferB = new byte[128 * 1024];
-            while (true)
+            // 3.2.6: búferes del pool (antes 2 × 128 KB nuevos en el montón de objetos grandes en cada comparación).
+            var bufferA = System.Buffers.ArrayPool<byte>.Shared.Rent(128 * 1024);
+            var bufferB = System.Buffers.ArrayPool<byte>.Shared.Rent(128 * 1024);
+            try
             {
-                var readA = a.Read(bufferA, 0, bufferA.Length);
-                var readB = b.Read(bufferB, 0, bufferB.Length);
-                if (readA != readB) return false;
-                if (readA == 0) return true;
-                if (!bufferA.AsSpan(0, readA).SequenceEqual(bufferB.AsSpan(0, readB))) return false;
+                while (true)
+                {
+                    var readA = a.Read(bufferA, 0, 128 * 1024);
+                    var readB = b.Read(bufferB, 0, 128 * 1024);
+                    if (readA != readB) return false;
+                    if (readA == 0) return true;
+                    if (!bufferA.AsSpan(0, readA).SequenceEqual(bufferB.AsSpan(0, readB))) return false;
+                }
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(bufferA);
+                System.Buffers.ArrayPool<byte>.Shared.Return(bufferB);
             }
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado);
@@ -2598,7 +2614,9 @@ public sealed class CopyEngine
         var length = SafeLength(source);
         var wanted = length > 0 ? Math.Min(length - offset, options.BufferSize) : options.BufferSize;
         var size = (int)Math.Clamp(wanted, 64 * 1024, Math.Max(64 * 1024, options.BufferSize));
-        await using var input = await OpenSourceReadAsync(source, options, size);
+        // 3.2.6: el FileStream de lectura NO tiene búfer propio (1): el búfer es el de esta copia. Antes el
+        // FileStream guardaba otra copia de 4 a 8 MB por archivo (búfer doble).
+        await using var input = await OpenSourceReadAsync(source, options, 1);
         if (offset > 0) input.Seek(offset, SeekOrigin.Begin);
         // Atributos del destino ANTES de abrirlo: crear o ampliar un archivo marcado como
         // oculto, de sistema o de solo lectura devuelve «acceso denegado (5)».
@@ -2928,14 +2946,24 @@ public sealed class CopyEngine
             });
 
             // Ruta absoluta normalizada con prefijo \\?\ para superar MAX_PATH en la API nativa.
-            var copied = NativeMethods.CopyFileExW(RutaParaApiNativa(source), RutaParaApiNativa(target), routine, IntPtr.Zero, IntPtr.Zero, 0);
+            // 3.2.6: COPY_FILE_NO_BUFFERING (0x1000) en TODAS las copias nativas: no llena la caché de páginas de
+            // Windows con el archivo entero (en USB y en el mismo disco era lo que frenaba la copia). Si el sistema
+            // rechaza el flag (ERROR_INVALID_PARAMETER = 87, antes de copiar nada), se reintenta sin él.
+            var source0 = RutaParaApiNativa(source);
+            var target0 = RutaParaApiNativa(target);
+            var copied = NativeMethods.CopyFileExW(source0, target0, routine, IntPtr.Zero, IntPtr.Zero, NativeMethods.CopyFileNoBuffering);
+            var error = copied ? 0 : Marshal.GetLastWin32Error();
+            if (!copied && error == 87)
+            {
+                copied = NativeMethods.CopyFileExW(source0, target0, routine, IntPtr.Zero, IntPtr.Zero, 0);
+                error = copied ? 0 : Marshal.GetLastWin32Error();
+            }
             if (callbackError is not null)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(callbackError).Throw();
             }
             if (!copied)
             {
-                var error = Marshal.GetLastWin32Error();
                 // ERROR_REQUEST_ABORTED: lo ha pedido el callback. Si fue «Detener», es cancelación.
                 if (error == 1235)
                 {
@@ -4438,6 +4466,9 @@ internal static class NativeMethods
     public delegate CopyProgressResult CopyProgressRoutine(long totalFileSize, long totalBytesTransferred,
         long streamSize, long streamBytesTransferred, uint streamNumber, CopyProgressResult callbackReason,
         IntPtr sourceFile, IntPtr destinationFile, IntPtr data);
+
+    /// <summary>COPY_FILE_NO_BUFFERING: sin caché de páginas de Windows (3.2.6).</summary>
+    public const uint CopyFileNoBuffering = 0x00001000;
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool CopyFileExW(string existingFileName, string newFileName, CopyProgressRoutine progressRoutine,

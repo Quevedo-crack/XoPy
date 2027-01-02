@@ -461,7 +461,9 @@ public sealed partial class MainForm
                 _ => false
             };
             // Primero el tamaño mínimo y después mostrar: así no aparece un instante con el tamaño guardado (3.1.4).
-            if (quiereReducida && traeTrabajo) { try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
+            // 3.2.6: una copia SIEMPRE arranca compacta. Si la ventana está oculta (bandeja), se reduce ANTES de
+            // mostrarla, aunque el modo sea «vista completa»; si no, aparecía grande y después encogía.
+            if (traeTrabajo && (quiereReducida || !Visible)) { try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             RestoreWindow();
         }
 

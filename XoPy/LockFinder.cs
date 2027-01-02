@@ -107,7 +107,7 @@ internal static class LockFinder
                 var name = info[index].strAppName;
                 if (string.IsNullOrWhiteSpace(name))
                 {
-                    try { name = Process.GetProcessById(pid).ProcessName; }
+                    try { using var proceso = Process.GetProcessById(pid); name = proceso.ProcessName; }
                     catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); name = "proceso " + pid; }
                 }
                 var line = $"{name.Trim()} ({pid})";
