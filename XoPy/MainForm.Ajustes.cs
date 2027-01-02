@@ -614,6 +614,9 @@ public sealed partial class MainForm
                 Retry();
                 return;
             }
+            // 3.2.6: pegar es una copia: la ventana se reduce ANTES de cualquier selector o aviso (HandleExternalFiles
+            // puede abrir uno) y antes de mostrarla. Así no aparece grande y después pequeña.
+            if (!_startupRequest.Screenshot) { try { ShrinkToCopyMinimum(); } catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); } }
             await HandleExternalFiles(files, destination, move, isPaste: true, gestureKey: gestureKey);
         }
         catch (NullReferenceException ex)

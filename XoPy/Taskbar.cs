@@ -9,6 +9,10 @@ public static class Taskbar
     private static ITaskbarList3? _list;
     private static bool _failed;
     private static IntPtr _overlayIcon;
+    // 3.2.6: el Icon gestionado se guarda para liberarlo con Dispose (antes se destruía el handle a mano y el
+    // finalizador de Icon lo volvía a destruir: doble DestroyIcon).
+    private static Icon? _overlayIconObj;
+    private static string _overlayFirma = string.Empty;
 
     public static void SetProgress(IntPtr window, int percent, bool paused, bool error, bool running)
     {
@@ -37,15 +41,21 @@ public static class Taskbar
         // El icono se crea como copia propia: el handle anterior se guarda y se libera al
         // final. Antes se destruía después de asignarlo y GetHicon reutilizaba el mismo
         // handle, con lo que la barra de tareas acababa mostrando el icono por defecto.
+        // 3.2.6: si nada ha cambiado (mismo porcentaje, pausa, error y tema), no se recrea el icono cada 300 ms.
+        var firma = $"{percent}|{paused}|{error}|{dark}";
+        if (firma == _overlayFirma && _overlayIconObj is not null) return;
         var icon = Icons.PercentBadge(percent, dark, paused, error);
-        var previous = _overlayIcon;
+        var previousObj = _overlayIconObj;
+        _overlayIconObj = icon;
         _overlayIcon = icon.Handle;
+        _overlayFirma = firma;
         try
         {
             list.SetOverlayIcon(window, _overlayIcon, $"{percent} %");
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
-        if (previous != IntPtr.Zero) DestroyIcon(previous);
+        // Windows copia el icono al fijarlo: el anterior ya no hace falta y se libera con Dispose.
+        previousObj?.Dispose();
     }
 
     public static void Clear(IntPtr window)
@@ -58,11 +68,10 @@ public static class Taskbar
             list.SetProgressState(window, Tbpflags.NoProgress);
         }
         catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
-        if (_overlayIcon != IntPtr.Zero)
-        {
-            DestroyIcon(_overlayIcon);
-            _overlayIcon = IntPtr.Zero;
-        }
+        _overlayIconObj?.Dispose();
+        _overlayIconObj = null;
+        _overlayIcon = IntPtr.Zero;
+        _overlayFirma = string.Empty;
     }
 
     private static ITaskbarList3? List()

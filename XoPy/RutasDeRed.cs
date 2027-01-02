@@ -22,6 +22,8 @@ internal static class RutasDeRed
     {
         if (string.IsNullOrEmpty(ruta)) return ruta ?? string.Empty;
         if (ruta.Length < 2 || ruta[1] != ':' || !char.IsLetter(ruta[0])) return ruta;
+        // 3.2.6: «Z:archivo» es una ruta RELATIVA a la unidad. Convertirla daba «\\servidor\recursoarchivo». Se deja tal cual.
+        if (ruta.Length > 2 && ruta[2] != '\\') return ruta;
         try
         {
             var letra = ruta.Substring(0, 2);

@@ -52,12 +52,14 @@ $confiables[[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $FILE_WRITE_DATA = 0x2; $FILE_APPEND_DATA = 0x4; $WRITE_EA = 0x10; $WRITE_ATTRIBUTES = 0x100
 $DELETE_SUBDIR = 0x40; $DELETE = 0x10000; $WRITE_DAC = 0x40000; $WRITE_OWNER = 0x80000
 $GENERIC_ALL = 0x10000000
+# 3.2.6: GENERIC_WRITE también cuenta como escritura (antes faltaba en las máscaras).
+$GENERIC_WRITE = 0x40000000
 # Superior: borrar/renombrar hijos, borrarla, cambiar permisos o propietario.
 $mascaraAncestro = $DELETE_SUBDIR -bor $DELETE -bor $WRITE_DAC -bor $WRITE_OWNER -bor $GENERIC_ALL
 # Carpeta de instalación: además, poder crear archivos (DLL plantadas) o subcarpetas dentro.
-$mascaraCarpeta = $mascaraAncestro -bor $FILE_WRITE_DATA -bor $FILE_APPEND_DATA
+$mascaraCarpeta = $mascaraAncestro -bor $FILE_WRITE_DATA -bor $FILE_APPEND_DATA -bor $GENERIC_WRITE
 # Archivo: escribir su contenido, anexar, borrarlo, cambiar permisos o propietario.
-$mascaraArchivo = $FILE_WRITE_DATA -bor $FILE_APPEND_DATA -bor $WRITE_EA -bor $WRITE_ATTRIBUTES -bor $DELETE -bor $WRITE_DAC -bor $WRITE_OWNER -bor $GENERIC_ALL
+$mascaraArchivo = $FILE_WRITE_DATA -bor $FILE_APPEND_DATA -bor $WRITE_EA -bor $WRITE_ATTRIBUTES -bor $DELETE -bor $WRITE_DAC -bor $WRITE_OWNER -bor $GENERIC_ALL -bor $GENERIC_WRITE
 
 function Resolver-Sid($identidad) {
     try {
@@ -146,9 +148,19 @@ try {
     if ($existeDestino) {
         Revisar-Objeto $destino $mascaraCarpeta 'Carpeta de instalación' $true
         # Contenido ya existente: archivos y subcarpetas (una actualización puede reemplazarlos).
-        Get-ChildItem -LiteralPath $destino -Recurse -Force | ForEach-Object {
-            $mascara = if ($_.PSIsContainer) { $mascaraCarpeta } else { $mascaraArchivo }
-            Revisar-Objeto $_.FullName $mascara 'Elemento existente' $false
+        # 3.2.6: recorrido propio que NO entra en uniones ni enlaces (Get-ChildItem -Recurse los seguía antes de
+        # comprobarlos). Un punto de reanálisis se anota como motivo y no se recorre.
+        $pendientes = New-Object System.Collections.Generic.Stack[string]
+        $pendientes.Push($destino)
+        while ($pendientes.Count -gt 0) {
+            $actual = $pendientes.Pop()
+            foreach ($hijo in (Get-ChildItem -LiteralPath $actual -Force)) {
+                $mascara = if ($hijo.PSIsContainer) { $mascaraCarpeta } else { $mascaraArchivo }
+                Revisar-Objeto $hijo.FullName $mascara 'Elemento existente' $false
+                if ($hijo.PSIsContainer -and -not ($hijo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                    $pendientes.Push($hijo.FullName)
+                }
+            }
         }
     } elseif (Test-Path -LiteralPath $destino) {
         # Existe, pero NO es una carpeta (p. ej. un archivo con ese nombre): no se puede instalar aquí.

@@ -643,10 +643,6 @@ public sealed partial class MainForm : Form
             }
             _rootLayout.ResumeLayout(true);
             LayoutRootRows();
-            // Repintado completo: sin esto Windows deja a medias lo que había donde estaba
-            // la lista (ese resto claro que se veía al reducir la ventana).
-            try { _rootLayout.Invalidate(true); Invalidate(true); Update(); }
-            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
 
         // EL TAMAÑO DE ANTES SE APUNTA SIEMPRE, aunque el cambio no sea definitivo: al
@@ -786,6 +782,15 @@ public sealed partial class MainForm : Form
             SetStatus(compact
                 ? "Lista oculta. Pulsa «Mostrar lista» en la barra para recuperarla."
                 : "Lista visible.");
+        }
+
+        // 3.2.6: REPINTADO AL FINAL. Antes se repintaba a mitad de camino, con la ventana aún maximizada o con
+        // el tamaño viejo; ahora el tamaño, los límites y la posición ya son los definitivos.
+        // (Sin Visible no se repinta: no hay nada que pintar y Update() en una ventana oculta no aporta nada.)
+        if (Visible && IsHandleCreated)
+        {
+            try { _rootLayout?.Invalidate(true); Invalidate(true); Update(); }
+            catch (Exception errorIgnorado) { Ignorados.Registrar(errorIgnorado); }
         }
     }
 
@@ -1327,7 +1332,7 @@ public sealed partial class MainForm : Form
             Margin = new Padding(4, 2, 4, 0),
             Anchor = AnchorStyles.Left
         };
-        new ToolTip().SetToolTip(_verifyCheck, "Compara cada archivo copiado con el original");
+        Ui.SharedTips.SetToolTip(_verifyCheck, "Compara cada archivo copiado con el original");
         _verifyCheck.CheckedChanged += (_, _) =>
         {
             _settings.VerifyAfterCopy = _verifyCheck.Checked;

@@ -9141,7 +9141,9 @@ public sealed partial class MainForm
             var yaVisible = Visible && WindowState != FormWindowState.Minimized;
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             if (!Visible) Show();
-            if (wasMaximized && WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            // 3.2.6: con una copia en marcha la ventana NO vuelve a maximizarse (vista compacta de copias).
+            if (wasMaximized && !(_windowFollowsCopies && AnyEngineRunning) && WindowState != FormWindowState.Maximized)
+                WindowState = FormWindowState.Maximized;
             Activate();
             BringToFront();
             if (!yaVisible)

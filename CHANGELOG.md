@@ -19,6 +19,30 @@ Correcciones sobre 3.2.4, a partir de la prueba en Windows. Lo que no se puede e
 - **Máximo de copias activas no se aplicaba (`MainForm.Queue.cs`, `LimiteDeCopias.cs`):** solo lo miraba el arranque automático de la cola. «Copiar», «Copiar a la vez» y «Reanudar» arrancaban todas las listas que quisieras. Ahora todas pasan por la misma puerta: si ya copian el máximo de Preferencias, la lista espera turno y arranca sola al terminar una.
 - **Una lista en pausa ocupaba plaza (`CopiasQueOcupanPlaza`):** las pausadas no cuentan para el máximo, así una pausa olvidada no bloquea las que esperan.
 - **Enlaces de descarga fijados a la versión:** el README apunta a `v3.2.5` (antes a `latest`).
+
+**Revisión de Antigravity (3.2.5, reemplazada en la misma versión)**
+
+- **Copia nativa más rápida (`CopyEngine.cs`):** COPY_FILE_NO_BUFFERING en todas las copias nativas; si el sistema lo rechaza (ERROR_INVALID_PARAMETER), se reintenta sin el flag. La lectura de la ruta administrada ya no guarda un búfer propio de 4–8 MB por archivo. **Sin medir en Windows todavía.**
+- **Saltar archivo sin carrera (`CopyEngine.SkipCurrent`):** la lista activa se lee bajo el mismo bloqueo que la modifica.
+- **Comparación de contenido sin reservas nuevas (`CopyEngine.SameContent`):** búferes del pool.
+- **Rutas «Z:archivo» (`RutasDeRed.ParaElevado`):** ya no se convierten en `\\servidor\recursoarchivo`.
+- **Icono de la barra de tareas (`Taskbar.cs`):** el icono se libera con Dispose (antes doble destrucción) y no se recrea si no cambia.
+- **Proceso de bloqueo (`LockFinder.cs`) e icono temporal (`Theme.cs`):** se liberan.
+- **Una sola ToolTip (`Ui.SharedTips`):** antes una por botón.
+- **Gancho de Ctrl+V (`ShellPasteHook.cs`):** con AltGr (Ctrl+Alt) no se intercepta.
+- **Carpeta del Explorador (`ShellPasteHook.ExplorerDestinationCore`):** se liberan todos los objetos COM del recorrido, no solo el shell.
+- **Extensión del Explorador (`ShellExtension/XoPyShell.cpp`):** búfer del tamaño exacto de cada ruta (antes 64 KB por archivo); bitmap del menú inicializado una vez y liberado al descargar; la lista temporal se borra si XoPy no arranca.
+- **Instalador:** movimientos de `unins000.exe` y de la DLL con MOVEFILE_COPY_ALLOWED (funcionan entre discos); máscaras de ACL con GENERIC_WRITE; la comprobación de la carpeta no entra en uniones ni enlaces.
+- **Ventana:** pegar desde el Explorador reduce antes de cualquier aviso; una copia que llega con la ventana oculta se reduce aunque el modo sea vista completa; con una copia en marcha la ventana no se maximiza; el repintado de la vista compacta se hace al final.
+
+**Revisión de Antigravity: pendiente (no hecho en esta versión)**
+
+- **Ventana oculta en la bandeja (`VentanaNativa.PasarANormalEn`):** no se ha cambiado. Las dos opciones propuestas no sirven a la vez (ver decisión pendiente); la comprobación de ventana visible se mantiene.
+- **Claves de integración en HKLM:** pendiente de decisión. La propia aplicación (`ShellIntegration.cs`) escribe esas claves sin privilegios: pasarlas a HKLM obliga a elevar o a quitar el interruptor de la aplicación.
+- **Contabilidad de bytes con varios destinos (`CopyEngine.DiscardRemaining`):** el cálculo puede descontar de más cuando un destino falla tras completar otro. Requiere un cambio de contabilidad y prueba propia; no se ha tocado.
+- **Fuentes de la interfaz:** las que se crean por control no se liberan al cerrar (la mayoría se crean una vez al arrancar). Pendiente.
+- **Antigravity, falsos positivos revisados:** los glifos del rayo ya se guardan en caché (`Icons.Glyph`), no crean un bitmap cada 300 ms; `Ipc` ya drena la tubería de forma asíncrona con tiempo límite; `SinParpadeo` ya no toca la opacidad ni repinta con la ventana oculta; `ParkWindowAfterCopy` lo llama `OnEngineFinished`, no `ArchiveFinishedList`.
+- **`SetLength` previo en el destino:** no se aplica (decisión tomada: la reanudación exacta depende del tamaño del trozo parcial).
 - **Versión:** 3.2.5 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
 
 **Bug «tras detener tres listas»: causa raíz NO confirmada**

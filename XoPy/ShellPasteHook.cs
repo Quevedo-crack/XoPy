@@ -258,7 +258,9 @@ public sealed class ShellPasteHook : IDisposable
         var key = Marshal.ReadInt32(lParam);
         var control = (GetAsyncKeyState(0x11) & 0x8000) != 0;
         var shift = (GetAsyncKeyState(0x10) & 0x8000) != 0;
-        var ctrlV = key == 0x56 && control && !shift;
+        // 3.2.6: con AltGr (Ctrl+Alt) se escribe «v» en algunos teclados: si Alt está pulsado, NO es Ctrl+V.
+        var alt = (GetAsyncKeyState(0x12) & 0x8000) != 0;
+        var ctrlV = key == 0x56 && control && !shift && !alt;
         var shiftInsert = key == VkInsert && shift && !control;
         if (!ctrlV && !shiftInsert) return CallNextHookEx(_hook, code, wParam, lParam);
 
@@ -530,42 +532,60 @@ public sealed class ShellPasteHook : IDisposable
             string.Equals(className, "WorkerW", StringComparison.OrdinalIgnoreCase))
             return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
 
+        // 3.2.6: cada objeto COM del recorrido se libera (antes solo se liberaba «shell»: la colección Windows(),
+        // cada ventana, su Document, su Folder y su Self se quedaban vivos dentro de explorer.exe).
+        object? shell = null;
+        object? windows = null;
         try
         {
             var shellType = Type.GetTypeFromProgID("Shell.Application");
             if (shellType is null) return null;
-            dynamic? shell = Activator.CreateInstance(shellType);
+            shell = Activator.CreateInstance(shellType);
             if (shell is null) return null;
-            try
+            windows = ((dynamic)shell).Windows();
+            if (windows is null) return null;
+            foreach (dynamic candidate in (dynamic)windows)
             {
-                foreach (dynamic candidate in shell.Windows())
+                object? document = null;
+                object? folder = null;
+                object? self = null;
+                try
                 {
-                    try
-                    {
-                        if ((long)candidate.HWND != window.ToInt64()) continue;
-                        string? path = candidate.Document?.Folder?.Self?.Path;
-                        if (!string.IsNullOrWhiteSpace(path)) return path;
-                    }
-                    catch (Exception)
-        {
-            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
-            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
-        }
+                    if ((long)candidate.HWND != window.ToInt64()) continue;
+                    document = candidate.Document;
+                    folder = document is null ? null : ((dynamic)document).Folder;
+                    self = folder is null ? null : ((dynamic)folder).Self;
+                    string? path = self is null ? null : ((dynamic)self).Path;
+                    if (!string.IsNullOrWhiteSpace(path)) return path;
                 }
-            }
-            finally
-            {
-                try { Marshal.FinalReleaseComObject(shell); } catch (Exception)
-        {
-            // Dentro del gancho de teclado no se escribe en disco (ni se llama a Ignorados): el fallo es
-            // inofensivo (el pegado nativo sigue su curso) y se anota en el hilo STA cuando procede.
-        }
+                // Dentro del gancho de teclado no se escribe en disco: una ventana que falla se salta sin más.
+                catch (Exception) { }
+                finally
+                {
+                    Liberar(self);
+                    Liberar(folder);
+                    Liberar(document);
+                    Liberar((object)candidate);
+                }
             }
         }
         catch (Exception ex)
         {
             FileLog.Write("No se pudo saber la carpeta del Explorador: " + ex.Message);
         }
+        finally
+        {
+            Liberar(windows);
+            Liberar(shell);
+        }
         return null;
+    }
+
+    /// <summary>Suelta un objeto COM (si lo es) sin lanzar excepciones.</summary>
+    private static void Liberar(object? com)
+    {
+        if (com is null || !Marshal.IsComObject(com)) return;
+        try { Marshal.FinalReleaseComObject(com); }
+        catch (Exception) { /* el recuento de referencias ya no es nuestro: nada que hacer */ }
     }
 }
