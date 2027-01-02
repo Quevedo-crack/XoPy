@@ -16,6 +16,9 @@ Correcciones sobre 3.2.4, a partir de la prueba en Windows. Lo que no se puede e
 - **Lista que no arrancaba sin aviso (`MainForm.Queue.cs`):** en el arranque automático de una lista en espera, si se cancelaba la confirmación de carpeta protegida o fallaba el arranque, la lista quedaba fuera de la cola y sin «Reanudar», y solo se escribía en el registro. Ahora queda parada, reanudable, y la barra de estado dice por qué.
 - **Hueco en la lista al fijar el nombre y todas las demás columnas (`ReparteColumnas.cs`):** si todas las columnas de la derecha estaban fijadas, el sobrante no lo absorbía nadie. Ahora lo absorbe siempre la columna de nombre, así que cada cambio de tamaño reajusta la lista.
 - **Cierre de motores huérfanos (`MainForm.Queue.cs`):** un motor que terminaba sin lista asociada contaba elementos de la lista activa. Ahora se omite ese recuento y se arranca la siguiente lista en espera.
+- **Máximo de copias activas no se aplicaba (`MainForm.Queue.cs`, `LimiteDeCopias.cs`):** solo lo miraba el arranque automático de la cola. «Copiar», «Copiar a la vez» y «Reanudar» arrancaban todas las listas que quisieras. Ahora todas pasan por la misma puerta: si ya copian el máximo de Preferencias, la lista espera turno y arranca sola al terminar una.
+- **Una lista en pausa ocupaba plaza (`CopiasQueOcupanPlaza`):** las pausadas no cuentan para el máximo, así una pausa olvidada no bloquea las que esperan.
+- **Enlaces de descarga fijados a la versión:** el README apunta a `v3.2.5` (antes a `latest`).
 - **Versión:** 3.2.5 en csproj, AssemblyVersion, FileVersion, instalador, README y SECURITY.
 
 **Bug «tras detener tres listas»: causa raíz NO confirmada**
@@ -28,6 +31,8 @@ Correcciones sobre 3.2.4, a partir de la prueba en Windows. Lo que no se puede e
 - Ningún cambio de esta versión se ha compilado ni ejecutado en Windows. La compilación y las pruebas automatizadas se comprueban en CI.
 - La prueba automatizada de la cola cargada (`RondaRevision325Fallos.cs`) cubre la decisión, no el flujo completo de la interfaz.
 - La ventana: si el inicio de la copia no tiene nada que copiar, la ventana se reduce igualmente.
+- **Ventana grande → pequeña al enviar una copia tras detener otra: NO verificado.** Se revisó el código (detener no reduce la ventana; el envío reduce antes de mostrarla), pero el salto visible solo se puede comprobar en Windows. Queda abierto.
+- **Reanudar en listas guardadas con el formato antiguo (sin estado por elemento):** no se sabe qué estaba copiado; se cargan como pendientes.
 - Velocidad frente a SuperCopier: no hay medición nueva en esta versión.
 - La barra de progreso de la pantalla «Instalando» sigue siendo la de Windows (no es la del tema oscuro).
 

@@ -9,10 +9,10 @@ pero sin pagos, sin límites de prueba y sin funciones bloqueadas.
 
 ## Descargar el instalador
 
-**[XoPy-Setup-win-x64.exe](https://github.com/Quevedo-crack/XoPy/releases/latest/download/XoPy-Setup-win-x64.exe)**
+**[XoPy-Setup-win-x64.exe](https://github.com/Quevedo-crack/XoPy/releases/download/v3.2.5/XoPy-Setup-win-x64.exe)**
 
 También está disponible la versión portable (un único `.exe`, sin instalar):
-<https://github.com/Quevedo-crack/XoPy/releases/latest/download/XoPy.exe>
+<https://github.com/Quevedo-crack/XoPy/releases/download/v3.2.5/XoPy.exe>
 
 El instalador es autocontenido: no hace falta tener .NET instalado. Está compilado para
 Windows x64 y funciona en Windows 11 (AMD Ryzen, Intel, etc.) sin requisitos adicionales.
@@ -211,6 +211,7 @@ Correcciones sobre 3.2.4. Detalle en [CHANGELOG.md](CHANGELOG.md).
 - **Ventana:** al copiar o mover, la ventana sale directamente en tamaño compacto, sin pasar por la maximizada.
 - **Listas:** una lista cargada a medias queda parada con «Reanudar». Una lista en espera que no arranca lo dice en la barra de estado.
 - **Columnas:** cada cambio de tamaño reajusta la lista, también con columnas fijadas a mano.
+- **Copias a la vez:** el máximo de Preferencias se aplica a todas las listas (Copiar, Copiar a la vez, Reanudar). Las que superan el máximo esperan turno.
 
 ## Novedades de la versión 3.2.4
 
